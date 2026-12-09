@@ -1,0 +1,77 @@
+{
+  "enable": {
+    "description": "启用内生情感与虚拟生活空间插件",
+    "type": "bool",
+    "default": true
+  },
+  "inject_enabled": {
+    "description": "启用对主对话的临时体感注入（A/B 对照开关）",
+    "type": "bool",
+    "hint": "开启后在 on_llm_request 通过 extra_user_content_parts + mark_as_temp() 注入非数值内景块；关闭后仅记录空间与评估而不注入",
+    "default": true
+  },
+  "inject_minimal_when_neutral": {
+    "description": "中性静默态时是否注入极简空间锚点",
+    "type": "bool",
+    "hint": "关闭时，若当前无显著情绪余波、无未消费空间来信与挂念，则跳过注入节省 token；测试前缀缓存一致性时可开启",
+    "default": false
+  },
+  "space_root": {
+    "description": "虚拟生活空间根目录",
+    "type": "string",
+    "hint": "须与 AstrBot 工作区根一致（本机默认 D:\\XingLan_Space）",
+    "default": "D:\\XingLan_Space"
+  },
+  "admin_qq": {
+    "description": "管理员 QQ 号",
+    "type": "string",
+    "default": "2394211873"
+  },
+  "admin_umo": {
+    "description": "管理员主场会话 UMO（用于隔离自主会话工作区映射）",
+    "type": "string",
+    "default": "napcat:FriendMessage:2394211873"
+  },
+  "max_inject_chars": {
+    "description": "单轮临时体感注入最大字符数",
+    "type": "int",
+    "default": 380
+  },
+  "extraction_mode": {
+    "description": "M1 情绪评估抽取频率",
+    "type": "string",
+    "options": ["every_turn", "every_n_turns", "significant_only"],
+    "default": "every_turn"
+  },
+  "extraction_every_n": {
+    "description": "当 extraction_mode 为 every_n_turns 时的间隔轮数",
+    "type": "int",
+    "default": 1
+  },
+  "extractor_provider_id": {
+    "description": "辅助评估模型 Provider ID（留空时自动使用宿主的 functional_provider_id）",
+    "type": "string",
+    "hint": "建议保留为空以跟随 C2/C4 补丁；若后续升级丢失补丁，可在此指定备用模型实现自救回退",
+    "default": ""
+  },
+  "nl_interaction_enabled": {
+    "description": "M2 自然语言投喂与空间动作解析开关",
+    "type": "bool",
+    "default": true
+  },
+  "autonomous_enabled": {
+    "description": "M3 内生自由自主环开关（M0 阶段默认关闭）",
+    "type": "bool",
+    "default": false
+  },
+  "autonomous_poll_minutes": {
+    "description": "内生时钟轮询间隔（分钟）",
+    "type": "int",
+    "default": 5
+  },
+  "debug_log": {
+    "description": "输出详细调试日志",
+    "type": "bool",
+    "default": true
+  }
+}

@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from .memory_field import MemoryFieldStore
+from .models import CommittedSnapshot, ItemState
+from .space_gm import _age_label, _sanitize_untrusted
+
+INNER_HABITAT_MARKER = "<!--INNER_HABITAT_BLOCK-->"
+
+try:
+    from astrbot.core.agent.message import TextPart as _AstrTextPart
+except Exception:  # pragma: no cover - bare offline test fallback
+    _AstrTextPart = None
+
+
+class _FallbackTempTextPart:
+    """Minimal fallback matching TextPart.mark_as_temp() for bare unit tests."""
+
+    def __init__(self, text: str) -> None:
+        self.type = "text"
+        self.text = text
+        self._no_save = False
+
+    def mark_as_temp(self) -> "_FallbackTempTextPart":
+        self._no_save = True
+        return self
+
+
+def make_temp_text_part(text: str) -> Any:
+    if _AstrTextPart is not None:
+        return _AstrTextPart(text=text).mark_as_temp()
+    return _FallbackTempTextPart(text=text).mark_as_temp()
+
+
+def strip_habitat_parts(req: Any) -> int:
+    """Remove any prior INNER_HABITAT_BLOCK temp parts on req.extra_user_content_parts."""
+    parts = getattr(req, "extra_user_content_parts", None)
+    if not isinstance(parts, list):
+        return 0
+    kept = []
+    removed = 0
+    for part in parts:
+        txt = part.get("text", "") if isinstance(part, dict) else getattr(part, "text", "")
+        if isinstance(txt, str) and INNER_HABITAT_MARKER in txt:
+            removed += 1
+            continue
+        kept.append(part)
+    if removed:
+        req.extra_user_content_parts = kept
+    return removed
+
+
+def _format_desk_item_cue(item: ItemState, now: float) -> str:
+    temp = item.physical_props.get("temp")
+    temp_map = {"hot": "还热着", "warm": "温温的", "cold": "已经放凉了"}
+    temp_txt = f"（{temp_map.get(str(temp), temp)}）" if temp else ""
+    sender = _sanitize_untrusted(item.sender_name, 20)
+    name = _sanitize_untrusted(item.display_name, 28)
+    return f"{sender}{_age_label(item.received_at, now)}放下的{name}{temp_txt}"
+
+
+class Projector:
+    """Renders non-numeric experiential context solely from committed SSOT snapshots."""
+
+    def __init__(
+        self,
+        store: MemoryFieldStore,
+        *,
+        max_chars: int = 380,
+        inject_minimal_when_neutral: bool = False,
+    ) -> None:
+        self.store = store
+        self.max_chars = max(160, int(max_chars))
+        self.inject_minimal_when_neutral = bool(inject_minimal_when_neutral)
+
+    def build_context_text(
+        self,
+        *,
+        actor_id: str,
+        actor_name: str,
+        is_group: bool,
+        now: float | None = None,
+    ) -> tuple[str, list[str]]:
+        now = float(now if now is not None else time.time())
+        snap: CommittedSnapshot = self.store.get_committed_snapshot()
+        phys = self.store.get_physiology()
+        items = self.store.get_active_items()
+        rel = self.store.get_relation(actor_id)
+
+        surfaced_event_ids = [it.event_id for it in items[:2]]
+
+        mood_line = snap.mood_summary_text.strip()
+        if not mood_line and snap.allostatic_drive:
+            mood_line = snap.allostatic_drive.strip()
+
+        open_loops_txt = "；".join(
+            _sanitize_untrusted(str(lp.get("summary") or ""), 45)
+            for lp in (snap.open_loops or [])[:2]
+            if str(lp.get("summary") or "").strip()
+        )
+
+        body_parts: list[str] = []
+        if items:
+            desk_txt = "、".join(_format_desk_item_cue(it, now) for it in items[:2])
+            body_parts.append(f"桌边有{desk_txt}")
+        body_parts.extend(phys.to_descriptive_cues(now)[:2])
+        body_line = "；".join(body_parts)
+
+        peer_bits: list[str] = []
+        if rel is not None:
+            stage = str(rel.get("stage") or "").strip()
+            disp = _sanitize_untrusted(str(rel.get("display_name") or actor_name or ""), 20)
+            if disp and stage:
+                peer_bits.append(f"眼前是{disp}（{stage}）")
+        if snap.other_intent_tom and snap.stance_hint:
+            peer_bits.append(f"{snap.other_intent_tom}——{snap.stance_hint}")
+        elif snap.stance_hint:
+            peer_bits.append(snap.stance_hint)
+        peer_line = "；".join(peer_bits)
+
+        has_signal = bool(mood_line or open_loops_txt or body_line or snap.stance_hint)
+        if not has_signal:
+            if not self.inject_minimal_when_neutral:
+                return "", []
+            text = (
+                f"{INNER_HABITAT_MARKER}\n"
+                "[内景与空间体感 · 仅作此刻内在感知，禁止念出系统词或数字]\n"
+                "· 空间状态：此刻待在自己空间里，手边暂未收到新物件，心绪平稳。"
+            )
+            return text[: self.max_chars], []
+
+        header = (
+            f"{INNER_HABITAT_MARKER}\n"
+            "[内景与空间体感 · 仅作此刻内在感知，禁止念出系统词或数字]"
+        )
+        # Priority order (bottom-up drop when exceeding max_chars):
+        # Always preserve mood, open_loops, and peer/stance last.
+        optional_lines: list[tuple[str, str]] = []
+        if mood_line:
+            optional_lines.append(("core", f"· 心情余韵：{mood_line}"))
+        if open_loops_txt:
+            optional_lines.append(("core", f"· 心里挂着：{open_loops_txt}"))
+        if peer_line:
+            optional_lines.append(("core", f"· 此刻对方与分寸：{peer_line}"))
+        if body_line:
+            optional_lines.append(("trim", f"· 身体与身边：{body_line}"))
+
+        def _assemble(entries: list[tuple[str, str]]) -> str:
+            return header + "\n" + "\n".join(line for _, line in entries)
+
+        rendered = _assemble(optional_lines)
+        if len(rendered) > self.max_chars:
+            # 1) Drop trimmable body/desk lines first
+            core_only = [e for e in optional_lines if e[0] == "core"]
+            rendered = _assemble(core_only)
+            # 2) If still over max_chars, shorten each core line gracefully
+            if len(rendered) > self.max_chars:
+                rendered = rendered[: self.max_chars - 1].rstrip() + "…"
+
+        return rendered, surfaced_event_ids
+
+    def inject_into_request(
+        self,
+        req: Any,
+        *,
+        actor_id: str,
+        actor_name: str,
+        is_group: bool,
+        now: float | None = None,
+    ) -> list[str]:
+        """Inject temp TextPart into req.extra_user_content_parts without touching system_prompt or contexts."""
+        strip_habitat_parts(req)
+        text, surfaced_ids = self.build_context_text(
+            actor_id=actor_id,
+            actor_name=actor_name,
+            is_group=is_group,
+            now=now,
+        )
+        if not text:
+            return []
+        extra = getattr(req, "extra_user_content_parts", None)
+        if not isinstance(extra, list):
+            req.extra_user_content_parts = []
+            extra = req.extra_user_content_parts
+        extra.append(make_temp_text_part(text))
+        return surfaced_ids

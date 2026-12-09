@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0 (2026-12-10)
+M0 基础设施与零破坏注入底座上线。
+
+### 变更记录
+- 初始化仓库并同步项目证据层（`docs/evidence_and_literature_survey.md`）与架构设计方案（`docs/architecture_v0.2.md`）。
+- 实现 SQLite WAL 唯一事实源（`core/memory_field.py`）：覆盖空间事件、消费状态表、物件实体、生理节律、双尺度情绪状态（含单调 `turn_seq` CAS 预留）、体验记忆与客观人物物证表。
+- 实现 `D:\XingLan_Space` 空间管理器（`core/space_gm.py`）：安全隔离现有资料，幂等生成并可完全重建 `GLANCE.md`、`生活/桌面.md`、`生活/身体与节律.json`、`生活/信箱/`、`生活/物件/`、`内景/人.json` 与 `内景/念头池.md`。
+- 实现零缓存破坏投影器（`core/projector.py`）：仅通过 `extra_user_content_parts` + `TextPart(...).mark_as_temp()` 注入 `<=380` 字去数值化内景块，绝不修改 `system_prompt` 或 `contexts`。
+- 实现 `functional_provider_id` 启动自检与回退链解析（`core/config_utils.py`）。
+- 补全 M0 离线单测与投影重建/缓存不变性验证，记录实机障碍与实测数据（`docs/dev_log_and_blockers.md`）。

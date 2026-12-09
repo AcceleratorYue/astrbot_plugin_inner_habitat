@@ -1,0 +1,892 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from .models import (
+    CommittedSnapshot,
+    ItemState,
+    PhysiologyState,
+    SpaceEvent,
+    make_id,
+)
+
+SCHEMA_VERSION = 1
+
+
+class MemoryFieldStore:
+    """Single Source of Truth (SSOT) SQLite WAL store for inner_habitat."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._conn: sqlite3.Connection | None = None
+        self._connect()
+        self.ensure_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        with self._lock:
+            if self._conn is None:
+                conn = sqlite3.connect(
+                    str(self.db_path),
+                    timeout=15.0,
+                    check_same_thread=False,
+                    isolation_level=None,
+                )
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA synchronous=NORMAL;")
+                conn.execute("PRAGMA foreign_keys=ON;")
+                conn.execute("PRAGMA busy_timeout=10000;")
+                self._conn = conn
+            return self._conn
+
+    def close(self) -> None:
+        with self._lock:
+            if self._conn is not None:
+                try:
+                    self._conn.execute("PRAGMA wal_checkpoint(PASSIVE);")
+                except sqlite3.Error:
+                    pass
+                try:
+                    self._conn.close()
+                finally:
+                    self._conn = None
+
+    def ensure_schema(self) -> None:
+        with self._lock:
+            conn = self._connect()
+            # Note: sqlite3.Connection.executescript() issues an implicit COMMIT
+            # and clears any manual BEGIN transaction; execute DDL first, then seed rows transactionally.
+            conn.executescript(
+                """
+                    CREATE TABLE IF NOT EXISTS space_events (
+                        event_id TEXT PRIMARY KEY,
+                        ts REAL NOT NULL,
+                        kind TEXT NOT NULL,
+                        actor_id TEXT NOT NULL,
+                        actor_name TEXT NOT NULL,
+                        source_umo TEXT NOT NULL,
+                        trust_tier TEXT NOT NULL,
+                        item_key TEXT NOT NULL,
+                        display_name TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        idempotency_key TEXT UNIQUE NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_space_events_ts ON space_events(ts DESC);
+
+                    CREATE TABLE IF NOT EXISTS event_consumption (
+                        event_id TEXT PRIMARY KEY,
+                        status TEXT NOT NULL,
+                        seen_count INTEGER NOT NULL DEFAULT 0,
+                        first_seen_at REAL,
+                        last_seen_at REAL,
+                        consumed_at REAL,
+                        consumed_action TEXT,
+                        note TEXT,
+                        FOREIGN KEY(event_id) REFERENCES space_events(event_id) ON DELETE CASCADE
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_event_consumption_status ON event_consumption(status);
+
+                    CREATE TABLE IF NOT EXISTS items_state (
+                        item_id TEXT PRIMARY KEY,
+                        event_id TEXT NOT NULL,
+                        item_key TEXT NOT NULL,
+                        display_name TEXT NOT NULL,
+                        sender_id TEXT NOT NULL,
+                        sender_name TEXT NOT NULL,
+                        source_scope TEXT NOT NULL,
+                        received_at REAL NOT NULL,
+                        physical_props_json TEXT NOT NULL,
+                        affordances_json TEXT NOT NULL,
+                        location TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        updated_at REAL NOT NULL,
+                        FOREIGN KEY(event_id) REFERENCES space_events(event_id) ON DELETE CASCADE
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_items_state_status ON items_state(status);
+
+                    CREATE TABLE IF NOT EXISTS state_physiology (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        stomach_load REAL NOT NULL,
+                        hydration REAL NOT NULL,
+                        warmth_stimulus TEXT NOT NULL,
+                        taste_trace TEXT NOT NULL,
+                        touch_trace TEXT NOT NULL,
+                        touch_expires_at REAL NOT NULL,
+                        last_feed_at REAL NOT NULL,
+                        last_rest_at REAL NOT NULL,
+                        updated_at REAL NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS affect_state (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        state_version INTEGER NOT NULL,
+                        last_committed_turn_seq INTEGER NOT NULL,
+                        fast_tensions_json TEXT NOT NULL,
+                        slow_mood_json TEXT NOT NULL,
+                        open_loops_json TEXT NOT NULL,
+                        emotional_debt_json TEXT NOT NULL,
+                        allostatic_drive TEXT NOT NULL,
+                        stance_hint TEXT NOT NULL,
+                        other_intent_tom TEXT NOT NULL,
+                        committed_snapshot_json TEXT NOT NULL,
+                        updated_at REAL NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS affect_episodes (
+                        episode_id TEXT PRIMARY KEY,
+                        ts REAL NOT NULL,
+                        umo TEXT NOT NULL,
+                        actor_id TEXT NOT NULL,
+                        evidence_mode TEXT NOT NULL,
+                        cot_sha1 TEXT,
+                        cot_chars INTEGER NOT NULL DEFAULT 0,
+                        salient_concerns_json TEXT NOT NULL,
+                        arousal_tier TEXT NOT NULL,
+                        ape_level TEXT NOT NULL,
+                        mention_policy TEXT NOT NULL,
+                        anchors_json TEXT NOT NULL,
+                        salience REAL NOT NULL,
+                        last_accessed_at REAL NOT NULL,
+                        archived INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_affect_episodes_ts ON affect_episodes(ts DESC);
+
+                    CREATE TABLE IF NOT EXISTS affect_audit (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ts REAL NOT NULL,
+                        run_id TEXT NOT NULL,
+                        umo TEXT NOT NULL,
+                        turn_seq INTEGER NOT NULL,
+                        base_state_version INTEGER NOT NULL,
+                        accepted INTEGER NOT NULL,
+                        reject_reason TEXT,
+                        evidence_mode TEXT NOT NULL,
+                        payload_json TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS thought_pool (
+                        thought_id TEXT PRIMARY KEY,
+                        created_at REAL NOT NULL,
+                        updated_at REAL NOT NULL,
+                        source TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        urge_reason TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        ttl_at REAL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS relation_evidence (
+                        actor_id TEXT PRIMARY KEY,
+                        display_name TEXT NOT NULL,
+                        stage TEXT NOT NULL,
+                        affection_evidence INTEGER NOT NULL DEFAULT 0,
+                        interact_count INTEGER NOT NULL DEFAULT 0,
+                        feed_count INTEGER NOT NULL DEFAULT 0,
+                        judged_count INTEGER NOT NULL DEFAULT 0,
+                        aliases_json TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        attribution TEXT NOT NULL,
+                        last_seen_at REAL NOT NULL,
+                        note TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS runtime_meta (
+                        key TEXT PRIMARY KEY,
+                        value TEXT NOT NULL
+                    );
+                    """
+            )
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                now = time.time()
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO state_physiology
+                    (id, stomach_load, hydration, warmth_stimulus, taste_trace, touch_trace,
+                     touch_expires_at, last_feed_at, last_rest_at, updated_at)
+                    VALUES (1, 0.25, 0.65, '', '', '', 0.0, 0.0, ?, ?)
+                    """,
+                    (now, now),
+                )
+                empty_snap = CommittedSnapshot(updated_at=now)
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO affect_state
+                    (id, state_version, last_committed_turn_seq, fast_tensions_json, slow_mood_json,
+                     open_loops_json, emotional_debt_json, allostatic_drive, stance_hint,
+                     other_intent_tom, committed_snapshot_json, updated_at)
+                    VALUES (1, 0, 0, '{}', '{}', '[]', '[]', '', '', '', ?, ?)
+                    """,
+                    (empty_snap.to_json(), now),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('schema_version', ?)",
+                    (str(SCHEMA_VERSION),),
+                )
+                if conn.in_transaction:
+                    conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    # ------------------------------------------------------------------
+    # Space Event & Item SSOT
+    # ------------------------------------------------------------------
+
+    def record_space_event(
+        self,
+        event: SpaceEvent,
+        *,
+        create_item: dict[str, Any] | None = None,
+        physiology_delta: dict[str, Any] | None = None,
+    ) -> tuple[bool, str]:
+        """Atomically persist a spatial event, consumption tracker, optional item, and relation counter."""
+        idem = event.idempotency_key or event.event_id
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                existing = conn.execute(
+                    "SELECT event_id FROM space_events WHERE idempotency_key = ?",
+                    (idem,),
+                ).fetchone()
+                if existing is not None:
+                    conn.execute("COMMIT;")
+                    return False, str(existing["event_id"])
+
+                conn.execute(
+                    """
+                    INSERT INTO space_events
+                    (event_id, ts, kind, actor_id, actor_name, source_umo, trust_tier,
+                     item_key, display_name, payload_json, idempotency_key)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        event.event_id,
+                        event.ts,
+                        event.kind,
+                        event.actor_id,
+                        event.actor_name,
+                        event.source_umo,
+                        event.trust_tier,
+                        event.item_key,
+                        event.display_name,
+                        json.dumps(event.payload, ensure_ascii=False),
+                        idem,
+                    ),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO event_consumption (event_id, status, seen_count)
+                    VALUES (?, 'unseen', 0)
+                    """,
+                    (event.event_id,),
+                )
+
+                if create_item is not None:
+                    item_id = str(create_item.get("item_id") or make_id("item"))
+                    props = dict(create_item.get("physical_props") or {})
+                    affordances = list(
+                        create_item.get("affordances")
+                        or ["inspect", "consume", "store", "leave_on_desk"]
+                    )
+                    location = str(create_item.get("location") or "desk")
+                    conn.execute(
+                        """
+                        INSERT INTO items_state
+                        (item_id, event_id, item_key, display_name, sender_id, sender_name,
+                         source_scope, received_at, physical_props_json, affordances_json,
+                         location, status, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unseen', ?)
+                        """,
+                        (
+                            item_id,
+                            event.event_id,
+                            event.item_key,
+                            event.display_name,
+                            event.actor_id,
+                            event.actor_name,
+                            event.source_umo,
+                            event.ts,
+                            json.dumps(props, ensure_ascii=False),
+                            json.dumps(affordances, ensure_ascii=False),
+                            location,
+                            event.ts,
+                        ),
+                    )
+
+                if physiology_delta:
+                    row = conn.execute(
+                        "SELECT * FROM state_physiology WHERE id = 1"
+                    ).fetchone()
+                    stomach = float(row["stomach_load"])
+                    hydration = float(row["hydration"])
+                    warmth = str(row["warmth_stimulus"])
+                    taste = str(row["taste_trace"])
+                    touch = str(row["touch_trace"])
+                    touch_exp = float(row["touch_expires_at"])
+                    last_feed = float(row["last_feed_at"])
+                    if "stomach_delta" in physiology_delta:
+                        stomach = max(
+                            0.0, min(1.0, stomach + float(physiology_delta["stomach_delta"]))
+                        )
+                        last_feed = event.ts
+                    if "hydration_delta" in physiology_delta:
+                        hydration = max(
+                            0.0,
+                            min(1.0, hydration + float(physiology_delta["hydration_delta"])),
+                        )
+                    if "warmth_stimulus" in physiology_delta:
+                        warmth = str(physiology_delta["warmth_stimulus"])
+                    if "taste_trace" in physiology_delta:
+                        taste = str(physiology_delta["taste_trace"])
+                    if "touch_trace" in physiology_delta:
+                        touch = str(physiology_delta["touch_trace"])
+                        ttl = float(physiology_delta.get("touch_ttl_sec", 900.0))
+                        touch_exp = event.ts + ttl
+                    conn.execute(
+                        """
+                        UPDATE state_physiology
+                        SET stomach_load=?, hydration=?, warmth_stimulus=?, taste_trace=?,
+                            touch_trace=?, touch_expires_at=?, last_feed_at=?, updated_at=?
+                        WHERE id = 1
+                        """,
+                        (
+                            stomach,
+                            hydration,
+                            warmth,
+                            taste,
+                            touch,
+                            touch_exp,
+                            last_feed,
+                            event.ts,
+                        ),
+                    )
+
+                if event.actor_id and event.trust_tier != "self":
+                    self._touch_relation_locked(
+                        conn,
+                        actor_id=event.actor_id,
+                        actor_name=event.actor_name,
+                        ts=event.ts,
+                        is_feed=(event.kind == "feed"),
+                    )
+
+                conn.execute("COMMIT;")
+                return True, event.event_id
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+
+    def _touch_relation_locked(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        actor_id: str,
+        actor_name: str,
+        ts: float,
+        is_feed: bool = False,
+    ) -> None:
+        row = conn.execute(
+            "SELECT * FROM relation_evidence WHERE actor_id = ?", (actor_id,)
+        ).fetchone()
+        if row is None:
+            conn.execute(
+                """
+                INSERT INTO relation_evidence
+                (actor_id, display_name, stage, affection_evidence, interact_count,
+                 feed_count, judged_count, aliases_json, category, attribution, last_seen_at, note)
+                VALUES (?, ?, ?, ?, ?, ?, 0, '[]', '人', '他', ?, '')
+                """,
+                (
+                    actor_id,
+                    actor_name or actor_id,
+                    "初见" if not is_feed else "相识",
+                    1 if is_feed else 0,
+                    1,
+                    1 if is_feed else 0,
+                    int(ts * 1000),
+                ),
+            )
+            return
+
+        aliases = json.loads(row["aliases_json"] or "[]")
+        cur_name = str(row["display_name"] or "")
+        if actor_name and actor_name != cur_name and actor_name not in aliases:
+            aliases.append(actor_name)
+        interact_cnt = int(row["interact_count"]) + 1
+        feed_cnt = int(row["feed_count"]) + (1 if is_feed else 0)
+        aff_ev = int(row["affection_evidence"]) + (1 if is_feed else 0)
+        stage = str(row["stage"])
+        if stage == "初见" and interact_cnt >= 3:
+            stage = "相识"
+        elif stage == "相识" and interact_cnt >= 10:
+            stage = "熟人"
+        conn.execute(
+            """
+            UPDATE relation_evidence
+            SET display_name=?, stage=?, affection_evidence=?, interact_count=?,
+                feed_count=?, aliases_json=?, last_seen_at=?
+            WHERE actor_id = ?
+            """,
+            (
+                actor_name or cur_name,
+                stage,
+                aff_ev,
+                interact_cnt,
+                feed_cnt,
+                json.dumps(aliases[-10:], ensure_ascii=False),
+                int(ts * 1000),
+                actor_id,
+            ),
+        )
+
+    def advance_time(self, now: float | None = None) -> dict[str, int]:
+        """Deterministic physical time decay for physiology and item thermal state."""
+        now = float(now if now is not None else time.time())
+        changed_items = 0
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                phys = conn.execute(
+                    "SELECT * FROM state_physiology WHERE id = 1"
+                ).fetchone()
+                if phys is not None:
+                    dt_hours = max(0.0, (now - float(phys["updated_at"])) / 3600.0)
+                    stomach = max(0.0, float(phys["stomach_load"]) - 0.12 * dt_hours)
+                    hydration = max(0.0, float(phys["hydration"]) - 0.10 * dt_hours)
+                    touch_trace = str(phys["touch_trace"])
+                    touch_exp = float(phys["touch_expires_at"])
+                    if touch_trace and touch_exp <= now:
+                        touch_trace = ""
+                    conn.execute(
+                        """
+                        UPDATE state_physiology
+                        SET stomach_load=?, hydration=?, touch_trace=?, updated_at=?
+                        WHERE id = 1
+                        """,
+                        (stomach, hydration, touch_trace, now),
+                    )
+
+                rows = conn.execute(
+                    "SELECT * FROM items_state WHERE status IN ('unseen', 'seen')"
+                ).fetchall()
+                for row in rows:
+                    props = json.loads(row["physical_props_json"] or "{}")
+                    age = max(0.0, now - float(row["received_at"]))
+                    temp = props.get("temp")
+                    new_temp = temp
+                    if temp in {"hot", "warm"}:
+                        if age >= 3600:
+                            new_temp = "cold"
+                        elif age >= 1200:
+                            new_temp = "warm"
+                        else:
+                            new_temp = "hot"
+                    freshness_hl = float(props.get("freshness_half_life_sec", 0) or 0)
+                    new_status = str(row["status"])
+                    if freshness_hl > 0 and age > freshness_hl * 6:
+                        new_status = "stale"
+                    if new_temp != temp or new_status != str(row["status"]):
+                        props["temp"] = new_temp
+                        conn.execute(
+                            """
+                            UPDATE items_state
+                            SET physical_props_json=?, status=?, updated_at=?
+                            WHERE item_id=?
+                            """,
+                            (
+                                json.dumps(props, ensure_ascii=False),
+                                new_status,
+                                now,
+                                row["item_id"],
+                            ),
+                        )
+                        if new_status == "stale":
+                            conn.execute(
+                                """
+                                UPDATE event_consumption
+                                SET status='expired'
+                                WHERE event_id=? AND status IN ('unseen', 'seen_in_prompt')
+                                """,
+                                (row["event_id"],),
+                            )
+                        changed_items += 1
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+        return {"changed_items": changed_items}
+
+    def mark_events_seen(self, event_ids: list[str], now: float | None = None) -> None:
+        if not event_ids:
+            return
+        now = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                for eid in event_ids:
+                    conn.execute(
+                        """
+                        UPDATE event_consumption
+                        SET seen_count = seen_count + 1,
+                            first_seen_at = COALESCE(first_seen_at, ?),
+                            last_seen_at = ?,
+                            status = CASE WHEN status = 'unseen' THEN 'seen_in_prompt' ELSE status END
+                        WHERE event_id = ?
+                        """,
+                        (now, now, eid),
+                    )
+                    conn.execute(
+                        """
+                        UPDATE items_state
+                        SET status = CASE WHEN status = 'unseen' THEN 'seen' ELSE status END,
+                            updated_at = ?
+                        WHERE event_id = ?
+                        """,
+                        (now, eid),
+                    )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+
+    def consume_event(
+        self,
+        event_id: str,
+        *,
+        action: str,
+        note: str = "",
+        new_location: str | None = None,
+        now: float | None = None,
+    ) -> bool:
+        now = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT event_id FROM event_consumption WHERE event_id = ?",
+                    (event_id,),
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK;")
+                    return False
+                conn.execute(
+                    """
+                    UPDATE event_consumption
+                    SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                    WHERE event_id=?
+                    """,
+                    (now, action, note, event_id),
+                )
+                loc = new_location or ("collection" if action in {"store", "collect"} else "archived")
+                conn.execute(
+                    """
+                    UPDATE items_state
+                    SET status='consumed', location=?, updated_at=?
+                    WHERE event_id=?
+                    """,
+                    (loc, now, event_id),
+                )
+                conn.execute("COMMIT;")
+                return True
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+
+    # ------------------------------------------------------------------
+    # Read Helpers for Projector & SpaceGM
+    # ------------------------------------------------------------------
+
+    def get_committed_snapshot(self) -> CommittedSnapshot:
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT committed_snapshot_json FROM affect_state WHERE id = 1"
+            ).fetchone()
+            if row is None:
+                return CommittedSnapshot()
+            return CommittedSnapshot.from_json(row["committed_snapshot_json"])
+
+    def get_physiology(self) -> PhysiologyState:
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute("SELECT * FROM state_physiology WHERE id = 1").fetchone()
+            if row is None:
+                return PhysiologyState()
+            return PhysiologyState(
+                stomach_load=float(row["stomach_load"]),
+                hydration=float(row["hydration"]),
+                warmth_stimulus=str(row["warmth_stimulus"]),
+                taste_trace=str(row["taste_trace"]),
+                touch_trace=str(row["touch_trace"]),
+                touch_expires_at=float(row["touch_expires_at"]),
+                last_feed_at=float(row["last_feed_at"]),
+                last_rest_at=float(row["last_rest_at"]),
+                updated_at=float(row["updated_at"]),
+            )
+
+    def get_active_items(self) -> list[ItemState]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT * FROM items_state
+                WHERE status IN ('unseen', 'seen')
+                ORDER BY received_at DESC
+                """
+            ).fetchall()
+            return [
+                ItemState(
+                    item_id=str(r["item_id"]),
+                    event_id=str(r["event_id"]),
+                    item_key=str(r["item_key"]),
+                    display_name=str(r["display_name"]),
+                    sender_id=str(r["sender_id"]),
+                    sender_name=str(r["sender_name"]),
+                    source_scope=str(r["source_scope"]),
+                    received_at=float(r["received_at"]),
+                    physical_props=json.loads(r["physical_props_json"] or "{}"),
+                    affordances=json.loads(r["affordances_json"] or "[]"),
+                    location=str(r["location"]),
+                    status=str(r["status"]),
+                    updated_at=float(r["updated_at"]),
+                )
+                for r in rows
+            ]
+
+    def get_unconsumed_events(self, limit: int = 30) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT e.*, c.status AS consumption_status, c.seen_count
+                FROM space_events e
+                JOIN event_consumption c ON e.event_id = c.event_id
+                WHERE c.status IN ('unseen', 'seen_in_prompt')
+                ORDER BY e.ts DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [
+                {
+                    "event_id": str(r["event_id"]),
+                    "ts": float(r["ts"]),
+                    "kind": str(r["kind"]),
+                    "actor_id": str(r["actor_id"]),
+                    "actor_name": str(r["actor_name"]),
+                    "source_umo": str(r["source_umo"]),
+                    "trust_tier": str(r["trust_tier"]),
+                    "item_key": str(r["item_key"]),
+                    "display_name": str(r["display_name"]),
+                    "payload": json.loads(r["payload_json"] or "{}"),
+                    "consumption_status": str(r["consumption_status"]),
+                    "seen_count": int(r["seen_count"]),
+                }
+                for r in rows
+            ]
+
+    def get_thought_pool(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT * FROM thought_pool
+                WHERE status = 'active'
+                ORDER BY updated_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_relation(self, actor_id: str) -> dict[str, Any] | None:
+        if not actor_id:
+            return None
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT * FROM relation_evidence WHERE actor_id = ?", (actor_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "actor_id": str(row["actor_id"]),
+                "display_name": str(row["display_name"]),
+                "stage": str(row["stage"]),
+                "affection_evidence": int(row["affection_evidence"]),
+                "interact_count": int(row["interact_count"]),
+                "feed_count": int(row["feed_count"]),
+                "judged_count": int(row["judged_count"]),
+                "aliases": json.loads(row["aliases_json"] or "[]"),
+                "category": str(row["category"]),
+                "attribution": str(row["attribution"]),
+                "last_seen_at": int(row["last_seen_at"]),
+                "note": str(row["note"]),
+            }
+
+    def get_all_relations(self) -> dict[str, dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                "SELECT * FROM relation_evidence ORDER BY last_seen_at DESC"
+            ).fetchall()
+            out: dict[str, dict[str, Any]] = {}
+            for row in rows:
+                out[str(row["actor_id"])] = {
+                    "阶段": str(row["stage"]),
+                    "好感": int(row["affection_evidence"]),
+                    "交互": int(row["interact_count"]),
+                    "投喂": int(row["feed_count"]),
+                    "判过": int(row["judged_count"]),
+                    "称呼": str(row["display_name"]),
+                    "别名": json.loads(row["aliases_json"] or "[]"),
+                    "类别": str(row["category"]),
+                    "归属": str(row["attribution"]),
+                    "上次": int(row["last_seen_at"]),
+                }
+            return out
+
+    # ------------------------------------------------------------------
+    # CAS State Commit & Runtime Meta
+    # ------------------------------------------------------------------
+
+    def commit_affect_cas(
+        self,
+        *,
+        run_id: str,
+        umo: str,
+        turn_seq: int,
+        base_state_version: int,
+        evidence_mode: str,
+        new_snapshot: CommittedSnapshot,
+        audit_payload: dict[str, Any],
+        max_stale_age_sec: float = 120.0,
+    ) -> tuple[bool, int, str]:
+        """Strictly ordered CAS commit for asynchronous post-turn updates."""
+        now = time.time()
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT state_version, last_committed_turn_seq, updated_at FROM affect_state WHERE id = 1"
+                ).fetchone()
+                cur_ver = int(row["state_version"])
+                last_seq = int(row["last_committed_turn_seq"])
+
+                reject_reason = ""
+                if turn_seq <= last_seq:
+                    reject_reason = f"stale_turn_seq:{turn_seq}<={last_seq}"
+                elif new_snapshot.updated_at and (now - new_snapshot.updated_at) > max_stale_age_sec:
+                    reject_reason = "expired_async_task"
+
+                if reject_reason:
+                    conn.execute(
+                        """
+                        INSERT INTO affect_audit
+                        (ts, run_id, umo, turn_seq, base_state_version, accepted, reject_reason, evidence_mode, payload_json)
+                        VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+                        """,
+                        (
+                            now,
+                            run_id,
+                            umo,
+                            turn_seq,
+                            base_state_version,
+                            reject_reason,
+                            evidence_mode,
+                            json.dumps(audit_payload, ensure_ascii=False),
+                        ),
+                    )
+                    conn.execute("COMMIT;")
+                    return False, cur_ver, reject_reason
+
+                next_ver = cur_ver + 1
+                new_snapshot.state_version = next_ver
+                new_snapshot.last_committed_turn_seq = turn_seq
+                new_snapshot.updated_at = now
+                conn.execute(
+                    """
+                    UPDATE affect_state
+                    SET state_version=?, last_committed_turn_seq=?, fast_tensions_json=?,
+                        slow_mood_json=?, open_loops_json=?, emotional_debt_json=?,
+                        allostatic_drive=?, stance_hint=?, other_intent_tom=?,
+                        committed_snapshot_json=?, updated_at=?
+                    WHERE id = 1
+                    """,
+                    (
+                        next_ver,
+                        turn_seq,
+                        json.dumps(new_snapshot.fast_tensions, ensure_ascii=False),
+                        json.dumps(new_snapshot.slow_mood, ensure_ascii=False),
+                        json.dumps(new_snapshot.open_loops, ensure_ascii=False),
+                        json.dumps(new_snapshot.emotional_debt, ensure_ascii=False),
+                        new_snapshot.allostatic_drive,
+                        new_snapshot.stance_hint,
+                        new_snapshot.other_intent_tom,
+                        new_snapshot.to_json(),
+                        now,
+                    ),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO affect_audit
+                    (ts, run_id, umo, turn_seq, base_state_version, accepted, reject_reason, evidence_mode, payload_json)
+                    VALUES (?, ?, ?, ?, ?, 1, '', ?, ?)
+                    """,
+                    (
+                        now,
+                        run_id,
+                        umo,
+                        turn_seq,
+                        base_state_version,
+                        evidence_mode,
+                        json.dumps(audit_payload, ensure_ascii=False),
+                    ),
+                )
+                conn.execute("COMMIT;")
+                return True, next_ver, ""
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+
+    def get_stats(self) -> dict[str, Any]:
+        with self._lock:
+            conn = self._connect()
+            ev_total = conn.execute("SELECT COUNT(*) FROM space_events").fetchone()[0]
+            unseen = conn.execute(
+                "SELECT COUNT(*) FROM event_consumption WHERE status = 'unseen'"
+            ).fetchone()[0]
+            seen_prompt = conn.execute(
+                "SELECT COUNT(*) FROM event_consumption WHERE status = 'seen_in_prompt'"
+            ).fetchone()[0]
+            items_active = conn.execute(
+                "SELECT COUNT(*) FROM items_state WHERE status IN ('unseen', 'seen')"
+            ).fetchone()[0]
+            rel_cnt = conn.execute("SELECT COUNT(*) FROM relation_evidence").fetchone()[0]
+            aff = conn.execute(
+                "SELECT state_version, last_committed_turn_seq, allostatic_drive FROM affect_state WHERE id = 1"
+            ).fetchone()
+            return {
+                "events_total": int(ev_total),
+                "events_unseen": int(unseen),
+                "events_seen_in_prompt": int(seen_prompt),
+                "items_active": int(items_active),
+                "relations_count": int(rel_cnt),
+                "state_version": int(aff["state_version"]) if aff else 0,
+                "last_committed_turn_seq": int(aff["last_committed_turn_seq"]) if aff else 0,
+                "allostatic_drive": str(aff["allostatic_drive"]) if aff else "",
+            }

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.db
+*.db-wal
+*.db-shm
+data/
+_fallback_data/
+dist/
+.pytest_cache/
+.venv/
+logs/
+*.bak*
+

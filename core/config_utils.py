@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+from typing import Any
+
+from .models import ExtractorHealth
+
+DEFAULTS: dict[str, Any] = {
+    "enable": True,
+    "inject_enabled": True,
+    "inject_minimal_when_neutral": False,
+    "space_root": r"D:\XingLan_Space",
+    "admin_qq": "2394211873",
+    "admin_umo": "napcat:FriendMessage:2394211873",
+    "max_inject_chars": 380,
+    "extraction_mode": "every_turn",
+    "extraction_every_n": 1,
+    "extractor_provider_id": "",
+    "nl_interaction_enabled": True,
+    "autonomous_enabled": False,
+    "autonomous_poll_minutes": 5,
+    "debug_log": True,
+}
+
+
+def cfg_get(config: Any, key: str, default: Any = None) -> Any:
+    fallback = DEFAULTS.get(key) if default is None else default
+    if config is None:
+        return fallback
+    if isinstance(config, dict):
+        return config.get(key, fallback)
+    getter = getattr(config, "get", None)
+    if callable(getter):
+        try:
+            return getter(key, fallback)
+        except TypeError:
+            pass
+    return getattr(config, key, fallback)
+
+
+def cfg_bool(config: Any, key: str, default: bool = False) -> bool:
+    val = cfg_get(config, key, default)
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        lower = val.strip().lower()
+        if lower in {"1", "true", "yes", "on", "是"}:
+            return True
+        if lower in {"0", "false", "no", "off", "否"}:
+            return False
+    return bool(val)
+
+
+def cfg_int(config: Any, key: str, default: int = 0) -> int:
+    val = cfg_get(config, key, default)
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def resolve_extractor_provider(context: Any, plugin_config: Any) -> ExtractorHealth:
+    """Self-check C2/C4 functional_provider_id availability with safe plugin fallback."""
+    explicit_id = str(cfg_get(plugin_config, "extractor_provider_id", "") or "").strip()
+
+    def _provider_exists(pid: str) -> bool:
+        if not pid or context is None:
+            return False
+        getter = getattr(context, "get_provider_by_id", None)
+        if callable(getter):
+            try:
+                return getter(pid) is not None
+            except Exception:
+                return False
+        return False
+
+    host_cfg: dict[str, Any] = {}
+    if context is not None and callable(getattr(context, "get_config", None)):
+        try:
+            raw_cfg = context.get_config() or {}
+            if isinstance(raw_cfg, dict):
+                host_cfg = raw_cfg.get("provider_settings", {}) or {}
+        except Exception:
+            host_cfg = {}
+
+    host_func_id = str(host_cfg.get("functional_provider_id", "") or "").strip()
+    raw_fallbacks = host_cfg.get("functional_fallback_provider_ids") or []
+    fallbacks = [str(x).strip() for x in raw_fallbacks if str(x).strip()]
+
+    if explicit_id:
+        if _provider_exists(explicit_id) or context is None:
+            return ExtractorHealth(
+                available=True,
+                source="plugin_config",
+                provider_id=explicit_id,
+                fallback_ids=[fb for fb in fallbacks if fb != explicit_id],
+            )
+        return ExtractorHealth(
+            available=False,
+            source="unavailable",
+            provider_id=explicit_id,
+            fallback_ids=fallbacks,
+            warning=f"插件配置的 extractor_provider_id={explicit_id!r} 在宿主中不存在",
+        )
+
+    if host_func_id:
+        if _provider_exists(host_func_id) or context is None:
+            return ExtractorHealth(
+                available=True,
+                source="host_functional_provider",
+                provider_id=host_func_id,
+                fallback_ids=[fb for fb in fallbacks if fb != host_func_id],
+            )
+        valid_fb = [fb for fb in fallbacks if _provider_exists(fb)]
+        if valid_fb:
+            return ExtractorHealth(
+                available=True,
+                source="host_functional_provider_fallback",
+                provider_id=valid_fb[0],
+                fallback_ids=valid_fb[1:],
+                warning=f"主 functional_provider_id={host_func_id!r} 未加载，回退到 {valid_fb[0]!r}",
+            )
+        return ExtractorHealth(
+            available=False,
+            source="unavailable",
+            provider_id=host_func_id,
+            fallback_ids=fallbacks,
+            warning=f"宿主 functional_provider_id={host_func_id!r} 及备选均不可用",
+        )
+
+    return ExtractorHealth(
+        available=False,
+        source="unavailable",
+        warning=(
+            "宿主 provider_settings 缺少 functional_provider_id（可能 C2/C4 补丁未应用），"
+            "且插件未设置 extractor_provider_id；辅助评估已自动降级为停用状态"
+        ),
+    )
