@@ -37,11 +37,16 @@
 
 ### 阻碍 7：`import astrbot` 在非宿主工作目录下自动生成默认 `data/` 污染源码树
 - **现象**：首次在插件仓库根运行 `tests/test_m0_offline.py`（其中 `test_07` 导入了 `astrbot.core.provider.entities`）后，AstrBot 引导逻辑自动在当前工作目录下生成了 `data/cmd_config.json`（空模板）与 `data/t2i_templates/`。
-- **解法**：① 在 `test_07` 导入 `astrbot` 模块前先 `os.chdir(tmp_dir)` 并在 `finally` 还原目录；② 在 `.gitignore` 加入 `data/` 与 `_fallback_data/`；③ 清理仓库中误入的自动生成 `data/` 并重置初始提交以保持仓库干净。
+- **解法**：① 将 `test_07` 整段包进 `os.chdir(tmp_dir)` 并在 `finally` 还原目录；② 在 `.gitignore` 加入 `data/` 与 `_fallback_data/`；③ 清理误入的自动生成 `data/` 并重置初始提交以保持仓库干净。
+
+### 阻碍 8：AstrBot 4.30.2 插件重载接口请求体字段名差异
+- **现象**：首次调用 `POST http://127.0.0.1:6185/api/v1/plugins/reload` 传入 `{"name": "astrbot_plugin_inner_habitat"}` 时返回 `HTTP 422`（`missing body.plugin_id`）。
+- **根因**：`dashboard/api/plugins.py:853` 的 `/plugins/reload` 路由绑定了 `PluginByIdRequest`，要求键名为 `plugin_id`；而同文件第 1103 行的 `/plugins/{plugin_id}/reload` 直接以路径参数接收插件名。
+- **解法**：改用 `POST http://127.0.0.1:6185/api/v1/plugins/astrbot_plugin_inner_habitat/reload`（请求体 `{}`），一次返回 `HTTP 200`（`{"status":"ok","message":"重载成功。"}`）。
 
 ---
 
-## 二、M0 测试与验证数据
+## 二、M0 测试与实机验证数据
 
 ### 2.1 离线单测与 AstrBot SDK / `cache_diag` 联合验证（2026-12-10）
 - **运行环境**：`C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Scripts/python.exe`（Python 3.12.13）
@@ -57,3 +62,13 @@
 ### 2.2 实机缓存基线记录（`D:\QQbot\data\cache_diag.jsonl`）
 M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage:751966140` 基线如下（供上线后对照）：
 - `sys_len = 16281`, `sys_h = "47f75026bef2"`, `break_in = "history"`（未破坏系统前缀缓存）。
+
+### 2.3 实机部署与 API 热加载实证（2026-12-10 01:22:37）
+- **部署路径**：`D:\QQbot\astrbot\data\plugins\astrbot_plugin_inner_habitat`（14 个运行文件，不含测试与 `.git`）
+- **热重载 API 回执**：`POST http://127.0.0.1:6185/api/v1/plugins/astrbot_plugin_inner_habitat/reload` → `HTTP 200`（`{"status":"ok","message":"重载成功。"}`）
+- **插件列表校验**：`GET /api/v1/plugins` 返回 `name="astrbot_plugin_inner_habitat"`、`version="0.1.0"`、`activated=true`、`failed=false`，全局 `ANY_FAILED_PLUGINS = []`。
+- **实机运行日志**（`D:\QQbot\astrbot\data\logs\astrbot.log:49817`）：
+  `[InnerHabitat] v0.1.0 就绪 | data=D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat | space=D:\XingLan_Space | extractor=starryapi_minimax/MiniMax-M3.1-Flash (host_functional_provider)`
+- **实机落盘产物核验**：
+  - `D:\XingLan_Space\GLANCE.md`（445 字节）、`生活\桌面.md`（300 字节）、`生活\身体与节律.json`（219 字节）与 `内景\{人.json, 念头池.md, 判断摘要.jsonl, 刻痕.jsonl}` 均已按规范落盘；既有 `README.md`、`请先读README`、`星澜_正式角色设定卡.md`、`data\`、`member_workspace\` 零改动；
+  - `D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat\habitat.db` 已以 SQLite WAL 模式创建成功（`-wal`/`-shm` 伴生文件就位）。
