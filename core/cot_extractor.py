@@ -1,0 +1,457 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import time
+from typing import Any
+
+from .models import AppraisalResult, ExtractorHealth, SalientConcern, TurnEvidence
+
+VALID_TARGETS = {"self", "other", "situation"}
+VALID_DIRECTIONS = {"approach", "guard", "withdraw", "curious", "care", "irritated"}
+VALID_PERSISTENCE = {"fleeting", "lingering", "deep"}
+VALID_OPEN_LOOP_OPS = {"none", "add", "resolve", "revise"}
+VALID_PREV_CHECKS = {"aligned", "mild_gap", "sharp_gap", "none"}
+
+FORBIDDEN_SCORE_KEYS = {
+    "happiness",
+    "affection",
+    "mood_score",
+    "emotion_score",
+    "valence",
+    "arousal",
+    "dominance",
+    "score",
+    "好感度",
+    "心情值",
+    "快乐度",
+}
+
+EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）的内省评估整理器。
+你的任务是从「本轮真实发生的对话」「她思考过程中的真实流露（若有）」以及「她最终说出口的话或选择沉默/调用工具的行为」中，提炼这一轮真正激活她的认知关切。
+
+【严格禁令】
+1. 绝对禁止输出任何情绪打分、好感度或数值（如 0.8、80 分、+2 等）。
+2. 抑制默认“老好人/迎合”偏差：不要强行把尖锐、敷衍、反讽或别扭解读为“开心/友好”。如果只是普通闲聊没有情绪波动，必须如实标 `is_emotionally_neutral: true` 并留空 `salient_concerns`。
+3. 只能提取当前真正显著的 1–3 个切面（不强行填满），且每一条都必须附带 `anchor`（直接指向本轮原话、CoT 片段或沉默/工具行为证据）。允许同时保留方向相反的关切（例如既 `approach` 又 `guard`），绝不替她中和成平静。
+4. 两步归因：先只根据本轮事件与思考证据判断张力，再参考来者与历史期待是否发生落差（`prev_check`）。
+
+【唯一输出格式：严格 JSON 对象，不要附加任何解释或 Markdown】
+{
+  "is_emotionally_neutral": false,
+  "salient_concerns": [
+    {
+      "target_ref": "other | self | situation",
+      "concern": "15-35字说明此刻真正牵动她的事或张力点",
+      "direction": "approach | guard | withdraw | curious | care | irritated",
+      "persistence": "fleeting | lingering | deep",
+      "anchor": "直接引自原话或CoT的简短证据（<=50字）"
+    }
+  ],
+  "other_intent_tom": "<=28字，二阶归因对方言外之意（无明显意图则空串）",
+  "stance_hint": "<=28字，下轮自然分寸提示如反讽防翻车提醒（无则空串，绝不编具体台词）",
+  "open_loop_action": {
+    "op": "none | add | resolve | revise",
+    "summary": "<=40字，新挂起/已完结/修订的未了事项或约定（op=none时为空串）"
+  },
+  "expectation_next": {
+    "expect": "<=30字，她此刻隐约预期对方或局势接下来会怎样（无则空串）",
+    "prev_check": "aligned | mild_gap | sharp_gap | none"
+  }
+}"""
+
+
+def _strip_json_fences(raw: str) -> str:
+    txt = (raw or "").strip()
+    m = re.search(r"```(?:json)?\s*(.*?)\s*```", txt, re.DOTALL | re.IGNORECASE)
+    if m:
+        txt = m.group(1).strip()
+    if not txt.startswith("{"):
+        start = txt.find("{")
+        end = txt.rfind("}")
+        if start >= 0 and end > start:
+            txt = txt[start : end + 1]
+    return txt
+
+
+def _clean_text(val: Any, max_len: int) -> str:
+    txt = re.sub(r"[\r\n\t]+", " ", str(val or "")).strip()
+    if len(txt) > max_len:
+        txt = txt[: max_len - 1] + "…"
+    return txt
+
+
+def _msg_role(msg: Any) -> str:
+    if isinstance(msg, dict):
+        return str(msg.get("role") or "")
+    return str(getattr(msg, "role", "") or "")
+
+
+def _msg_content(msg: Any) -> Any:
+    if isinstance(msg, dict):
+        return msg.get("content")
+    return getattr(msg, "content", None)
+
+
+def _msg_tool_calls(msg: Any) -> list[Any]:
+    if isinstance(msg, dict):
+        return list(msg.get("tool_calls") or [])
+    return list(getattr(msg, "tool_calls", None) or [])
+
+
+def _extract_part_think_and_text(content: Any) -> tuple[list[str], list[str]]:
+    thinks: list[str] = []
+    texts: list[str] = []
+    if isinstance(content, str):
+        if content.strip():
+            texts.append(content.strip())
+        return thinks, texts
+    if isinstance(content, list):
+        for part in content:
+            if isinstance(part, dict):
+                ptype = str(part.get("type") or "")
+                if ptype == "think":
+                    # Strictly require non-empty plaintext think; skip encrypted-only signatures
+                    th = part.get("think")
+                    if isinstance(th, str) and th.strip():
+                        thinks.append(th.strip())
+                elif ptype == "text":
+                    tx = part.get("text")
+                    if isinstance(tx, str) and tx.strip():
+                        texts.append(tx.strip())
+            else:
+                ptype = str(getattr(part, "type", "") or "")
+                if ptype == "think":
+                    th = getattr(part, "think", None)
+                    if isinstance(th, str) and th.strip():
+                        thinks.append(th.strip())
+                elif ptype == "text":
+                    tx = getattr(part, "text", None)
+                    if isinstance(tx, str) and tx.strip():
+                        texts.append(tx.strip())
+    return thinks, texts
+
+
+def _extract_tool_names(tool_calls: list[Any]) -> list[str]:
+    names: list[str] = []
+    for tc in tool_calls:
+        if isinstance(tc, dict):
+            fn = tc.get("function") or {}
+            name = fn.get("name") if isinstance(fn, dict) else tc.get("name")
+        else:
+            fn = getattr(tc, "function", None)
+            name = getattr(fn, "name", None) if fn is not None else getattr(tc, "name", None)
+        if name:
+            names.append(str(name))
+    return names
+
+
+def build_cot_window(full_cot: str, head_chars: int = 1200, tail_chars: int = 3200) -> str:
+    txt = full_cot.strip()
+    if len(txt) <= head_chars + tail_chars + 40:
+        return txt
+    return txt[:head_chars] + "\n...[中间略]...\n" + txt[-tail_chars:]
+
+
+def collect_turn_evidence(
+    *,
+    run_id: str,
+    umo: str,
+    turn_seq: int,
+    base_state_version: int,
+    actor_id: str,
+    actor_name: str,
+    is_group: bool,
+    user_text: str,
+    run_context: Any,
+    response: Any,
+    resp_cot_extra: str = "",
+    kept_silent: bool = False,
+    silent_reason: str = "",
+    start_msg_idx: int | None = None,
+) -> TurnEvidence:
+    """
+    Collect CoT & behavior evidence strictly from THIS turn's slice of run_context.messages.
+    Captures intermediate tool-call ThinkParts AND keep_silent reasoning before resp clearing.
+    """
+    messages = list(getattr(run_context, "messages", None) or [])
+    if start_msg_idx is not None and 0 <= start_msg_idx <= len(messages):
+        turn_msgs = messages[start_msg_idx:]
+    else:
+        # Fallback: slice from the last user message onward so prior turns are never re-parsed
+        last_user_idx = -1
+        for i in range(len(messages) - 1, -1, -1):
+            if _msg_role(messages[i]) == "user":
+                last_user_idx = i
+                break
+        turn_msgs = messages[last_user_idx + 1 :] if last_user_idx >= 0 else messages
+
+    thinks: list[str] = []
+    texts: list[str] = []
+    tools: list[str] = []
+
+    for msg in turn_msgs:
+        if _msg_role(msg) != "assistant":
+            continue
+        t_list, tx_list = _extract_part_think_and_text(_msg_content(msg))
+        thinks.extend(t_list)
+        texts.extend(tx_list)
+        tools.extend(_extract_tool_names(_msg_tool_calls(msg)))
+
+    # Supplement with on_llm_response captured reasoning_content or final response if not duplicated
+    for candidate in (
+        resp_cot_extra,
+        getattr(response, "reasoning_content", None) if response is not None else None,
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            c_clean = candidate.strip()
+            if not any(c_clean in existing or existing in c_clean for existing in thinks):
+                thinks.append(c_clean)
+
+    if not texts and response is not None and not kept_silent:
+        comp = getattr(response, "completion_text", None)
+        if isinstance(comp, str) and comp.strip():
+            texts.append(comp.strip())
+
+    full_cot = "\n---\n".join(thinks).strip()
+    cot_chars = len(full_cot)
+    cot_sha1 = hashlib.sha1(full_cot.encode("utf-8")).hexdigest()[:16] if full_cot else ""
+    cot_window = build_cot_window(full_cot) if full_cot else ""
+    evidence_mode = "cot" if cot_window else "overt_appraisal"
+
+    assistant_text = "\n".join(texts).strip()
+    if kept_silent and not assistant_text:
+        assistant_text = f"[选择沉默]{('：' + silent_reason) if silent_reason else ''}"
+
+    return TurnEvidence(
+        run_id=run_id,
+        umo=umo,
+        turn_seq=turn_seq,
+        base_state_version=base_state_version,
+        actor_id=actor_id,
+        actor_name=actor_name,
+        is_group=is_group,
+        user_text=_clean_text(user_text, 600),
+        cot_window_text=cot_window,
+        cot_sha1=cot_sha1,
+        cot_chars=cot_chars,
+        evidence_mode=evidence_mode,
+        assistant_text=_clean_text(assistant_text, 600),
+        tool_calls=tools[:12],
+        kept_silent=kept_silent,
+        silent_reason=_clean_text(silent_reason, 120),
+        run_end_reason=str(getattr(run_context, "run_end_reason", None) or "completed"),
+    )
+
+
+def validate_and_normalize_appraisal(raw_text: str) -> AppraisalResult:
+    """Strictly enforce non-numeric, anchored, anti-averaging appraisal output."""
+    cleaned = _strip_json_fences(raw_text)
+    try:
+        data = json.loads(cleaned)
+    except Exception as exc:
+        return AppraisalResult(valid=False, reject_reason=f"json_parse_error:{exc}")
+    if not isinstance(data, dict):
+        return AppraisalResult(valid=False, reject_reason="root_not_object")
+
+    # Reject forbidden numeric affect scoring keys anywhere at root or concern items
+    lowered_keys = {str(k).strip().lower() for k in data.keys()}
+    if lowered_keys & FORBIDDEN_SCORE_KEYS:
+        return AppraisalResult(
+            valid=False,
+            reject_reason=f"forbidden_numeric_keys:{sorted(lowered_keys & FORBIDDEN_SCORE_KEYS)}",
+        )
+
+    is_neutral = bool(data.get("is_emotionally_neutral", False))
+    raw_concerns = data.get("salient_concerns")
+    if raw_concerns is None:
+        raw_concerns = []
+    if not isinstance(raw_concerns, list):
+        return AppraisalResult(valid=False, reject_reason="salient_concerns_not_list")
+
+    concerns: list[SalientConcern] = []
+    for item in raw_concerns[:3]:
+        if not isinstance(item, dict):
+            continue
+        item_keys = {str(k).strip().lower() for k in item.keys()}
+        if item_keys & FORBIDDEN_SCORE_KEYS:
+            return AppraisalResult(valid=False, reject_reason="forbidden_numeric_in_concern")
+        target = str(item.get("target_ref") or "situation").strip().lower()
+        if target not in VALID_TARGETS:
+            target = "situation"
+        direction = str(item.get("direction") or "").strip().lower()
+        if direction not in VALID_DIRECTIONS:
+            continue
+        persistence = str(item.get("persistence") or "fleeting").strip().lower()
+        if persistence not in VALID_PERSISTENCE:
+            persistence = "fleeting"
+        concern_txt = _clean_text(item.get("concern"), 80)
+        anchor_txt = _clean_text(item.get("anchor"), 80)
+        # Self-rotation rule: without anchor/reason, discard!
+        if not concern_txt or not anchor_txt:
+            continue
+        concerns.append(
+            SalientConcern(
+                target_ref=target,
+                concern=concern_txt,
+                direction=direction,
+                persistence=persistence,
+                anchor=anchor_txt,
+            )
+        )
+
+    if is_neutral:
+        concerns = []
+    elif not concerns and raw_concerns:
+        return AppraisalResult(valid=False, reject_reason="all_concerns_failed_anchor_or_direction")
+
+    ol = data.get("open_loop_action") or {}
+    if not isinstance(ol, dict):
+        ol = {}
+    ol_op = str(ol.get("op") or "none").strip().lower()
+    if ol_op not in VALID_OPEN_LOOP_OPS:
+        ol_op = "none"
+    ol_sum = _clean_text(ol.get("summary"), 60) if ol_op != "none" else ""
+    if ol_op != "none" and not ol_sum:
+        ol_op = "none"
+
+    exp = data.get("expectation_next") or {}
+    if not isinstance(exp, dict):
+        exp = {}
+    prev_chk = str(exp.get("prev_check") or "none").strip().lower()
+    if prev_chk not in VALID_PREV_CHECKS:
+        prev_chk = "none"
+    exp_txt = _clean_text(exp.get("expect"), 60)
+
+    return AppraisalResult(
+        salient_concerns=concerns,
+        other_intent_tom=_clean_text(data.get("other_intent_tom"), 50),
+        stance_hint=_clean_text(data.get("stance_hint"), 50),
+        open_loop_action={"op": ol_op, "summary": ol_sum},
+        expectation_next={"expect": exp_txt, "prev_check": prev_chk},
+        is_emotionally_neutral=is_neutral or not concerns,
+        valid=True,
+    )
+
+
+class ExtractorCircuitBreaker:
+    """Trips after N consecutive extractor failures; recovers via half-open probe."""
+
+    def __init__(self, failure_threshold: int = 3, cooldown_sec: float = 600.0) -> None:
+        self.failure_threshold = max(1, failure_threshold)
+        self.cooldown_sec = max(30.0, cooldown_sec)
+        self.consecutive_failures = 0
+        self.open_until = 0.0
+        self.last_error = ""
+
+    def allow(self, now: float | None = None) -> bool:
+        now = float(now if now is not None else time.time())
+        if self.consecutive_failures < self.failure_threshold:
+            return True
+        return now >= self.open_until
+
+    def record_success(self) -> None:
+        self.consecutive_failures = 0
+        self.open_until = 0.0
+        self.last_error = ""
+
+    def record_failure(self, err: str, now: float | None = None) -> bool:
+        now = float(now if now is not None else time.time())
+        self.consecutive_failures += 1
+        self.last_error = err[:200]
+        if self.consecutive_failures >= self.failure_threshold:
+            self.open_until = now + self.cooldown_sec
+            return True
+        return False
+
+    def status_dict(self, now: float | None = None) -> dict[str, Any]:
+        now = float(now if now is not None else time.time())
+        is_open = self.consecutive_failures >= self.failure_threshold and now < self.open_until
+        return {
+            "open": is_open,
+            "consecutive_failures": self.consecutive_failures,
+            "remaining_cooldown_sec": max(0, int(self.open_until - now)) if is_open else 0,
+            "last_error": self.last_error,
+        }
+
+
+def build_extraction_prompt(
+    ev: TurnEvidence,
+    *,
+    prev_expectation: str = "",
+    relation_summary: str = "",
+    active_open_loops: list[str] | None = None,
+) -> str:
+    scene = "群聊" if ev.is_group else "私聊"
+    parts = [
+        f"【对话场域】{scene} | 对象：{ev.actor_name}（ID:{ev.actor_id}）",
+    ]
+    if relation_summary:
+        parts.append(f"【客观关系物证（仅第二阶段参考，不可先入为主）】{relation_summary}")
+    if prev_expectation:
+        parts.append(f"【上一轮预期】{prev_expectation}")
+    if active_open_loops:
+        parts.append(f"【当前挂着的未了事项】{'；'.join(active_open_loops[:3])}")
+    parts.append(f"【本轮对方原话】{ev.user_text or '（空）'}")
+    if ev.cot_window_text:
+        parts.append(f"【星澜本轮内部思考流（CoT 片段）】\n{ev.cot_window_text}")
+    else:
+        parts.append("【星澜本轮内部思考流】无可用结构化 CoT，请严格结合原话与行为迹象推断。")
+    if ev.tool_calls:
+        parts.append(f"【本轮调用工具】{', '.join(ev.tool_calls)}")
+    parts.append(f"【星澜本轮最终行为/回应】{ev.assistant_text or '（无正文）'}")
+    return "\n\n".join(parts)
+
+
+async def run_appraisal_extraction(
+    context: Any,
+    health: ExtractorHealth,
+    ev: TurnEvidence,
+    *,
+    prev_expectation: str = "",
+    relation_summary: str = "",
+    active_open_loops: list[str] | None = None,
+) -> AppraisalResult:
+    """Invoke auxiliary LLM with 1 retry on schema/validation failure."""
+    if not health.available or not health.provider_id:
+        return AppraisalResult(valid=False, reject_reason="extractor_unavailable")
+
+    prompt = build_extraction_prompt(
+        ev,
+        prev_expectation=prev_expectation,
+        relation_summary=relation_summary,
+        active_open_loops=active_open_loops,
+    )
+
+    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
+        context, "llm_generate", None
+    )
+    if not callable(llm_fn):
+        return AppraisalResult(valid=False, reject_reason="context_missing_llm_generate")
+
+    last_err = ""
+    cur_prompt = prompt
+    for attempt in range(2):
+        try:
+            resp = await llm_fn(
+                chat_provider_id=health.provider_id,
+                prompt=cur_prompt,
+                system_prompt=EXTRACTION_SYSTEM_PROMPT,
+                fallback_provider_ids=health.fallback_ids or None,
+            )
+            raw_txt = str(getattr(resp, "completion_text", "") or "")
+            parsed = validate_and_normalize_appraisal(raw_txt)
+            if parsed.valid:
+                return parsed
+            last_err = parsed.reject_reason
+            cur_prompt = (
+                prompt
+                + f"\n\n[校验纠偏：上一次输出未通过校验，原因：{last_err}。"
+                + "请严格输出合法 JSON，不含任何情绪打分键，且每条 salient_concerns 必须含非空 anchor。]"
+            )
+        except Exception as exc:  # noqa: BLE001
+            last_err = f"{type(exc).__name__}:{exc}"
+            if attempt == 0:
+                continue
+    return AppraisalResult(valid=False, reject_reason=last_err or "extraction_failed")

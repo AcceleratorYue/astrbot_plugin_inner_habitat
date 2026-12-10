@@ -642,9 +642,11 @@ class MemoryFieldStore:
             conn = self._connect()
             rows = conn.execute(
                 """
-                SELECT * FROM items_state
-                WHERE status IN ('unseen', 'seen')
-                ORDER BY received_at DESC
+                SELECT i.*, COALESCE(c.seen_count, 0) AS seen_count
+                FROM items_state i
+                LEFT JOIN event_consumption c ON i.event_id = c.event_id
+                WHERE i.status IN ('unseen', 'seen')
+                ORDER BY i.received_at DESC
                 """
             ).fetchall()
             return [
@@ -662,6 +664,7 @@ class MemoryFieldStore:
                     location=str(r["location"]),
                     status=str(r["status"]),
                     updated_at=float(r["updated_at"]),
+                    seen_count=int(r["seen_count"] or 0),
                 )
                 for r in rows
             ]
@@ -863,6 +866,159 @@ class MemoryFieldStore:
                 conn.execute("ROLLBACK;")
                 raise
 
+    def next_turn_seq(self) -> int:
+        """Persistently allocate a monotonically increasing turn_seq across restarts."""
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT value FROM runtime_meta WHERE key = 'turn_seq_counter'"
+                ).fetchone()
+                cur = int(row["value"]) if row is not None else 0
+                if cur == 0:
+                    st_row = conn.execute(
+                        "SELECT last_committed_turn_seq FROM affect_state WHERE id = 1"
+                    ).fetchone()
+                    if st_row is not None:
+                        cur = max(cur, int(st_row["last_committed_turn_seq"] or 0))
+                nxt = cur + 1
+                conn.execute(
+                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('turn_seq_counter', ?)",
+                    (str(nxt),),
+                )
+                conn.execute("COMMIT;")
+                return nxt
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def insert_affect_episode(
+        self,
+        *,
+        episode_id: str,
+        ts: float,
+        umo: str,
+        actor_id: str,
+        evidence_mode: str,
+        cot_sha1: str,
+        cot_chars: int,
+        salient_concerns: list[dict[str, Any]],
+        arousal_tier: str,
+        ape_level: str,
+        mention_policy: str,
+        anchors: list[str],
+        salience: float,
+    ) -> None:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO affect_episodes
+                    (episode_id, ts, umo, actor_id, evidence_mode, cot_sha1, cot_chars,
+                     salient_concerns_json, arousal_tier, ape_level, mention_policy,
+                     anchors_json, salience, last_accessed_at, archived)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                    """,
+                    (
+                        episode_id,
+                        ts,
+                        umo,
+                        actor_id,
+                        evidence_mode,
+                        cot_sha1,
+                        cot_chars,
+                        json.dumps(salient_concerns, ensure_ascii=False),
+                        arousal_tier,
+                        ape_level,
+                        mention_policy,
+                        json.dumps(anchors, ensure_ascii=False),
+                        salience,
+                        ts,
+                    ),
+                )
+                if actor_id:
+                    conn.execute(
+                        """
+                        UPDATE relation_evidence
+                        SET judged_count = judged_count + 1
+                        WHERE actor_id = ?
+                        """,
+                        (actor_id,),
+                    )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def touch_relation_on_chat(
+        self, *, actor_id: str, actor_name: str, ts: float | None = None
+    ) -> None:
+        if not actor_id:
+            return
+        ts = float(ts if ts is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                self._touch_relation_locked(
+                    conn, actor_id=actor_id, actor_name=actor_name, ts=ts, is_feed=False
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def reconsolidate_on_ape(self, *, actor_id: str, ts: float) -> int:
+        """Raise salience of recent matching episodes when a sharp prediction error occurs."""
+        if not actor_id:
+            return 0
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    """
+                    UPDATE affect_episodes
+                    SET salience = MIN(1.0, salience + 0.18),
+                        last_accessed_at = ?
+                    WHERE actor_id = ? AND archived = 0 AND ts >= ?
+                    """,
+                    (ts, actor_id, ts - 7 * 86400.0),
+                )
+                conn.execute("COMMIT;")
+                return int(cur.rowcount or 0)
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def get_evidence_mode_stats(self) -> dict[str, int]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT evidence_mode, accepted, COUNT(*) AS cnt
+                FROM affect_audit
+                GROUP BY evidence_mode, accepted
+                """
+            ).fetchall()
+            stats = {"cot_ok": 0, "overt_ok": 0, "rejected": 0}
+            for r in rows:
+                cnt = int(r["cnt"] or 0)
+                if not int(r["accepted"] or 0):
+                    stats["rejected"] += cnt
+                elif str(r["evidence_mode"]) == "cot":
+                    stats["cot_ok"] += cnt
+                else:
+                    stats["overt_ok"] += cnt
+            return stats
+
     def get_stats(self) -> dict[str, Any]:
         with self._lock:
             conn = self._connect()
@@ -877,16 +1033,22 @@ class MemoryFieldStore:
                 "SELECT COUNT(*) FROM items_state WHERE status IN ('unseen', 'seen')"
             ).fetchone()[0]
             rel_cnt = conn.execute("SELECT COUNT(*) FROM relation_evidence").fetchone()[0]
+            ep_cnt = conn.execute(
+                "SELECT COUNT(*) FROM affect_episodes WHERE archived = 0"
+            ).fetchone()[0]
             aff = conn.execute(
                 "SELECT state_version, last_committed_turn_seq, allostatic_drive FROM affect_state WHERE id = 1"
             ).fetchone()
+            ev_stats = self.get_evidence_mode_stats()
             return {
                 "events_total": int(ev_total),
                 "events_unseen": int(unseen),
                 "events_seen_in_prompt": int(seen_prompt),
                 "items_active": int(items_active),
                 "relations_count": int(rel_cnt),
+                "episodes_active": int(ep_cnt),
                 "state_version": int(aff["state_version"]) if aff else 0,
                 "last_committed_turn_seq": int(aff["last_committed_turn_seq"]) if aff else 0,
                 "allostatic_drive": str(aff["allostatic_drive"]) if aff else "",
+                **ev_stats,
             }

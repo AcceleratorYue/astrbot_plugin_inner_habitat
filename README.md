@@ -17,7 +17,7 @@
 
 ## 当前进度
 
-- **M0（当前 `0.1.0`）**：空间 SSOT、幂等衍生投影重建、`functional_provider_id` 自检、零缓存破坏临时注入与管理指令（`/habitat status|glance|rebuild|ab|test_event`）。
-- **M1（规划中）**：双轨 CoT 评估萃取器 + 非数值张力动力学 + 异步 CAS 提交。
+- **M0（`0.1.0` 已验证）**：空间 SSOT、幂等衍生投影重建、`functional_provider_id` 自检、零缓存破坏临时注入与管理指令（`/habitat status|glance|rebuild|ab|test_event`）。
+- **M1（当前 `0.2.0`）**：双轨 `ThinkPart.think` + 语境评估萃取器、非数值张力动力学与异稳态调节、异步 `turn_seq` CAS 提交、Digest-only 落盘与 `/habitat mood` 指令。
 - **M2（规划中）**：三通道空间交互 + 平台身份锚定两级漏斗自然语言动作解析 + LLM 工具。
 - **M3（规划中）**：独立 `autonomous_cid` 隔离 + `background_task` 自由自主环 + 只读跨窗回忆。

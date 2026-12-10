@@ -70,10 +70,30 @@ class Projector:
         *,
         max_chars: int = 380,
         inject_minimal_when_neutral: bool = False,
+        max_cross_group_seen: int = 3,
     ) -> None:
         self.store = store
         self.max_chars = max(160, int(max_chars))
         self.inject_minimal_when_neutral = bool(inject_minimal_when_neutral)
+        self.max_cross_group_seen = max(1, int(max_cross_group_seen))
+        self._last_advance_ts = 0.0
+
+    def _select_salient_items(
+        self, items: list[ItemState], *, current_umo: str, is_group: bool
+    ) -> list[ItemState]:
+        """Avoid repeating stale unconsumed items endlessly in unrelated group chats."""
+        selected: list[ItemState] = []
+        for it in items:
+            if it.status == "unseen":
+                selected.append(it)
+            elif not is_group or it.source_scope == current_umo:
+                if it.seen_count < self.max_cross_group_seen + 2:
+                    selected.append(it)
+            elif it.seen_count < self.max_cross_group_seen:
+                selected.append(it)
+            if len(selected) >= 2:
+                break
+        return selected
 
     def build_context_text(
         self,
@@ -81,29 +101,42 @@ class Projector:
         actor_id: str,
         actor_name: str,
         is_group: bool,
+        current_umo: str = "",
         now: float | None = None,
     ) -> tuple[str, list[str]]:
         now = float(now if now is not None else time.time())
+        if (now - self._last_advance_ts) >= 120.0:
+            self.store.advance_time(now)
+            self._last_advance_ts = now
+
         snap: CommittedSnapshot = self.store.get_committed_snapshot()
         phys = self.store.get_physiology()
-        items = self.store.get_active_items()
+        all_items = self.store.get_active_items()
+        salient_items = self._select_salient_items(
+            all_items, current_umo=current_umo, is_group=is_group
+        )
         rel = self.store.get_relation(actor_id)
 
-        surfaced_event_ids = [it.event_id for it in items[:2]]
+        surfaced_event_ids = [it.event_id for it in salient_items]
 
         mood_line = snap.mood_summary_text.strip()
         if not mood_line and snap.allostatic_drive:
             mood_line = snap.allostatic_drive.strip()
 
-        open_loops_txt = "；".join(
+        loop_items: list[str] = [
             _sanitize_untrusted(str(lp.get("summary") or ""), 45)
             for lp in (snap.open_loops or [])[:2]
             if str(lp.get("summary") or "").strip()
-        )
+        ]
+        for debt in (snap.emotional_debt or [])[:1]:
+            d_txt = _sanitize_untrusted(str(debt.get("summary") or ""), 45)
+            if d_txt and d_txt not in loop_items:
+                loop_items.append(d_txt)
+        open_loops_txt = "；".join(loop_items[:2])
 
         body_parts: list[str] = []
-        if items:
-            desk_txt = "、".join(_format_desk_item_cue(it, now) for it in items[:2])
+        if salient_items:
+            desk_txt = "、".join(_format_desk_item_cue(it, now) for it in salient_items)
             body_parts.append(f"桌边有{desk_txt}")
         body_parts.extend(phys.to_descriptive_cues(now)[:2])
         body_line = "；".join(body_parts)
@@ -135,8 +168,6 @@ class Projector:
             f"{INNER_HABITAT_MARKER}\n"
             "[内景与空间体感 · 仅作此刻内在感知，禁止念出系统词或数字]"
         )
-        # Priority order (bottom-up drop when exceeding max_chars):
-        # Always preserve mood, open_loops, and peer/stance last.
         optional_lines: list[tuple[str, str]] = []
         if mood_line:
             optional_lines.append(("core", f"· 心情余韵：{mood_line}"))
@@ -152,10 +183,8 @@ class Projector:
 
         rendered = _assemble(optional_lines)
         if len(rendered) > self.max_chars:
-            # 1) Drop trimmable body/desk lines first
             core_only = [e for e in optional_lines if e[0] == "core"]
             rendered = _assemble(core_only)
-            # 2) If still over max_chars, shorten each core line gracefully
             if len(rendered) > self.max_chars:
                 rendered = rendered[: self.max_chars - 1].rstrip() + "…"
 
@@ -168,6 +197,7 @@ class Projector:
         actor_id: str,
         actor_name: str,
         is_group: bool,
+        current_umo: str = "",
         now: float | None = None,
     ) -> list[str]:
         """Inject temp TextPart into req.extra_user_content_parts without touching system_prompt or contexts."""
@@ -176,6 +206,7 @@ class Projector:
             actor_id=actor_id,
             actor_name=actor_name,
             is_group=is_group,
+            current_umo=current_umo,
             now=now,
         )
         if not text:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-12-10)
+M1 双轨 CoT 评估、非数值动力学与异步 CAS 闭环上线。
+
+### 变更记录
+- 新增 `core/cot_extractor.py`：在 `on_agent_begin(100)` 标定本轮消息切片起点，在 `on_llm_response(120)` 抢先暂存 `reasoning_content`（早于 `suanle_bushuo(90)`），并在 `on_agent_done(-100)` 从 `run_context.messages` 本轮切片中采集明文 `ThinkPart.think`（跳过仅含 `encrypted` 密文块），形成 `cot` + `overt_appraisal` 双轨采集。
+- 新增基于 *AppraiSal* + *HitEmotion ToM* + *Gandhi/Tak* 去偏的评估萃取与校验器：强制非数值关切增量、出处锚点校验、禁止平均抵消张力、失败自动重试 1 次及 3 连败熔断器。
+- 新增 `core/affect_engine.py`：双时间尺度（快 EMA 2.5h + 慢动量滞回 18h）张力场、未了债务（16h）、*FadeMem* 冲突竞争、*APE* 预测误差再巩固与 *Caria & Pezzulo* 异稳态负反馈调节器（防止负向回声环失控）。
+- 完善 `core/memory_field.py`、`core/space_gm.py`、`core/projector.py` 与 `main.py`：持久化单调 `turn_seq` CAS 提交、Digest-only 落盘（`内景/判断摘要.jsonl` 绝不存裸 CoT）、跨群物件提示上限（`max_cross_group_seen=3`），并新增 `/habitat mood` 指令。
+- 补全 `tests/test_m1_offline.py` 7 项离线回归，与 M0 共 14 项全过。
+
 ## 0.1.0 (2026-12-10)
 M0 基础设施与零破坏注入底座上线。
 

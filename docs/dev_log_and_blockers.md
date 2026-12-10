@@ -44,9 +44,17 @@
 - **根因**：`dashboard/api/plugins.py:853` 的 `/plugins/reload` 路由绑定了 `PluginByIdRequest`，要求键名为 `plugin_id`；而同文件第 1103 行的 `/plugins/{plugin_id}/reload` 直接以路径参数接收插件名。
 - **解法**：改用 `POST http://127.0.0.1:6185/api/v1/plugins/astrbot_plugin_inner_habitat/reload`（请求体 `{}`），一次返回 `HTTP 200`（`{"status":"ok","message":"重载成功。"}`）。
 
+### 阻碍 9：M0 实机测试暴露跨群物件重复提示问题
+- **现象**：在 `10:49:54` 注入测试物件 `热白饭` 后，后续在无关群（`957302634`、`910170207`）与原群（`910878640`）连续 4 轮都触发 `surfaced=1`，导致 `seen_count` 升至 4。
+- **解法**：M1 在 `MemoryFieldStore.get_active_items()` 联表带出 `seen_count`，并在 `Projector` 加入 `max_cross_group_seen=3` 上限——同一未消费物件在无关群提示满 3 次后自动退出群聊提示，仍完整保留在 `桌面.md` 与 `GLANCE.md` 中；同时在 `Projector` 内接入 `advance_time()` 120s 惰性推进，保证冷热状态实时准确。
+
+### 阻碍 10：`run_context.messages` 含历史上下文，不能全量遍历提取 CoT
+- **源码核验**：`tool_loop_agent_runner.py:446` 初始化 `self.run_context.messages = messages` 时包含了历史会话及系统消息，而不仅限于本轮产物。
+- **解法**：在 `@filter.on_agent_begin(priority=100)` 记录 `len(run_context.messages)` 作为 `_habitat_msg_start_idx`（并保留“最后一条 `role=='user'` 之后”作为兜底切片），确保 `on_agent_done` 只提取**当前这一轮**的 `ThinkPart.think` 与工具动作。
+
 ---
 
-## 二、M0 测试与实机验证数据
+## 二、M0 实机测试与 M1 验证数据
 
 ### 2.1 离线单测与 AstrBot SDK / `cache_diag` 联合验证（2026-12-10）
 - **运行环境**：`C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Scripts/python.exe`（Python 3.12.13）
@@ -72,3 +80,34 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **实机落盘产物核验**：
   - `D:\XingLan_Space\GLANCE.md`（445 字节）、`生活\桌面.md`（300 字节）、`生活\身体与节律.json`（219 字节）与 `内景\{人.json, 念头池.md, 判断摘要.jsonl, 刻痕.jsonl}` 均已按规范落盘；既有 `README.md`、`请先读README`、`星澜_正式角色设定卡.md`、`data\`、`member_workspace\` 零改动；
   - `D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat\habitat.db` 已以 SQLite WAL 模式创建成功（`-wal`/`-shm` 伴生文件就位）。
+
+### 2.4 M0 实机 QQ 群聊实测留档（2026-12-10 10:48–10:58）
+- **指令实测**：
+  - `10:48:53` 管理员执行 `/habitat status`、`/habitat glance` 返回正常。
+  - `10:49:54` 管理员执行 `/habitat test_event 热白饭` → 落盘 `evt_20261210_104954_e396a0` 与 `item_20261210_104954_4cd671`，同步写入 `生活\信箱\`、`生活\物件\`、`生活\桌面.md`、`生活\时间线\2026-12.jsonl` 与 `内景\人.json`。
+- **对话感知与共存验证**：
+  - `10:52:43`（群 `910878640`）：`L-Ascorbic acid` 问“澜宝，有没有感觉自己有一些变化？” → 插件成功注入 `surfaced=1`，星澜自然回应：`“唔…… 总觉得周围变真切了些，桌边的白饭还热着呢~”`。
+  - `10:54:53`（群 `910878640`）：`@星澜 摸摸头~` → 插件与 `AstrNa`、`livingmemory`、`context_aware`、`reply_budget`、`attention_gate`、`smart_reply_tag`、`smart_segment` 全程无冲突共存，回复：`“唔…… 呆毛都要被揉乱了，不过再摸一下也不是不行~”`。
+- **前缀缓存零破坏实测（`D:\QQbot\data\cache_diag.jsonl`）**：
+  - `10:52:43`（群 `910878640`）：`sys_len=16281`, `sys_h=1a514ff963e0`, `extra_n=2`
+  - `10:54:53`（群 `910878640`）：`sys_len=16281`, `sys_h=1a514ff963e0`, `extra_n=2`, `common_prefix=16618`, `break_in="history"`（`system_prompt` 哈希与长度零漂移，未触发 `AstrNa` 迁移告警，全程 0 ERROR / 0 Traceback）。
+
+---
+
+## 三、M1 测试与实机部署数据（v0.2.0，2026-12-10 11:09）
+
+### 3.1 离线全量回归（`py_compile` + `test_m0_offline.py` + `test_m1_offline.py`）
+- **M0 7 项 + M1 7 项，共 14 项测试全部通过**（`test_m0_offline.py` `4.089s`，`test_m1_offline.py` `0.142s`）：
+  1. `test_01_turn_slicing_tool_thinkpart_and_encrypted_skip`：验证只切片当前轮 `run_context.messages`（不漏不重抽历史轮）、成功抓取工具中间轮及 `keep_silent` 沉默轮明文 `ThinkPart.think`，并严格跳过仅有 `encrypted` 密文的思考块。
+  2. `test_02_validator_rejects_numeric_and_missing_anchors`：验证拒绝任何数值打分键、丢弃无 `anchor` 切面、保留正负反向张力并存不平均。
+  3. `test_03_extractor_retry_and_circuit_breaker`：验证 JSON 校验失败自动重试 1 次成功、3 次连败触发熔断及冷却后半开恢复。
+  4. `test_04_dynamics_coexisting_tensions_and_allostasis`：验证矛盾张力渲染保留“拉扯”语义且无小数外泄；连续负向刺激触发 `allostatic_drive` 异稳态负反馈；`sharp_gap` 触发 `emotional_debt`。
+  5. `test_05_digest_only_and_persistent_turn_seq`：验证 `判断摘要.jsonl` 绝不落盘原始 CoT 字符串；`turn_seq` 跨数据库重连单调递增。
+  6. `test_06_cross_group_desk_item_seen_cap`：验证未消费物件跨群连续提示 3 次后退出无关群提示，仍保留在 `桌面.md`。
+  7. `test_07_hook_priority_sort_order`：按 `star_handler.py:26` 的 `-priority` 规则核验 3 组钩子排位准确无误。
+
+### 3.2 实机热重载校验（2026-12-10 11:09:40）
+- **热重载回执**：`POST /api/v1/plugins/astrbot_plugin_inner_habitat/reload` → `HTTP 200`（仅卸载重载本插件，未惊动其余 34 个插件与 NapCat 会话）。
+- **版本校验**：`GET /api/v1/plugins` → `version="0.2.0"`, `activated=true`, `failed=false`, `ANY_FAILED=[]`；`cmp main.py` 与开发库完全一致。
+- **日志确认**（`astrbot.log:56525`）：
+  `[InnerHabitat] v0.2.0 就绪 | data=D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat | space=D:\XingLan_Space | extractor=starryapi_minimax/MiniMax-M3.1-Flash (host_functional_provider)`

@@ -56,6 +56,7 @@ class ItemState:
     location: str  # desk | collection | archived
     status: str  # unseen | seen | consumed | stale
     updated_at: float
+    seen_count: int = 0
 
     def to_json_dict(self) -> dict[str, Any]:
         return {
@@ -128,6 +129,9 @@ class CommittedSnapshot:
     stance_hint: str = ""
     other_intent_tom: str = ""
     mood_summary_text: str = ""
+    last_expectation: str = ""
+    negative_streak_turns: int = 0
+    negative_streak_since: float = 0.0
     updated_at: float = 0.0
 
     @classmethod
@@ -148,6 +152,9 @@ class CommittedSnapshot:
             stance_hint=str(data.get("stance_hint") or ""),
             other_intent_tom=str(data.get("other_intent_tom") or ""),
             mood_summary_text=str(data.get("mood_summary_text") or ""),
+            last_expectation=str(data.get("last_expectation") or ""),
+            negative_streak_turns=int(data.get("negative_streak_turns", 0) or 0),
+            negative_streak_since=float(data.get("negative_streak_since", 0.0) or 0.0),
             updated_at=float(data.get("updated_at", 0.0) or 0.0),
         )
 
@@ -164,6 +171,9 @@ class CommittedSnapshot:
                 "stance_hint": self.stance_hint,
                 "other_intent_tom": self.other_intent_tom,
                 "mood_summary_text": self.mood_summary_text,
+                "last_expectation": self.last_expectation,
+                "negative_streak_turns": self.negative_streak_turns,
+                "negative_streak_since": self.negative_streak_since,
                 "updated_at": self.updated_at,
             },
             ensure_ascii=False,
@@ -177,3 +187,67 @@ class ExtractorHealth:
     provider_id: str = ""
     fallback_ids: list[str] = field(default_factory=list)
     warning: str = ""
+
+
+@dataclass(slots=True)
+class TurnEvidence:
+    run_id: str
+    umo: str
+    turn_seq: int
+    base_state_version: int
+    actor_id: str
+    actor_name: str
+    is_group: bool
+    user_text: str
+    cot_window_text: str
+    cot_sha1: str
+    cot_chars: int
+    evidence_mode: str  # cot | overt_appraisal
+    assistant_text: str
+    tool_calls: list[str] = field(default_factory=list)
+    kept_silent: bool = False
+    silent_reason: str = ""
+    run_end_reason: str = "completed"
+    created_at: float = field(default_factory=time.time)
+
+
+@dataclass(slots=True)
+class SalientConcern:
+    target_ref: str  # self | other | situation
+    concern: str
+    direction: str  # approach | guard | withdraw | curious | care | irritated
+    persistence: str  # fleeting | lingering | deep
+    anchor: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "target_ref": self.target_ref,
+            "concern": self.concern,
+            "direction": self.direction,
+            "persistence": self.persistence,
+            "anchor": self.anchor,
+        }
+
+
+@dataclass(slots=True)
+class AppraisalResult:
+    salient_concerns: list[SalientConcern] = field(default_factory=list)
+    other_intent_tom: str = ""
+    stance_hint: str = ""
+    open_loop_action: dict[str, str] = field(default_factory=lambda: {"op": "none", "summary": ""})
+    expectation_next: dict[str, str] = field(
+        default_factory=lambda: {"expect": "", "prev_check": "none"}
+    )
+    is_emotionally_neutral: bool = True
+    valid: bool = True
+    reject_reason: str = ""
+
+    def to_digest_dict(self) -> dict[str, Any]:
+        return {
+            "salient_concerns": [c.to_dict() for c in self.salient_concerns],
+            "other_intent_tom": self.other_intent_tom,
+            "stance_hint": self.stance_hint,
+            "open_loop_action": self.open_loop_action,
+            "expectation_next": self.expectation_next,
+            "is_emotionally_neutral": self.is_emotionally_neutral,
+        }

@@ -6,7 +6,7 @@ desc: >-
   以 SQLite 事件账本为唯一事实源、工作区文件为可重建衍生投影，
   通过临时上下文块（mark_as_temp）注入非数值体感，不改写 system_prompt，
   并与现有记忆/门控/防泄露插件正交协同。
-version: 0.1.0
+version: 0.2.0
 author: AcceleratorYue
 repo: https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat
 social_link: https://github.com/AcceleratorYue

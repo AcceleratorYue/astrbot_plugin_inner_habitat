@@ -136,6 +136,18 @@ class SpaceGM:
                 fh.write(line)
         return month_file
 
+    def append_judge_digest(self, record: dict[str, Any]) -> Path:
+        """Append digest-only appraisal record (NO raw CoT text) to 内景/判断摘要.jsonl."""
+        self.ensure_dirs_and_agent_files()
+        safe_rec = dict(record)
+        safe_rec.pop("cot_window_text", None)
+        safe_rec.pop("raw_cot", None)
+        line = json.dumps(safe_rec, ensure_ascii=False) + "\n"
+        with self._io_lock:
+            with self.judge_digest_file.open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write(line)
+        return self.judge_digest_file
+
     def record_external_event(
         self,
         event: SpaceEvent,
