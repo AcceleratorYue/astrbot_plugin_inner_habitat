@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 (2026-12-10)
+新增 AstrBot `v4.30+` 原生扩展 WebUI 控制台、完整运行手册与规范化仓库整理。
+
+### 变更记录
+- **AstrBot 4.30+ 扩展 WebUI（`views/habitatConsole/` + `plugin_api/web_api.py`）**：
+  - 在 `metadata.yaml` 声明 `views: habitatConsole`（`target: plugin_page`），采用 `views/` 规范目录与 `window.AstrBotPluginView` Bridge SDK，自动继承宿主亮暗主题变量。
+  - 基于 `astrbot.api.web` 注册 `overview / space / evaluations / relations / action` 5 组后端接口（并在 `terminate()` 卸载清理防僵尸路由），支持总览内景、桌面物件调试、CoT/语境评估账本、人物物证、时间线审计与开关/唤醒操作。
+- **文档与仓库整理**：新增完整运维与用户手册 `docs/operations_manual.md`，规范化重构 `README.md` 并附完整文档导航链接。
+- 新增 `tests/test_webui_offline.py`，校验证件 `ViewSpec` 模型校验、`HabitatWebApi` 5 组路由与操作、前端 JS 语法（`node --check`）。
+
 ## 0.4.0 (2026-12-10)
 M3 隔离会话自由自主环与技术防洪保护上线（M0–M3 完整闭环）。
 

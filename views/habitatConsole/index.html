@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>星澜内景与空间台 · InnerHabitat</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-badge" aria-hidden="true">✦</div>
+          <div class="brand-meta">
+            <strong>InnerHabitat</strong>
+            <small>星澜内景与虚拟空间</small>
+          </div>
+        </div>
+
+        <nav class="nav" id="nav" aria-label="功能导航">
+          <button class="nav-item active" data-tab="overview" type="button">总览与内景</button>
+          <button class="nav-item" data-tab="space" type="button">桌面与生活空间</button>
+          <button class="nav-item" data-tab="evaluations" type="button">双轨评估与CoT</button>
+          <button class="nav-item" data-tab="relations" type="button">人物物证档案</button>
+          <button class="nav-item" data-tab="timeline" type="button">时间线流水</button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="status-row">
+            <span class="dot" id="health-dot"></span>
+            <span id="version-badge">v—</span>
+          </div>
+          <div class="muted-path" id="space-root-label">—</div>
+          <div class="muted-path" id="extractor-label">—</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <h1 id="page-title">总览与内景</h1>
+            <p id="page-subtitle">CoT 显著关切张力、异稳态节律、物理空间与实时控制</p>
+          </div>
+          <div class="top-actions">
+            <span class="pill" id="sync-pill">连接中…</span>
+            <button class="btn ghost" id="btn-refresh" type="button">刷新</button>
+            <button class="btn ghost" id="btn-rebuild" type="button">重建投影</button>
+            <button class="btn primary" id="btn-wake" type="button">手动唤醒自主回合</button>
+          </div>
+        </header>
+
+        <div class="toast" id="toast" role="status" hidden></div>
+
+        <section class="tab-panel active" id="tab-overview"></section>
+        <section class="tab-panel" id="tab-space"></section>
+        <section class="tab-panel" id="tab-evaluations"></section>
+        <section class="tab-panel" id="tab-relations"></section>
+        <section class="tab-panel" id="tab-timeline"></section>
+      </main>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>

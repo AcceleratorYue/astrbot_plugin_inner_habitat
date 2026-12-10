@@ -159,3 +159,20 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **实机日志**（`astrbot.log:57199`）：
   `[InnerHabitat] v0.4.0 就绪 | data=D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat | space=D:\XingLan_Space | extractor=starryapi_minimax/MiniMax-M3.1-Flash (host_functional_provider) | auto=False`
 - **默认安全策略**：M3 自主环默认开关保持 `auto=False`，可通过 `/habitat wake` 单次安全验证或 `/habitat auto on` 开启全自动内生时钟节律。
+
+---
+
+## 六、AstrBot 4.30+ WebUI 控制台与手册规范化（v0.5.0，2026-12-10）
+
+### 6.1 遵循的 AstrBot 4.30.2 Plugin View 最新标准
+- **目录与元数据**：在 `metadata.yaml` 中按 `ViewSpec`（`core/message/interactive_ui.py:25`）声明 `views: [{name: habitatConsole, title: "星澜内景与空间台", target: "plugin_page"}]`（`target="plugin_page"` 禁止声明 `actions`，走插件自建 Web API）；前端资源放置于 4.30.2 优先目录 `views/habitatConsole/`。
+- **前端桥接与主题自适应**：通过 `PluginPageService.process_plugin_page_html()` 自动注入 `/api/plugin/page/bridge-sdk.js`，前端调用 `window.AstrBotPluginView.ready()` 与 `onContext()` 自动继承宿主亮暗主题变量（`--astrbot-color-*`）。
+- **后端 Web API**：采用 `astrbot.api.web`（`json_response` / `error_response` / `request`）通过 `context.register_web_api()` 注册 5 组 `/astrbot_plugin_inner_habitat/{overview,space,evaluations,relations,action}` 路由，并在 `terminate()` 卸载清理，避免热重载留下僵尸路由。
+
+### 6.2 WebUI 离线测试与真机 HTTP 全链路验收
+- **离线测试**（`tests/test_webui_offline.py` `3/3 OK`，全库 `26/26 OK`）：`ViewSpec.model_validate` 校验通过、5 组 Web API 注册/反注册与投喂/消费/开关行为全过、`node --check views/habitatConsole/app.js` 零语法错误。
+- **真机 HTTP 验收（`http://127.0.0.1:6185`，2026-12-10 11:53）**：
+  - `POST /api/v1/plugins/astrbot_plugin_inner_habitat/reload` → `HTTP 200`；`GET /api/v1/plugins` → `version="0.5.0"`, `views=[{name: "habitatConsole", title: "星澜内景与空间台"}]`。
+  - `GET /api/v1/plugins/astrbot_plugin_inner_habitat/views/habitatConsole` → 返回带 `asset_token` 的 `content_path`。
+  - `index.html` → `HTTP 200 (text/html; charset=utf-8, HAS_BRIDGE=True)`；`app.js` → `HTTP 200 (text/javascript; charset=utf-8, 19562B)`；`styles.css` → `HTTP 200 (text/css; charset=utf-8, 8048B)`。
+  - `/plugins/extensions/astrbot_plugin_inner_habitat/{overview,space,evaluations,relations}` 全部返回 `HTTP 200 status=ok` 与真实实时数据（累计 `state_version=6`, `cot_ok=4`, `overt_ok=2`, `cas_rejected=1`）。

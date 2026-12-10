@@ -1,0 +1,140 @@
+# `astrbot_plugin_inner_habitat` 完整运行与运维手册
+
+- **适用版本**：`v0.5.0`（AstrBot `>= 4.30.0`）
+- **开发仓库**：`C:\Users\23942\OneDrive\Desktop\QQbot\plugins\astrbot_plugin_inner_habitat`
+- **运行部署路径**：`D:\QQbot\astrbot\data\plugins\astrbot_plugin_inner_habitat`
+- **空间根目录**：`D:\XingLan_Space`
+- **SQLite 数据库**：`D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat\habitat.db`
+
+---
+
+## 一、环境前置与安装部署
+
+### 1. 宿主前置要求
+- **AstrBot 版本**：`>= 4.30.2`（需完整具备 `TextPart.mark_as_temp()`、`run_context.messages`、`AgentWakeupEvent` 与 `PluginPageService` `views/` 支撑）。
+- **辅助评估模型**：插件优先复用宿主 `provider_settings.functional_provider_id`（本机为 `starryapi_minimax/MiniMax-M3.1-Flash` 及备选链）。若未配置或升级丢失相关补丁，请在插件配置项填写 `extractor_provider_id`；二者均缺失时，插件自动降级为“仅记录空间物理事件、停用辅助模型评估”而不影响主聊天。
+- **工作区补丁（C14）**：本机已完成 `D:\XingLan_Space` 根映射（管理员私聊落根，群与非管理员私聊落 `member_workspace/`）。
+
+### 2. 部署与热更新步骤
+```bash
+PY="C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Scripts/python.exe"
+SRC="/c/Users/23942/OneDrive/Desktop/QQbot/plugins/astrbot_plugin_inner_habitat"
+DST="/d/QQbot/astrbot/data/plugins/astrbot_plugin_inner_habitat"
+
+# 1. 编译与全套离线回归
+cd "$SRC" && "$PY" -m py_compile main.py core/*.py tools/*.py plugin_api/*.py
+for t in tests/test_m*.py tests/test_webui_offline.py; do "$PY" "$t"; done
+
+# 2. 同步运行文件（不拷贝 .git / tests / data）
+mkdir -p "$DST/core" "$DST/tools" "$DST/plugin_api" "$DST/views/habitatConsole"
+for f in main.py metadata.yaml _conf_schema.json requirements.txt README.md CHANGELOG.md LICENSE; do cp "$SRC/$f" "$DST/$f"; done
+cp "$SRC"/core/*.py "$DST/core/"
+cp "$SRC"/tools/*.py "$DST/tools/"
+cp "$SRC"/plugin_api/*.py "$DST/plugin_api/"
+cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
+```
+随后在 AstrBot WebUI「插件管理」点击重载，或通过 `POST http://127.0.0.1:6185/api/v1/plugins/astrbot_plugin_inner_habitat/reload` 热加载（**注意**：不要调用 `/api/v1/plugins/reload` 传 `{"name":...}`，该接口要求 `plugin_id` 键）。
+
+---
+
+## 二、空间目录与三层数据所有权（重要）
+
+插件落户于 `D:\XingLan_Space`，严格遵守以下三层边界，**绝不覆盖星澜自有创作和既有工作区数据**：
+
+| 层级 | 目录 / 文件 | 所有权与维护规则 |
+|---|---|---|
+| **层 1：唯一事实源（SSOT）** | `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`<br>`D:\XingLan_Space\生活\时间线\YYYY-MM.jsonl` | 数据库以 SQLite WAL 模式事务写入；`.jsonl` 为纯追加（append-only），严禁人为直接编辑消费态。 |
+| **层 2：幂等衍生投影（可删重建）** | `GLANCE.md`（≤800 字总览）<br>`生活\桌面.md`、`生活\身体与节律.json`<br>`生活\信箱\*.md`、`生活\物件\*.json`<br>`内景\人.json`、`内景\念头池.md` | 完全由 SSOT 派生。即使误删整批层 2 文件，在 QQ 执行 `/habitat rebuild` 或在 WebUI 点击「重建投影」即可 100% 恢复。 |
+| **层 3：星澜自主主权区（永不覆盖）** | `EXTRA_PROMPT.md`（AstrBot 原生读入）<br>`skills\<名>\SKILL.md`（AstrBot 原生加载）<br>`生活\日记\YYYY-MM-DD.md`<br>`内景\刻痕.jsonl`、`内景\判断摘要.jsonl` | 插件只在缺失时建立空文件或按工具指令追加行，**永远不会覆盖**已有内容。既有 `data/`、`scripts/`、`outputs/`、`member_workspace/` 零触碰。 |
+
+---
+
+## 三、完整配置说明（`_conf_schema.json`）
+
+可在 AstrBot WebUI 插件设置页可视化修改：
+
+| 配置项 | 默认值 | 说明与调优建议 |
+|---|---|---|
+| `enable` | `true` | 插件总开关；关闭后所有钩子、注入、时钟均静默放行。 |
+| `inject_enabled` | `true` | A/B 对照开关；关闭时仅记录事件与评估，不向主模型注入 `<inner_habitat_context>`。可用 `/habitat ab on|off` 热切。 |
+| `inject_minimal_when_neutral` | `false` | 中性平稳且桌面为空时是否注入极简占位；日常建议 `false` 省 token，测缓存一致性时可开 `true`。 |
+| `space_root` | `D:\XingLan_Space` | 空间根目录，需与 AstrBot C14 工作区根一致。 |
+| `admin_qq` / `admin_umo` | `2394211873`<br>`napcat:FriendMessage:2394211873` | 管理员鉴权与自主回合独立会话归属的 UMO（映射至 `D:\XingLan_Space` 根）。 |
+| `max_inject_chars` | `380` | 每轮临时注入上限字数；超出先裁物理细项，永远保留心情余韵、未了挂念与分寸提示。 |
+| `extraction_mode` | `every_turn` | `every_turn`（每轮）/ `every_n_turns`（每 N 轮）/ `significant_only`（仅含 CoT/沉默/工具或长句时评估）。 |
+| `extraction_every_n` | `1` | `every_n_turns` 模式下的步长。 |
+| `extractor_provider_id` | `""` | 留空自动复用宿主 `functional_provider_id`；升级丢失 C2/C4 时可手填备用 Provider ID。 |
+| `nl_interaction_enabled` | `true` | 开启群聊/私聊自然语言投喂与动作解析（L1 本地预筛 + L2 四否决确认）。 |
+| `nl_cooldown_seconds` | `60` | 同一普通成员触发空间互动的冷却秒数（管理员不受限）。 |
+| `nl_group_hourly_limit` | `30` | 单群每小时自然语言/快捷空间互动上限（防刷技术护栏）。 |
+| `nl_confidence_threshold` | `0.80` | L2 动作确认最低置信度门槛。 |
+| `bot_names` | `["星澜", "澜澜"]` | 群聊中自然语言动作指向识别呼唤名。 |
+| `autonomous_enabled` | `false` | M3 自由自主生活环定时轮询开关（可用 `/habitat auto on|off` 热切）。 |
+| `autonomous_poll_minutes` | `5` | 后台时钟检查物理解衰与内生冲动的周期（分钟）。 |
+| `autonomous_min_interval_minutes` | `20` | 两次自动唤醒间的最小技术防抖间隔（分钟）。 |
+| `autonomous_idle_guard_seconds` | `60` | 管理员刚发完消息多少秒内不抢跑自主回合（防锁竞争）。 |
+| `autonomous_max_turns_per_cid` | `40` | 单个隔离自主会话轮数上限，达到后自动轮转至新 `autonomous_cid`。 |
+| `debug_log` | `true` | 输出评估提交、NL 落盘与注入摘要日志。 |
+
+---
+
+## 四、指令与交互协议速查
+
+### 1. 管理员管控指令（`/` 开头）
+- `/habitat status`：查看插件版本、开关、辅助模型状态、熔断器、双轨 `cot / overt / cas_rejected` 统计与当前 `state_version`。
+- `/habitat mood`：查看当前非数值化心境余韵、活跃关切切面、未了挂念、当前会话 ToM/分寸与异稳态调节状态。
+- `/habitat glance`：查看 `D:\XingLan_Space\GLANCE.md` 实时缩略总览。
+- `/habitat rebuild`：从 SQLite SSOT 立即重建全部衍生投影文件。
+- `/habitat ab on|off`：在线切换临时体感注入（A/B 对照）。
+- `/habitat auto on|off`：在线启停 M3 自由自主生活环。
+- `/habitat wake`：手动触发一次隔离会话 `background_task` 自主生活回合（不设强制发言，由她自由选择整理空间或跨窗说话）。
+- `/habitat test_event [物品名]`：写入一条可控物理投喂测试事件并刷新投影。
+- `/mail_item <JSON>`（或 `%寄 <JSON>`）：管理员结构化投寄包裹（兼容物品草案格式，自动剥离预设情绪台词，只留物理特征与可供性）。
+
+### 2. 群友/日常快捷指令（`%` 开头，不吞无关 `%` 命令）
+- `%喂 <物品名>`：向桌面递上食物/饮品（先放桌边，**不会直接篡改饱腹感**，等她自己 `eat`/`drink` 后才变化）。
+- `%递 <物品名>`：递交小物或摆件。
+- `%摸头 [附言]`：发起即时轻触互动（生成短时有效 `touch_trace` 体感）。
+- `%送信 <内容>`：往 `生活/信箱/` 留一封便条。
+- `%空间` / `%桌面`：查看当前桌面上摆着的东西与客观躯体节律。
+
+### 3. 自然语言隐式互动（无需记忆指令）
+- **触发方式**：在私聊直接表达，或在群聊中 `@星澜` / 提及 `星澜`、`澜澜` / 使用 `*动作*` 戏谑体表达具体的给予、投喂、放桌、摸头、留纸条动作（如 `“@星澜 给你带了盒草莓大福，放桌角啦”`）。
+- **防误触机制**：
+  1. 自动剥离 `Reply` 引用消息与 `@其他人` 发言（群友转述昨天喂饭、或者对别人说的话一律忽略）；
+  2. 跳过长段技术讨论、代码块、URL 与纯疑问句；
+  3. L2 语义器要求同时通过 `非转述`、`非假冒指令越权`、`确实面向星澜`、`置信度 >= 0.80` 才落入空间；
+  4. 与主回复同时触发时短等最多 `800ms`，L2 落地后当轮立即可见。
+
+### 4. 星澜自主工具（LLM Tools）
+- `space_interact(action, target_event_id, note)`：`eat / drink / store / discard / inspect`，带动作觉察校验；`eat/drink` 时才真实更新饱腹度与水分。
+- `space_write_trace(content, trace_type, source_ref, scope_tag)`：`diary` 写入今日生活日记；`scar` 强制携带 `source_ref` 与域标签（`#群:xxx` / `#全局`）写入 `刻痕.jsonl`。
+- `inner_thought_manage(op, content, urge_reason, thought_id)`：管理 `念头池`。
+- `recall_peer_context(target_query, limit)`：只读检索 `relation_evidence` 及 `livingmemory.db`（严格按 `mode=ro` 与群/私聊作用域隐私隔离）。
+
+---
+
+## 五、可视化前端 WebUI 控制台（「星澜内景与空间台」）
+
+本插件严格遵循 **AstrBot `v4.30+` Plugin View 规范**构建前端扩展页：
+- **入口位置**：打开 AstrBot WebUI（默认 `http://127.0.0.1:6185`）→ 进入「插件管理」→ 找到 **内生情感与虚拟生活空间** → 打开「**星澜内景与空间台**」（源码位于 `views/habitatConsole/`，通过 `window.AstrBotPluginView` Bridge 与 `context.register_web_api` 通信，自动跟随 Dashboard 亮暗主题）。
+- **五个功能视图**：
+  1. **总览与内景**：实时展示非数值心境底色、快变关切张力条、未了挂念与情绪余波、异稳态触发状态、`GLANCE.md` 实时内容，并提供 A/B 开关、NL 解析开关、自主环开关、投喂测试表单与一键重建/手动唤醒按钮。
+  2. **桌面与生活空间**：查看当前桌面物件冷热状态、交互计数与可选动作（支持直接在控制台模拟吃掉/收藏/清理调试）、念头池、自写技能列表、带源刻痕与生活日记。
+  3. **双轨评估与 CoT**：实时查看 `cot / overt_appraisal / cas_rejected` 命中统计、最近 `判断摘要.jsonl` 明细、`session_peer_context` 多群分寸隔离快照及 `affect_audit` CAS 并发提交流水。
+  4. **人物物证档案**：查看 `人.json` 同步的阶段、交互次数、投喂次数、评估轮次与别名列表。
+  5. **时间线流水**：按时间倒序审计本月 `生活/时间线/YYYY-MM.jsonl` 物理事件账本。
+
+---
+
+## 六、日常验收、排障与安全回滚
+
+### 1. 常用验证方式
+- **核对前缀缓存零破坏**：检查 `D:\QQbot\data\cache_diag.jsonl` 中同群前后请求，`sys_len` 与 `sys_h` 应始终恒定，`break_in` 不应因本插件变为 `"system"`。
+- **核对双轨 CoT 捕获**：查看 `D:\QQbot\astrbot\data\logs\astrbot.log` 中的 `[InnerHabitat] 评估提交成功`，观测 `mode=cot` 与 `mode=overt_appraisal` 的实际比例；核对 `D:\XingLan_Space\内景\判断摘要.jsonl` 中只含 `cot_sha1` 与短锚点，绝无完整裸 CoT 落盘。
+- **核对自主环隔离**：发送 `/habitat wake` 后查看 `/habitat status` 中的 `隔离自主CID`，确认管理员私聊当前对话历史丝毫未混入自主独白。
+
+### 2. 常见故障与处置
+- **辅助评估报不可用**：确认 `cmd_config.json` 中 `provider_sources` 与 `functional_provider_id` 可达，或在插件配置页指定 `extractor_provider_id`；连续 3 次解析/调用失败时熔断器自动打开冷却 10 分钟后半开恢复。
+- **桌面物件卡住或衍生文件被误改**：删除或忽视错误投影后执行 `/habitat rebuild` 即可由 `habitat.db` 无损重建。
+- **紧急停用与回滚**：在 WebUI 关闭 `inject_enabled` 或总开关 `enable`；卸载或停用插件会立刻反注册全部路由与定时任务，不破坏 `D:\XingLan_Space` 既有文件，也不改动 AstrBot 核心或 `livingmemory` 数据库。

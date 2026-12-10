@@ -33,10 +33,11 @@ from .core.nl_interaction import (
 )
 from .core.projector import Projector
 from .core.space_gm import SpaceGM
+from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 LOG = "[InnerHabitat]"
 
 
@@ -63,6 +64,8 @@ class InnerHabitatPlugin(Star):
         self._tools_svc: SpaceToolsService | None = None
         self._rate_limiter: InteractionRateLimiter | None = None
         self._autonomous: AutonomousController | None = None
+        self._web_api: HabitatWebApi | None = None
+        self._version = VERSION
         self._extractor_health: ExtractorHealth | None = None
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
         self._data_dir: Path | None = None
@@ -77,6 +80,9 @@ class InnerHabitatPlugin(Star):
     async def initialize(self) -> None:
         self._shutting_down = False
         self._ensure_ready()
+        if self._web_api is None:
+            self._web_api = HabitatWebApi(self, PLUGIN_NAME)
+        self._web_api.register()
         if self._autonomous is not None:
             self._autonomous.start_clock()
         if self._extractor_health is not None:
@@ -96,6 +102,8 @@ class InnerHabitatPlugin(Star):
 
     async def terminate(self) -> None:
         self._shutting_down = True
+        if self._web_api is not None:
+            self._web_api.unregister()
         if self._autonomous is not None:
             await self._autonomous.stop_clock()
         pending = list(self._bg_tasks)
