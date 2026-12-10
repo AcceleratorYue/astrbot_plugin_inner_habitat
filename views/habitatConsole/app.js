@@ -5,10 +5,10 @@
 
   const TAB_META = {
     overview: ["总览与内景", "CoT 显著关切张力、异稳态节律、物理空间与实时控制"],
-    space: ["桌面与生活空间", "生活空间物件、未处理信箱、日记、刻痕、做梦记录与念头池"],
-    evaluations: ["双轨评估与 CoT", "ThinkPart / 语境双轨评估摘要、CAS 并发审计与多群分寸隔离"],
-    relations: ["人物物证档案", "人.json 客观交互次数与关系阶段（只作物证，不作行为硬阈值）"],
-    timeline: ["时间线流水", "生活/时间线/YYYY-MM.jsonl 不可变事件流水"],
+    space: ["桌面与生活空间", "分版块浏览空间物件、日记本、夜间做梦重评与带源刻痕"],
+    evaluations: ["双轨评估与 CoT", "分页查看评估摘要、多群分寸隔离与 CAS 并发审计"],
+    relations: ["人物物证档案", "人.json 客观交互次数与关系阶段（支持检索与分页）"],
+    timeline: ["时间线流水", "按月与事件类型分页检索生活时间线账本"],
   };
 
   const DIR_ZH = {
@@ -23,10 +23,27 @@
 
   const state = {
     activeTab: "overview",
+    spaceSubTab: "desk", // desk | diaries | dreams | scars
+    evalSubTab: "digests", // digests | peers | audits
     overview: null,
     space: null,
     evaluations: null,
     relations: null,
+    query: {
+      item_page: 1,
+      diary_page: 1,
+      dream_page: 1,
+      scar_page: 1,
+      timeline_month: "",
+      timeline_kind: "all",
+      timeline_page: 1,
+      digest_page: 1,
+      digest_mode: "all",
+      peer_page: 1,
+      audit_page: 1,
+      rel_query: "",
+      rel_page: 1,
+    },
   };
 
   function $(id) {
@@ -54,12 +71,12 @@
     }, 4500);
   }
 
-  async function apiGet(endpoint) {
+  async function apiGet(endpoint, params = {}) {
     const bridge = getBridge();
     if (!bridge || typeof bridge.apiGet !== "function") {
       throw new Error("AstrBot Plugin Bridge 未就绪");
     }
-    const res = await bridge.apiGet(endpoint);
+    const res = await bridge.apiGet(endpoint, params);
     if (res && res.status === "error") {
       throw new Error(res.message || "请求失败");
     }
@@ -78,6 +95,33 @@
     return res;
   }
 
+  function pagerHtml(key, pg, label = "条") {
+    const page = Number(pg?.page || 1);
+    const pages = Math.max(1, Number(pg?.pages || 1));
+    const total = Number(pg?.total || 0);
+    return `
+      <div class="pager">
+        <span>共 <strong>${esc(total)}</strong> ${esc(label)} · 第 <strong>${esc(page)}</strong> / ${esc(pages)} 页</span>
+        <div class="pager-btns">
+          <button class="btn small" data-pager="${esc(key)}" data-go="1" ${page <= 1 ? "disabled" : ""}>首页</button>
+          <button class="btn small" data-pager="${esc(key)}" data-go="${page - 1}" ${page <= 1 ? "disabled" : ""}>上一页</button>
+          <button class="btn small" data-pager="${esc(key)}" data-go="${page + 1}" ${page >= pages ? "disabled" : ""}>下一页</button>
+          <button class="btn small" data-pager="${esc(key)}" data-go="${pages}" ${page >= pages ? "disabled" : ""}>末页</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function wirePagers(container, onJump) {
+    container.querySelectorAll("[data-pager]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-pager");
+        const target = Number(btn.getAttribute("data-go") || 1);
+        onJump(key, target);
+      });
+    });
+  }
+
   async function runAction(payload) {
     try {
       const res = await apiPost("action", payload);
@@ -86,6 +130,50 @@
     } catch (err) {
       showToast(err.message || String(err), true);
     }
+  }
+
+  async function fetchSpace() {
+    const q = state.query;
+    state.space = await apiGet("space", {
+      item_page: q.item_page,
+      item_size: 6,
+      diary_page: q.diary_page,
+      diary_size: 3,
+      dream_page: q.dream_page,
+      dream_size: 3,
+      scar_page: q.scar_page,
+      scar_size: 8,
+      timeline_month: q.timeline_month,
+      timeline_kind: q.timeline_kind,
+      timeline_page: q.timeline_page,
+      timeline_size: 15,
+    });
+    renderSpace();
+    renderTimeline();
+  }
+
+  async function fetchEvaluations() {
+    const q = state.query;
+    state.evaluations = await apiGet("evaluations", {
+      digest_page: q.digest_page,
+      digest_size: 8,
+      digest_mode: q.digest_mode,
+      peer_page: q.peer_page,
+      peer_size: 10,
+      audit_page: q.audit_page,
+      audit_size: 12,
+    });
+    renderEvaluations();
+  }
+
+  async function fetchRelations() {
+    const q = state.query;
+    state.relations = await apiGet("relations", {
+      q: q.rel_query,
+      page: q.rel_page,
+      page_size: 12,
+    });
+    renderRelations();
   }
 
   function renderOverview() {
@@ -99,6 +187,7 @@
     const ext = ov.extractor || {};
     const brk = ext.breaker || {};
     const phys = ov.physiology || {};
+    const circ = ov.circadian || {};
 
     const fastBars = (aff.fast_tensions || [])
       .map((t) => {
@@ -133,7 +222,6 @@
       .map((c) => `<span class="tag">${esc(c)}</span>`)
       .join("") || '<span class="stat-sub">当前躯体平稳，无特殊生理刺激</span>';
 
-    const circ = ov.circadian || {};
     const quietList = (ov.quiet_sessions || [])
       .map((q) => {
         const badge = q.admin_exempt
@@ -172,58 +260,68 @@
       <div class="card">
         <h2><span>此刻内景底色</span><span class="tag">${esc(ov.now_str)}</span></h2>
         <div class="mood-banner">${esc(aff.mood_summary_text || "此刻心绪平稳，暂未累积明显波澜。")}</div>
-        ${aff.allostatic_drive ? `<div class="list-item"><strong>主动推断调节策略 [${esc(aff.allostatic_policy || "")}]：</strong>${esc(aff.allostatic_drive)}</div>` : ""}
+        ${aff.allostatic_drive ? `<div class="list-item" style="margin-bottom:8px;"><strong>主动推断调节策略 [${esc(aff.allostatic_policy || "")}]：</strong>${esc(aff.allostatic_drive)}</div>` : ""}
         <div class="stat-sub">慢心境底色：${slowTags || "<span>中性平稳</span>"} ｜ 客观身体体感：${physCues} ｜ 生物钟：${esc(circ.description || "—")}</div>
       </div>
 
       <div class="grid-2">
         <div class="card">
-          <h2><span>快变显著关切张力（不平均消融）</span></h2>
-          ${fastBars || '<div class="stat-sub">当前无高于阈值的快变关切。</div>'}
+          <h2><span>快变显著关切张力（独立滑动）</span><span class="tag">${(aff.fast_tensions || []).length} 条</span></h2>
+          <div class="scroll-pane">
+            ${fastBars || '<div class="stat-sub">当前无高于阈值的快变关切。</div>'}
+          </div>
         </div>
 
         <div class="card">
-          <h2><span>未了挂念与情绪余波</span></h2>
-          ${loopHtml || '<div class="stat-sub">暂无挂在心上的未了事项。</div>'}
-          ${debtHtml ? `<h3 style="margin-top:12px;">预期落差余波</h3>${debtHtml}` : ""}
+          <h2><span>未了挂念与情绪余波（独立滑动）</span><span class="tag">${(aff.open_loops || []).length} + ${(aff.emotional_debt || []).length}</span></h2>
+          <div class="scroll-pane">
+            ${loopHtml || '<div class="stat-sub">暂无挂在心上的未了事项。</div>'}
+            ${debtHtml ? `<h3 style="margin-top:10px;">预期落差余波</h3>${debtHtml}` : ""}
+          </div>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="card">
           <h2><span>运行开关与控制台</span></h2>
-          <div class="switch-row">
-            <div><strong>临时体感注入 (A/B)</strong><div class="stat-sub">经 extra_user_content_parts + mark_as_temp() 注入，不动 system_prompt</div></div>
-            <button class="btn small ${sw.inject_enabled ? "primary" : ""}" data-toggle="inject_enabled" data-next="${!sw.inject_enabled}">${sw.inject_enabled ? "已开启" : "已关闭"}</button>
-          </div>
-          <div class="switch-row">
-            <div><strong>自然语言空间动作解析 (M2)</strong><div class="stat-sub">L1 本地过滤 + L2 轻量模型四否决门控</div></div>
-            <button class="btn small ${sw.nl_interaction_enabled ? "primary" : ""}" data-toggle="nl_interaction_enabled" data-next="${!sw.nl_interaction_enabled}">${sw.nl_interaction_enabled ? "已开启" : "已关闭"}</button>
-          </div>
-          <div class="switch-row">
-            <div><strong>自由自主生活环 (M3)</strong><div class="stat-sub">独立会话 background_task · CID=${esc(ov.autonomous_cid ? ov.autonomous_cid.slice(0, 10) + "…" : "待首次唤醒创建")}</div></div>
-            <button class="btn small ${sw.autonomous_enabled ? "primary" : ""}" data-toggle="autonomous_enabled" data-next="${!sw.autonomous_enabled}">${sw.autonomous_enabled ? "已开启" : "已关闭"}</button>
-          </div>
-          <div style="margin-top:12px;" class="form-inline">
-            <input type="text" id="test-feed-name" value="热腾腾的白米饭" placeholder="输入测试投喂物件名" />
-            <select id="test-feed-temp">
-              <option value="hot">热着 (hot)</option>
-              <option value="warm">温温的 (warm)</option>
-              <option value="cold">凉的 (cold)</option>
-            </select>
-            <button class="btn small primary" id="btn-test-feed" type="button">投喂到空间测试</button>
+          <div class="scroll-pane">
+            <div class="switch-row">
+              <div><strong>临时体感注入 (A/B)</strong><div class="stat-sub">经 extra_user_content_parts + mark_as_temp() 注入，不动 system_prompt</div></div>
+              <button class="btn small ${sw.inject_enabled ? "primary" : ""}" data-toggle="inject_enabled" data-next="${!sw.inject_enabled}">${sw.inject_enabled ? "已开启" : "已关闭"}</button>
+            </div>
+            <div class="switch-row">
+              <div><strong>自然语言空间动作解析 (M2)</strong><div class="stat-sub">L1 本地过滤 + L2 轻量模型四否决门控</div></div>
+              <button class="btn small ${sw.nl_interaction_enabled ? "primary" : ""}" data-toggle="nl_interaction_enabled" data-next="${!sw.nl_interaction_enabled}">${sw.nl_interaction_enabled ? "已开启" : "已关闭"}</button>
+            </div>
+            <div class="switch-row">
+              <div><strong>自由自主生活环 (M3)</strong><div class="stat-sub">独立会话 background_task · CID=${esc(ov.autonomous_cid ? ov.autonomous_cid.slice(0, 10) + "…" : "待首次唤醒创建")}</div></div>
+              <button class="btn small ${sw.autonomous_enabled ? "primary" : ""}" data-toggle="autonomous_enabled" data-next="${!sw.autonomous_enabled}">${sw.autonomous_enabled ? "已开启" : "已关闭"}</button>
+            </div>
+            <div style="margin-top:10px;" class="form-inline">
+              <input type="text" id="test-feed-name" value="热腾腾的白米饭" placeholder="输入测试投喂物件名" />
+              <select id="test-feed-temp">
+                <option value="hot">热着 (hot)</option>
+                <option value="warm">温温的 (warm)</option>
+                <option value="cold">凉的 (cold)</option>
+              </select>
+              <button class="btn small primary" id="btn-test-feed" type="button">投喂到空间测试</button>
+            </div>
           </div>
         </div>
 
         <div class="card">
           <h2><span>GLANCE.md 实时总览</span></h2>
-          <pre class="pre-box">${esc(ov.glance_md || "暂无 GLANCE.md")}</pre>
+          <div class="scroll-pane">
+            <pre class="pre-box">${esc(ov.glance_md || "暂无 GLANCE.md")}</pre>
+          </div>
         </div>
       </div>
 
       <div class="card">
         <h2><span>分群/分用户精准静默门控实时判定 (quiet_hours 耦合)</span><span class="tag">上次做梦：${esc(circ.last_dream_date || "尚未记录")}</span></h2>
-        ${quietList || '<div class="stat-sub">暂无会话判定数据</div>'}
+        <div class="scroll-pane">
+          ${quietList || '<div class="stat-sub">暂无会话判定数据</div>'}
+        </div>
       </div>
     `;
 
@@ -253,74 +351,109 @@
     const sp = state.space;
     const panel = $("tab-space");
     if (!sp || !panel) return;
+    const pg = sp.pagination || {};
+    const sub = state.spaceSubTab;
 
-    const itemsHtml = (sp.items || [])
-      .map(
-        (it) => `
-        <div class="list-item">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong>${esc(it.display_name)}</strong>
-            <div>
-              <span class="tag">${esc((it.physical_props || {}).temp || "常温")}</span>
-              <span class="tag">${esc(it.status)} · seen=${esc(it.seen_count)}</span>
+    let bodyHtml = "";
+    if (sub === "desk") {
+      const itemsHtml = (sp.items || [])
+        .map(
+          (it) => `
+          <div class="list-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>${esc(it.display_name)}</strong>
+              <div>
+                <span class="tag">${esc((it.physical_props || {}).temp || "常温")}</span>
+                <span class="tag">${esc(it.status)} · seen=${esc(it.seen_count)}</span>
+              </div>
+            </div>
+            <div class="stat-sub">来自 ${esc(it.sender_name)} (${esc(it.sender_id)}) · ${esc(it.age)} · 可选：${esc((it.affordances || []).join(", "))}</div>
+            <div style="margin-top:8px;" class="form-inline">
+              <button class="btn small" data-consume="${esc(it.event_id)}" data-act="eat">模拟吃掉</button>
+              <button class="btn small" data-consume="${esc(it.event_id)}" data-act="store">收进收藏</button>
+              <button class="btn small" data-consume="${esc(it.event_id)}" data-act="discard">清理</button>
             </div>
           </div>
-          <div class="stat-sub">来自 ${esc(it.sender_name)} (${esc(it.sender_id)}) · ${esc(it.age)} · 可选：${esc((it.affordances || []).join(", "))}</div>
-          <div style="margin-top:8px;" class="form-inline">
-            <button class="btn small" data-consume="${esc(it.event_id)}" data-act="eat">模拟吃掉</button>
-            <button class="btn small" data-consume="${esc(it.event_id)}" data-act="store">收进收藏</button>
-            <button class="btn small" data-consume="${esc(it.event_id)}" data-act="discard">清理</button>
+        `
+        )
+        .join("");
+
+      const thoughtsHtml = (sp.thoughts || [])
+        .map((t) => `<div class="list-item"><strong>${esc(t.content)}</strong><div class="stat-sub">${esc(t.urge_reason)} · ${esc(t.age)} · ${esc(t.thought_id)}</div></div>`)
+        .join("");
+      const skillTags = (sp.skills || []).map((s) => `<span class="tag">${esc(s)}</span>`).join("") || '<span class="stat-sub">暂未在 skills/ 自写技能</span>';
+
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="card">
+            <h2><span>桌面活跃物件</span><span class="tag">${esc((pg.items || {}).total ?? (sp.items || []).length)} 件</span></h2>
+            <div class="scroll-pane-lg">
+              ${itemsHtml || '<div class="stat-sub">桌面上当前空空的，还没有待处置物件。</div>'}
+            </div>
+            ${pagerHtml("items", pg.items, "件物件")}
+          </div>
+          <div class="card">
+            <h2><span>隐性念头池 & 自写技能</span><span class="tag">${(sp.thoughts || []).length} 条</span></h2>
+            <div style="margin-bottom:10px;">自写技能：${skillTags}</div>
+            <div class="scroll-pane-lg">
+              ${thoughtsHtml || '<div class="stat-sub">念头池当前为空。</div>'}
+            </div>
           </div>
         </div>
-      `
-      )
-      .join("");
-
-    const thoughtsHtml = (sp.thoughts || [])
-      .map((t) => `<div class="list-item"><strong>${esc(t.content)}</strong><div class="stat-sub">${esc(t.urge_reason)} · ${esc(t.age)} · ${esc(t.thought_id)}</div></div>`)
-      .join("");
-
-    const scarsHtml = (sp.scars || [])
-      .map((s) => `<div class="list-item"><span class="tag">${esc(s.scope || "#全局")}</span><span class="tag">${esc(s.level || "直接")}</span>${esc(s.text)}<div class="stat-sub">出处：${esc(s.src)} · ${esc(s.date || "")}</div></div>`)
-      .join("");
-
-    const diariesHtml = (sp.diaries || [])
-      .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
-      .join("");
-
-    const dreamsHtml = (sp.dreams || [])
-      .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
-      .join("");
-
-    const skillTags = (sp.skills || []).map((s) => `<span class="tag">${esc(s)}</span>`).join("") || '<span class="stat-sub">星澜暂未在 skills/ 自写技能</span>';
+      `;
+    } else if (sub === "diaries") {
+      const diariesHtml = (sp.diaries || [])
+        .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
+        .join("");
+      bodyHtml = `
+        <div class="card">
+          <h2><span>生活日记 (生活/日记/)</span><span class="tag">第 ${esc((pg.diaries || {}).page || 1)} / ${esc((pg.diaries || {}).pages || 1)} 页</span></h2>
+          <div class="scroll-pane-lg">${diariesHtml || '<div class="stat-sub">尚未写下自主日记。</div>'}</div>
+          ${pagerHtml("diaries", pg.diaries, "篇日记")}
+        </div>
+      `;
+    } else if (sub === "dreams") {
+      const dreamsHtml = (sp.dreams || [])
+        .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
+        .join("");
+      bodyHtml = `
+        <div class="card">
+          <h2><span>夜间做梦与重评记录 (生活/做梦/)</span><span class="tag">第 ${esc((pg.dreams || {}).page || 1)} / ${esc((pg.dreams || {}).pages || 1)} 页</span></h2>
+          <div class="scroll-pane-lg">${dreamsHtml || '<div class="stat-sub">暂无做梦整理记录（可在夜间宵禁期自动运行或点击右上角“做梦与记忆整理”触发）。</div>'}</div>
+          ${pagerHtml("dreams", pg.dreams, "篇梦境")}
+        </div>
+      `;
+    } else {
+      const scarsHtml = (sp.scars || [])
+        .map((s) => `<div class="list-item"><span class="tag">${esc(s.scope || "#全局")}</span><span class="tag">${esc(s.level || "直接")}</span>${esc(s.text)}<div class="stat-sub">出处：${esc(s.src)} · ${esc(s.date || "")}</div></div>`)
+        .join("");
+      bodyHtml = `
+        <div class="card">
+          <h2><span>带源刻痕 (内景/刻痕.jsonl)</span><span class="tag">共 ${esc((pg.scars || {}).total || 0)} 条</span></h2>
+          <div class="scroll-pane-lg">${scarsHtml || '<div class="stat-sub">暂无刻痕记录。</div>'}</div>
+          ${pagerHtml("scars", pg.scars, "条刻痕")}
+        </div>
+      `;
+    }
 
     panel.innerHTML = `
-      <div class="grid-2">
-        <div class="card">
-          <h2><span>桌面活跃物件 (${(sp.items || []).length})</span></h2>
-          ${itemsHtml || '<div class="stat-sub">桌面上当前空空的，还没有待处置物件。</div>'}
-        </div>
-        <div class="card">
-          <h2><span>隐性念头池 & 自写技能</span></h2>
-          <div style="margin-bottom:10px;">自写技能：${skillTags}</div>
-          ${thoughtsHtml || '<div class="stat-sub">念头池当前为空。</div>'}
+      <div class="sub-tabs">
+        <div class="sub-tab-group">
+          <button class="sub-tab-btn ${sub === "desk" ? "active" : ""}" data-space-sub="desk" type="button">桌面物件与念头 (${esc((pg.items || {}).total ?? (sp.items || []).length)})</button>
+          <button class="sub-tab-btn ${sub === "diaries" ? "active" : ""}" data-space-sub="diaries" type="button">生活日记 (${esc((pg.diaries || {}).total ?? (sp.diaries || []).length)})</button>
+          <button class="sub-tab-btn ${sub === "dreams" ? "active" : ""}" data-space-sub="dreams" type="button">夜间做梦 (${esc((pg.dreams || {}).total ?? (sp.dreams || []).length)})</button>
+          <button class="sub-tab-btn ${sub === "scars" ? "active" : ""}" data-space-sub="scars" type="button">带源刻痕 (${esc((pg.scars || {}).total ?? (sp.scars || []).length)})</button>
         </div>
       </div>
-      <div class="grid-2">
-        <div class="card">
-          <h2><span>带源刻痕 (内景/刻痕.jsonl)</span></h2>
-          ${scarsHtml || '<div class="stat-sub">暂无刻痕记录。</div>'}
-        </div>
-        <div class="card">
-          <h2><span>星澜的生活日记 (生活/日记/)</span></h2>
-          ${diariesHtml || '<div class="stat-sub">星澜尚未写下自主日记。</div>'}
-        </div>
-      </div>
-      <div class="card">
-        <h2><span>夜间做梦与重评记录 (生活/做梦/)</span></h2>
-        ${dreamsHtml || '<div class="stat-sub">暂无做梦整理记录（可在夜间宵禁期自动运行或点击右上角“做梦与记忆整理”触发）。</div>'}
-      </div>
+      ${bodyHtml}
     `;
+
+    panel.querySelectorAll("[data-space-sub]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.spaceSubTab = btn.getAttribute("data-space-sub");
+        renderSpace();
+      });
+    });
 
     panel.querySelectorAll("[data-consume]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -331,92 +464,161 @@
         });
       });
     });
+
+    wirePagers(panel, async (key, target) => {
+      if (key === "items") state.query.item_page = target;
+      if (key === "diaries") state.query.diary_page = target;
+      if (key === "dreams") state.query.dream_page = target;
+      if (key === "scars") state.query.scar_page = target;
+      await fetchSpace();
+    });
   }
 
   function renderEvaluations() {
     const ev = state.evaluations;
     const panel = $("tab-evaluations");
     if (!ev || !panel) return;
+    const pg = ev.pagination || {};
+    const sub = state.evalSubTab;
 
-    const digestsHtml = (ev.digests || [])
-      .map((d) => {
-        const modeCls = d.evidence_mode === "cot" ? "cot" : "overt";
-        const concerns = (d.salient_concerns || [])
-          .map((c) => `<li><strong>[${esc(DIR_ZH[c.direction] || c.direction)}]</strong> ${esc(c.concern)} <span class="stat-sub">(依据: ${esc(c.anchor)})</span></li>`)
-          .join("");
-        return `
-          <div class="list-item">
-            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <div>
-                <span class="tag ${modeCls}">${esc(d.evidence_mode)}</span>
-                ${d.kept_silent ? '<span class="tag">沉默轮</span>' : ""}
-                ${d.is_autonomous ? '<span class="tag">自主回合</span>' : ""}
-                <strong>${esc((d.actor || {}).name || "未知")}</strong>
-                <span class="stat-sub">${esc(d.umo)}</span>
+    let bodyHtml = "";
+    if (sub === "digests") {
+      const digestsHtml = (ev.digests || [])
+        .map((d) => {
+          const modeCls = d.evidence_mode === "cot" ? "cot" : "overt";
+          const concerns = (d.salient_concerns || [])
+            .map((c) => `<li><strong>[${esc(DIR_ZH[c.direction] || c.direction)}]</strong> ${esc(c.concern)} <span class="stat-sub">(依据: ${esc(c.anchor)})</span></li>`)
+            .join("");
+          return `
+            <div class="list-item">
+              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                <div>
+                  <span class="tag ${modeCls}">${esc(d.evidence_mode)}</span>
+                  ${d.kept_silent ? '<span class="tag">沉默轮</span>' : ""}
+                  ${d.is_autonomous ? '<span class="tag">自主回合</span>' : ""}
+                  <strong>${esc((d.actor || {}).name || "未知")}</strong>
+                  <span class="stat-sub">${esc(d.umo)}</span>
+                </div>
+                <span class="stat-sub">v${esc(d.state_version)} · seq=${esc(d.turn_seq)} · cot_chars=${esc(d.cot_chars)} · ${esc(d.time_str || "")}</span>
               </div>
-              <span class="stat-sub">v${esc(d.state_version)} · seq=${esc(d.turn_seq)} · cot_chars=${esc(d.cot_chars)} · ${esc(d.time_str || "")}</span>
+              ${concerns ? `<ul style="margin:6px 0 4px 18px;padding:0;">${concerns}</ul>` : '<div class="stat-sub" style="margin-top:4px;">本轮情绪中性无显著张力</div>'}
+              ${d.other_intent_tom || d.stance_hint ? `<div class="stat-sub">ToM: ${esc(d.other_intent_tom)} ｜ 分寸: ${esc(d.stance_hint)}</div>` : ""}
             </div>
-            ${concerns ? `<ul style="margin:6px 0 4px 18px;padding:0;">${concerns}</ul>` : '<div class="stat-sub" style="margin-top:4px;">本轮情绪中性无显著张力</div>'}
-            ${d.other_intent_tom || d.stance_hint ? `<div class="stat-sub">ToM: ${esc(d.other_intent_tom)} ｜ 分寸: ${esc(d.stance_hint)}</div>` : ""}
+          `;
+        })
+        .join("");
+
+      bodyHtml = `
+        <div class="card">
+          <h2>
+            <span>评估摘要 (内景/判断摘要.jsonl · Digest-Only，无裸 CoT 原文)</span>
+            <select id="digest-mode-select">
+              <option value="all" ${state.query.digest_mode === "all" ? "selected" : ""}>全部轨 (all)</option>
+              <option value="cot" ${state.query.digest_mode === "cot" ? "selected" : ""}>仅 CoT 明文 (cot)</option>
+              <option value="overt_appraisal" ${state.query.digest_mode === "overt_appraisal" ? "selected" : ""}>仅语境兜底 (overt)</option>
+            </select>
+          </h2>
+          <div class="scroll-pane-lg">
+            ${digestsHtml || '<div class="stat-sub">当前筛选条件下暂无评估摘要。</div>'}
           </div>
-        `;
-      })
-      .join("");
-
-    const peerRows = (ev.peer_contexts || [])
-      .map(
-        (p) => `
-        <tr>
-          <td>${esc(p.umo)}<div class="stat-sub">${esc(p.actor_id)}</div></td>
-          <td>${esc(p.other_intent_tom || "—")}</td>
-          <td>${esc(p.stance_hint || "—")}</td>
-          <td>${esc(p.last_expectation || "—")}</td>
-          <td>${esc(p.time_str)}</td>
-        </tr>
-      `
-      )
-      .join("");
-
-    const auditRows = (ev.audits || [])
-      .map(
-        (a) => `
-        <tr>
-          <td>${esc(a.time_str)}</td>
-          <td>seq=${esc(a.turn_seq)}</td>
-          <td><span class="tag ${a.evidence_mode === "cot" ? "cot" : "overt"}">${esc(a.evidence_mode)}</span></td>
-          <td>${a.accepted ? '<span class="tag cot">已提交</span>' : `<span class="tag reject">拒绝: ${esc(a.reject_reason)}</span>`}</td>
-          <td>${esc(a.umo)}</td>
-        </tr>
-      `
-      )
-      .join("");
+          ${pagerHtml("digests", pg.digests, "条评估")}
+        </div>
+      `;
+    } else if (sub === "peers") {
+      const peerRows = (ev.peer_contexts || [])
+        .map(
+          (p) => `
+          <tr>
+            <td>${esc(p.umo)}<div class="stat-sub">${esc(p.actor_id)}</div></td>
+            <td>${esc(p.other_intent_tom || "—")}</td>
+            <td>${esc(p.stance_hint || "—")}</td>
+            <td>${esc(p.last_expectation || "—")}</td>
+            <td>${esc(p.time_str)}</td>
+          </tr>
+        `
+        )
+        .join("");
+      bodyHtml = `
+        <div class="card">
+          <h2><span>多群/多对象分寸隔离快照 (session_peer_context)</span></h2>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>会话 / 对象</th><th>ToM 归因</th><th>分寸提示</th><th>预期</th><th>更新时间</th></tr></thead>
+              <tbody>${peerRows || '<tr><td colspan="5" class="stat-sub">暂无会话分寸记录</td></tr>'}</tbody>
+            </table>
+          </div>
+          ${pagerHtml("peers", pg.peers, "条会话快照")}
+        </div>
+      `;
+    } else {
+      const auditRows = (ev.audits || [])
+        .map(
+          (a) => `
+          <tr>
+            <td>${esc(a.time_str)}</td>
+            <td>seq=${esc(a.turn_seq)}</td>
+            <td><span class="tag ${a.evidence_mode === "cot" ? "cot" : "overt"}">${esc(a.evidence_mode)}</span></td>
+            <td>${a.accepted ? '<span class="tag cot">已提交</span>' : `<span class="tag reject">拒绝: ${esc(a.reject_reason)}</span>`}</td>
+            <td>${esc(a.umo)}</td>
+          </tr>
+        `
+        )
+        .join("");
+      bodyHtml = `
+        <div class="card">
+          <h2><span>异步 CAS 顺序提交审计 (affect_audit)</span></h2>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>时间</th><th>Turn Seq</th><th>证据轨</th><th>提交状态</th><th>来源会话</th></tr></thead>
+              <tbody>${auditRows || '<tr><td colspan="5" class="stat-sub">暂无审计记录</td></tr>'}</tbody>
+            </table>
+          </div>
+          ${pagerHtml("audits", pg.audits, "条审计记录")}
+        </div>
+      `;
+    }
 
     panel.innerHTML = `
-      <div class="card">
-        <h2><span>最近评估摘要 (内景/判断摘要.jsonl · Digest-Only，无裸 CoT 原文)</span></h2>
-        ${digestsHtml || '<div class="stat-sub">暂无评估摘要记录。</div>'}
+      <div class="sub-tabs">
+        <div class="sub-tab-group">
+          <button class="sub-tab-btn ${sub === "digests" ? "active" : ""}" data-eval-sub="digests" type="button">评估摘要 (${esc((pg.digests || {}).total ?? (ev.digests || []).length)})</button>
+          <button class="sub-tab-btn ${sub === "peers" ? "active" : ""}" data-eval-sub="peers" type="button">多群分寸隔离 (${esc((pg.peers || {}).total ?? (ev.peer_contexts || []).length)})</button>
+          <button class="sub-tab-btn ${sub === "audits" ? "active" : ""}" data-eval-sub="audits" type="button">CAS 并发审计 (${esc((pg.audits || {}).total ?? (ev.audits || []).length)})</button>
+        </div>
       </div>
-      <div class="card">
-        <h2><span>多群/多对象分寸隔离快照 (session_peer_context)</span></h2>
-        <table>
-          <thead><tr><th>会话 / 对象</th><th>ToM 归因</th><th>分寸提示</th><th>预期</th><th>更新时间</th></tr></thead>
-          <tbody>${peerRows || '<tr><td colspan="5" class="stat-sub">暂无会话分寸记录</td></tr>'}</tbody>
-        </table>
-      </div>
-      <div class="card">
-        <h2><span>异步 CAS 顺序提交审计 (affect_audit)</span></h2>
-        <table>
-          <thead><tr><th>时间</th><th>Turn Seq</th><th>证据轨</th><th>提交状态</th><th>来源会话</th></tr></thead>
-          <tbody>${auditRows || '<tr><td colspan="5" class="stat-sub">暂无审计记录</td></tr>'}</tbody>
-        </table>
-      </div>
+      ${bodyHtml}
     `;
+
+    panel.querySelectorAll("[data-eval-sub]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.evalSubTab = btn.getAttribute("data-eval-sub");
+        renderEvaluations();
+      });
+    });
+
+    const modeSel = $("digest-mode-select");
+    if (modeSel) {
+      modeSel.addEventListener("change", async () => {
+        state.query.digest_mode = modeSel.value;
+        state.query.digest_page = 1;
+        await fetchEvaluations();
+      });
+    }
+
+    wirePagers(panel, async (key, target) => {
+      if (key === "digests") state.query.digest_page = target;
+      if (key === "peers") state.query.peer_page = target;
+      if (key === "audits") state.query.audit_page = target;
+      await fetchEvaluations();
+    });
   }
 
   function renderRelations() {
     const rel = state.relations;
     const panel = $("tab-relations");
     if (!rel || !panel) return;
+    const pg = rel.pagination || { page: 1, pages: 1, total: (rel.relations || []).length };
+
     const rows = (rel.relations || [])
       .map(
         (r) => `
@@ -435,19 +637,53 @@
 
     panel.innerHTML = `
       <div class="card">
-        <h2><span>人物客观物证档案 (内景/人.json · 不作行为硬阈值)</span></h2>
-        <table>
-          <thead><tr><th>成员</th><th>阶段</th><th>交互次数</th><th>投喂次数</th><th>已评估轮次</th><th>曾用别名</th><th>最近接触</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="7" class="stat-sub">暂无人物交互记录</td></tr>'}</tbody>
-        </table>
+        <h2>
+          <span>人物客观物证档案 (内景/人.json · 不作行为硬阈值)</span>
+          <div class="form-inline">
+            <input type="text" id="rel-search-input" value="${esc(state.query.rel_query)}" placeholder="搜索称呼 / QQ / 阶段" />
+            <button class="btn small" id="btn-rel-search" type="button">搜索</button>
+          </div>
+        </h2>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>成员</th><th>阶段</th><th>交互次数</th><th>投喂次数</th><th>已评估轮次</th><th>曾用别名</th><th>最近接触</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="7" class="stat-sub">暂无匹配的人物交互记录</td></tr>'}</tbody>
+          </table>
+        </div>
+        ${pagerHtml("relations", pg, "位联系人")}
       </div>
     `;
+
+    const searchBtn = $("btn-rel-search");
+    const searchInput = $("rel-search-input");
+    const doSearch = async () => {
+      state.query.rel_query = (searchInput?.value || "").trim();
+      state.query.rel_page = 1;
+      await fetchRelations();
+    };
+    if (searchBtn) searchBtn.addEventListener("click", doSearch);
+    if (searchInput) {
+      searchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") doSearch();
+      });
+    }
+
+    wirePagers(panel, async (_key, target) => {
+      state.query.rel_page = target;
+      await fetchRelations();
+    });
   }
 
   function renderTimeline() {
     const sp = state.space;
     const panel = $("tab-timeline");
     if (!sp || !panel) return;
+    const pg = (sp.pagination || {}).timeline || { page: 1, pages: 1, total: (sp.timeline || []).length };
+    const months = sp.timeline_months || (sp.timeline_month ? [sp.timeline_month] : []);
+    const monthOpts = months
+      .map((m) => `<option value="${esc(m)}" ${m === sp.timeline_month ? "selected" : ""}>${esc(m)}</option>`)
+      .join("");
+
     const rows = (sp.timeline || [])
       .map(
         (e) => `
@@ -461,15 +697,53 @@
       `
       )
       .join("");
+
     panel.innerHTML = `
       <div class="card">
-        <h2><span>空间物理时间线 (生活/时间线/YYYY-MM.jsonl · Append-Only)</span></h2>
-        <table>
-          <thead><tr><th>时间</th><th>类型</th><th>来源者</th><th>物件/动作</th><th>摘录</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="5" class="stat-sub">本月时间线暂无事件</td></tr>'}</tbody>
-        </table>
+        <h2>
+          <span>空间物理时间线 (生活/时间线/${esc(sp.timeline_month || "当月")}.jsonl · Append-Only)</span>
+          <div class="form-inline">
+            <select id="tl-month-select">${monthOpts || '<option value="">当月</option>'}</select>
+            <select id="tl-kind-select">
+              <option value="all" ${state.query.timeline_kind === "all" ? "selected" : ""}>全部类型</option>
+              <option value="feed" ${state.query.timeline_kind === "feed" ? "selected" : ""}>投喂 (feed)</option>
+              <option value="act" ${state.query.timeline_kind === "act" ? "selected" : ""}>动作 (act)</option>
+              <option value="mail" ${state.query.timeline_kind === "mail" ? "selected" : ""}>信件 (mail)</option>
+              <option value="self" ${state.query.timeline_kind === "self" ? "selected" : ""}>自主处置 (self)</option>
+            </select>
+          </div>
+        </h2>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>时间</th><th>类型</th><th>来源者</th><th>物件/动作</th><th>摘录</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="5" class="stat-sub">当前筛选月份下暂无事件</td></tr>'}</tbody>
+          </table>
+        </div>
+        ${pagerHtml("timeline", pg, "条事件")}
       </div>
     `;
+
+    const mSel = $("tl-month-select");
+    const kSel = $("tl-kind-select");
+    if (mSel) {
+      mSel.addEventListener("change", async () => {
+        state.query.timeline_month = mSel.value;
+        state.query.timeline_page = 1;
+        await fetchSpace();
+      });
+    }
+    if (kSel) {
+      kSel.addEventListener("change", async () => {
+        state.query.timeline_kind = kSel.value;
+        state.query.timeline_page = 1;
+        await fetchSpace();
+      });
+    }
+
+    wirePagers(panel, async (_key, target) => {
+      state.query.timeline_page = target;
+      await fetchSpace();
+    });
   }
 
   function renderActiveTab() {
@@ -495,11 +769,37 @@
 
   async function loadAll() {
     try {
+      const q = state.query;
       const [ov, sp, ev, rel] = await Promise.all([
         apiGet("overview"),
-        apiGet("space"),
-        apiGet("evaluations"),
-        apiGet("relations"),
+        apiGet("space", {
+          item_page: q.item_page,
+          item_size: 6,
+          diary_page: q.diary_page,
+          diary_size: 3,
+          dream_page: q.dream_page,
+          dream_size: 3,
+          scar_page: q.scar_page,
+          scar_size: 8,
+          timeline_month: q.timeline_month,
+          timeline_kind: q.timeline_kind,
+          timeline_page: q.timeline_page,
+          timeline_size: 15,
+        }),
+        apiGet("evaluations", {
+          digest_page: q.digest_page,
+          digest_size: 8,
+          digest_mode: q.digest_mode,
+          peer_page: q.peer_page,
+          peer_size: 10,
+          audit_page: q.audit_page,
+          audit_size: 12,
+        }),
+        apiGet("relations", {
+          q: q.rel_query,
+          page: q.rel_page,
+          page_size: 12,
+        }),
       ]);
       state.overview = ov;
       state.space = sp;

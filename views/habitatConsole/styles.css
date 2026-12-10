@@ -31,10 +31,27 @@ body {
   font-size: 14px;
 }
 
+/* Custom sleek scrollbars for bounded section panes */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 136, 168, 0.34);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 136, 168, 0.56);
+}
+
 .shell {
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  min-height: 100vh;
+  grid-template-columns: 224px minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -44,6 +61,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 .brand {
@@ -95,6 +114,7 @@ body {
   font-size: 13.5px;
   font-weight: 500;
   transition: all 0.14s ease;
+  white-space: nowrap;
 }
 
 .nav-item:hover {
@@ -149,8 +169,11 @@ body {
 }
 
 .main {
-  padding: 20px 24px 36px;
-  max-width: 1280px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 18px 24px 16px;
 }
 
 .topbar {
@@ -159,11 +182,12 @@ body {
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
 }
 
 .topbar h1 {
-  margin: 0 0 3px;
+  margin: 0 0 2px;
   font-size: 20px;
 }
 
@@ -187,6 +211,7 @@ body {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-2);
+  white-space: nowrap;
 }
 
 .pill.ok {
@@ -228,17 +253,18 @@ body {
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .toast {
-  margin-bottom: 14px;
-  padding: 10px 14px;
+  margin-bottom: 12px;
+  padding: 9px 14px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
   background: color-mix(in srgb, var(--primary) 10%, var(--surface));
   font-size: 13px;
+  flex-shrink: 0;
 }
 
 .toast.error {
@@ -252,28 +278,121 @@ body {
 }
 
 .tab-panel.active {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+/* Sub-tab navigation inside dense views */
+.sub-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.sub-tab-group {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.sub-tab-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sub-tab-btn.active {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Bounded independent scroll panes per card */
+.scroll-pane {
+  max-height: 270px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.scroll-pane-lg {
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.table-scroll {
+  max-height: 440px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+/* Pagination bar */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+  flex-wrap: wrap;
+}
+
+.pager-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .grid-4 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: 14px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 15px 16px;
+  padding: 14px 16px;
   margin-bottom: 14px;
 }
 
@@ -283,13 +402,15 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .stat-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 13px 15px;
+  padding: 12px 15px;
 }
 
 .stat-label {
@@ -310,18 +431,19 @@ body {
 }
 
 .mood-banner {
-  padding: 13px 15px;
+  padding: 12px 14px;
   border-radius: 10px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 12%, transparent), color-mix(in srgb, var(--accent) 12%, transparent));
   border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
-  margin-bottom: 12px;
-  font-size: 14.5px;
+  margin-bottom: 10px;
+  font-size: 14px;
 }
 
 .switch-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 8px 0;
   border-bottom: 1px dashed var(--border);
 }
@@ -337,6 +459,7 @@ body {
 .bar-head {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   font-size: 12.5px;
   margin-bottom: 3px;
 }
@@ -393,6 +516,10 @@ body {
   margin-bottom: 8px;
 }
 
+.list-item:last-child {
+  margin-bottom: 0;
+}
+
 .pre-box {
   white-space: pre-wrap;
   word-break: break-word;
@@ -442,10 +569,20 @@ th {
 @media (max-width: 820px) {
   .shell {
     grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
   }
   .sidebar {
+    height: auto;
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+  .main {
+    height: auto;
+    overflow: visible;
+  }
+  .tab-panel.active {
+    overflow: visible;
   }
   .nav {
     flex-direction: row;

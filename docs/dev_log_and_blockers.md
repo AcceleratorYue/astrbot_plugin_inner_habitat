@@ -208,3 +208,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **P1 死逻辑修复与闭环**：修正 `core/affect_engine.py` `_derive_mention_policy()` 原先高唤醒与默认均返回 `"soft_echo"` 的死分支，补齐 `"tone_only"` / `"explicit_share"` / `"soft_echo"` 三态并接入 `CommittedSnapshot` 与 `Projector` 注入；抽取跨平台 `detect_poke_to_self()`。
 - **P1 测试严格分层**：拆分为 `tests/unit/`（30 项，在通过 `sys.meta_path` 主动阻断 `import astrbot` 的裸 Python 环境中实测 30/30 全过，耗时 1.17s）与 `tests/integration/test_astrbot_host_sdk.py`（5 项宿主 SDK 联测 5/5 全过，总计 **35 / 35**）。
 - **规范自述同步**：于 `README.md` 新增《项目自述：我们做了什么，以及没做什么》，客观界定零数字暴露连续张力场与学术原型的边界。
+
+---
+
+## 九、v0.7.1 WebUI 分版块独立滑动与真后端分页升级（2026-12-10）
+
+- **单屏视口与分版块独立滚动**：桌面端改为 `100vh` 锁定外框，总览各卡片启用独立 `.scroll-pane` 有界滑动与 `.table-scroll` 吸顶表头，消除随日志积累造成的整页无限变长。
+- **子页签拆分 + 真后端分页/筛选**：`桌面与生活空间` 拆为 `物件与念头 / 日记 / 做梦 / 刻痕` 四子页；`双轨评估与CoT` 拆为 `评估摘要 / 分寸隔离 / CAS审计` 三子页；`plugin_api/web_api.py` 新增 `page / page_size / digest_mode / timeline_month / timeline_kind / q` 真分页检索参数。
+- **实机验证**：纯单元测试（30 项）+ 集成测试（5 项）全部通过，热重载至 `0.7.1` 并经 Playwright 无头浏览器实地验证分版块滑动与分页切换零报错。

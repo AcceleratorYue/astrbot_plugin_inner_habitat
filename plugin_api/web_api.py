@@ -28,27 +28,65 @@ except ImportError:  # pragma: no cover
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
 
 
-def _read_jsonl_tail(path: Path, limit: int = 30) -> list[dict[str, Any]]:
+def _read_jsonl_paginated(
+    path: Path,
+    *,
+    page: int = 1,
+    page_size: int = 10,
+    filter_fn: Any = None,
+) -> tuple[list[dict[str, Any]], int, int]:
     if not path.is_file():
-        return []
+        return [], 0, 1
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return []
-    out: list[dict[str, Any]] = []
-    for raw in reversed(lines[-max(1, limit * 2) :]):
+        return [], 0, 1
+    rows: list[dict[str, Any]] = []
+    for raw in reversed(lines):
         raw = raw.strip()
         if not raw:
             continue
         try:
             obj = json.loads(raw)
-            if isinstance(obj, dict):
-                out.append(obj)
         except Exception:
             continue
-        if len(out) >= limit:
-            break
-    return out
+        if not isinstance(obj, dict):
+            continue
+        if filter_fn is not None and not filter_fn(obj):
+            continue
+        rows.append(obj)
+    total = len(rows)
+    ps = max(1, min(100, int(page_size)))
+    total_pages = max(1, (total + ps - 1) // ps)
+    cur_page = max(1, min(total_pages, int(page)))
+    start = (cur_page - 1) * ps
+    return rows[start : start + ps], total, total_pages
+
+
+def _paginate_list(items: list[Any], *, page: int = 1, page_size: int = 10) -> tuple[list[Any], int, int, int]:
+    total = len(items)
+    ps = max(1, min(100, int(page_size)))
+    total_pages = max(1, (total + ps - 1) // ps)
+    cur_page = max(1, min(total_pages, int(page)))
+    start = (cur_page - 1) * ps
+    return items[start : start + ps], total, cur_page, total_pages
+
+
+def _q_int(query: Any, key: str, default: int, lo: int = 1, hi: int = 100) -> int:
+    try:
+        raw = query.get(key) if query is not None else None
+        if raw is None or str(raw).strip() == "":
+            return default
+        return max(lo, min(hi, int(raw)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _q_str(query: Any, key: str, default: str = "") -> str:
+    if query is None:
+        return default
+    val = query.get(key)
+    return str(val).strip() if val is not None else default
 
 
 class HabitatWebApi:
@@ -217,13 +255,28 @@ class HabitatWebApi:
             )
         return out
 
-    def build_space_payload(self) -> dict[str, Any]:
+    def build_space_payload(
+        self,
+        *,
+        item_page: int = 1,
+        item_size: int = 6,
+        diary_page: int = 1,
+        diary_size: int = 3,
+        dream_page: int = 1,
+        dream_size: int = 3,
+        scar_page: int = 1,
+        scar_size: int = 8,
+        timeline_month: str = "",
+        timeline_kind: str = "all",
+        timeline_page: int = 1,
+        timeline_size: int = 15,
+    ) -> dict[str, Any]:
         self.plugin._ensure_ready()
         store = self.plugin._store
         gm = self.plugin._space_gm
         now = time.time()
 
-        items = [
+        all_items = [
             {
                 **it.to_json_dict(),
                 "age": _age_label(it.received_at, now),
@@ -231,6 +284,8 @@ class HabitatWebApi:
             }
             for it in store.get_active_items()
         ]
+        items, items_total, item_p, item_pages = _paginate_list(all_items, page=item_page, page_size=item_size)
+
         unconsumed = [
             {
                 **ev,
@@ -243,37 +298,72 @@ class HabitatWebApi:
                 **th,
                 "age": _age_label(float(th["updated_at"]), now),
             }
-            for th in store.get_thought_pool(limit=20)
+            for th in store.get_thought_pool(limit=30)
         ]
 
-        # Timeline from current month jsonl
+        # Timeline months + paginated slice
         dt_now = datetime.fromtimestamp(now)
-        tl_file = gm.timeline_dir / f"{dt_now:%Y-%m}.jsonl"
-        timeline = _read_jsonl_tail(tl_file, limit=30)
+        avail_months = (
+            [p.stem for p in sorted(gm.timeline_dir.glob("*.jsonl"), key=lambda x: x.stem, reverse=True)]
+            if gm.timeline_dir.is_dir()
+            else []
+        )
+        cur_month = timeline_month if (timeline_month and timeline_month in avail_months) else (
+            avail_months[0] if avail_months else f"{dt_now:%Y-%m}"
+        )
+        tl_file = gm.timeline_dir / f"{cur_month}.jsonl"
+        kind_filter = (
+            (lambda row: str(row.get("kind") or "") == timeline_kind)
+            if timeline_kind and timeline_kind != "all"
+            else None
+        )
+        timeline, tl_total, tl_pages = _read_jsonl_paginated(
+            tl_file, page=timeline_page, page_size=timeline_size, filter_fn=kind_filter
+        )
+        tl_cur_page = max(1, min(tl_pages, int(timeline_page)))
         for row in timeline:
             if "ts" in row:
                 row["time_str"] = datetime.fromtimestamp(float(row["ts"])).strftime("%m-%d %H:%M:%S")
 
-        # Diaries (latest 5 files)
+        # Diaries paginated
+        diary_files = (
+            sorted(gm.diary_dir.glob("*.md"), key=lambda x: x.name, reverse=True)
+            if gm.diary_dir.is_dir()
+            else []
+        )
+        diary_slice, diaries_total, diary_p, diary_pages = _paginate_list(
+            diary_files, page=diary_page, page_size=diary_size
+        )
         diaries = []
-        if gm.diary_dir.is_dir():
-            for p in sorted(gm.diary_dir.glob("*.md"), key=lambda x: x.name, reverse=True)[:5]:
-                try:
-                    diaries.append(
-                        {"name": p.name, "content": p.read_text(encoding="utf-8")[:1500]}
-                    )
-                except OSError:
-                    pass
+        for p in diary_slice:
+            try:
+                diaries.append({"name": p.name, "content": p.read_text(encoding="utf-8")[:4000]})
+            except OSError:
+                pass
 
-        scars = _read_jsonl_tail(gm.scars_file, limit=20)
-        dreams = []
+        # Scars paginated
+        scars, scars_total, scar_pages = _read_jsonl_paginated(
+            gm.scars_file, page=scar_page, page_size=scar_size
+        )
+        scar_p = max(1, min(scar_pages, int(scar_page)))
+
+        # Dreams paginated
         dream_dir = gm.life_dir / "做梦"
-        if dream_dir.is_dir():
-            for p in sorted(dream_dir.glob("*.md"), key=lambda x: x.name, reverse=True)[:5]:
-                try:
-                    dreams.append({"name": p.name, "content": p.read_text(encoding="utf-8")[:1500]})
-                except OSError:
-                    pass
+        dream_files = (
+            sorted(dream_dir.glob("*.md"), key=lambda x: x.name, reverse=True)
+            if dream_dir.is_dir()
+            else []
+        )
+        dream_slice, dreams_total, dream_p, dream_pages = _paginate_list(
+            dream_files, page=dream_page, page_size=dream_size
+        )
+        dreams = []
+        for p in dream_slice:
+            try:
+                dreams.append({"name": p.name, "content": p.read_text(encoding="utf-8")[:4000]})
+            except OSError:
+                pass
+
         desk_md = gm.desk_file.read_text(encoding="utf-8") if gm.desk_file.is_file() else ""
         skills_list = []
         if gm.skills_dir.is_dir():
@@ -286,24 +376,60 @@ class HabitatWebApi:
             "unconsumed_events": unconsumed,
             "thoughts": thoughts,
             "timeline": timeline,
+            "timeline_month": cur_month,
+            "timeline_months": avail_months,
             "diaries": diaries,
             "dreams": dreams,
             "scars": scars,
             "skills": skills_list,
             "desk_md": desk_md,
+            "pagination": {
+                "items": {"page": item_p, "pages": item_pages, "total": items_total},
+                "diaries": {"page": diary_p, "pages": diary_pages, "total": diaries_total},
+                "dreams": {"page": dream_p, "pages": dream_pages, "total": dreams_total},
+                "scars": {"page": scar_p, "pages": scar_pages, "total": scars_total},
+                "timeline": {"page": tl_cur_page, "pages": tl_pages, "total": tl_total},
+            },
         }
 
-    def build_evaluations_payload(self) -> dict[str, Any]:
+    def build_evaluations_payload(
+        self,
+        *,
+        digest_page: int = 1,
+        digest_size: int = 8,
+        digest_mode: str = "all",
+        audit_page: int = 1,
+        audit_size: int = 12,
+        peer_page: int = 1,
+        peer_size: int = 10,
+    ) -> dict[str, Any]:
         self.plugin._ensure_ready()
         store = self.plugin._store
         gm = self.plugin._space_gm
-        digests = _read_jsonl_tail(gm.judge_digest_file, limit=25)
+
+        mode_filter = (
+            (lambda row: str(row.get("evidence_mode") or "") == digest_mode)
+            if digest_mode and digest_mode != "all"
+            else None
+        )
+        digests, digests_total, digest_pages = _read_jsonl_paginated(
+            gm.judge_digest_file,
+            page=digest_page,
+            page_size=digest_size,
+            filter_fn=mode_filter,
+        )
+        d_cur_page = max(1, min(digest_pages, int(digest_page)))
         for d in digests:
             if "ts" in d:
                 d["time_str"] = datetime.fromtimestamp(float(d["ts"])).strftime("%m-%d %H:%M:%S")
 
         with store._lock:
             conn = store._connect()
+            audits_total = int(conn.execute("SELECT COUNT(*) FROM affect_audit").fetchone()[0])
+            a_ps = max(1, min(100, int(audit_size)))
+            audit_pages = max(1, (audits_total + a_ps - 1) // a_ps)
+            a_cur_page = max(1, min(audit_pages, int(audit_page)))
+            a_offset = (a_cur_page - 1) * a_ps
             audit_rows = [
                 {
                     "id": int(r["id"]),
@@ -316,9 +442,17 @@ class HabitatWebApi:
                     "evidence_mode": str(r["evidence_mode"]),
                 }
                 for r in conn.execute(
-                    "SELECT id, ts, umo, turn_seq, accepted, reject_reason, evidence_mode FROM affect_audit ORDER BY id DESC LIMIT 30"
+                    "SELECT id, ts, umo, turn_seq, accepted, reject_reason, evidence_mode "
+                    "FROM affect_audit ORDER BY id DESC LIMIT ? OFFSET ?",
+                    (a_ps, a_offset),
                 ).fetchall()
             ]
+
+            peers_total = int(conn.execute("SELECT COUNT(*) FROM session_peer_context").fetchone()[0])
+            p_ps = max(1, min(100, int(peer_size)))
+            peer_pages = max(1, (peers_total + p_ps - 1) // p_ps)
+            p_cur_page = max(1, min(peer_pages, int(peer_page)))
+            p_offset = (p_cur_page - 1) * p_ps
             peer_rows = [
                 {
                     "umo": str(r["umo"]),
@@ -329,7 +463,8 @@ class HabitatWebApi:
                     "time_str": datetime.fromtimestamp(float(r["updated_at"])).strftime("%m-%d %H:%M:%S"),
                 }
                 for r in conn.execute(
-                    "SELECT * FROM session_peer_context ORDER BY updated_at DESC LIMIT 20"
+                    "SELECT * FROM session_peer_context ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                    (p_ps, p_offset),
                 ).fetchall()
             ]
 
@@ -338,13 +473,25 @@ class HabitatWebApi:
             "audits": audit_rows,
             "peer_contexts": peer_rows,
             "stats": store.get_evidence_mode_stats(),
+            "pagination": {
+                "digests": {"page": d_cur_page, "pages": digest_pages, "total": digests_total},
+                "audits": {"page": a_cur_page, "pages": audit_pages, "total": audits_total},
+                "peers": {"page": p_cur_page, "pages": peer_pages, "total": peers_total},
+            },
         }
 
-    def build_relations_payload(self) -> dict[str, Any]:
+    def build_relations_payload(
+        self,
+        *,
+        query: str = "",
+        page: int = 1,
+        page_size: int = 12,
+    ) -> dict[str, Any]:
         self.plugin._ensure_ready()
         store = self.plugin._store
         rels = store.get_all_relations()
-        items = []
+        q = query.strip().lower()
+        all_items = []
         for aid, info in rels.items():
             last_ms = float(info.get("上次") or 0)
             last_str = (
@@ -352,20 +499,38 @@ class HabitatWebApi:
                 if last_ms > 0
                 else "—"
             )
-            items.append(
+            disp = str(info.get("称呼", aid))
+            stage = str(info.get("阶段", "初见"))
+            aliases = list(info.get("别名") or [])
+            if q and not (
+                q in aid.lower()
+                or q in disp.lower()
+                or q in stage.lower()
+                or any(q in str(a).lower() for a in aliases)
+            ):
+                continue
+            all_items.append(
                 {
                     "actor_id": aid,
-                    "display_name": info.get("称呼", aid),
-                    "stage": info.get("阶段", "初见"),
+                    "display_name": disp,
+                    "stage": stage,
                     "interact_count": info.get("交互", 0),
                     "feed_count": info.get("投喂", 0),
                     "judged_count": info.get("判过", 0),
                     "affection_evidence": info.get("好感", 0),
-                    "aliases": info.get("别名", []),
+                    "aliases": aliases,
                     "last_seen_str": last_str,
+                    "_sort_ts": last_ms,
                 }
             )
-        return {"relations": items}
+        all_items.sort(key=lambda x: -float(x.get("_sort_ts", 0)))
+        for it in all_items:
+            it.pop("_sort_ts", None)
+        sliced, total, cur_page, total_pages = _paginate_list(all_items, page=page, page_size=page_size)
+        return {
+            "relations": sliced,
+            "pagination": {"page": cur_page, "pages": total_pages, "total": total},
+        }
 
     async def execute_action(self, payload: dict[str, Any]) -> tuple[bool, str, dict[str, Any]]:
         self.plugin._ensure_ready()
@@ -456,13 +621,44 @@ class HabitatWebApi:
         return astrbot_web.json_response({"status": "ok", "data": self.build_overview_payload()})
 
     async def get_space(self):
-        return astrbot_web.json_response({"status": "ok", "data": self.build_space_payload()})
+        q = astrbot_web.request.query
+        data = self.build_space_payload(
+            item_page=_q_int(q, "item_page", 1),
+            item_size=_q_int(q, "item_size", 6, 1, 50),
+            diary_page=_q_int(q, "diary_page", 1),
+            diary_size=_q_int(q, "diary_size", 3, 1, 20),
+            dream_page=_q_int(q, "dream_page", 1),
+            dream_size=_q_int(q, "dream_size", 3, 1, 20),
+            scar_page=_q_int(q, "scar_page", 1),
+            scar_size=_q_int(q, "scar_size", 8, 1, 50),
+            timeline_month=_q_str(q, "timeline_month", ""),
+            timeline_kind=_q_str(q, "timeline_kind", "all"),
+            timeline_page=_q_int(q, "timeline_page", 1),
+            timeline_size=_q_int(q, "timeline_size", 15, 1, 100),
+        )
+        return astrbot_web.json_response({"status": "ok", "data": data})
 
     async def get_evaluations(self):
-        return astrbot_web.json_response({"status": "ok", "data": self.build_evaluations_payload()})
+        q = astrbot_web.request.query
+        data = self.build_evaluations_payload(
+            digest_page=_q_int(q, "digest_page", 1),
+            digest_size=_q_int(q, "digest_size", 8, 1, 50),
+            digest_mode=_q_str(q, "digest_mode", "all"),
+            audit_page=_q_int(q, "audit_page", 1),
+            audit_size=_q_int(q, "audit_size", 12, 1, 100),
+            peer_page=_q_int(q, "peer_page", 1),
+            peer_size=_q_int(q, "peer_size", 10, 1, 100),
+        )
+        return astrbot_web.json_response({"status": "ok", "data": data})
 
     async def get_relations(self):
-        return astrbot_web.json_response({"status": "ok", "data": self.build_relations_payload()})
+        q = astrbot_web.request.query
+        data = self.build_relations_payload(
+            query=_q_str(q, "q", ""),
+            page=_q_int(q, "page", 1),
+            page_size=_q_int(q, "page_size", 12, 1, 100),
+        )
+        return astrbot_web.json_response({"status": "ok", "data": data})
 
     async def post_action(self):
         payload = await astrbot_web.request.json(default={})
