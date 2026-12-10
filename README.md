@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.5.0-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.6.0-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Tests](https://img.shields.io/badge/offline%20tests-26%20passing-22a06b?style=flat-square)
+![Tests](https://img.shields.io/badge/offline%20tests-29%20passing-22a06b?style=flat-square)
 
 </div>
 
@@ -63,7 +63,7 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 安装后在 AstrBot WebUI「插件管理」重载或启用本插件（无额外第三方 pip 依赖）。首次启动会在 `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 初始化账本，并在配置的 `space_root`（默认 `D:\XingLan_Space`）初始化空间投影，**不覆盖任何已有工作区文件与角色设定**。
 
 ### 2. 常用指令与交互
-- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/mail_item <JSON>`
+- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
 - **日常互动指令**：`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@星澜` / 呼唤角色名描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`）。
 - **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」。
@@ -84,17 +84,22 @@ astrbot_plugin_inner_habitat/
 │   ├── space_gm.py              # D:\XingLan_Space 空间因果、时间线追加与幂等衍生投影重建
 │   ├── projector.py             # 去数值化体感渲染与 temp TextPart 零缓存破坏注入
 │   ├── cot_extractor.py         # 本轮切片提取、ThinkPart/语境双轨评估与熔断器
-│   ├── affect_engine.py         # 双尺度张力动力学、冲突竞争、APE 再巩固与异稳态调节
+│   ├── affect_engine.py         # 双尺度张力动力学、内感受负荷 L_allo、EFE 四策略调节与做梦重评缓解
+│   ├── cot_extractor.py         # 本轮切片提取、三阶段因果 ToM 与证据加权显著萃取器
+│   ├── quiet_resolver.py        # 精准对齐 astrbot_plugin_quiet_hours 的分群/分用户/管理员静默门控
+│   ├── circadian.py             # 昼夜生物钟、夜间做梦整理循环与 LivingMemory 夜间联动
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析与冷却限流
 │   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、background_task 唤醒与防洪保护
 ├── tools/
 │   └── habitat_tools.py         # space_interact / space_write_trace / inner_thought_manage / recall_peer_context
 ├── plugin_api/
 │   └── web_api.py               # AstrBot 4.30+ astrbot.api.web 控制台后端接口
+├── scripts/
+│   └── eval_calibration_ablation.py  # 参数网格标定、四组消融对照与线上日志回放评测脚本
 ├── views/
 │   └── habitatConsole/          # AstrBot 4.30+ Plugin View 前端（index.html / styles.css / app.js）
-├── docs/                        # 完整设计、证据、运维手册与实测留档
-└── tests/                       # M0 / M1 / M2 / M3 / WebUI 离线与 SDK 回归套件
+├── docs/                        # 完整设计、证据、运维手册、标定消融报告与实测留档
+└── tests/                       # M0 / M1 / M2 / M3 / WebUI / v0.6 离线与 SDK 回归套件
 ```
 
 ---
@@ -102,6 +107,7 @@ astrbot_plugin_inner_habitat/
 ## 文档导航（完整证据链与运行手册）
 
 - **完整运行与运维手册**：[docs/operations_manual.md](docs/operations_manual.md)（部署、配置表、指令/工具速查、WebUI 使用、排障与回滚）
+- **参数标定、对照实验与消融评测报告**：[docs/calibration_and_ablation_report.md](docs/calibration_and_ablation_report.md)（81 组网格寻优、4 组消融实验、72 轮实测回放与理论去标签化声明）
 - **插件架构设计方案（v0.2 复核定稿）**：[docs/architecture_v0.2.md](docs/architecture_v0.2.md)
 - **开源项目、学术文献与实机运行时证据库**：[docs/evidence_and_literature_survey.md](docs/evidence_and_literature_survey.md)
 - **开发实录、真实阻碍与实测数据留档**：[docs/dev_log_and_blockers.md](docs/dev_log_and_blockers.md)
@@ -120,6 +126,8 @@ python tests/test_m1_offline.py
 python tests/test_m2_offline.py
 python tests/test_m3_offline.py
 python tests/test_webui_offline.py
+python tests/test_v060_circadian_allostasis_calibration.py
+python scripts/eval_calibration_ablation.py
 ```
 
 ---

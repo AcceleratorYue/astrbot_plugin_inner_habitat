@@ -154,18 +154,64 @@ class HabitatWebApi:
                 "last_committed_turn_seq": snap.last_committed_turn_seq,
                 "mood_summary_text": snap.mood_summary_text,
                 "allostatic_drive": snap.allostatic_drive,
+                "allostatic_load": snap.allostatic_load,
+                "allostatic_policy": snap.allostatic_policy,
                 "negative_streak_turns": snap.negative_streak_turns,
                 "fast_tensions": fast_list,
                 "slow_mood": slow_list,
                 "open_loops": snap.open_loops,
                 "emotional_debt": snap.emotional_debt,
             },
+            "circadian": self._build_circadian_summary(now),
+            "quiet_sessions": self._build_quiet_summary(now),
             "physiology": {
                 **phys.to_json_dict(),
                 "cues": phys.to_descriptive_cues(now),
             },
             "glance_md": glance_txt,
         }
+
+    def _build_circadian_summary(self, now: float) -> dict[str, Any]:
+        auto = getattr(self.plugin, "_autonomous", None)
+        if auto is None or not callable(getattr(auto, "current_circadian", None)):
+            return {"phase": "awake_active", "description": "未初始化", "dream_due_tonight": False, "sleep_pressure": 0.0}
+        c = auto.current_circadian(now=now)
+        return {
+            "phase": c.phase,
+            "description": c.description,
+            "nocturnal_curfew_active": c.nocturnal_curfew_active,
+            "sleep_pressure": c.sleep_pressure,
+            "allow_social_autonomous": c.allow_social_autonomous,
+            "dream_due_tonight": c.dream_due_tonight,
+            "last_dream_date": self.plugin._store.get_runtime_meta("last_dream_date", ""),
+        }
+
+    def _build_quiet_summary(self, now: float) -> list[dict[str, Any]]:
+        qr = getattr(self.plugin, "_quiet_resolver", None)
+        if qr is None:
+            return []
+        admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "napcat:FriendMessage:2394211873") or "")
+        recent = self.plugin._store.get_recent_active_sessions(limit=6)
+        umos = [admin_umo] + [str(r["umo"]) for r in recent if str(r.get("umo") or "") != admin_umo]
+        for known in ("napcat:GroupMessage:751966140", "napcat:GroupMessage:910170207", "napcat:GroupMessage:957302634"):
+            if known not in umos:
+                umos.append(known)
+        out = []
+        for u in umos[:8]:
+            if not u:
+                continue
+            qs = qr.resolve_target(target_umo=u, now=now)
+            out.append(
+                {
+                    "umo": u,
+                    "active": qs.active_for_target,
+                    "admin_exempt": qs.admin_exempt,
+                    "matched_schemes": qs.matched_schemes,
+                    "next_open": qs.next_open_str,
+                    "reason": qs.reason,
+                }
+            )
+        return out
 
     def build_space_payload(self) -> dict[str, Any]:
         self.plugin._ensure_ready()
@@ -216,6 +262,14 @@ class HabitatWebApi:
                     pass
 
         scars = _read_jsonl_tail(gm.scars_file, limit=20)
+        dreams = []
+        dream_dir = gm.life_dir / "做梦"
+        if dream_dir.is_dir():
+            for p in sorted(dream_dir.glob("*.md"), key=lambda x: x.name, reverse=True)[:5]:
+                try:
+                    dreams.append({"name": p.name, "content": p.read_text(encoding="utf-8")[:1500]})
+                except OSError:
+                    pass
         desk_md = gm.desk_file.read_text(encoding="utf-8") if gm.desk_file.is_file() else ""
         skills_list = []
         if gm.skills_dir.is_dir():
@@ -229,6 +283,7 @@ class HabitatWebApi:
             "thoughts": thoughts,
             "timeline": timeline,
             "diaries": diaries,
+            "dreams": dreams,
             "scars": scars,
             "skills": skills_list,
             "desk_md": desk_md,
@@ -334,6 +389,12 @@ class HabitatWebApi:
                 return False, "自主控制器未初始化", {}
             ok, msg = await self.plugin._autonomous.wake_once(reason="webui_manual_wake", force=True)
             return ok, msg, {}
+
+        if action == "run_dream":
+            if self.plugin._autonomous is None:
+                return False, "自主控制器未初始化", {}
+            ok, msg, detail = await self.plugin._autonomous.trigger_dream_cycle(force=True)
+            return ok, msg, detail
 
         if action == "consume_item":
             eid = str(payload.get("event_id") or "").strip()

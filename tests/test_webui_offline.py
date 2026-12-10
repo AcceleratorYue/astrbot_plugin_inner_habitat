@@ -28,7 +28,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.5.0"
+        self._version = "0.6.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -102,7 +102,7 @@ class TestWebUIOffline(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.5.0")
+            self.assertEqual(meta["version"], "0.6.0")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])
@@ -139,7 +139,7 @@ class TestWebUIOffline(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.5.0")
+            self.assertEqual(ov["version"], "0.6.0")
             self.assertEqual(ov["stats"]["items_active"], 1)
 
             sp = self.api.build_space_payload()

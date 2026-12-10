@@ -25,6 +25,9 @@ DEFAULTS: dict[str, Any] = {
     "autonomous_min_interval_minutes": 20,
     "autonomous_idle_guard_seconds": 60,
     "autonomous_max_turns_per_cid": 40,
+    "dream_cycle_enabled": True,
+    "sleep_start_hour": 0,
+    "sleep_end_hour": 6,
     "debug_log": True,
 }
 

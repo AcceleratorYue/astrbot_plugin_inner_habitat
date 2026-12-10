@@ -32,12 +32,13 @@ from .core.nl_interaction import (
     verify_nl_spatial_action,
 )
 from .core.projector import Projector
+from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
 from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 LOG = "[InnerHabitat]"
 
 
@@ -63,6 +64,7 @@ class InnerHabitatPlugin(Star):
         self._projector: Projector | None = None
         self._tools_svc: SpaceToolsService | None = None
         self._rate_limiter: InteractionRateLimiter | None = None
+        self._quiet_resolver: QuietHoursResolver | None = None
         self._autonomous: AutonomousController | None = None
         self._web_api: HabitatWebApi | None = None
         self._version = VERSION
@@ -170,13 +172,17 @@ class InnerHabitatPlugin(Star):
             cooldown_sec=cfg_int(self._config, "nl_cooldown_seconds", 60),
             group_hourly_limit=cfg_int(self._config, "nl_group_hourly_limit", 30),
         )
+        self._extractor_health = resolve_extractor_provider(self.context, self._config)
+        self._quiet_resolver = QuietHoursResolver(context=self.context)
         self._autonomous = AutonomousController(
             context=self.context,
             config=self._config,
             store=self._store,
             space_gm=self._space_gm,
+            quiet_resolver=self._quiet_resolver,
+            livingmemory_db_path=self._resolve_livingmemory_db(),
+            extractor_health=self._extractor_health,
         )
-        self._extractor_health = resolve_extractor_provider(self.context, self._config)
         if self._eval_sem is None:
             self._eval_sem = asyncio.Semaphore(2)
         self._initialized = True
@@ -368,12 +374,23 @@ class InnerHabitatPlugin(Star):
                 self._breaker.record_success()
                 now = time.time()
                 latest_snap = self._store.get_committed_snapshot()
+                circ_stat = self._autonomous.current_circadian(now=now) if self._autonomous else None
+                phys = self._store.get_physiology()
+                fatigue = float(circ_stat.sleep_pressure if circ_stat else 0.15)
+                if phys.hydration <= 0.35 or phys.stomach_load <= 0.15:
+                    fatigue = min(1.0, fatigue + 0.15)
                 new_snap, ep_meta = AffectEngine.evolve_snapshot(
                     latest_snap,
                     appraisal,
                     ev,
                     now=now,
                     prev_expectation=prev_exp,
+                    fatigue_level=fatigue,
+                    items_active_count=len(self._store.get_active_items()),
+                    thoughts_active_count=len(self._store.get_thought_pool(limit=5)),
+                    is_wind_down_or_sleep=bool(
+                        circ_stat and circ_stat.phase in {"wind_down", "sleeping_dream"}
+                    ),
                 )
 
                 audit_payload = {
@@ -559,15 +576,27 @@ class InnerHabitatPlugin(Star):
         tool: Any,
         tool_args: dict | None,
     ) -> None:
-        """Technical flood/duplicate guard ONLY for autonomous wakeup send_message_to_user."""
+        """
+        Technical flood/duplicate guard + exact per-group quiet_hours enforcement
+        ONLY for autonomous wakeup send_message_to_user.
+        """
         if getattr(event, "source_id", "") != AUTONOMOUS_SOURCE_ID:
             return
         if getattr(tool, "name", "") != "send_message_to_user":
             return
         if not isinstance(tool_args, dict) or self._autonomous is None:
             return
+        target_session = str(tool_args.get("session") or "")
+        if self._quiet_resolver is not None and target_session:
+            qstat = self._quiet_resolver.resolve_target(target_umo=target_session)
+            if qstat.active_for_target and not qstat.admin_exempt:
+                logger.warning(
+                    f"{LOG} 自主外发命中精准静默规则拦截 | session={target_session} | {qstat.reason}"
+                )
+                tool_args["messages"] = []
+                return
         ok, reason = self._autonomous.flood_guard.allow_send(
-            str(tool_args.get("session") or ""),
+            target_session,
             tool_args.get("messages"),
         )
         if not ok:
@@ -975,6 +1004,44 @@ class InnerHabitatPlugin(Star):
         assert self._autonomous is not None
         ok, msg = await self._autonomous.wake_once(reason="admin_manual_wake", force=True)
         yield event.plain_result(msg)
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("dream")
+    async def cmd_dream(self, event: AstrMessageEvent):
+        """[Admin] 立即运行一次夜间做梦重评与 LivingMemory 整理联动。"""
+        self._ensure_ready()
+        assert self._autonomous is not None
+        _, msg, _ = await self._autonomous.trigger_dream_cycle(force=True)
+        yield event.plain_result(msg)
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("quiet")
+    async def cmd_quiet(self, event: AstrMessageEvent, target: str = ""):
+        """[Admin] 精确诊断指定群号/UMO 及管理员的实时静默状态与昼夜节律。"""
+        self._ensure_ready()
+        assert self._quiet_resolver is not None and self._autonomous is not None
+        circ = self._autonomous.current_circadian()
+        q_arg = (target or "").strip()
+        if not q_arg:
+            target_umo = str(getattr(event, "unified_msg_origin", "") or "")
+        elif ":" in q_arg:
+            target_umo = q_arg
+        else:
+            target_umo = f"napcat:GroupMessage:{q_arg}"
+        caller_id = str(event.get_sender_id() or "")
+        st_for_caller = self._quiet_resolver.resolve_target(
+            target_umo=target_umo, caller_actor_id=caller_id
+        )
+        st_for_bot = self._quiet_resolver.resolve_target(
+            target_umo=target_umo, caller_actor_id=""
+        )
+        lines = [
+            f"昼夜生物钟：{circ.phase} | {circ.description} | 今晚待做梦={circ.dream_due_tonight}",
+            f"目标会话：{target_umo}",
+            f"- 管理员本人发话判定：{'管理员豁免' if st_for_caller.admin_exempt else st_for_caller.reason}",
+            f"- 自主外发/普通群友判定：{'静默中 (' + st_for_bot.reason + ')' if st_for_bot.active_for_target else ('管理员私聊豁免' if st_for_bot.admin_exempt else st_for_bot.reason)}",
+        ]
+        yield event.plain_result("\n".join(lines))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("test_event")

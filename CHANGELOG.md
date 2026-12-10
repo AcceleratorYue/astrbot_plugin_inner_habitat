@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 (2026-12-10)
+完成分群/分用户精准静默耦合、夜间生物钟“睡眠/做梦”循环与 `LivingMemory` 联动、主动推断异稳态真实落地与全套参数标定/消融实证。
+
+### 变更记录
+- **精准静默判定（`core/quiet_resolver.py`）**：完整对齐 `astrbot_plugin_quiet_hours` 的群/私聊匹配算法（优先读取运行中插件实时内存状态，兜底读配置/临时状态/节假日缓存）：准确区分“鱼群静默只作用于 `735668721` / `751966140`”、“`910170207` 等群在工作日高峰豁免”以及“管理员对所有静默全时段豁免”；并在 `on_using_llm_tool` 阻止自主外发穿透非豁免静默群。
+- **生物钟与夜间做梦循环（`core/circadian.py`）**：耦合 `夜间宵禁`（00:00–06:00），睡眠时段自动暂停常规自主冒泡，每晚执行 1 次做梦整理（写 `生活/做梦/YYYY-MM-DD.md` 与睡前日记）、通过认知重评真实消解部分 `emotional_debt`，并在安全锁保护下联动 `astrbot_plugin_livingmemory` 执行 `consolidation_manager.maybe_run("daily")` 与 `atom_lifecycle_manager.run_maintenance()`。
+- **真实主动推断异稳态与三阶段 ToM（`core/affect_engine.py`, `core/cot_extractor.py`）**：
+  - **废除 `new_levels[d] * 0.82` 快捷数值缩减**；改为显式计算可预测内感受负荷 $L_{\text{allo}}$ 并通过期望自由能 $G(\pi)$ 在 4 类 Gross 策略（认知重评、注意转移、情境撤退、表达调节）间选型，张力仅在真实调节行为执行（做梦重评、日间预期对齐、消费空间物件）时因果缓解。
+  - 在 `cot_extractor.py` 强制校验 HitEmotion 式三阶段因果 ToM（`stage1_observation -> stage2_mental_state -> stage3`）与 AppraiSal 风格证据类型权重（`explicit_cot / clear_utterance / behavioral_cue`）。
+- **可复现标定与消融实验（`scripts/eval_calibration_ablation.py`, `docs/calibration_and_ablation_report.md`）**：完成 81 组参数网格标定（选定 `1.0h / 36.0h / alpha=0.35 / beta=0.55`，综合得分从 `0.8242` 升至 `0.8814`）、4 组消融实验及基于本机真实 72 轮 `判断摘要.jsonl` 的回放校验（误触发率从 81.9% 降至 2.8%）。
+- 新增 `/habitat quiet [群号或UMO]` 与 `/habitat dream` 指令，并在 WebUI 增设精准静默状态面板与做梦整理入口；全库 29 项离线与 SDK 测试全过。
+
 ## 0.5.0 (2026-12-10)
 新增 AstrBot `v4.30+` 原生扩展 WebUI 控制台、完整运行手册与规范化仓库整理。
 

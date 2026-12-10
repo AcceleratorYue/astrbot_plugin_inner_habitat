@@ -181,3 +181,17 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **现象**：用户打开「星澜内景与空间台」时界面布局渲染正常，但顶部报错 `AstrBot Plugin Bridge 未就绪`，左侧显示 `v—`。
 - **根因**：`PluginPageService.process_plugin_page_html()` 在 HTML 未显式包含 `/api/plugin/page/bridge-sdk.js` 时，会把 `<script src="/api/plugin/page/bridge-sdk.js?..."></script>` 插入在 `</body>` 紧前方；而原 `index.html` 使用普通同步 `<script src="./app.js"></script>` 且位于 `</body>` 之前，导致 `app.js` 在 `bridge-sdk.js` 加载前执行，顶层捕获 `window.AstrBotPluginView` 为 `undefined`。
 - **解法**：① 在 `views/habitatConsole/index.html` 显式将 `<script src="/api/plugin/page/bridge-sdk.js"></script>` 置于 `<script type="module" src="./app.js"></script>` 之前（让 `PluginPageService` 原地替换 `?asset_token=` 参数，并利用 `type="module"` 延后执行）；② `app.js` 改为动态函数 `getBridge()` 获取桥接对象；③ 在 `test_webui_offline.py` 增设静态顺序断言防止回退；④ 经 Playwright 无头 Chromium 实测打开 `#/plugin-view/astrbot_plugin_inner_habitat/habitatConsole` 确认全部 5 个页签及实时数据（`v7 / seq=8 / 5 CoT + 2 overt`）正常渲染且 `ERRORS=[]`，并顺手给 `.btn` / `.tag` 补上 `white-space: nowrap` 修复按钮换行问题。
+
+### 阻碍 14：`astrbot_plugin_quiet_hours` 节假日缓存与运行态结构差异
+- **现象**：首次执行 `test_m3_offline.py` 接入 `QuietHoursResolver` 时抛出 `AttributeError: 'list' object has no attribute 'items'`。
+- **根因**：实机查证 `holidays_cache.json` 的 `days` 字段为三元组列表 `[["2025-01-01", "元旦", true], ...]`，且运行态 `_holidays` 为 `dict[date, tuple[str, bool]]`（`False` 表示调休上班日）。
+- **解法**：`core/quiet_resolver.py` 兼容解析元组列表/字典及实机内存 `_holidays`/`_exempt_groups`/`_temp_silences`，准确处理法定休假日跳过与调休上班日生效规则。
+
+---
+
+## 七、v0.6.0 精准静默耦合、夜间做梦循环与参数标定/消融重构（2026-12-10）
+
+- **精准静默门控**：完成 `core/quiet_resolver.py`（100% 复现 `鱼群静默` 白名单、`工作日高峰` 豁免、`夜间宵禁` 与 `bypass_admins`），并在 `on_using_llm_tool` 阻断自主外发穿透非豁免静默群，同时保证管理员私聊与在群发言全时段豁免。
+- **昼夜生物钟与做梦循环**：完成 `core/circadian.py`，在夜间睡眠时段暂停常规自主冒泡，每晚执行 1 次做梦整理写 `生活/做梦/YYYY-MM-DD.md` + `生活/日记/YYYY-MM-DD.md`、因果消解重评债务、并在安全锁下联动 `LivingMemory` 的 `consolidation_manager.maybe_run("daily")` 与 `atom_lifecycle_manager.run_maintenance()`。
+- **动力学实证重构**：彻底废除 `new_levels[d] * 0.82`，落地 `L_allo` + Gross EFE 4 策略选择 + 因果缓解 + HitEmotion 三阶段 ToM 校验；经 81 组网格寻优、4 组消融对照及本机 72 轮真实 `判断摘要.jsonl` 回放验证，详细数据归档于 `docs/calibration_and_ablation_report.md`。
+- **全库测试**：`M0 (7) + M1 (7) + M2 (5) + M3 (4) + WebUI (3) + v0.6 (3)` = **29 / 29 全部通过**。

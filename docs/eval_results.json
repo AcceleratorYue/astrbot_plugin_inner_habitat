@@ -1,0 +1,277 @@
+{
+  "top_calibration": [
+    {
+      "params": [
+        1.0,
+        36.0,
+        0.35,
+        0.55
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0993,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 2.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.1572,
+        "slow_at_12h": 0.4134,
+        "sep_score": 1.0,
+        "pareto_score": 0.8814
+      }
+    },
+    {
+      "params": [
+        1.0,
+        36.0,
+        0.35,
+        0.35
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.1053,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 2.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.1572,
+        "slow_at_12h": 0.3805,
+        "sep_score": 1.0,
+        "pareto_score": 0.8779
+      }
+    },
+    {
+      "params": [
+        1.0,
+        18.0,
+        0.35,
+        0.55
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0993,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 2.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.1572,
+        "slow_at_12h": 0.3282,
+        "sep_score": 0.9689,
+        "pareto_score": 0.8751
+      }
+    },
+    {
+      "params": [
+        1.0,
+        18.0,
+        0.35,
+        0.35
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.1053,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 2.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.1572,
+        "slow_at_12h": 0.3019,
+        "sep_score": 0.9313,
+        "pareto_score": 0.8642
+      }
+    },
+    {
+      "params": [
+        1.0,
+        18.0,
+        0.22,
+        0.75
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0586,
+        "sustained_hits_of_4": 3.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 3.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.1572,
+        "slow_at_12h": 0.5143,
+        "sep_score": 1.0,
+        "pareto_score": 0.8546
+      }
+    },
+    {
+      "params": [
+        1.0,
+        36.0,
+        0.22,
+        0.75
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0586,
+        "sustained_hits_of_4": 3.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 3.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.1572,
+        "slow_at_12h": 0.6475,
+        "sep_score": 1.0,
+        "pareto_score": 0.8546
+      }
+    },
+    {
+      "params": [
+        2.5,
+        18.0,
+        0.35,
+        0.55
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0993,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 2.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.6821,
+        "slow_at_12h": 0.4296,
+        "sep_score": 0.8589,
+        "pareto_score": 0.8532
+      }
+    },
+    {
+      "params": [
+        2.5,
+        36.0,
+        0.35,
+        0.55
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0993,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 2.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.6821,
+        "slow_at_12h": 0.5311,
+        "sep_score": 0.8589,
+        "pareto_score": 0.8532
+      }
+    }
+  ],
+  "selected_default": {
+    "noise_peak_slow": 0.0993,
+    "sustained_hits_of_4": 4.0,
+    "peak_strain": 1.4,
+    "policy_trigger_turn": 2.0,
+    "pre_dream_strain": 1.4,
+    "post_dream_strain": 0.588,
+    "recovery_ratio": 0.58,
+    "debt_clearance": 0.8011,
+    "ambivalence_turns_of_7": 7.0,
+    "fast_at_3h": 0.1572,
+    "slow_at_12h": 0.4134,
+    "sep_score": 1.0,
+    "pareto_score": 0.8814
+  },
+  "ablation": {
+    "A_Stateless": {
+      "noise_peak_slow": 0.0,
+      "sustained_hits_of_4": 0.0,
+      "peak_strain": 0.0,
+      "policy_trigger_turn": 0.0,
+      "pre_dream_strain": 0.0,
+      "post_dream_strain": 0.0,
+      "recovery_ratio": 0.0,
+      "debt_clearance": 0.2289,
+      "ambivalence_turns_of_7": 0.0,
+      "fast_at_3h": 0.0,
+      "slow_at_12h": 0.0,
+      "sep_score": 0.5,
+      "pareto_score": 0.3229
+    },
+    "B_FirstOrder_EMA": {
+      "noise_peak_slow": 0.0857,
+      "sustained_hits_of_4": 3.0,
+      "peak_strain": 1.4,
+      "policy_trigger_turn": 0.0,
+      "pre_dream_strain": 1.4,
+      "post_dream_strain": 0.8107,
+      "recovery_ratio": 0.4209,
+      "debt_clearance": 0.2289,
+      "ambivalence_turns_of_7": 7.0,
+      "fast_at_3h": 0.1572,
+      "slow_at_12h": 0.4998,
+      "sep_score": 1.0,
+      "pareto_score": 0.766
+    },
+    "C_SecondOrder_NoAllostasis": {
+      "noise_peak_slow": 0.0993,
+      "sustained_hits_of_4": 4.0,
+      "peak_strain": 1.4,
+      "policy_trigger_turn": 0.0,
+      "pre_dream_strain": 1.4,
+      "post_dream_strain": 0.7529,
+      "recovery_ratio": 0.4622,
+      "debt_clearance": 0.2289,
+      "ambivalence_turns_of_7": 7.0,
+      "fast_at_3h": 0.1572,
+      "slow_at_12h": 0.4134,
+      "sep_score": 1.0,
+      "pareto_score": 0.8124
+    },
+    "D_Full_Allostasis_Dream": {
+      "noise_peak_slow": 0.0993,
+      "sustained_hits_of_4": 4.0,
+      "peak_strain": 1.4,
+      "policy_trigger_turn": 2.0,
+      "pre_dream_strain": 1.4,
+      "post_dream_strain": 0.588,
+      "recovery_ratio": 0.58,
+      "debt_clearance": 0.8011,
+      "ambivalence_turns_of_7": 7.0,
+      "fast_at_3h": 0.1572,
+      "slow_at_12h": 0.4134,
+      "sep_score": 1.0,
+      "pareto_score": 0.8814
+    }
+  },
+  "live_replay": {
+    "replayed_turns": 72,
+    "cot_turns": 60,
+    "overt_turns": 12,
+    "final_mood": "因「把上一张迷糊动画像当作午睡汇报，并暂缓斗嘴验收」而心里勾起了好奇",
+    "max_allostatic_load": 0.7627,
+    "policies_triggered": [
+      "cognitive_reappraisal",
+      "situation_retreat"
+    ]
+  },
+  "qq_interval_samples": 40
+}

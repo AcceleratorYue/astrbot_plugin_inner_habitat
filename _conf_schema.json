@@ -107,6 +107,21 @@
     "type": "int",
     "default": 40
   },
+  "dream_cycle_enabled": {
+    "description": "夜间睡眠时段自动执行做梦整理与 LivingMemory 夜间联动",
+    "type": "bool",
+    "default": true
+  },
+  "sleep_start_hour": {
+    "description": "生物钟睡眠起点小时（0-23，配合 quiet_hours 夜间宵禁）",
+    "type": "int",
+    "default": 0
+  },
+  "sleep_end_hour": {
+    "description": "生物钟苏醒小时（0-23）",
+    "type": "int",
+    "default": 6
+  },
   "debug_log": {
     "description": "输出详细调试日志",
     "type": "bool",

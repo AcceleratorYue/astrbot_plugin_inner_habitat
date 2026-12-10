@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.5.0`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.6.0`（AstrBot `>= 4.30.0`）
 - **开发仓库**：`C:\Users\23942\OneDrive\Desktop\QQbot\plugins\astrbot_plugin_inner_habitat`
 - **运行部署路径**：`D:\QQbot\astrbot\data\plugins\astrbot_plugin_inner_habitat`
 - **空间根目录**：`D:\XingLan_Space`
@@ -74,6 +74,8 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `autonomous_min_interval_minutes` | `20` | 两次自动唤醒间的最小技术防抖间隔（分钟）。 |
 | `autonomous_idle_guard_seconds` | `60` | 管理员刚发完消息多少秒内不抢跑自主回合（防锁竞争）。 |
 | `autonomous_max_turns_per_cid` | `40` | 单个隔离自主会话轮数上限，达到后自动轮转至新 `autonomous_cid`。 |
+| `dream_cycle_enabled` | `true` | 夜间睡眠时段自动运行做梦重评整理与 `LivingMemory` 联动。 |
+| `sleep_start_hour` / `sleep_end_hour` | `0` / `6` | 生物钟默认夜间睡眠区间（同时耦合 `quiet_hours` 夜间宵禁方案）。 |
 | `debug_log` | `true` | 输出评估提交、NL 落盘与注入摘要日志。 |
 
 ---
@@ -88,6 +90,8 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 - `/habitat ab on|off`：在线切换临时体感注入（A/B 对照）。
 - `/habitat auto on|off`：在线启停 M3 自由自主生活环。
 - `/habitat wake`：手动触发一次隔离会话 `background_task` 自主生活回合（不设强制发言，由她自由选择整理空间或跨窗说话）。
+- `/habitat dream`：手动触发一次夜间做梦重评整理（生成 `生活/做梦/YYYY-MM-DD.md`、因果消解可重评债务并联动 `LivingMemory` 每日整理）。
+- `/habitat quiet [群号或UMO]`：精确诊断指定群组及管理员当前的静默规则命中情况（区分白名单群如 `751966140`、工作日豁免群如 `910170207` 及管理员全豁免）与昼夜生物钟阶段。
 - `/habitat test_event [物品名]`：写入一条可控物理投喂测试事件并刷新投影。
 - `/mail_item <JSON>`（或 `%寄 <JSON>`）：管理员结构化投寄包裹（兼容物品草案格式，自动剥离预设情绪台词，只留物理特征与可供性）。
 

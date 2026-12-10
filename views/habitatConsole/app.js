@@ -133,12 +133,24 @@
       .map((c) => `<span class="tag">${esc(c)}</span>`)
       .join("") || '<span class="stat-sub">当前躯体平稳，无特殊生理刺激</span>';
 
+    const circ = ov.circadian || {};
+    const quietList = (ov.quiet_sessions || [])
+      .map((q) => {
+        const badge = q.admin_exempt
+          ? '<span class="tag cot">管理员豁免</span>'
+          : q.active
+            ? `<span class="tag reject">静默中(${esc((q.matched_schemes || []).join(",") || "定时")})</span>`
+            : '<span class="tag overt">可正常交流</span>';
+        return `<div class="switch-row"><div><code>${esc(q.umo)}</code><div class="stat-sub">${esc(q.reason)}</div></div>${badge}</div>`;
+      })
+      .join("");
+
     panel.innerHTML = `
       <div class="grid-4">
         <div class="stat-card">
           <div class="stat-label">内景状态版本</div>
           <div class="stat-value">v${esc(aff.state_version)}</div>
-          <div class="stat-sub">turn_seq=${esc(aff.last_committed_turn_seq)}</div>
+          <div class="stat-sub">turn_seq=${esc(aff.last_committed_turn_seq)} · 生物钟=${esc(circ.phase || "awake_active")}</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">双轨证据命中</div>
@@ -151,17 +163,17 @@
           <div class="stat-sub">未读事件=${esc(stats.events_unseen)} · 总事件=${esc(stats.events_total)}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">体验节点与人物</div>
-          <div class="stat-value">${esc(stats.episodes_active)}</div>
-          <div class="stat-sub">熟人物证=${esc(stats.relations_count)} · 熔断=${brk.open ? "OPEN" : "正常"}</div>
+          <div class="stat-label">异稳态负荷与熔断</div>
+          <div class="stat-value">${esc(Number(aff.allostatic_load || 0).toFixed(2))}</div>
+          <div class="stat-sub">策略=${esc(aff.allostatic_policy || "未激活")} · 熔断=${brk.open ? "OPEN" : "正常"}</div>
         </div>
       </div>
 
       <div class="card">
         <h2><span>此刻内景底色</span><span class="tag">${esc(ov.now_str)}</span></h2>
         <div class="mood-banner">${esc(aff.mood_summary_text || "此刻心绪平稳，暂未累积明显波澜。")}</div>
-        ${aff.allostatic_drive ? `<div class="list-item"><strong>异稳态调节激活：</strong>${esc(aff.allostatic_drive)}</div>` : ""}
-        <div class="stat-sub">慢心境底色：${slowTags || "<span>中性平稳</span>"} ｜ 客观身体体感：${physCues}</div>
+        ${aff.allostatic_drive ? `<div class="list-item"><strong>主动推断调节策略 [${esc(aff.allostatic_policy || "")}]：</strong>${esc(aff.allostatic_drive)}</div>` : ""}
+        <div class="stat-sub">慢心境底色：${slowTags || "<span>中性平稳</span>"} ｜ 客观身体体感：${physCues} ｜ 生物钟：${esc(circ.description || "—")}</div>
       </div>
 
       <div class="grid-2">
@@ -207,6 +219,11 @@
           <h2><span>GLANCE.md 实时总览</span></h2>
           <pre class="pre-box">${esc(ov.glance_md || "暂无 GLANCE.md")}</pre>
         </div>
+      </div>
+
+      <div class="card">
+        <h2><span>分群/分用户精准静默门控实时判定 (quiet_hours 耦合)</span><span class="tag">上次做梦：${esc(circ.last_dream_date || "尚未记录")}</span></h2>
+        ${quietList || '<div class="stat-sub">暂无会话判定数据</div>'}
       </div>
     `;
 
@@ -271,6 +288,10 @@
       .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
       .join("");
 
+    const dreamsHtml = (sp.dreams || [])
+      .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
+      .join("");
+
     const skillTags = (sp.skills || []).map((s) => `<span class="tag">${esc(s)}</span>`).join("") || '<span class="stat-sub">星澜暂未在 skills/ 自写技能</span>';
 
     panel.innerHTML = `
@@ -294,6 +315,10 @@
           <h2><span>星澜的生活日记 (生活/日记/)</span></h2>
           ${diariesHtml || '<div class="stat-sub">星澜尚未写下自主日记。</div>'}
         </div>
+      </div>
+      <div class="card">
+        <h2><span>夜间做梦与重评记录 (生活/做梦/)</span></h2>
+        ${dreamsHtml || '<div class="stat-sub">暂无做梦整理记录（可在夜间宵禁期自动运行或点击右上角“做梦与记忆整理”触发）。</div>'}
       </div>
     `;
 
@@ -505,6 +530,7 @@
     });
     $("btn-refresh").addEventListener("click", loadAll);
     $("btn-rebuild").addEventListener("click", () => runAction({ action: "rebuild_projections" }));
+    $("btn-dream").addEventListener("click", () => runAction({ action: "run_dream" }));
     $("btn-wake").addEventListener("click", () => runAction({ action: "wake_once" }));
 
     const bridge = getBridge();

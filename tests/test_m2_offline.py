@@ -403,7 +403,7 @@ class TestM2Offline(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.5.0")
+            self.assertEqual(mod.VERSION, "0.6.0")
         finally:
             os.chdir(prev)
 

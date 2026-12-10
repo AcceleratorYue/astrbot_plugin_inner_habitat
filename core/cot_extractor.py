@@ -11,6 +11,7 @@ from .models import AppraisalResult, ExtractorHealth, SalientConcern, TurnEviden
 VALID_TARGETS = {"self", "other", "situation"}
 VALID_DIRECTIONS = {"approach", "guard", "withdraw", "curious", "care", "irritated"}
 VALID_PERSISTENCE = {"fleeting", "lingering", "deep"}
+VALID_EVIDENCE_TYPES = {"explicit_cot", "clear_utterance", "behavioral_cue"}
 VALID_OPEN_LOOP_OPS = {"none", "add", "resolve", "revise"}
 VALID_PREV_CHECKS = {"aligned", "mild_gap", "sharp_gap", "none"}
 
@@ -28,17 +29,25 @@ FORBIDDEN_SCORE_KEYS = {
     "快乐度",
 }
 
-EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）的内省评估整理器。
-你的任务是从「本轮真实发生的对话」「她思考过程中的真实流露（若有）」以及「她最终说出口的话或选择沉默/调用工具的行为」中，提炼这一轮真正激活她的认知关切。
+# Implements a structured 3-stage causal ToM chain (inspired by HitEmotion, Luo et al. 2026)
+# and salient-dimension selection with evidence grounding (inspired by AppraiSal, Xu et al. 2026).
+# Note: zero-shot structured prompting + Python consistency checks are used here rather than fine-tuned GRPO or PRISM inverse planning.
+EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）的三阶段因果认知评估整理器。
+请严格按三阶段因果链逐步推断，再输出严格 JSON：
+- Stage 1（客观观察）：只归纳本轮实际发生了什么（原话、CoT 片段、沉默或工具行为），禁止臆测。
+- Stage 2（二阶心智归因 ToM）：对方此刻的信念、意图或试探是什么，为什么与星澜当前的关切/边界发生交集。
+- Stage 3（显著评估与分寸）：只挑选真正被激活的 1–3 个显著切面（未激活则标 `is_emotionally_neutral: true` 并留空数组），标注每条依据来自 `explicit_cot`（CoT 明确流露）、`clear_utterance`（对话明确表露）还是 `behavioral_cue`（沉默/动作间接线索）。
 
 【严格禁令】
 1. 绝对禁止输出任何情绪打分、好感度或数值（如 0.8、80 分、+2 等）。
-2. 抑制默认“老好人/迎合”偏差：不要强行把尖锐、敷衍、反讽或别扭解读为“开心/友好”。如果只是普通闲聊没有情绪波动，必须如实标 `is_emotionally_neutral: true` 并留空 `salient_concerns`。
-3. 只能提取当前真正显著的 1–3 个切面（不强行填满），且每一条都必须附带 `anchor`（直接指向本轮原话、CoT 片段或沉默/工具行为证据）。允许同时保留方向相反的关切（例如既 `approach` 又 `guard`），绝不替她中和成平静。
-4. 两步归因：先只根据本轮事件与思考证据判断张力，再参考来者与历史期待是否发生落差（`prev_check`）。
+2. 抑制默认“老好人/迎合”偏差：不要强行把尖锐、敷衍、反讽或别扭解读为“开心/友好”。
+3. 每一条 `salient_concerns` 必须附带 `anchor`（直接指向本轮原话或 CoT）；允许同时保留方向相反的关切（如既 `approach` 又 `guard`），绝不平均中和成平静。
+4. 两步去偏：先就事论事根据 Stage 1 与 Stage 2 判断张力，再参考来者与历史预期落差（`prev_check`）。
 
 【唯一输出格式：严格 JSON 对象，不要附加任何解释或 Markdown】
 {
+  "stage1_observation": "<=45字，本轮可核验的客观观察",
+  "stage2_mental_state": "<=45字，二阶归因对方意图及与星澜关切/边界的碰撞点",
   "is_emotionally_neutral": false,
   "salient_concerns": [
     {
@@ -46,10 +55,11 @@ EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）�
       "concern": "15-35字说明此刻真正牵动她的事或张力点",
       "direction": "approach | guard | withdraw | curious | care | irritated",
       "persistence": "fleeting | lingering | deep",
+      "evidence_type": "explicit_cot | clear_utterance | behavioral_cue",
       "anchor": "直接引自原话或CoT的简短证据（<=50字）"
     }
   ],
-  "other_intent_tom": "<=28字，二阶归因对方言外之意（无明显意图则空串）",
+  "other_intent_tom": "<=28字，凝练版对方言外之意（无则空串）",
   "stance_hint": "<=28字，下轮自然分寸提示如反讽防翻车提醒（无则空串，绝不编具体台词）",
   "open_loop_action": {
     "op": "none | add | resolve | revise",
@@ -288,6 +298,9 @@ def validate_and_normalize_appraisal(raw_text: str) -> AppraisalResult:
         persistence = str(item.get("persistence") or "fleeting").strip().lower()
         if persistence not in VALID_PERSISTENCE:
             persistence = "fleeting"
+        ev_type = str(item.get("evidence_type") or "clear_utterance").strip().lower()
+        if ev_type not in VALID_EVIDENCE_TYPES:
+            ev_type = "clear_utterance"
         concern_txt = _clean_text(item.get("concern"), 80)
         anchor_txt = _clean_text(item.get("anchor"), 80)
         # Self-rotation rule: without anchor/reason, discard!
@@ -300,13 +313,20 @@ def validate_and_normalize_appraisal(raw_text: str) -> AppraisalResult:
                 direction=direction,
                 persistence=persistence,
                 anchor=anchor_txt,
+                evidence_type=ev_type,
             )
         )
+
+    stage1_obs = _clean_text(data.get("stage1_observation"), 80)
+    stage2_ms = _clean_text(data.get("stage2_mental_state"), 80)
 
     if is_neutral:
         concerns = []
     elif not concerns and raw_concerns:
         return AppraisalResult(valid=False, reject_reason="all_concerns_failed_anchor_or_direction")
+    elif not is_neutral and stage1_obs and not stage2_ms:
+        # Causal ToM consistency check: when Stage 1 is provided for non-neutral turn, Stage 2 mental state attribution must exist
+        return AppraisalResult(valid=False, reject_reason="missing_stage2_mental_state_for_non_neutral")
 
     ol = data.get("open_loop_action") or {}
     if not isinstance(ol, dict):
@@ -328,7 +348,9 @@ def validate_and_normalize_appraisal(raw_text: str) -> AppraisalResult:
 
     return AppraisalResult(
         salient_concerns=concerns,
-        other_intent_tom=_clean_text(data.get("other_intent_tom"), 50),
+        stage1_observation=stage1_obs,
+        stage2_mental_state=stage2_ms,
+        other_intent_tom=_clean_text(data.get("other_intent_tom"), 50) or _clean_text(stage2_ms, 50),
         stance_hint=_clean_text(data.get("stance_hint"), 50),
         open_loop_action={"op": ol_op, "summary": ol_sum},
         expectation_next={"expect": exp_txt, "prev_check": prev_chk},

@@ -11,8 +11,11 @@ from typing import Any
 
 from astrbot.api import logger
 
+from .circadian import CircadianStatus, compute_circadian_status, run_dream_consolidation_cycle
 from .config_utils import cfg_bool, cfg_get, cfg_int
 from .memory_field import MemoryFieldStore
+from .models import ExtractorHealth
+from .quiet_resolver import QuietHoursResolver, QuietTargetStatus
 from .space_gm import SpaceGM, _age_label
 
 AUTONOMOUS_SOURCE_ID = "inner_habitat:autonomous"
@@ -21,8 +24,7 @@ AUTONOMOUS_SOURCE_ID = "inner_habitat:autonomous"
 class OutboundFloodGuard:
     """
     Technical bug/flood protection for autonomous send_message_to_user calls.
-    Because Context.send_message() bypasses quiet_hours and attention_gate,
-    this guards ONLY against runaway duplicate/rapid loops without limiting genuine social freedom.
+    Guards ONLY against runaway duplicate/rapid loops without imposing arbitrary daily caps.
     """
 
     def __init__(self, *, min_interval_per_session_sec: float = 30.0, dedup_window_sec: float = 600.0) -> None:
@@ -106,43 +108,6 @@ class AutonomousSessionManager:
         return turns
 
 
-def read_quiet_hours_notice(now: float | None = None) -> str:
-    """Read quiet_hours config (read-only) to give environmental awareness without hard bans."""
-    now_dt = datetime.fromtimestamp(float(now if now is not None else time.time()))
-    hhmm = now_dt.strftime("%H:%M")
-    if 0 <= now_dt.hour < 7:
-        period = "深夜/凌晨时段，多数群友可能在睡觉休息"
-    elif 7 <= now_dt.hour < 12:
-        period = "上午时段"
-    elif 12 <= now_dt.hour < 14:
-        period = "中午时段"
-    elif 14 <= now_dt.hour < 19:
-        period = "下午时段"
-    else:
-        period = "晚上时段"
-
-    cfg_path = Path(r"D:\QQbot\astrbot\data\config\astrbot_plugin_quiet_hours_config.json")
-    active_schemes: list[str] = []
-    if cfg_path.is_file():
-        try:
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
-            if cfg.get("enabled"):
-                for sc in cfg.get("schemes") or []:
-                    if not isinstance(sc, dict) or not sc.get("enabled"):
-                        continue
-                    for win in sc.get("windows") or []:
-                        if isinstance(win, str) and "-" in win:
-                            s, e = [x.strip() for x in win.split("-", 1)]
-                            if (s <= e and s <= hhmm <= e) or (s > e and (hhmm >= s or hhmm <= e)):
-                                active_schemes.append(str(sc.get("name") or win))
-                                break
-        except Exception:
-            pass
-    if active_schemes:
-        return f"当前本地时间 {hhmm}（{period}；宿主静默时段命中：{', '.join(active_schemes)}）"
-    return f"当前本地时间 {hhmm}（{period}）"
-
-
 def detect_endogenous_impulses(
     store: MemoryFieldStore,
     *,
@@ -159,7 +124,7 @@ def detect_endogenous_impulses(
 
     snap = store.get_committed_snapshot()
     if snap.allostatic_drive:
-        impulses.append("触发了异稳态自我调节需求（想独处喘口气或调整心境）")
+        impulses.append(f"异稳态调节策略[{snap.allostatic_policy or 'self_care'}]：{snap.allostatic_drive}")
     if snap.emotional_debt:
         impulses.append(f"心里还留着 {len(snap.emotional_debt)} 件落差或未清的情绪余波")
     if store.get_thought_pool(limit=5):
@@ -167,7 +132,7 @@ def detect_endogenous_impulses(
 
     idle_hours = (now - last_wake_at) / 3600.0 if last_wake_at > 0 else 99.0
     if idle_hours >= 2.0:
-        impulses.append("距离上次自主整理已有一阵子，可做自由漫游或睡眠梳理")
+        impulses.append("距离上次自主整理已有一阵子，可做自由漫游或空间整理")
     return impulses
 
 
@@ -176,10 +141,12 @@ def build_autonomous_prompt(
     space_gm: SpaceGM,
     *,
     impulses: list[str],
+    quiet_resolver: QuietHoursResolver | None = None,
+    circadian: CircadianStatus | None = None,
     reason: str = "",
     now: float | None = None,
 ) -> str:
-    """Assemble pure objective materials for the PIANO single cognitive controller turn."""
+    """Assemble pure objective materials + per-session exact quiet_hours status."""
     now = float(now if now is not None else time.time())
     snap = store.get_committed_snapshot()
     phys = store.get_physiology()
@@ -193,15 +160,17 @@ def build_autonomous_prompt(
         else ""
     )
 
+    dt_str = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M")
+    circ_desc = circadian.description if circadian else f"当前本地时间 {dt_str}"
     lines = [
         "[内生自主生活回合 · 无预设剧本 · 你拥有完全行动主权]",
-        f"- 时间与环境感知：{read_quiet_hours_notice(now)}",
+        f"- 时间与生物钟：{dt_str} · {circ_desc}",
         f"- 唤醒动因：{'；'.join(impulses) if impulses else (reason or '自由漫游时段')}",
     ]
     if snap.mood_summary_text:
         lines.append(f"- 当前心境余韵：{snap.mood_summary_text}")
     if snap.allostatic_drive:
-        lines.append(f"- 自我调节倾向：{snap.allostatic_drive}")
+        lines.append(f"- 异稳态主动调节建议（{snap.allostatic_policy}）：{snap.allostatic_drive}")
     if snap.open_loops:
         loops_txt = "；".join(str(x.get("summary") or "") for x in snap.open_loops[:3] if x.get("summary"))
         if loops_txt:
@@ -223,10 +192,22 @@ def build_autonomous_prompt(
         lines.append("- 念头池：" + "；".join(th_lines))
 
     if recent_sessions:
-        sess_txt = "；".join(
-            f"{s['umo']}（{_age_label(s['last_ts'], now)}）" for s in recent_sessions[:6]
-        )
-        lines.append(f"- 最近联系过的会话：{sess_txt}")
+        sess_parts = []
+        for s in recent_sessions[:6]:
+            u = str(s["umo"])
+            age_s = _age_label(s["last_ts"], now)
+            if quiet_resolver is not None:
+                qs: QuietTargetStatus = quiet_resolver.resolve_target(target_umo=u, now=now)
+                if qs.admin_exempt:
+                    q_tag = "管理员豁免全时段可达"
+                elif qs.active_for_target:
+                    q_tag = f"静默中({','.join(qs.matched_schemes)}{'至'+qs.next_open_str if qs.next_open_str else ''})"
+                else:
+                    q_tag = "当前可正常交流"
+                sess_parts.append(f"{u}（{age_s}｜{q_tag}）")
+            else:
+                sess_parts.append(f"{u}（{age_s}）")
+        lines.append("- 最近联系过的会话及实时静默门控：\n  · " + "\n  · ".join(sess_parts))
 
     if relations:
         top_rels = list(relations.items())[:6]
@@ -242,14 +223,14 @@ def build_autonomous_prompt(
         "\n[你可以自由做的事（没有必须说话的任务）]\n"
         "1. **纯内部生活（零打扰）**：用 `space_interact` 吃掉/收起桌上的物件、用 `space_write_trace` 写生活日记或记刻痕、"
         "用 `inner_thought_manage` 梳理念头、或用工作区文件/Python工具整理自己的 `D:\\XingLan_Space`（包括更新 `EXTRA_PROMPT.md` 或沉淀 `skills/<名>/SKILL.md`）。\n"
-        "2. **自主对外互动（不设限）**：如果心里真的有冲动想找某人或去某个群冒泡，请先按需调用 `recall_peer_context` 对齐近况，再调用 `send_message_to_user(session=..., messages=[...])`；"
-        "注意跨会话工具会直接送达，深夜或免打扰时段请自己掂量分寸。若不想说话，直接静默结束即可（本回合不会自动向外界发字）。"
+        "2. **自主对外互动**：若真想找某人或某群说话，可先调用 `recall_peer_context` 对齐近况，再调用 `send_message_to_user(session=..., messages=[...])`；"
+        "请尊重上方各群的「静默中」标记（系统也会拦截对非豁免静默群的自主打扰；管理员永远不受静默限制）。若不想说话，直接静默结束即可。"
     )
     return "\n".join(lines)
 
 
 class AutonomousController:
-    """Coordinates idle-first background_task wakeups, preemption, and clock consolidation."""
+    """Coordinates idle-first background_task wakeups, circadian sleep/dream consolidation, and preemption."""
 
     def __init__(
         self,
@@ -258,11 +239,17 @@ class AutonomousController:
         config: Any,
         store: MemoryFieldStore,
         space_gm: SpaceGM,
+        quiet_resolver: QuietHoursResolver | None = None,
+        livingmemory_db_path: Path | None = None,
+        extractor_health: ExtractorHealth | None = None,
     ) -> None:
         self.context = context
         self.config = config
         self.store = store
         self.space_gm = space_gm
+        self.quiet_resolver = quiet_resolver or QuietHoursResolver(context=context)
+        self.livingmemory_db_path = livingmemory_db_path
+        self.extractor_health = extractor_health or ExtractorHealth(available=False, source="unavailable")
         self.flood_guard = OutboundFloodGuard()
         self._running_lock = asyncio.Lock()
         self._clock_task: asyncio.Task[Any] | None = None
@@ -274,6 +261,15 @@ class AutonomousController:
 
     def _admin_umo(self) -> str:
         return str(cfg_get(self.config, "admin_umo", "napcat:FriendMessage:2394211873") or "napcat:FriendMessage:2394211873")
+
+    def current_circadian(self, now: float | None = None) -> CircadianStatus:
+        return compute_circadian_status(
+            store=self.store,
+            quiet_resolver=self.quiet_resolver,
+            sleep_start_hour=cfg_int(self.config, "sleep_start_hour", 0),
+            sleep_end_hour=cfg_int(self.config, "sleep_end_hour", 6),
+            now=now,
+        )
 
     def start_clock(self) -> None:
         self._stopped = False
@@ -309,6 +305,19 @@ class AutonomousController:
             pass
         return False
 
+    async def trigger_dream_cycle(self, *, force: bool = False) -> tuple[bool, str, dict[str, Any]]:
+        if self._running_lock.locked():
+            return False, "当前已有自主或整理回合在运行中", {}
+        async with self._running_lock:
+            return await run_dream_consolidation_cycle(
+                context=self.context,
+                health=self.extractor_health,
+                store=self.store,
+                space_gm=self.space_gm,
+                livingmemory_db_path=self.livingmemory_db_path,
+                force=force,
+            )
+
     async def _clock_loop(self) -> None:
         while not self._stopped:
             poll_min = max(1, cfg_int(self.config, "autonomous_poll_minutes", 5))
@@ -319,13 +328,25 @@ class AutonomousController:
             if self._stopped or not cfg_bool(self.config, "enable", True):
                 continue
             try:
-                self.space_gm.rebuild_projections()
+                now = time.time()
+                self.space_gm.rebuild_projections(now=now)
                 if not cfg_bool(self.config, "autonomous_enabled", False):
                     continue
                 if self._consecutive_errors >= 3:
                     continue
+
+                circ = self.current_circadian(now=now)
+                # Circadian Nocturnal Coupling:
+                # During sleeping_dream (coupled with 夜间宵禁), halt regular social autonomous wakeups
+                # and instead perform 1 nocturnal Dream & LivingMemory consolidation cycle!
+                if circ.phase == "sleeping_dream":
+                    if cfg_bool(self.config, "dream_cycle_enabled", True) and circ.dream_due_tonight:
+                        ok_d, msg_d, _ = await self.trigger_dream_cycle(force=False)
+                        if ok_d:
+                            logger.info(f"[InnerHabitat] 夜间做梦周期完成 | {msg_d}")
+                    continue
+
                 min_gap_sec = max(60, cfg_int(self.config, "autonomous_min_interval_minutes", 20) * 60)
-                now = time.time()
                 if self._last_wake_at > 0 and (now - self._last_wake_at) < min_gap_sec:
                     continue
                 impulses = detect_endogenous_impulses(
@@ -352,6 +373,10 @@ class AutonomousController:
 
         admin_umo = self._admin_umo()
         now = time.time()
+        circ = self.current_circadian(now=now)
+        if not force and not circ.allow_social_autonomous:
+            return False, f"当前处于{circ.phase}阶段，已暂停常规社交自主唤醒"
+
         idle_guard = max(0, cfg_int(self.config, "autonomous_idle_guard_seconds", 60))
         if not force:
             if (now - self._last_admin_msg_at) < idle_guard:
@@ -385,6 +410,8 @@ class AutonomousController:
                     self.store,
                     self.space_gm,
                     impulses=eff_impulses,
+                    quiet_resolver=self.quiet_resolver,
+                    circadian=circ,
                     reason=reason,
                     now=now,
                 )
@@ -401,7 +428,6 @@ class AutonomousController:
                     role="admin",
                     agent_session=AgentSessionRef(runtime="astrbot", session_id=autonomous_cid),
                 )
-                # Verified against attention_gate/send_gate/request_kind.py:84
                 event.set_extra("_send_gate_internal", True)
                 event.set_extra("_background_stop_signal", stop_signal)
 
@@ -410,14 +436,10 @@ class AutonomousController:
                 self._last_wake_at = now
                 self._consecutive_errors = 0
                 logger.info(
-                    f"[InnerHabitat] 已入队自主回合 | cid={autonomous_cid} reason={reason} impulses={len(eff_impulses)}"
+                    f"[InnerHabitat] 已入队自主回合 | cid={autonomous_cid} phase={circ.phase} reason={reason}"
                 )
-                return True, f"已唤醒独立自主回合（cid={autonomous_cid[:8]}…，静默 background_task 模式）"
+                return True, f"已唤醒独立自主回合（cid={autonomous_cid[:8]}…，昼夜节律={circ.phase}）"
             except Exception as exc:
                 self._consecutive_errors += 1
                 logger.exception("[InnerHabitat] 自主唤醒入队失败")
                 return False, f"自主唤醒失败：{exc}"
-            finally:
-                # Note: stop_signal remains referenced by the queued event while active;
-                # clear our pointer once a new turn starts or on shutdown.
-                pass

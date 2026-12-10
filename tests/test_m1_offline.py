@@ -307,7 +307,8 @@ class TestM1Offline(unittest.TestCase):
             ev.turn_seq = seq
             snap, ep_meta = AffectEngine.evolve_snapshot(snap, neg, ev, now=t + seq * 60)
         self.assertTrue(snap.allostatic_drive)
-        self.assertIn("换口气", snap.allostatic_drive)
+        self.assertTrue(snap.allostatic_policy in {"cognitive_reappraisal", "situation_retreat", "expression_modulation", "attentional_deployment"})
+        self.assertGreaterEqual(snap.allostatic_load, 0.72)
         self.assertGreaterEqual(len(snap.emotional_debt), 1)
         self.assertEqual(ep_meta["ape_level"], "sharp_gap")
 

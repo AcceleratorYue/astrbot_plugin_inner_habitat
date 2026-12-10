@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .affect_engine import AffectEngine
 from .memory_field import MemoryFieldStore
 from .models import ItemState, SpaceEvent, make_id
 
@@ -268,6 +269,24 @@ class SpaceGM:
                 idempotency_key=make_id("idem_self"),
             )
         )
+        # Causal attentional regulation outcome: engaging with space items gently eases fast negative strain
+        prev_snap = self.store.get_committed_snapshot()
+        if prev_snap.fast_tensions:
+            relieved = AffectEngine.apply_attentional_relief(
+                prev_snap,
+                action_label=f"处理了{target_item.display_name}",
+                now=now,
+            )
+            tseq = self.store.next_turn_seq()
+            self.store.commit_affect_cas(
+                run_id=make_id("actrelief"),
+                umo="space:self",
+                turn_seq=tseq,
+                base_state_version=prev_snap.state_version,
+                evidence_mode="attentional_regulation",
+                new_snapshot=relieved,
+                audit_payload={"action": action, "item": target_item.display_name},
+            )
         self.rebuild_projections(now=now)
         action_zh = {
             "eat": "吃掉了",

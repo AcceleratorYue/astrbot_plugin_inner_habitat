@@ -126,6 +126,8 @@ class CommittedSnapshot:
     open_loops: list[dict[str, Any]] = field(default_factory=list)
     emotional_debt: list[dict[str, Any]] = field(default_factory=list)
     allostatic_drive: str = ""
+    allostatic_load: float = 0.0
+    allostatic_policy: str = ""  # cognitive_reappraisal | attentional_deployment | situation_retreat | expression_modulation
     stance_hint: str = ""
     other_intent_tom: str = ""
     mood_summary_text: str = ""
@@ -149,6 +151,8 @@ class CommittedSnapshot:
             open_loops=list(data.get("open_loops") or []),
             emotional_debt=list(data.get("emotional_debt") or []),
             allostatic_drive=str(data.get("allostatic_drive") or ""),
+            allostatic_load=float(data.get("allostatic_load", 0.0) or 0.0),
+            allostatic_policy=str(data.get("allostatic_policy") or ""),
             stance_hint=str(data.get("stance_hint") or ""),
             other_intent_tom=str(data.get("other_intent_tom") or ""),
             mood_summary_text=str(data.get("mood_summary_text") or ""),
@@ -168,6 +172,8 @@ class CommittedSnapshot:
                 "open_loops": self.open_loops,
                 "emotional_debt": self.emotional_debt,
                 "allostatic_drive": self.allostatic_drive,
+                "allostatic_load": round(self.allostatic_load, 4),
+                "allostatic_policy": self.allostatic_policy,
                 "stance_hint": self.stance_hint,
                 "other_intent_tom": self.other_intent_tom,
                 "mood_summary_text": self.mood_summary_text,
@@ -219,6 +225,7 @@ class SalientConcern:
     direction: str  # approach | guard | withdraw | curious | care | irritated
     persistence: str  # fleeting | lingering | deep
     anchor: str
+    evidence_type: str = "clear_utterance"  # explicit_cot | clear_utterance | behavioral_cue
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -227,12 +234,15 @@ class SalientConcern:
             "direction": self.direction,
             "persistence": self.persistence,
             "anchor": self.anchor,
+            "evidence_type": self.evidence_type,
         }
 
 
 @dataclass(slots=True)
 class AppraisalResult:
     salient_concerns: list[SalientConcern] = field(default_factory=list)
+    stage1_observation: str = ""
+    stage2_mental_state: str = ""
     other_intent_tom: str = ""
     stance_hint: str = ""
     open_loop_action: dict[str, str] = field(default_factory=lambda: {"op": "none", "summary": ""})
@@ -245,6 +255,8 @@ class AppraisalResult:
 
     def to_digest_dict(self) -> dict[str, Any]:
         return {
+            "stage1_observation": self.stage1_observation,
+            "stage2_mental_state": self.stage2_mental_state,
             "salient_concerns": [c.to_dict() for c in self.salient_concerns],
             "other_intent_tom": self.other_intent_tom,
             "stance_hint": self.stance_hint,
@@ -252,3 +264,30 @@ class AppraisalResult:
             "expectation_next": self.expectation_next,
             "is_emotionally_neutral": self.is_emotionally_neutral,
         }
+
+
+@dataclass(slots=True)
+class DynamicsParams:
+    """Empirically calibrated parameters for affective dynamics & interoceptive allostasis.
+
+    Defaults selected via 81-point grid sweep + 72-turn live replay (scripts/eval_calibration_ablation.py):
+    - fast_half_life_sec=3600.0 (1.0h): clears transient fast spike to 0.157 by +3.5h
+    - slow_half_life_sec=129600.0 (36.0h): preserves 0.413 slow mood continuity across 12h
+    - slow_alpha=0.35, momentum_beta=0.55: 4/4 sustained pickup with 0.099 noise peak (<< 0.50 hysteresis)
+    """
+
+    fast_half_life_sec: float = 1.0 * 3600.0
+    slow_half_life_sec: float = 36.0 * 3600.0
+    debt_half_life_sec: float = 16.0 * 3600.0
+    slow_alpha: float = 0.35
+    momentum_beta: float = 0.55
+    momentum_gain: float = 0.35
+    hysteresis_threshold: float = 0.50
+    setpoint_sustainable: float = 0.45
+    allostasis_load_threshold: float = 0.72
+    weight_strain: float = 1.00
+    weight_fatigue: float = 0.45
+    weight_debt: float = 0.40
+    use_momentum: bool = True
+    use_allostasis: bool = True
+
