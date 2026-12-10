@@ -176,3 +176,8 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
   - `GET /api/v1/plugins/astrbot_plugin_inner_habitat/views/habitatConsole` → 返回带 `asset_token` 的 `content_path`。
   - `index.html` → `HTTP 200 (text/html; charset=utf-8, HAS_BRIDGE=True)`；`app.js` → `HTTP 200 (text/javascript; charset=utf-8, 19562B)`；`styles.css` → `HTTP 200 (text/css; charset=utf-8, 8048B)`。
   - `/plugins/extensions/astrbot_plugin_inner_habitat/{overview,space,evaluations,relations}` 全部返回 `HTTP 200 status=ok` 与真实实时数据（累计 `state_version=6`, `cot_ok=4`, `overt_ok=2`, `cas_rejected=1`）。
+
+### 阻碍 13：WebUI 页面首次打开报 `AstrBot Plugin Bridge 未就绪`（脚本加载顺序竞态）
+- **现象**：用户打开「星澜内景与空间台」时界面布局渲染正常，但顶部报错 `AstrBot Plugin Bridge 未就绪`，左侧显示 `v—`。
+- **根因**：`PluginPageService.process_plugin_page_html()` 在 HTML 未显式包含 `/api/plugin/page/bridge-sdk.js` 时，会把 `<script src="/api/plugin/page/bridge-sdk.js?..."></script>` 插入在 `</body>` 紧前方；而原 `index.html` 使用普通同步 `<script src="./app.js"></script>` 且位于 `</body>` 之前，导致 `app.js` 在 `bridge-sdk.js` 加载前执行，顶层捕获 `window.AstrBotPluginView` 为 `undefined`。
+- **解法**：① 在 `views/habitatConsole/index.html` 显式将 `<script src="/api/plugin/page/bridge-sdk.js"></script>` 置于 `<script type="module" src="./app.js"></script>` 之前（让 `PluginPageService` 原地替换 `?asset_token=` 参数，并利用 `type="module"` 延后执行）；② `app.js` 改为动态函数 `getBridge()` 获取桥接对象；③ 在 `test_webui_offline.py` 增设静态顺序断言防止回退。

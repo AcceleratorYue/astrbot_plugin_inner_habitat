@@ -1,5 +1,7 @@
 (() => {
-  const bridge = window.AstrBotPluginView || window.AstrBotPluginPage;
+  function getBridge() {
+    return window.AstrBotPluginView || window.AstrBotPluginPage || null;
+  }
 
   const TAB_META = {
     overview: ["总览与内景", "CoT 显著关切张力、异稳态节律、物理空间与实时控制"],
@@ -53,6 +55,7 @@
   }
 
   async function apiGet(endpoint) {
+    const bridge = getBridge();
     if (!bridge || typeof bridge.apiGet !== "function") {
       throw new Error("AstrBot Plugin Bridge 未就绪");
     }
@@ -64,6 +67,7 @@
   }
 
   async function apiPost(endpoint, body) {
+    const bridge = getBridge();
     if (!bridge || typeof bridge.apiPost !== "function") {
       throw new Error("AstrBot Plugin Bridge 未就绪");
     }
@@ -503,6 +507,7 @@
     $("btn-rebuild").addEventListener("click", () => runAction({ action: "rebuild_projections" }));
     $("btn-wake").addEventListener("click", () => runAction({ action: "wake_once" }));
 
+    const bridge = getBridge();
     if (bridge) {
       if (typeof bridge.onContext === "function") {
         bridge.onContext((ctx) => {

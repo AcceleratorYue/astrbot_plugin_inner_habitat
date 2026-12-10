@@ -111,6 +111,12 @@ class TestWebUIOffline(unittest.TestCase):
             self.assertTrue(entry.is_file(), f"Missing 4.30+ view entry: {entry}")
             self.assertTrue((entry.parent / "styles.css").is_file())
             self.assertTrue((entry.parent / "app.js").is_file())
+            html = entry.read_text(encoding="utf-8")
+            bridge_pos = html.find("/api/plugin/page/bridge-sdk.js")
+            app_pos = html.find("./app.js")
+            self.assertGreaterEqual(bridge_pos, 0)
+            self.assertLess(bridge_pos, app_pos, "bridge-sdk.js MUST load before app.js")
+            self.assertIn('type="module"', html)
         finally:
             os.chdir(prev)
 
