@@ -128,6 +128,7 @@ class CommittedSnapshot:
     allostatic_drive: str = ""
     allostatic_load: float = 0.0
     allostatic_policy: str = ""  # cognitive_reappraisal | attentional_deployment | situation_retreat | expression_modulation
+    mention_policy: str = "soft_echo"  # explicit_share | soft_echo | tone_only
     stance_hint: str = ""
     other_intent_tom: str = ""
     mood_summary_text: str = ""
@@ -153,6 +154,7 @@ class CommittedSnapshot:
             allostatic_drive=str(data.get("allostatic_drive") or ""),
             allostatic_load=float(data.get("allostatic_load", 0.0) or 0.0),
             allostatic_policy=str(data.get("allostatic_policy") or ""),
+            mention_policy=str(data.get("mention_policy") or "soft_echo"),
             stance_hint=str(data.get("stance_hint") or ""),
             other_intent_tom=str(data.get("other_intent_tom") or ""),
             mood_summary_text=str(data.get("mood_summary_text") or ""),
@@ -174,6 +176,7 @@ class CommittedSnapshot:
                 "allostatic_drive": self.allostatic_drive,
                 "allostatic_load": round(self.allostatic_load, 4),
                 "allostatic_policy": self.allostatic_policy,
+                "mention_policy": self.mention_policy,
                 "stance_hint": self.stance_hint,
                 "other_intent_tom": self.other_intent_tom,
                 "mood_summary_text": self.mood_summary_text,

@@ -434,6 +434,7 @@ class SpaceGM:
                 else 0
             )
             glance = self._render_glance(
+                space_root=self.root,
                 now=now,
                 active_items=active_items,
                 unseen_mail_cnt=len(expected_mail_files),
@@ -466,6 +467,7 @@ class SpaceGM:
     @staticmethod
     def _render_glance(
         *,
+        space_root: Path,
         now: float,
         active_items: list[ItemState],
         unseen_mail_cnt: int,
@@ -478,9 +480,9 @@ class SpaceGM:
         item_preview = "、".join(it.display_name for it in active_items[:3]) or "暂无"
         cue_preview = "；".join(cues[:2]) or "平稳"
         lines = [
-            f"# XingLan Space GLANCE ({dt_str})",
+            f"# InnerHabitat Space GLANCE ({dt_str})",
             "",
-            "- 空间根：`D:\\XingLan_Space`（生活与创作主权空间）",
+            f"- 空间根：`{space_root}`（生活与创作主权空间）",
             f"- 桌面物件（{len(active_items)}）：{item_preview} → 详看 `生活/桌面.md`",
             f"- 未处理来信（{unseen_mail_cnt}）→ `生活/信箱/`",
             f"- 客观身体体感：{cue_preview} → `生活/身体与节律.json`",

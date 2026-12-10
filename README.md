@@ -5,33 +5,41 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.6.0-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.7.0-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Tests](https://img.shields.io/badge/offline%20tests-29%20passing-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-30%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Integration Tests](https://img.shields.io/badge/integration%20tests-5%20passing-4e73df?style=flat-square)
 
 </div>
 
 ---
 
-## 项目简介
+## 项目自述：我们做了什么，以及没做什么
 
-`astrbot_plugin_inner_habitat` 摒弃传统聊天机器人“好感度数值表 + 死板定时问候”的伪拟人路线，在 AstrBot 原生运行时与独立工作区之上构建了一条完整耦合的内生认知闭环：
+`astrbot_plugin_inner_habitat` 是为 **AstrBot `v4.30.2+`** 编写的一个实验性人格内生状态与虚拟生活空间框架（核心运行代码 6,997 行 Python + 1,073 行插件前端 WebUI，配套测试与标定脚本，零第三方额外 pip 依赖）。
 
-1. **CoT / 语境双轨评估与非数值动力学**：从本轮思维链（`ThinkPart.think`）及行为上下文抽取显著认知关切与二阶 ToM 归因，经双时间尺度（快 EMA 2.5h + 慢滞回 18h）张力场、*APE* 预测误差再巩固与异稳态负反馈调节持久化演化，并将**去数值化的体感底色**通过 `TextPart(...).mark_as_temp()` 反哺下一轮对话——**绝不改写 `system_prompt`，零破坏前缀缓存**。
-2. **基于 `D:\XingLan_Space` 的虚拟生活空间（GM / Actor 分离）**：以 SQLite WAL（`habitat.db`）和追加式时间线为唯一事实源（SSOT），将 `GLANCE.md`、`生活/桌面.md`、`生活/信箱/`、`生活/物件/` 作为可删可重建的衍生投影；外部投喂与物理动作只结算客观属性与**可供性（Affordances）**，由角色自己通过工具决定是否吃掉、收起、写进日记或写成个人技能。
-3. **三通道外部互动与平台身份强锚定**：同时支持 `/` / `%` 显式指令、**两级漏斗自然语言动作解析**（剥离引用与 `@他人` + 四项否决门控），以及 4 项结构化 LLM 工具（`space_interact`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`）。
-4. **隔离会话的无硬上限自由自主环**：直接以 `db.create_conversation()` 维护隔离的 `autonomous_cid`（不劫持管理员当前对话），通过 `AgentWakeupEvent(source="background_task", role="admin")` 静默驱动自主漫游、空间整理或跨会话表达，并配合技术防洪保护与管理员即时来信让路机制。
-5. **AstrBot `v4.30+` 原生扩展 WebUI**：基于 `views/` + `window.AstrBotPluginView` Bridge SDK + `astrbot.api.web` 构建「星澜内景与空间台」，支持亮暗主题自动跟随与实时全链路观测。
+我们试图回答一个具体的问题：**能不能不靠“好感度 0–100 数值表 + 定时整点群发问候”，让一个 AI 角色拥有持续的时间流、跨轮的情绪余韵与可自主打理的“房间”？**
+
+### 我们实际做实了哪些工程设计
+1. **零前缀缓存破坏的上下文注入**：不在 `system_prompt` 塞实时状态，而是通过 `TextPart(...).mark_as_temp()` 将极简状态作为临时块随请求挂出（`sys_len` 与 `sys_h` 经 `cache_diag` 实测恒定），避免击穿 DeepSeek / Gemini 等前段提示词缓存。
+2. **CoT / 语境双轨捕捉与异步顺序提交**：在原生 `on_agent_begin` 锚定本轮切片起点、在 `on_llm_response` 抢在静默插件清空之前留存思考文本，再提取结构化摘要并做 **Digest-Only 落盘**（`判断摘要.jsonl` 只存显著锚点、三阶段 ToM 与 SHA1 摘要，不存完整裸思维链）；后台异步写入通过单调 `turn_seq` + SQLite CAS 事务拦截迟到乱序覆盖。
+3. **对主模型零数字暴露的连续张力场与昼夜节律**：底层以标定后的双时间尺度（快场 1.0h / 慢场 36.0h + 二阶动量）保持持续性与正负张力共存，但**对主模型与人物档案零数字暴露情绪门槛**；可预测内感受负荷 $L_{\text{allo}}$ 与 Gross 4 策略选型只在日间期望对齐、消费空间物件或夜间耦合 `quiet_hours` 的「做梦认知重评循环」中随真实动作因果缓解，并在睡眠期安全联动 `LivingMemory` 做夜间整理。
+4. **SSOT 与可毁重建的生活空间**：所有投喂、互动与物件冷热腐坏由 SQLite WAL 事件账本维护，目录内的 `GLANCE.md`、`桌面.md`、`人.json` 等均是可随时删掉重建的投影，而角色自己的 `EXTRA_PROMPT.md`、`skills/` 与日记完全归属 Agent 自主权。
+
+### 我们坦诚交代的边界与局限
+- **不是完整的学术算法复现**：三阶段因果 ToM、证据加权显著萃取与期望自由能选型借鉴了 *HitEmotion*、*AppraiSal* 与 *Caria & Pezzulo (2026)* 的结构思想，但**未在本地训练微调或求解连续微分方程**；底层虽已完成 81 组网格标定、4 组消融对照及 72 轮真实日志回放（见 [标定与消融报告](docs/calibration_and_ablation_report.md)），本质上仍是一套面向工程落地的**低维解析近似系统**。
+- **强绑定 AstrBot `v4.30+` 架构**：依赖新版 `AgentWakeupEvent`、`ViewSpec`、`astrbot.api.web` 与 `TextPart.mark_as_temp()`；虽已完成纯净 Python 核心单测分离，但跨平台（除 `aiocqhttp` 外）与跨月长程运行仍需持续积累验证。
+- **默认安全出厂配置**：从 `v0.7.0` 起默认清空私人身份与本地路径（`admin_qq=""`、`admin_umo=""`、`space_root=""`、`extraction_mode="significant_only"`），开箱即用不越权。
 
 ---
 
 ## 整体架构
 
 ```text
-  用户消息 / 显式指令(/ %) / 自然语言动作解析 (L1 预筛 + L2 四否决)
+  用户消息 / 显式指令(/ %) / 自然语言动作解析 (L1 本地预筛 + L2 四否决)
                  │                                  │
                  ▼                                  ▼
-   on_llm_request(5000)                  SpaceGM (D:\XingLan_Space)
+   on_llm_request(5000)                  SpaceGM (独立工作区或 plugin_data/space)
    · 注入 temp TextPart                  · SQLite WAL + 时间线 SSOT
    · 不改 system_prompt (零毁缓存)        · 幂等投影: GLANCE/桌面/信箱/物件
                  │                                  ▲
@@ -41,11 +49,11 @@
    on_agent_begin(100) + on_llm_response(120) + on_agent_done(-100)
                  │
                  ▼
-   双轨评估萃取器 (ThinkPart.think / 语境兜底) → 非数值动力学 + 异稳态调节
+   双轨评估萃取器 (ThinkPart.think / 语境兜底) → 连续张力场 + 内感受异稳态
    → 单调 turn_seq CAS 原子提交 → Digest-Only 落盘 (内景/判断摘要.jsonl)
                  │
                  ▼
-   异步内生时钟 → 隔离 autonomous_cid + background_task 自由自主生活回合
+   异步昼夜时钟（耦合 quiet_hours 分群/管理员规则 + 夜间做梦重评与 LivingMemory 联动）
 ```
 
 ---
@@ -60,12 +68,13 @@ cd /path/to/AstrBot/data/plugins
 git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 ```
 
-安装后在 AstrBot WebUI「插件管理」重载或启用本插件（无额外第三方 pip 依赖）。首次启动会在 `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 初始化账本，并在配置的 `space_root`（默认 `D:\XingLan_Space`）初始化空间投影，**不覆盖任何已有工作区文件与角色设定**。
+安装后在 AstrBot WebUI「插件管理」重载或启用本插件（无额外第三方 pip 依赖）：
+- **开箱安全默认**：首次启动默认将账本建在 `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`，空间目录建在 `.../space/`，管理员鉴权默认跟随宿主 `event.is_admin()`；若需启用 M3 跨端自主唤醒或映射外部工作区，请在插件配置页填写自己的 `space_root`、`admin_umo` 与 `bot_names`。
 
 ### 2. 常用指令与交互
 - **管理指令**：`/habitat status`、`/habitat mood`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
 - **日常互动指令**：`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
-- **自然语言互动**：在私聊中直接表达，或在群聊中 `@星澜` / 呼唤角色名描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`）。
+- **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`）。
 - **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」。
 
 ---
@@ -76,16 +85,15 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 astrbot_plugin_inner_habitat/
 ├── main.py                      # Star 生命周期、事件钩子、LLM 工具与管理指令入口
 ├── metadata.yaml                # 插件元数据与 AstrBot 4.30+ views 声明
-├── _conf_schema.json            # WebUI 配置项 Schema
+├── _conf_schema.json            # WebUI 配置项 Schema（零私人配置出厂默认）
 ├── core/
-│   ├── models.py                # 数据契约（SpaceEvent / TurnEvidence / AppraisalResult / Snapshot）
+│   ├── models.py                # 数据契约（SpaceEvent / TurnEvidence / AppraisalResult / DynamicsParams）
 │   ├── config_utils.py          # 配置读取与 functional_provider_id 启动自检回退
 │   ├── memory_field.py          # SQLite WAL SSOT、CAS 顺序提交、会话分寸隔离与关系物证
-│   ├── space_gm.py              # D:\XingLan_Space 空间因果、时间线追加与幂等衍生投影重建
-│   ├── projector.py             # 去数值化体感渲染与 temp TextPart 零缓存破坏注入
-│   ├── cot_extractor.py         # 本轮切片提取、ThinkPart/语境双轨评估与熔断器
-│   ├── affect_engine.py         # 双尺度张力动力学、内感受负荷 L_allo、EFE 四策略调节与做梦重评缓解
+│   ├── space_gm.py              # 空间因果结算、时间线追加与幂等衍生投影重建
+│   ├── projector.py             # 去数值暴露体感渲染（含 mention_policy 控制）与 temp TextPart 注入
 │   ├── cot_extractor.py         # 本轮切片提取、三阶段因果 ToM 与证据加权显著萃取器
+│   ├── affect_engine.py         # 双尺度张力动力学、内感受负荷 L_allo、EFE 四策略调节与做梦重评缓解
 │   ├── quiet_resolver.py        # 精准对齐 astrbot_plugin_quiet_hours 的分群/分用户/管理员静默门控
 │   ├── circadian.py             # 昼夜生物钟、夜间做梦整理循环与 LivingMemory 夜间联动
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析与冷却限流
@@ -99,7 +107,9 @@ astrbot_plugin_inner_habitat/
 ├── views/
 │   └── habitatConsole/          # AstrBot 4.30+ Plugin View 前端（index.html / styles.css / app.js）
 ├── docs/                        # 完整设计、证据、运维手册、标定消融报告与实测留档
-└── tests/                       # M0 / M1 / M2 / M3 / WebUI / v0.6 离线与 SDK 回归套件
+└── tests/
+    ├── unit/                    # 纯标准库单元测试（30 项，零 astrbot 依赖）
+    └── integration/             # 宿主 SDK 联合集成测试（5 项，需 AstrBot >=4.30 环境）
 ```
 
 ---
@@ -117,16 +127,16 @@ astrbot_plugin_inner_habitat/
 
 ## 测试与验证
 
-使用 AstrBot 环境 Python 运行全量离线与宿主 SDK 联合回归：
+仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-python -m py_compile main.py core/*.py tools/*.py plugin_api/*.py
-python tests/test_m0_offline.py
-python tests/test_m1_offline.py
-python tests/test_m2_offline.py
-python tests/test_m3_offline.py
-python tests/test_webui_offline.py
-python tests/test_v060_circadian_allostasis_calibration.py
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 30 项）
+python -m unittest discover -s tests/unit -p "test_*.py" -v
+
+# 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 5 项）
+python -m unittest discover -s tests/integration -p "test_*.py" -v
+
+# 3. 标定与消融可复现评测脚本
 python scripts/eval_calibration_ablation.py
 ```
 

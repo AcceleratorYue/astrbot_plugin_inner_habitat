@@ -8,11 +8,6 @@ from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 from typing import Any
 
-_DEFAULT_QUIET_CFG = Path(r"D:\QQbot\astrbot\data\config\astrbot_plugin_quiet_hours_config.json")
-_DEFAULT_QUIET_STATE = Path(r"D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_quiet_hours\quiet_hours_state.json")
-_DEFAULT_HOLIDAY_CACHE = Path(r"D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_quiet_hours\holidays_cache.json")
-_DEFAULT_CMD_CFG = Path(r"D:\QQbot\astrbot\data\cmd_config.json")
-
 _TIME_RE = re.compile(r"^\s*(\d{1,2})\s*[:：]\s*(\d{1,2})\s*$")
 
 
@@ -73,19 +68,31 @@ class QuietHoursResolver:
         self,
         *,
         context: Any = None,
+        astrbot_data_dir: Path | None = None,
         config_path: Path | None = None,
         state_path: Path | None = None,
         holiday_path: Path | None = None,
         cmd_config_path: Path | None = None,
     ) -> None:
         self.context = context
-        self.config_path = config_path or _DEFAULT_QUIET_CFG
-        self.state_path = state_path or _DEFAULT_QUIET_STATE
-        self.holiday_path = holiday_path or _DEFAULT_HOLIDAY_CACHE
-        self.cmd_config_path = cmd_config_path or _DEFAULT_CMD_CFG
+        base = astrbot_data_dir
+        self.config_path = config_path or (
+            base / "config" / "astrbot_plugin_quiet_hours_config.json" if base else None
+        )
+        self.state_path = state_path or (
+            base / "plugin_data" / "astrbot_plugin_quiet_hours" / "quiet_hours_state.json"
+            if base
+            else None
+        )
+        self.holiday_path = holiday_path or (
+            base / "plugin_data" / "astrbot_plugin_quiet_hours" / "holidays_cache.json"
+            if base
+            else None
+        )
+        self.cmd_config_path = cmd_config_path or (base / "cmd_config.json" if base else None)
 
-    def _load_json(self, path: Path) -> dict[str, Any]:
-        if not path.is_file():
+    def _load_json(self, path: Path | None) -> dict[str, Any]:
+        if path is None or not path.is_file():
             return {}
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))

@@ -245,11 +245,17 @@ def _derive_arousal_tier(concerns: list[SalientConcern], prev_check: str) -> str
 
 
 def _derive_mention_policy(concerns: list[SalientConcern], arousal_tier: str, policy: str = "") -> str:
+    """
+    Three distinct visibility policies consumed downstream by Projector:
+    - tone_only: restraint / guard / withdraw -> keep boundary & undertone only, do not volunteer details
+    - explicit_share: high positive/relational arousal without guard -> may naturally mention concern
+    - soft_echo: default gentle background nuance without forcing exposition
+    """
     dirs = {c.direction for c in concerns}
-    if policy == "expression_modulation" or "guard" in dirs or "withdraw" in dirs:
+    if policy in {"expression_modulation", "situation_retreat"} or bool(dirs & {"guard", "withdraw"}):
         return "tone_only"
-    if arousal_tier == "high":
-        return "soft_echo"
+    if arousal_tier == "high" and bool(dirs & {"approach", "care", "curious"}) and "irritated" not in dirs:
+        return "explicit_share"
     return "soft_echo"
 
 
@@ -397,6 +403,8 @@ class AffectEngine:
         )
         last_exp = str(appraisal.expectation_next.get("expect") or "")
         stance_hint = appraisal.stance_hint
+        arousal_tier = _derive_arousal_tier(appraisal.salient_concerns, prev_check)
+        mention_policy = _derive_mention_policy(appraisal.salient_concerns, arousal_tier, allo_policy)
         if allo_policy == "expression_modulation" and not stance_hint:
             stance_hint = "心里绷着时说话留三分余地，不必硬撑或急着倾倒情绪"
 
@@ -410,6 +418,7 @@ class AffectEngine:
             allostatic_drive=allo_drive,
             allostatic_load=allo_load,
             allostatic_policy=allo_policy,
+            mention_policy=mention_policy,
             stance_hint=stance_hint,
             other_intent_tom=appraisal.other_intent_tom,
             mood_summary_text=mood_summary,
@@ -419,8 +428,6 @@ class AffectEngine:
             updated_at=now,
         )
 
-        arousal_tier = _derive_arousal_tier(appraisal.salient_concerns, prev_check)
-        mention_policy = _derive_mention_policy(appraisal.salient_concerns, arousal_tier, allo_policy)
         episode_meta = {
             "arousal_tier": arousal_tier,
             "ape_level": prev_check,

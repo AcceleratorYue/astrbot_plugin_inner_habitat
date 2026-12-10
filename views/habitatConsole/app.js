@@ -5,7 +5,7 @@
 
   const TAB_META = {
     overview: ["总览与内景", "CoT 显著关切张力、异稳态节律、物理空间与实时控制"],
-    space: ["桌面与生活空间", "D:\\XingLan_Space 物件、未处理信箱、日记、刻痕与念头池"],
+    space: ["桌面与生活空间", "生活空间物件、未处理信箱、日记、刻痕、做梦记录与念头池"],
     evaluations: ["双轨评估与 CoT", "ThinkPart / 语境双轨评估摘要、CAS 并发审计与多群分寸隔离"],
     relations: ["人物物证档案", "人.json 客观交互次数与关系阶段（只作物证，不作行为硬阈值）"],
     timeline: ["时间线流水", "生活/时间线/YYYY-MM.jsonl 不可变事件流水"],

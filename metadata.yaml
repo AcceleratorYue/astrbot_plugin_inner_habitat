@@ -3,10 +3,10 @@ display_name: 内生情感与虚拟生活空间
 short_desc: CoT/语境双轨评估驱动的内生情感场与文件系统虚拟生活空间
 desc: >-
   基于 AstrBot 4.30+ 原生工具、工作区与 Plugin View 规范构建的“内生情感与虚拟生活空间”插件：
-  以 SQLite 事件账本为唯一事实源、D:\XingLan_Space 为可重建衍生投影，
-  结合 CoT/语境双轨评估、非数值关切动力学与异稳态调节，
+  以 SQLite 事件账本为唯一事实源、独立工作区目录为可重建衍生投影，
+  结合 CoT/语境双轨评估、连续张力动力学与异稳态调节，
   支持自然语言投喂/动作解析、自主空间工具、隔离自主生活环以及 AstrBot 扩展 WebUI 控制台。
-version: 0.6.0
+version: 0.7.0
 author: AcceleratorYue
 repo: https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat
 social_link: https://github.com/AcceleratorYue

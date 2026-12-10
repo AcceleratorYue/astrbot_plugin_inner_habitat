@@ -79,12 +79,13 @@ class ParsedNLResult:
     physiology_hint: str = "none"
 
 
-def extract_platform_identity(event: Any, *, admin_qq: str = "2394211873") -> PlatformIdentity:
+def extract_platform_identity(event: Any, *, admin_qq: str = "") -> PlatformIdentity:
     """Strictly anchor identity & scope from AstrBot event metadata, NEVER from message text."""
     actor_id = ""
     actor_name = ""
     group_id = ""
     is_group = False
+    host_is_admin = False
     try:
         actor_id = str(event.get_sender_id() or "")
     except Exception:
@@ -101,11 +102,18 @@ def extract_platform_identity(event: Any, *, admin_qq: str = "2394211873") -> Pl
         is_group = event.is_private_chat() is False
     except Exception:
         is_group = bool(group_id)
+    try:
+        fn_admin = getattr(event, "is_admin", None)
+        if callable(fn_admin):
+            host_is_admin = bool(fn_admin())
+    except Exception:
+        host_is_admin = False
 
     umo = str(getattr(event, "unified_msg_origin", "") or "")
     msg_obj = getattr(event, "message_obj", None)
     msg_id = str(getattr(msg_obj, "message_id", "") or make_id("msg"))
-    is_admin = bool(admin_qq and actor_id == str(admin_qq))
+    extra_admin = bool(admin_qq.strip() and actor_id == admin_qq.strip())
+    is_admin = host_is_admin or extra_admin
     return PlatformIdentity(
         actor_id=actor_id or "unknown",
         actor_name=actor_name or actor_id or "访客",
@@ -116,6 +124,23 @@ def extract_platform_identity(event: Any, *, admin_qq: str = "2394211873") -> Pl
         is_admin=is_admin,
         trust_tier="admin" if is_admin else "member",
     )
+
+
+def detect_poke_to_self(event: Any) -> bool:
+    """Adapter-isolated poke check (supports aiocqhttp notice events and degrades cleanly elsewhere)."""
+    raw = getattr(getattr(event, "message_obj", None), "raw_message", None)
+    if not isinstance(raw, dict):
+        return False
+    if raw.get("post_type") != "notice" or raw.get("notice_type") != "notify":
+        return False
+    if raw.get("sub_type") != "poke":
+        return False
+    try:
+        self_id = str(event.get_self_id() or "")
+    except Exception:
+        self_id = ""
+    target_id = str(raw.get("target_id") or "")
+    return bool(self_id and target_id == self_id)
 
 
 def extract_clean_body_and_targets(event: Any) -> tuple[str, bool, bool]:

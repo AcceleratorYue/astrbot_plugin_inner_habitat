@@ -8,7 +8,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from astrbot.api import logger
+try:
+    from astrbot.api import logger
+except ImportError:  # pragma: no cover - bare Python unit test fallback
+    import logging
+
+    logger = logging.getLogger("inner_habitat")
 
 from .affect_engine import AffectEngine
 from .memory_field import MemoryFieldStore

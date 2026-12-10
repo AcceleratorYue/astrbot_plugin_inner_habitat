@@ -6,7 +6,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from astrbot.api import logger
+try:
+    from astrbot.api import logger
+except ImportError:  # pragma: no cover - bare Python unit test fallback
+    import logging
+
+    logger = logging.getLogger("inner_habitat")
 
 try:
     from astrbot.api import web as astrbot_web
@@ -190,12 +195,11 @@ class HabitatWebApi:
         qr = getattr(self.plugin, "_quiet_resolver", None)
         if qr is None:
             return []
-        admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "napcat:FriendMessage:2394211873") or "")
-        recent = self.plugin._store.get_recent_active_sessions(limit=6)
-        umos = [admin_umo] + [str(r["umo"]) for r in recent if str(r.get("umo") or "") != admin_umo]
-        for known in ("napcat:GroupMessage:751966140", "napcat:GroupMessage:910170207", "napcat:GroupMessage:957302634"):
-            if known not in umos:
-                umos.append(known)
+        admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip()
+        recent = self.plugin._store.get_recent_active_sessions(limit=8)
+        umos = ([admin_umo] if admin_umo else []) + [
+            str(r["umo"]) for r in recent if str(r.get("umo") or "") != admin_umo
+        ]
         out = []
         for u in umos[:8]:
             if not u:
@@ -410,8 +414,8 @@ class HabitatWebApi:
             temp = str(payload.get("temp") or "hot")
             if temp not in {"hot", "warm", "cold"}:
                 temp = "warm"
-            admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "2394211873") or "2394211873")
-            admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "napcat:FriendMessage:2394211873") or "")
+            admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
+            admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
             eid = make_id("evt")
             ev = SpaceEvent(
                 event_id=eid,

@@ -23,6 +23,7 @@ from .core.models import ExtractorHealth, SpaceEvent, TurnEvidence, make_id
 from .core.nl_interaction import (
     InteractionRateLimiter,
     PlatformIdentity,
+    detect_poke_to_self,
     extract_clean_body_and_targets,
     extract_platform_identity,
     handle_mail_item_json,
@@ -38,7 +39,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 LOG = "[InnerHabitat]"
 
 
@@ -147,12 +148,24 @@ class InnerHabitatPlugin(Star):
             pass
         return None
 
+    def _resolve_astrbot_data_dir(self) -> Path | None:
+        if self._data_dir is None:
+            return None
+        try:
+            cand = self._data_dir.parent.parent
+            if cand.is_dir():
+                return cand
+        except Exception:
+            pass
+        return None
+
     def _ensure_ready(self) -> None:
         if self._initialized and self._store is not None and self._space_gm is not None:
             return
         self._data_dir = self._resolve_data_dir()
         self._store = MemoryFieldStore(self._data_dir / "habitat.db")
-        space_root = Path(str(cfg_get(self._config, "space_root") or r"D:\XingLan_Space"))
+        raw_space = str(cfg_get(self._config, "space_root", "") or "").strip()
+        space_root = Path(raw_space) if raw_space else (self._data_dir / "space")
         self._space_gm = SpaceGM(space_root, self._store)
         self._space_gm.ensure_dirs_and_agent_files()
         self._space_gm.rebuild_projections()
@@ -173,7 +186,10 @@ class InnerHabitatPlugin(Star):
             group_hourly_limit=cfg_int(self._config, "nl_group_hourly_limit", 30),
         )
         self._extractor_health = resolve_extractor_provider(self.context, self._config)
-        self._quiet_resolver = QuietHoursResolver(context=self.context)
+        self._quiet_resolver = QuietHoursResolver(
+            context=self.context,
+            astrbot_data_dir=self._resolve_astrbot_data_dir(),
+        )
         self._autonomous = AutonomousController(
             context=self.context,
             config=self._config,
@@ -227,22 +243,10 @@ class InnerHabitatPlugin(Star):
 
     @staticmethod
     def _is_poke_to_self(event: AstrMessageEvent) -> bool:
-        raw = getattr(getattr(event, "message_obj", None), "raw_message", None)
-        if not isinstance(raw, dict):
-            return False
-        if raw.get("post_type") != "notice" or raw.get("notice_type") != "notify":
-            return False
-        if raw.get("sub_type") != "poke":
-            return False
-        try:
-            self_id = str(event.get_self_id() or "")
-        except Exception:
-            self_id = ""
-        target_id = str(raw.get("target_id") or "")
-        return bool(self_id and target_id == self_id)
+        return detect_poke_to_self(event)
 
     def _should_extract_turn(self, ev: TurnEvidence) -> bool:
-        mode = str(cfg_get(self._config, "extraction_mode", "every_turn") or "every_turn")
+        mode = str(cfg_get(self._config, "extraction_mode", "significant_only") or "significant_only")
         if mode == "every_n_turns":
             n = max(1, cfg_int(self._config, "extraction_every_n", 1))
             return (ev.turn_seq % n) == 0
@@ -491,8 +495,8 @@ class InnerHabitatPlugin(Star):
         try:
             self._ensure_ready()
             assert self._space_gm is not None and self._rate_limiter is not None
-            admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
-            admin_umo = str(cfg_get(self._config, "admin_umo", "napcat:FriendMessage:2394211873") or "napcat:FriendMessage:2394211873")
+            admin_qq = str(cfg_get(self._config, "admin_qq", "") or "").strip()
+            admin_umo = str(cfg_get(self._config, "admin_umo", "") or "").strip()
             identity = extract_platform_identity(event, admin_qq=admin_qq)
 
             try:
@@ -501,7 +505,7 @@ class InnerHabitatPlugin(Star):
             except Exception:
                 pass
 
-            if identity.source_umo == admin_umo and self._autonomous is not None:
+            if admin_umo and identity.source_umo == admin_umo and self._autonomous is not None:
                 self._autonomous.notify_admin_activity()
 
             if self._is_poke_to_self(event):
@@ -539,7 +543,7 @@ class InnerHabitatPlugin(Star):
             if self._extractor_health is None or not self._extractor_health.available:
                 return
 
-            bot_names = list(cfg_get(self._config, "bot_names", ["星澜", "澜澜"]) or ["星澜", "澜澜"])
+            bot_names = list(cfg_get(self._config, "bot_names", []) or [])
             if not l1_prescreen(
                 clean_text,
                 is_group=identity.is_group,
@@ -621,7 +625,7 @@ class InnerHabitatPlugin(Star):
                 except (asyncio.TimeoutError, Exception):
                     pass
 
-            admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
+            admin_qq = str(cfg_get(self._config, "admin_qq", "") or "").strip()
             ident = extract_platform_identity(event, admin_qq=admin_qq)
             umo = ident.source_umo
             user_text = str(getattr(req, "prompt", None) or getattr(event, "message_str", "") or "")
@@ -845,7 +849,7 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
-        admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
+        admin_qq = str(cfg_get(self._config, "admin_qq", "") or "").strip()
         ident = extract_platform_identity(event, admin_qq=admin_qq)
         is_admin_priv = ident.is_admin and (not ident.is_group)
         return self._tools_svc.recall_peer_context(
@@ -866,7 +870,7 @@ class InnerHabitatPlugin(Star):
         """[Admin] 结构化投喂道具包裹（物理与可供性协议）。"""
         self._ensure_ready()
         assert self._space_gm is not None
-        admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
+        admin_qq = str(cfg_get(self._config, "admin_qq", "") or "").strip()
         identity = extract_platform_identity(event, admin_qq=admin_qq)
         text = str(getattr(event, "message_str", "") or "").strip()
         payload = raw_json

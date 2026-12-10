@@ -1,10 +1,7 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.6.0`（AstrBot `>= 4.30.0`）
-- **开发仓库**：`C:\Users\23942\OneDrive\Desktop\QQbot\plugins\astrbot_plugin_inner_habitat`
-- **运行部署路径**：`D:\QQbot\astrbot\data\plugins\astrbot_plugin_inner_habitat`
-- **空间根目录**：`D:\XingLan_Space`
-- **SQLite 数据库**：`D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat\habitat.db`
+- **适用版本**：`v0.7.0`（AstrBot `>= 4.30.0`）
+- **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
 
@@ -58,22 +55,22 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `enable` | `true` | 插件总开关；关闭后所有钩子、注入、时钟均静默放行。 |
 | `inject_enabled` | `true` | A/B 对照开关；关闭时仅记录事件与评估，不向主模型注入 `<inner_habitat_context>`。可用 `/habitat ab on|off` 热切。 |
 | `inject_minimal_when_neutral` | `false` | 中性平稳且桌面为空时是否注入极简占位；日常建议 `false` 省 token，测缓存一致性时可开 `true`。 |
-| `space_root` | `D:\XingLan_Space` | 空间根目录，需与 AstrBot C14 工作区根一致。 |
-| `admin_qq` / `admin_umo` | `2394211873`<br>`napcat:FriendMessage:2394211873` | 管理员鉴权与自主回合独立会话归属的 UMO（映射至 `D:\XingLan_Space` 根）。 |
+| `space_root` | `""` | 留空自动落盘于 `plugin_data/astrbot_plugin_inner_habitat/space/`；若宿主启用了工作区映射可填自定义路径（如 `D:\XingLan_Space`）。 |
+| `admin_qq` / `admin_umo` | `""` / `""` | 留空时仅信任宿主 `event.is_admin()` 且不唤醒跨端自主回合；启用 M3 时填入管理员个人会话 UMO。 |
 | `max_inject_chars` | `380` | 每轮临时注入上限字数；超出先裁物理细项，永远保留心情余韵、未了挂念与分寸提示。 |
-| `extraction_mode` | `every_turn` | `every_turn`（每轮）/ `every_n_turns`（每 N 轮）/ `significant_only`（仅含 CoT/沉默/工具或长句时评估）。 |
+| `extraction_mode` | `significant_only` | `significant_only`（推荐默认，省去普通水群闲聊辅模型调用）/ `every_turn`（逐轮全量评估）/ `every_n_turns`（每 N 轮）。 |
 | `extraction_every_n` | `1` | `every_n_turns` 模式下的步长。 |
 | `extractor_provider_id` | `""` | 留空自动复用宿主 `functional_provider_id`；升级丢失 C2/C4 时可手填备用 Provider ID。 |
 | `nl_interaction_enabled` | `true` | 开启群聊/私聊自然语言投喂与动作解析（L1 本地预筛 + L2 四否决确认）。 |
 | `nl_cooldown_seconds` | `60` | 同一普通成员触发空间互动的冷却秒数（管理员不受限）。 |
 | `nl_group_hourly_limit` | `30` | 单群每小时自然语言/快捷空间互动上限（防刷技术护栏）。 |
 | `nl_confidence_threshold` | `0.80` | L2 动作确认最低置信度门槛。 |
-| `bot_names` | `["星澜", "澜澜"]` | 群聊中自然语言动作指向识别呼唤名。 |
+| `bot_names` | `[]` | 群聊自然语言互动识别用的角色呼唤名（留空仍支持 `@机器人` 与 `*动作*` 触发）。 |
 | `autonomous_enabled` | `false` | M3 自由自主生活环定时轮询开关（可用 `/habitat auto on|off` 热切）。 |
-| `autonomous_poll_minutes` | `5` | 后台时钟检查物理解衰与内生冲动的周期（分钟）。 |
-| `autonomous_min_interval_minutes` | `20` | 两次自动唤醒间的最小技术防抖间隔（分钟）。 |
-| `autonomous_idle_guard_seconds` | `60` | 管理员刚发完消息多少秒内不抢跑自主回合（防锁竞争）。 |
-| `autonomous_max_turns_per_cid` | `40` | 单个隔离自主会话轮数上限，达到后自动轮转至新 `autonomous_cid`。 |
+| `autonomous_poll_minutes` | `15` | 内生时钟检查物理解衰与内生冲动的周期（分钟）。 |
+| `autonomous_min_interval_minutes` | `45` | 两次自动唤醒间的最小技术防抖间隔（分钟）。 |
+| `autonomous_idle_guard_seconds` | `180` | 管理员刚发完消息多少秒内不抢跑自主回合（防锁竞争）。 |
+| `autonomous_max_turns_per_cid` | `24` | 单个隔离自主会话轮数上限，达到后自动轮转至新 `autonomous_cid`。 |
 | `dream_cycle_enabled` | `true` | 夜间睡眠时段自动运行做梦重评整理与 `LivingMemory` 联动。 |
 | `sleep_start_hour` / `sleep_end_hour` | `0` / `6` | 生物钟默认夜间睡眠区间（同时耦合 `quiet_hours` 夜间宵禁方案）。 |
 | `debug_log` | `true` | 输出评估提交、NL 落盘与注入摘要日志。 |

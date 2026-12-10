@@ -154,6 +154,11 @@ class Projector:
             peer_bits.append(f"{p_tom}——{p_stance}")
         elif p_stance:
             peer_bits.append(p_stance)
+
+        if snap.mention_policy == "tone_only" and mood_line:
+            peer_bits.append("分寸：仅保留语气克制与边界感，暂不主动摊开细节")
+        elif snap.mention_policy == "explicit_share" and mood_line:
+            peer_bits.append("分寸：若语境契合可自然提起这份在意")
         peer_line = "；".join(peer_bits)
 
         has_signal = bool(mood_line or open_loops_txt or body_line or p_stance)

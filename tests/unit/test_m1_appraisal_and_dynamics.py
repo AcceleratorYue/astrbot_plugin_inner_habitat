@@ -8,11 +8,11 @@ import time
 import unittest
 from pathlib import Path
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 if str(PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(PLUGIN_ROOT))
 
-from core.affect_engine import AffectEngine  # noqa: E402
+from core.affect_engine import AffectEngine, _derive_mention_policy  # noqa: E402
 from core.cot_extractor import (  # noqa: E402
     ExtractorCircuitBreaker,
     collect_turn_evidence,
@@ -20,7 +20,7 @@ from core.cot_extractor import (  # noqa: E402
     validate_and_normalize_appraisal,
 )
 from core.memory_field import MemoryFieldStore  # noqa: E402
-from core.models import CommittedSnapshot, ExtractorHealth, SpaceEvent  # noqa: E402
+from core.models import CommittedSnapshot, ExtractorHealth, SalientConcern, SpaceEvent  # noqa: E402
 from core.projector import Projector  # noqa: E402
 from core.space_gm import SpaceGM  # noqa: E402
 
@@ -63,11 +63,11 @@ class _MockContextLLM:
         return _FakeResp(completion_text=txt)
 
 
-class TestM1Offline(unittest.TestCase):
+class TestM1AppraisalAndDynamics(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
-        self.space_root = self.root / "XingLan_Space"
+        self.space_root = self.root / "Space"
         self.store = MemoryFieldStore(self.root / "plugin_data" / "habitat.db")
         self.gm = SpaceGM(self.space_root, self.store)
 
@@ -76,14 +76,12 @@ class TestM1Offline(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_01_turn_slicing_tool_thinkpart_and_encrypted_skip(self) -> None:
-        # Prior turn has old ThinkPart that MUST NOT be captured again
         prior_msgs = [
             _FakeMsg("user", "昨天的问题"),
             _FakeMsg("assistant", [_FakePart("think", think="OLD_TURN_SECRET_COT"), _FakePart("text", text="旧回复")]),
             _FakeMsg("user", "今天你是不是不高兴了？"),
         ]
         start_idx = len(prior_msgs)
-        # Current turn: intermediate tool call with ThinkPart + final reply cleared by suanle_bushuo
         turn_msgs = [
             _FakeMsg(
                 "assistant",
@@ -94,16 +92,15 @@ class TestM1Offline(unittest.TestCase):
             _FakeMsg("assistant", [_FakePart("think", think="算了，先忍住不呛他")]),
         ]
         ctx = _FakeRunCtx(prior_msgs + turn_msgs)
-        # Simulate suanle clearing resp after appending ThinkPart
         cleared_resp = _FakeResp(completion_text="", reasoning_content="")
 
         ev = collect_turn_evidence(
             run_id="run_t1",
-            umo="napcat:GroupMessage:910878640",
+            umo="napcat:GroupMessage:1001",
             turn_seq=1,
             base_state_version=0,
-            actor_id="2725677369",
-            actor_name="大肥鱼",
+            actor_id="10002",
+            actor_name="访客A",
             is_group=True,
             user_text="今天你是不是不高兴了？",
             run_context=ctx,
@@ -119,7 +116,6 @@ class TestM1Offline(unittest.TestCase):
         self.assertEqual(ev.tool_calls, ["keep_silent"])
         self.assertIn("选择沉默", ev.assistant_text)
 
-        # Encrypted-only ThinkPart must NOT be analyzed as CoT -> fallback to overt_appraisal
         enc_msgs = [
             _FakeMsg("user", "早安"),
             _FakeMsg("assistant", [_FakePart("think", think="", encrypted="opaque_sig_123"), _FakePart("text", text="早呀")]),
@@ -162,7 +158,6 @@ class TestM1Offline(unittest.TestCase):
         self.assertFalse(r_bad.valid)
         self.assertIn("forbidden_numeric_keys", r_bad.reject_reason)
 
-        # Missing anchor should drop concern; if all dropped, fail validation
         no_anchor = json.dumps(
             {
                 "is_emotionally_neutral": False,
@@ -180,7 +175,6 @@ class TestM1Offline(unittest.TestCase):
         )
         self.assertFalse(validate_and_normalize_appraisal(no_anchor).valid)
 
-        # Valid tension coexistence (approach + guard simultaneously)
         valid_mixed = json.dumps(
             {
                 "is_emotionally_neutral": False,
@@ -241,7 +235,6 @@ class TestM1Offline(unittest.TestCase):
         self.assertTrue(breaker.allow(now=171))
 
     def test_04_dynamics_coexisting_tensions_and_allostasis(self) -> None:
-        # Step 1: mixed approach + guard -> mood summary must preserve coexistence
         mixed = validate_and_normalize_appraisal(
             json.dumps(
                 {
@@ -283,7 +276,6 @@ class TestM1Offline(unittest.TestCase):
         self.assertIn("拉扯", snap.mood_summary_text)
         self.assertNotIn("0.", snap.mood_summary_text)
 
-        # Step 2: sustained negative guard/irritated across >=6 turns triggers allostatic regulator
         neg = validate_and_normalize_appraisal(
             json.dumps(
                 {
@@ -291,10 +283,10 @@ class TestM1Offline(unittest.TestCase):
                     "salient_concerns": [
                         {
                             "target_ref": "other",
-                            "concern": "反复被拿尾巴开玩笑",
+                            "concern": "反复被拿玩笑刺激",
                             "direction": "irritated",
                             "persistence": "deep",
-                            "anchor": "原话：大肥鱼",
+                            "anchor": "原话：一直开玩笑",
                         }
                     ],
                     "expectation_next": {"expect": "他等下还会逗我", "prev_check": "sharp_gap"},
@@ -321,7 +313,7 @@ class TestM1Offline(unittest.TestCase):
                 "evidence_mode": "cot",
                 "cot_sha1": "abc123",
                 "cot_chars": len(raw_secret),
-                "cot_window_text": raw_secret,  # must be stripped!
+                "cot_window_text": raw_secret,
             }
         )
         digest_txt = self.gm.judge_digest_file.read_text(encoding="utf-8")
@@ -346,9 +338,9 @@ class TestM1Offline(unittest.TestCase):
                 event_id="evt_cap_1",
                 ts=now,
                 kind="feed",
-                actor_id="2394211873",
-                actor_name="维C",
-                source_umo="napcat:GroupMessage:910878640",
+                actor_id="10001",
+                actor_name="管理员",
+                source_umo="napcat:GroupMessage:1001",
                 trust_tier="admin",
                 item_key="rice",
                 display_name="热白饭",
@@ -363,55 +355,33 @@ class TestM1Offline(unittest.TestCase):
                 actor_id="999",
                 actor_name="路人",
                 is_group=True,
-                current_umo="napcat:GroupMessage:957302634",
+                current_umo="napcat:GroupMessage:2002",
                 now=now + 10,
             )
             self.assertEqual(surfaced, ["evt_cap_1"])
             self.assertIn("热白饭", txt)
             self.store.mark_events_seen(surfaced, now=now + 10)
 
-        # 4th time in unrelated group -> suppressed from nagging prompt (still in 桌面.md!)
         txt4, surfaced4 = proj.build_context_text(
             actor_id="999",
             actor_name="路人",
             is_group=True,
-            current_umo="napcat:GroupMessage:957302634",
+            current_umo="napcat:GroupMessage:2002",
             now=now + 20,
         )
         self.assertEqual(surfaced4, [])
         self.assertEqual(txt4, "")
         self.assertIn("热白饭", self.gm.desk_file.read_text(encoding="utf-8"))
 
-    def test_07_hook_priority_sort_order(self) -> None:
-        # Mirror star_handler.py:26 sort key: -priority (larger runs first)
-        handlers = [
-            ("attention_gate_llm", 900000),
-            ("reasoning_guard_llm", 100000),
-            ("smart_reply_tag_llm", 90000),
-            ("inner_habitat_llm", 5000),
-            ("astrna_llm", 1000),
-            ("context_aware_llm", -10),
-            ("reply_budget_llm", -100000),
-        ]
-        ordered = [name for name, _ in sorted(handlers, key=lambda x: -x[1])]
-        self.assertLess(ordered.index("smart_reply_tag_llm"), ordered.index("inner_habitat_llm"))
-        self.assertLess(ordered.index("inner_habitat_llm"), ordered.index("astrna_llm"))
+    def test_07_derive_mention_policy_three_distinct_branches(self) -> None:
+        guard_c = [SalientConcern("other", "有防备", "guard", "lingering", "a")]
+        care_c = [SalientConcern("other", "非常惦记", "care", "deep", "a")]
+        mild_c = [SalientConcern("other", "稍微好奇", "curious", "fleeting", "a")]
 
-        resp_order = [
-            name
-            for name, _ in sorted(
-                [("inner_habitat_resp", 120), ("suanle_resp", 90)], key=lambda x: -x[1]
-            )
-        ]
-        self.assertEqual(resp_order, ["inner_habitat_resp", "suanle_resp"])
-
-        done_order = [
-            name
-            for name, _ in sorted(
-                [("suanle_done", 90), ("inner_habitat_done", -100)], key=lambda x: -x[1]
-            )
-        ]
-        self.assertEqual(done_order, ["suanle_done", "inner_habitat_done"])
+        self.assertEqual(_derive_mention_policy(guard_c, "high", ""), "tone_only")
+        self.assertEqual(_derive_mention_policy(mild_c, "mid", "expression_modulation"), "tone_only")
+        self.assertEqual(_derive_mention_policy(care_c, "high", ""), "explicit_share")
+        self.assertEqual(_derive_mention_policy(mild_c, "mid", ""), "soft_echo")
 
 
 if __name__ == "__main__":

@@ -17,20 +17,20 @@
     "default": false
   },
   "space_root": {
-    "description": "虚拟生活空间根目录",
+    "description": "虚拟生活空间根目录（留空则自动使用插件数据目录下的 space/）",
     "type": "string",
-    "hint": "须与 AstrBot 工作区根一致（本机默认 D:\\XingLan_Space）",
-    "default": "D:\\XingLan_Space"
+    "hint": "如需与宿主工作区映射保持一致可填写绝对路径；留空时开箱即用落盘在 plugin_data/astrbot_plugin_inner_habitat/space",
+    "default": ""
   },
   "admin_qq": {
-    "description": "管理员 QQ 号",
+    "description": "可选附加管理员账号（留空时仅信任宿主 event.is_admin()）",
     "type": "string",
-    "default": "2394211873"
+    "default": ""
   },
   "admin_umo": {
-    "description": "管理员主场会话 UMO（用于隔离自主会话工作区映射）",
+    "description": "M3 自主环隔离会话归属 UMO（如 napcat:FriendMessage:你的QQ；留空则不唤醒跨端自主回合）",
     "type": "string",
-    "default": "napcat:FriendMessage:2394211873"
+    "default": ""
   },
   "max_inject_chars": {
     "description": "单轮临时体感注入最大字符数",
@@ -40,8 +40,9 @@
   "extraction_mode": {
     "description": "M1 情绪评估抽取频率",
     "type": "string",
-    "options": ["every_turn", "every_n_turns", "significant_only"],
-    "default": "every_turn"
+    "options": ["significant_only", "every_turn", "every_n_turns"],
+    "hint": "significant_only 可省去高频闲聊水句的辅模型调用；如需逐轮精细追踪可改为 every_turn",
+    "default": "significant_only"
   },
   "extraction_every_n": {
     "description": "当 extraction_mode 为 every_n_turns 时的间隔轮数",
@@ -49,9 +50,8 @@
     "default": 1
   },
   "extractor_provider_id": {
-    "description": "辅助评估模型 Provider ID（留空时自动使用宿主的 functional_provider_id）",
+    "description": "辅助评估模型 Provider ID（留空时自动尝试宿主 functional_provider_id 或默认回退链）",
     "type": "string",
-    "hint": "建议保留为空以跟随 C2/C4 补丁；若后续升级丢失补丁，可在此指定备用模型实现自救回退",
     "default": ""
   },
   "nl_interaction_enabled": {
@@ -75,12 +75,12 @@
     "default": 0.8
   },
   "bot_names": {
-    "description": "群聊自然语言互动识别用的角色呼唤名",
+    "description": "群聊自然语言互动识别用的角色呼唤名（留空时仍支持 @机器人 与 *动作* 触发）",
     "type": "list",
     "items": {
       "type": "string"
     },
-    "default": ["星澜", "澜澜"]
+    "default": []
   },
   "autonomous_enabled": {
     "description": "M3 内生自由自主环开关（支持 /habitat auto on|off 随时切换）",
@@ -90,22 +90,22 @@
   "autonomous_poll_minutes": {
     "description": "内生时钟轮询间隔（分钟）",
     "type": "int",
-    "default": 5
+    "default": 15
   },
   "autonomous_min_interval_minutes": {
     "description": "连续两次自发唤醒之间的最小技术防抖间隔（分钟）",
     "type": "int",
-    "default": 20
+    "default": 45
   },
   "autonomous_idle_guard_seconds": {
     "description": "管理员发言后多久空闲才允许启动自主回合（秒，防抢锁）",
     "type": "int",
-    "default": 60
+    "default": 180
   },
   "autonomous_max_turns_per_cid": {
     "description": "单个隔离自主会话轮转上限（防上下文无限膨胀）",
     "type": "int",
-    "default": 40
+    "default": 24
   },
   "dream_cycle_enabled": {
     "description": "夜间睡眠时段自动执行做梦整理与 LivingMemory 夜间联动",

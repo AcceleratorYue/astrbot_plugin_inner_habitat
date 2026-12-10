@@ -195,3 +195,16 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **昼夜生物钟与做梦循环**：完成 `core/circadian.py`，在夜间睡眠时段暂停常规自主冒泡，每晚执行 1 次做梦整理写 `生活/做梦/YYYY-MM-DD.md` + `生活/日记/YYYY-MM-DD.md`、因果消解重评债务、并在安全锁下联动 `LivingMemory` 的 `consolidation_manager.maybe_run("daily")` 与 `atom_lifecycle_manager.run_maintenance()`。
 - **动力学实证重构**：彻底废除 `new_levels[d] * 0.82`，落地 `L_allo` + Gross EFE 4 策略选择 + 因果缓解 + HitEmotion 三阶段 ToM 校验；经 81 组网格寻优、4 组消融对照及本机 72 轮真实 `判断摘要.jsonl` 回放验证，详细数据归档于 `docs/calibration_and_ablation_report.md`。
 - **全库测试**：`M0 (7) + M1 (7) + M2 (5) + M3 (4) + WebUI (3) + v0.6 (3)` = **29 / 29 全部通过**。
+
+### 阻碍 15：`SpaceGM._render_glance` 改造静态参数后遗漏 `space_root` 传参
+- **现象**：P0 清理硬编码路径后首次执行全套 `tests/unit/`，暴露 `NameError: name 'self' is not defined`（`@staticmethod def _render_glance` 内引用了 `self.root`）。
+- **解法**：显式为 `_render_glance` 增加 `space_root: Path` 形参并由 `rebuild_projections()` 传入 `self.root`。
+
+---
+
+## 八、v0.7.0 外部审查复盘落地（P0 公共配置清零 + P1 死逻辑与测试分层，2026-12-10）
+
+- **P0 公共默认清零**：彻底清理源码与 `_conf_schema.json` 中作者私人 QQ（`2394211873`）、群号、工作区路径（`D:\XingLan_Space`）与本机绝对路径（`D:\QQbot\...`）；`admin_qq`/`admin_umo`/`space_root`/`bot_names` 默认为空，鉴权优先信任宿主 `event.is_admin()`，`extraction_mode` 默认改为省流模式 `significant_only`；本机实机已持久化的 `astrbot_plugin_inner_habitat_config.json` 保留原独立配置不受影响。
+- **P1 死逻辑修复与闭环**：修正 `core/affect_engine.py` `_derive_mention_policy()` 原先高唤醒与默认均返回 `"soft_echo"` 的死分支，补齐 `"tone_only"` / `"explicit_share"` / `"soft_echo"` 三态并接入 `CommittedSnapshot` 与 `Projector` 注入；抽取跨平台 `detect_poke_to_self()`。
+- **P1 测试严格分层**：拆分为 `tests/unit/`（30 项，在通过 `sys.meta_path` 主动阻断 `import astrbot` 的裸 Python 环境中实测 30/30 全过，耗时 1.17s）与 `tests/integration/test_astrbot_host_sdk.py`（5 项宿主 SDK 联测 5/5 全过，总计 **35 / 35**）。
+- **规范自述同步**：于 `README.md` 新增《项目自述：我们做了什么，以及没做什么》，客观界定零数字暴露连续张力场与学术原型的边界。

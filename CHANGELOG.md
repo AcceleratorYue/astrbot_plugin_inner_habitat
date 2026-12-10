@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (2026-12-10)
+完成 P0 公共发行默认配置清零与 P1 死逻辑闭环修复、跨平台事件解耦、纯单测/集成测试分离与《项目自述》重构。
+
+### 变更记录
+- **P0 公共配置清零与安全开箱**：
+  - `_conf_schema.json` 与 `core/config_utils.py` 移除所有作者私人默认值：`admin_qq`、`admin_umo`、`space_root` 均默认为空（`space_root` 留空自动落入 `plugin_data/.../space/`），`bot_names` 默认为 `[]`，`extraction_mode` 默认改为省流模式 `significant_only`（既有本机已持久化配置不受影响）。
+  - `extract_platform_identity()` 默认仅信任宿主 `event.is_admin()`（非空 `admin_qq` 时追加比对），杜绝陌生人撞号越权；`core/quiet_resolver.py` 与 `main.py` 移除本机绝对路径硬编码，改为由 `data_dir` 动态推导；未配置 `admin_umo` 时 `wake_once` 安全跳过。
+- **P1 修复 `_derive_mention_policy()` 死逻辑并接通表达闭环**：
+  - 修复 `affect_engine.py` 原两分支同返回 `"soft_echo"` 的死逻辑，真正区分 `tone_only`（收敛克制）、`explicit_share`（高唤醒正向关切可自然提起）与 `soft_echo`，同步写入 `CommittedSnapshot.mention_policy` 并由 `projector.py` 在临时块中实际落实分寸引导。
+  - 抽离平台专属 `detect_poke_to_self()`（跨平台无 `raw_message` 适配器安全降级）。
+- **P1 严格分离纯单元测试与宿主集成测试**：
+  - 重组为 `tests/unit/`（6 个文件 30 项，在主动拦截 `import astrbot` 的纯标准库 Python 下全部通过）与 `tests/integration/test_astrbot_host_sdk.py`（5 项宿主 SDK 集成验证）；更新 `README.md` 纳入《项目自述》与真实分层测试指令。
+
 ## 0.6.0 (2026-12-10)
 完成分群/分用户精准静默耦合、夜间生物钟“睡眠/做梦”循环与 `LivingMemory` 联动、主动推断异稳态真实落地与全套参数标定/消融实证。
 

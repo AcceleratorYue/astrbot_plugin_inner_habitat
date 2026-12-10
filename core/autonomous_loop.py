@@ -9,7 +9,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from astrbot.api import logger
+try:
+    from astrbot.api import logger
+except ImportError:  # pragma: no cover - bare Python unit test fallback
+    import logging
+
+    logger = logging.getLogger("inner_habitat")
 
 from .circadian import CircadianStatus, compute_circadian_status, run_dream_consolidation_cycle
 from .config_utils import cfg_bool, cfg_get, cfg_int
@@ -222,7 +227,7 @@ def build_autonomous_prompt(
     lines.append(
         "\n[你可以自由做的事（没有必须说话的任务）]\n"
         "1. **纯内部生活（零打扰）**：用 `space_interact` 吃掉/收起桌上的物件、用 `space_write_trace` 写生活日记或记刻痕、"
-        "用 `inner_thought_manage` 梳理念头、或用工作区文件/Python工具整理自己的 `D:\\XingLan_Space`（包括更新 `EXTRA_PROMPT.md` 或沉淀 `skills/<名>/SKILL.md`）。\n"
+        f"用 `inner_thought_manage` 梳理念头、或用工作区文件/Python工具整理自己的 `{space_gm.root}`（包括更新 `EXTRA_PROMPT.md` 或沉淀 `skills/<名>/SKILL.md`）。\n"
         "2. **自主对外互动**：若真想找某人或某群说话，可先调用 `recall_peer_context` 对齐近况，再调用 `send_message_to_user(session=..., messages=[...])`；"
         "请尊重上方各群的「静默中」标记（系统也会拦截对非豁免静默群的自主打扰；管理员永远不受静默限制）。若不想说话，直接静默结束即可。"
     )
@@ -260,7 +265,7 @@ class AutonomousController:
         self._stopped = False
 
     def _admin_umo(self) -> str:
-        return str(cfg_get(self.config, "admin_umo", "napcat:FriendMessage:2394211873") or "napcat:FriendMessage:2394211873")
+        return str(cfg_get(self.config, "admin_umo", "") or "").strip()
 
     def current_circadian(self, now: float | None = None) -> CircadianStatus:
         return compute_circadian_status(
@@ -372,6 +377,8 @@ class AutonomousController:
             return False, "当前已有自主回合正在运行（Single-Flight 保护）"
 
         admin_umo = self._admin_umo()
+        if not admin_umo:
+            return False, "未配置 admin_umo，已安全跳过跨会话自主唤醒（请在插件配置填写管理员会话 UMO 后启用）"
         now = time.time()
         circ = self.current_circadian(now=now)
         if not force and not circ.allow_social_autonomous:
