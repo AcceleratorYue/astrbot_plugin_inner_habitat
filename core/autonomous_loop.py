@@ -136,7 +136,7 @@ def detect_endogenous_impulses(
         impulses.append("念头池里有挂着的事还没决定要不要做或说")
 
     idle_hours = (now - last_wake_at) / 3600.0 if last_wake_at > 0 else 99.0
-    if idle_hours >= 2.0:
+    if idle_hours >= 3.5:
         impulses.append("距离上次自主整理已有一阵子，可做自由漫游或空间整理")
     return impulses
 
@@ -224,12 +224,25 @@ def build_autonomous_prompt(
     if glance_txt:
         lines.append("\n[当前空间总览 GLANCE]\n" + glance_txt.strip())
 
+    try:
+        last_diary_ts = float(store.get_runtime_meta("last_diary_write_ts", "0") or "0")
+    except ValueError:
+        last_diary_ts = 0.0
+    diary_cooldown_hint = ""
+    if last_diary_ts > 0 and (now - last_diary_ts) < 3.0 * 3600.0:
+        mins_ago = max(1, int((now - last_diary_ts) / 60))
+        diary_cooldown_hint = (
+            f"\n（提示：距上次写日记才过 {mins_ago} 分钟，请勿每轮重复按钟点报时写“肚子空/吹风”流水账；"
+            "若无真正值得留念的新变化，优先打理物件/念头/技能或直接静默结束即可。）"
+        )
+
     lines.append(
         "\n[你可以自由做的事（没有必须说话的任务）]\n"
-        "1. **纯内部生活（零打扰）**：用 `space_interact` 吃掉/收起桌上的物件、用 `space_write_trace` 写生活日记或记刻痕、"
+        "1. **纯内部生活（零打扰）**：用 `space_interact` 吃掉/收起桌上的物件、在确实有新感触时用 `space_write_trace` 写日记或刻痕、"
         f"用 `inner_thought_manage` 梳理念头、或用工作区文件/Python工具整理自己的 `{space_gm.root}`（包括更新 `EXTRA_PROMPT.md` 或沉淀 `skills/<名>/SKILL.md`）。\n"
         "2. **自主对外互动**：若真想找某人或某群说话，可先调用 `recall_peer_context` 对齐近况，再调用 `send_message_to_user(session=..., messages=[...])`；"
         "请尊重上方各群的「静默中」标记（系统也会拦截对非豁免静默群的自主打扰；管理员永远不受静默限制）。若不想说话，直接静默结束即可。"
+        + diary_cooldown_hint
     )
     return "\n".join(lines)
 

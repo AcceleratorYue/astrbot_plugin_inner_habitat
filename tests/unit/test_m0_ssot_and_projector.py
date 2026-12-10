@@ -385,6 +385,65 @@ class TestM0SSOTAndProjector(unittest.TestCase):
         self.assertEqual(schema["bot_names"]["default"], [])
         self.assertEqual(schema["extraction_mode"]["default"], "significant_only")
 
+    def test_09_per_umo_cas_and_peer_scoped_loops(self) -> None:
+        now = time.time()
+        # Session B commits turn_seq=12 first
+        ok_b, ver_b, _ = self.store.commit_affect_cas(
+            run_id="rB",
+            umo="sessB",
+            turn_seq=12,
+            base_state_version=0,
+            evidence_mode="cot",
+            new_snapshot=CommittedSnapshot(mood_summary_text="B会话", updated_at=now),
+            audit_payload={},
+        )
+        self.assertTrue(ok_b)
+        # Slow CoT Session A with turn_seq=10 MUST NOT be discarded just because sessB finished first!
+        ok_a, ver_a, _ = self.store.commit_affect_cas(
+            run_id="rA",
+            umo="sessA",
+            turn_seq=10,
+            base_state_version=0,
+            evidence_mode="cot",
+            new_snapshot=CommittedSnapshot(mood_summary_text="A会话", updated_at=now + 1),
+            audit_payload={},
+        )
+        self.assertTrue(ok_a)
+        self.assertEqual(ver_a, ver_b + 1)
+        # Stale seq=9 on SAME sessA MUST still be rejected!
+        ok_stale, _, reason = self.store.commit_affect_cas(
+            run_id="rA_old",
+            umo="sessA",
+            turn_seq=9,
+            base_state_version=0,
+            evidence_mode="cot",
+            new_snapshot=CommittedSnapshot(mood_summary_text="A旧", updated_at=now + 2),
+            audit_payload={},
+        )
+        self.assertFalse(ok_stale)
+        self.assertIn("stale_turn_seq", reason)
+
+        # Peer-scoped open_loops in session_peer_context never leak across chats
+        self.store.upsert_peer_context(
+            umo="napcat:FriendMessage:3001",
+            actor_id="3001",
+            other_intent_tom="斗嘴验收",
+            stance_hint="别被带偏",
+            last_expectation="继续斗嘴",
+            open_loops=[{"summary": "好友3001的耳红验收挑战"}],
+            updated_at=now,
+        )
+        proj = Projector(self.store, max_chars=380)
+        txt_3001, _ = proj.build_context_text(
+            actor_id="3001", actor_name="甲", is_group=False, current_umo="napcat:FriendMessage:3001", now=now + 5
+        )
+        self.assertIn("好友3001的耳红验收挑战", txt_3001)
+
+        txt_other, _ = proj.build_context_text(
+            actor_id="9999", actor_name="乙", is_group=True, current_umo="napcat:GroupMessage:751", now=now + 5
+        )
+        self.assertNotIn("好友3001的耳红验收挑战", txt_other)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

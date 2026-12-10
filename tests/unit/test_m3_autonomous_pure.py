@@ -190,6 +190,19 @@ class TestM3AutonomousPure(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("admin_umo", msg)
 
+    def test_05_diary_cooldown_hint_and_idle_gap(self) -> None:
+        now = time.time()
+        # 2.5h idle is NOT enough to trigger idle-only wakeup anymore (requires >=3.5h)
+        imp_25 = detect_endogenous_impulses(self.store, last_wake_at=now - 2.5 * 3600.0, now=now)
+        self.assertEqual(imp_25, [])
+        imp_40 = detect_endogenous_impulses(self.store, last_wake_at=now - 4.0 * 3600.0, now=now)
+        self.assertEqual(len(imp_40), 1)
+
+        # Within 3h of writing diary -> prompt advises against repetitive hourly logbook
+        self.store.set_runtime_meta("last_diary_write_ts", str(now - 20 * 60))
+        prompt = build_autonomous_prompt(self.store, self.gm, impulses=imp_40, now=now)
+        self.assertIn("勿每轮重复按钟点报时", prompt)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

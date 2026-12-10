@@ -175,7 +175,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.7.1")
+            self.assertEqual(mod.VERSION, "0.8.0")
         finally:
             os.chdir(prev)
 
@@ -186,12 +186,20 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
         os.chdir(cw)
         try:
             async def run():
+                from datetime import datetime
+
                 ctx = _MockContext()
+                cur_hr = datetime.now().hour
+                # Ensure test_04's daytime preemption check runs deterministically regardless of wall-clock hour
+                sleep_s = (cur_hr + 2) % 24
+                sleep_e = (cur_hr + 3) % 24
                 ctrl = AutonomousController(
                     context=ctx,
                     config={
                         "admin_umo": "napcat:FriendMessage:10001",
                         "autonomous_idle_guard_seconds": 60,
+                        "sleep_start_hour": sleep_s,
+                        "sleep_end_hour": sleep_e,
                     },
                     store=self.store,
                     space_gm=self.gm,
@@ -229,7 +237,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.7.1")
+            self.assertEqual(meta["version"], "0.8.0")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])

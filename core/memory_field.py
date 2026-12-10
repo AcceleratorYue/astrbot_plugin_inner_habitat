@@ -208,14 +208,36 @@ class MemoryFieldStore:
                         other_intent_tom TEXT NOT NULL,
                         stance_hint TEXT NOT NULL,
                         last_expectation TEXT NOT NULL,
+                        open_loops_json TEXT NOT NULL DEFAULT '[]',
                         updated_at REAL NOT NULL,
                         PRIMARY KEY (umo, actor_id)
                     );
                     """
             )
+            # Safe schema migrations on existing DBs before transaction
+            peer_cols = {
+                r[1]
+                for r in conn.execute("PRAGMA table_info(session_peer_context)").fetchall()
+            }
+            if "open_loops_json" not in peer_cols:
+                conn.execute(
+                    "ALTER TABLE session_peer_context ADD COLUMN open_loops_json TEXT NOT NULL DEFAULT '[]'"
+                )
             conn.execute("BEGIN IMMEDIATE;")
             try:
                 now = time.time()
+                # Settle legacy instant-touch ('act') rows so they don't clog 信箱/ as unseen items
+                conn.execute(
+                    """
+                    UPDATE event_consumption
+                    SET status = 'consumed',
+                        consumed_action = COALESCE(consumed_action, 'sensed'),
+                        consumed_at = COALESCE(consumed_at, ?)
+                    WHERE status IN ('unseen', 'seen_in_prompt')
+                      AND event_id IN (SELECT event_id FROM space_events WHERE kind = 'act')
+                    """,
+                    (now,),
+                )
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO state_physiology
@@ -293,13 +315,22 @@ class MemoryFieldStore:
                         idem,
                     ),
                 )
-                conn.execute(
-                    """
-                    INSERT INTO event_consumption (event_id, status, seen_count)
-                    VALUES (?, 'unseen', 0)
-                    """,
-                    (event.event_id,),
-                )
+                if event.kind == "act":
+                    conn.execute(
+                        """
+                        INSERT INTO event_consumption (event_id, status, seen_count, consumed_at, consumed_action, note)
+                        VALUES (?, 'consumed', 0, ?, 'sensed', '')
+                        """,
+                        (event.event_id, event.ts),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO event_consumption (event_id, status, seen_count)
+                        VALUES (?, 'unseen', 0)
+                        """,
+                        (event.event_id,),
+                    )
 
                 if create_item is not None:
                     item_id = str(create_item.get("item_id") or make_id("item"))
@@ -722,6 +753,7 @@ class MemoryFieldStore:
                 FROM space_events e
                 JOIN event_consumption c ON e.event_id = c.event_id
                 WHERE c.status IN ('unseen', 'seen_in_prompt')
+                  AND e.kind != 'act'
                 ORDER BY e.ts DESC
                 LIMIT ?
                 """,
@@ -832,11 +864,16 @@ class MemoryFieldStore:
                     "SELECT state_version, last_committed_turn_seq, updated_at FROM affect_state WHERE id = 1"
                 ).fetchone()
                 cur_ver = int(row["state_version"])
-                last_seq = int(row["last_committed_turn_seq"])
+                last_global_seq = int(row["last_committed_turn_seq"])
+                last_umo_row = conn.execute(
+                    "SELECT COALESCE(MAX(turn_seq), 0) AS mseq FROM affect_audit WHERE umo = ? AND accepted = 1",
+                    (umo,),
+                ).fetchone()
+                last_umo_seq = int(last_umo_row["mseq"]) if last_umo_row is not None else 0
 
                 reject_reason = ""
-                if turn_seq <= last_seq:
-                    reject_reason = f"stale_turn_seq:{turn_seq}<={last_seq}"
+                if turn_seq <= last_umo_seq:
+                    reject_reason = f"stale_turn_seq:{turn_seq}<={last_umo_seq}"
                 elif new_snapshot.updated_at and (now - new_snapshot.updated_at) > max_stale_age_sec:
                     reject_reason = "expired_async_task"
 
@@ -862,8 +899,9 @@ class MemoryFieldStore:
                     return False, cur_ver, reject_reason
 
                 next_ver = cur_ver + 1
+                next_seq_val = max(last_global_seq, turn_seq)
                 new_snapshot.state_version = next_ver
-                new_snapshot.last_committed_turn_seq = turn_seq
+                new_snapshot.last_committed_turn_seq = next_seq_val
                 new_snapshot.updated_at = now
                 conn.execute(
                     """
@@ -876,7 +914,7 @@ class MemoryFieldStore:
                     """,
                     (
                         next_ver,
-                        turn_seq,
+                        next_seq_val,
                         json.dumps(new_snapshot.fast_tensions, ensure_ascii=False),
                         json.dumps(new_snapshot.slow_mood, ensure_ascii=False),
                         json.dumps(new_snapshot.open_loops, ensure_ascii=False),
@@ -1063,12 +1101,17 @@ class MemoryFieldStore:
                 return None
             if (now - float(row["updated_at"])) > max_age_sec:
                 return None
+            try:
+                peer_loops = json.loads(row["open_loops_json"] or "[]")
+            except Exception:
+                peer_loops = []
             return {
                 "umo": str(row["umo"]),
                 "actor_id": str(row["actor_id"]),
                 "other_intent_tom": str(row["other_intent_tom"]),
                 "stance_hint": str(row["stance_hint"]),
                 "last_expectation": str(row["last_expectation"]),
+                "open_loops": peer_loops if isinstance(peer_loops, list) else [],
                 "updated_at": float(row["updated_at"]),
             }
 
@@ -1080,6 +1123,7 @@ class MemoryFieldStore:
         other_intent_tom: str,
         stance_hint: str,
         last_expectation: str,
+        open_loops: list[dict[str, Any]] | None = None,
         updated_at: float | None = None,
     ) -> None:
         if not umo or not actor_id:
@@ -1089,13 +1133,21 @@ class MemoryFieldStore:
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE;")
             try:
+                if open_loops is None:
+                    prev_row = conn.execute(
+                        "SELECT open_loops_json FROM session_peer_context WHERE umo = ? AND actor_id = ?",
+                        (umo, actor_id),
+                    ).fetchone()
+                    loops_json = str(prev_row["open_loops_json"]) if prev_row is not None else "[]"
+                else:
+                    loops_json = json.dumps(open_loops, ensure_ascii=False)
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO session_peer_context
-                    (umo, actor_id, other_intent_tom, stance_hint, last_expectation, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    (umo, actor_id, other_intent_tom, stance_hint, last_expectation, open_loops_json, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (umo, actor_id, other_intent_tom, stance_hint, last_expectation, now),
+                    (umo, actor_id, other_intent_tom, stance_hint, last_expectation, loops_json, now),
                 )
                 conn.execute("COMMIT;")
             except Exception:

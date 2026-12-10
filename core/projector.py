@@ -52,12 +52,14 @@ def strip_habitat_parts(req: Any) -> int:
     return removed
 
 
-def _format_desk_item_cue(item: ItemState, now: float) -> str:
+def _format_desk_item_cue(item: ItemState, now: float, *, same_scope: bool = False) -> str:
     temp = item.physical_props.get("temp")
     temp_map = {"hot": "还热着", "warm": "温温的", "cold": "已经放凉了"}
     temp_txt = f"（{temp_map.get(str(temp), temp)}）" if temp else ""
     sender = _sanitize_untrusted(item.sender_name, 20)
     name = _sanitize_untrusted(item.display_name, 28)
+    if same_scope and (now - item.received_at) <= 1800.0:
+        return f"刚才{sender}送来的{name}{temp_txt}（可用 space_interact 收下/品尝）"
     return f"{sender}{_age_label(item.received_at, now)}放下的{name}{temp_txt}"
 
 
@@ -81,12 +83,23 @@ class Projector:
     def _select_salient_items(
         self, items: list[ItemState], *, current_umo: str, is_group: bool
     ) -> list[ItemState]:
-        """Avoid repeating stale unconsumed items endlessly in unrelated group chats."""
+        """Prioritize items sent in current_umo; cap nagging in unrelated group chats."""
+        ordered = sorted(
+            items,
+            key=lambda it: (
+                0 if (current_umo and it.source_scope == current_umo) else 1,
+                0 if it.status == "unseen" else 1,
+                -it.received_at,
+            ),
+        )
         selected: list[ItemState] = []
-        for it in items:
-            if it.status == "unseen":
+        for it in ordered:
+            if current_umo and it.source_scope == current_umo:
+                if it.seen_count < self.max_cross_group_seen + 3:
+                    selected.append(it)
+            elif it.status == "unseen":
                 selected.append(it)
-            elif not is_group or it.source_scope == current_umo:
+            elif not is_group:
                 if it.seen_count < self.max_cross_group_seen + 2:
                     selected.append(it)
             elif it.seen_count < self.max_cross_group_seen:
@@ -117,6 +130,10 @@ class Projector:
         )
         rel = self.store.get_relation(actor_id)
         peer_ctx = self.store.get_peer_context(current_umo, actor_id, max_age_sec=1800.0, now=now)
+        peer_loop_ctx = (
+            peer_ctx
+            or self.store.get_peer_context(current_umo, actor_id, max_age_sec=4 * 3600.0, now=now)
+        )
 
         surfaced_event_ids = [it.event_id for it in salient_items]
 
@@ -124,11 +141,17 @@ class Projector:
         if not mood_line and snap.allostatic_drive:
             mood_line = snap.allostatic_drive.strip()
 
+        # Prefer peer/session-scoped open loops before global self loops (prevent A-chat banter leaking into B-chat)
         loop_items: list[str] = [
             _sanitize_untrusted(str(lp.get("summary") or ""), 45)
-            for lp in (snap.open_loops or [])[:2]
-            if str(lp.get("summary") or "").strip()
+            for lp in ((peer_loop_ctx or {}).get("open_loops") or [])[:2]
+            if isinstance(lp, dict) and str(lp.get("summary") or "").strip()
         ]
+        if len(loop_items) < 2:
+            for lp in (snap.open_loops or [])[:1]:
+                g_txt = _sanitize_untrusted(str(lp.get("summary") or ""), 45) if isinstance(lp, dict) else ""
+                if g_txt and g_txt not in loop_items:
+                    loop_items.append(g_txt)
         for debt in (snap.emotional_debt or [])[:1]:
             d_txt = _sanitize_untrusted(str(debt.get("summary") or ""), 45)
             if d_txt and d_txt not in loop_items:
@@ -137,7 +160,10 @@ class Projector:
 
         body_parts: list[str] = []
         if salient_items:
-            desk_txt = "、".join(_format_desk_item_cue(it, now) for it in salient_items)
+            desk_txt = "、".join(
+                _format_desk_item_cue(it, now, same_scope=(bool(current_umo) and it.source_scope == current_umo))
+                for it in salient_items
+            )
             body_parts.append(f"桌边有{desk_txt}")
         body_parts.extend(phys.to_descriptive_cues(now)[:2])
         body_line = "；".join(body_parts)

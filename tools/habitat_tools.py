@@ -63,8 +63,10 @@ class SpaceToolsService:
             return "写入失败：内容不能为空。"
         kind = (trace_type or "diary").strip().lower()
         if kind == "diary":
-            p = self.space_gm.append_diary_entry(text)
-            self.space_gm.rebuild_projections()
+            now_ts = time.time()
+            p = self.space_gm.append_diary_entry(text, now=now_ts)
+            self.store.set_runtime_meta("last_diary_write_ts", str(now_ts))
+            self.space_gm.rebuild_projections(now=now_ts)
             return f"已写进今天的生活日记（{p.name}）。"
         if kind == "scar":
             src = (source_ref or "").strip()

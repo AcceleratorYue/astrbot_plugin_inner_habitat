@@ -10,7 +10,7 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
-from .core.affect_engine import DIRECTION_ZH, AffectEngine
+from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
 from .core.config_utils import cfg_bool, cfg_get, cfg_int, resolve_extractor_provider
 from .core.cot_extractor import (
@@ -39,7 +39,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.7.1"
+VERSION = "0.8.0"
 LOG = "[InnerHabitat]"
 
 
@@ -286,6 +286,11 @@ class InnerHabitatPlugin(Star):
         except (TypeError, ValueError):
             threshold = 0.80
         if not res.accepted or res.confidence < threshold:
+            if cfg_bool(self._config, "debug_log", True):
+                logger.info(
+                    f"{LOG} 自然语言 L2 未确认投递 | actor={identity.actor_name}({identity.actor_id}) "
+                    f"reason={res.reason} conf={res.confidence:.2f} text={clean_text[:40]!r}"
+                )
             return False
 
         ok_rate, _ = self._rate_limiter.check_and_consume(
@@ -342,7 +347,7 @@ class InnerHabitatPlugin(Star):
                 peer_ctx = (
                     None
                     if ev.is_autonomous
-                    else self._store.get_peer_context(ev.umo, ev.actor_id, max_age_sec=7200.0)
+                    else self._store.get_peer_context(ev.umo, ev.actor_id, max_age_sec=4 * 3600.0)
                 )
                 prev_exp = str((peer_ctx or {}).get("last_expectation") or "")
 
@@ -355,9 +360,12 @@ class InnerHabitatPlugin(Star):
                     )
                 loop_texts = [
                     str(x.get("summary") or "")
-                    for x in (prev_snap.open_loops or [])
+                    for x in (
+                        list((peer_ctx or {}).get("open_loops") or [])
+                        + list(prev_snap.open_loops or [])
+                    )
                     if isinstance(x, dict) and str(x.get("summary") or "").strip()
-                ]
+                ][:6]
 
                 appraisal = await run_appraisal_extraction(
                     self.context,
@@ -383,6 +391,10 @@ class InnerHabitatPlugin(Star):
                 fatigue = float(circ_stat.sleep_pressure if circ_stat else 0.15)
                 if phys.hydration <= 0.35 or phys.stomach_load <= 0.15:
                     fatigue = min(1.0, fatigue + 0.15)
+                is_global_loop = ev.is_autonomous or (
+                    bool(appraisal.salient_concerns)
+                    and all(c.target_ref == "self" for c in appraisal.salient_concerns)
+                )
                 new_snap, ep_meta = AffectEngine.evolve_snapshot(
                     latest_snap,
                     appraisal,
@@ -395,6 +407,7 @@ class InnerHabitatPlugin(Star):
                     is_wind_down_or_sleep=bool(
                         circ_stat and circ_stat.phase in {"wind_down", "sleeping_dream"}
                     ),
+                    update_global_loops=is_global_loop,
                 )
 
                 audit_payload = {
@@ -423,12 +436,16 @@ class InnerHabitatPlugin(Star):
                     return
 
                 if not ev.is_autonomous:
+                    peer_loops = list((peer_ctx or {}).get("open_loops") or [])
+                    if not is_global_loop:
+                        peer_loops = update_open_loops(peer_loops, appraisal.open_loop_action, now)
                     self._store.upsert_peer_context(
                         umo=ev.umo,
                         actor_id=ev.actor_id,
                         other_intent_tom=appraisal.other_intent_tom,
                         stance_hint=appraisal.stance_hint,
                         last_expectation=str(appraisal.expectation_next.get("expect") or ""),
+                        open_loops=peer_loops,
                         updated_at=now,
                     )
 
@@ -486,7 +503,7 @@ class InnerHabitatPlugin(Star):
     # M2/M3 消息入站拦截 + 主人活动让路
     # ------------------------------------------------------------------
 
-    @filter.event_message_type(filter.EventMessageType.ALL, priority=-50)
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=10)
     async def on_message(self, event: AstrMessageEvent) -> None:
         if not cfg_bool(self._config, "enable", True):
             return
@@ -562,6 +579,11 @@ class InnerHabitatPlugin(Star):
             if not can_go:
                 return
 
+            if cfg_bool(self._config, "debug_log", True):
+                logger.info(
+                    f"{LOG} 自然语言 L1 命中，触发 L2 判定 | actor={identity.actor_name}({identity.actor_id}) "
+                    f"group={identity.is_group} at_bot={at_bot} text={clean_text[:40]!r}"
+                )
             nl_task = self._track_task(
                 self._run_nl_verification(clean_text=clean_text, identity=identity)
             )
@@ -621,7 +643,7 @@ class InnerHabitatPlugin(Star):
             nl_task = event.get_extra("_habitat_nl_task")
             if isinstance(nl_task, asyncio.Task) and not nl_task.done():
                 try:
-                    await asyncio.wait_for(asyncio.shield(nl_task), timeout=0.8)
+                    await asyncio.wait_for(asyncio.shield(nl_task), timeout=2.2)
                 except (asyncio.TimeoutError, Exception):
                     pass
 
@@ -630,13 +652,11 @@ class InnerHabitatPlugin(Star):
             umo = ident.source_umo
             user_text = str(getattr(req, "prompt", None) or getattr(event, "message_str", "") or "")
 
-            turn_seq = self._store.next_turn_seq()
             base_ver = self._store.get_committed_snapshot().state_version
             event.set_extra(
                 "_habitat_turn_meta",
                 {
                     "run_id": make_id("run"),
-                    "turn_seq": turn_seq,
                     "base_state_version": base_ver,
                     "actor_id": "self" if is_auto else ident.actor_id,
                     "actor_name": "星澜" if is_auto else ident.actor_name,
@@ -662,7 +682,7 @@ class InnerHabitatPlugin(Star):
                 self._store.mark_events_seen(surfaced_ids)
             if cfg_bool(self._config, "debug_log", True) and surfaced_ids:
                 logger.info(
-                    f"{LOG} 已注入临时内景块 | umo={umo} | seq={turn_seq} | surfaced={len(surfaced_ids)}"
+                    f"{LOG} 已注入临时内景块 | umo={umo} | surfaced={len(surfaced_ids)}"
                 )
         except Exception:
             logger.exception(f"{LOG} on_llm_request 注入异常（已放行主流程）")
@@ -713,7 +733,6 @@ class InnerHabitatPlugin(Star):
                 sender_id, sender_name, is_group = self._actor_from_event(event)
                 meta = {
                     "run_id": make_id("run"),
-                    "turn_seq": self._store.next_turn_seq(),
                     "base_state_version": self._store.get_committed_snapshot().state_version,
                     "actor_id": "self" if is_auto else sender_id,
                     "actor_name": "星澜" if is_auto else sender_name,
@@ -722,6 +741,8 @@ class InnerHabitatPlugin(Star):
                     "user_text": str(getattr(event, "message_str", "") or ""),
                     "is_autonomous": is_auto,
                 }
+            # Allocate monotonic turn_seq at turn completion (prevents slow CoT turns losing to quick chats)
+            turn_seq = self._store.next_turn_seq()
 
             kept_silent = bool(
                 event.get_extra("_suanle_silent_requested", False)
@@ -734,7 +755,7 @@ class InnerHabitatPlugin(Star):
             ev = collect_turn_evidence(
                 run_id=str(meta["run_id"]),
                 umo=str(meta["umo"]),
-                turn_seq=int(meta["turn_seq"]),
+                turn_seq=turn_seq,
                 base_state_version=int(meta["base_state_version"]),
                 actor_id=str(meta["actor_id"]),
                 actor_name=str(meta["actor_name"]),
@@ -769,7 +790,8 @@ class InnerHabitatPlugin(Star):
         target_event_id: str = "",
         note: str = "",
     ) -> str:
-        """处置你生活空间桌面上收到的物件（查看、吃掉、喝掉、收进收藏盒或清理）。
+        """处置你生活空间桌面上收到的实物或信件（查看、吃掉、喝掉、收进收藏盒或清理）。
+        优先响应并处置当前对话者刚刚递来的物件；若正在与他人聊天，请勿顺手消耗另一位发送者刚在别的窗口送来的礼物（留待对方窗口或自主独处时打理）。
 
         Args:
             action(string): 要执行的动作，必须是 eat、drink、store、discard、inspect 之一

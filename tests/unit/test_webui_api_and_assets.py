@@ -22,7 +22,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.7.1"
+        self._version = "0.8.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -112,7 +112,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.7.1")
+            self.assertEqual(ov["version"], "0.8.0")
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
             self.assertIn("quiet_sessions", ov)

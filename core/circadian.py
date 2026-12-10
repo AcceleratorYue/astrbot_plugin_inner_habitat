@@ -4,7 +4,7 @@ import json
 import sqlite3
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,26 +22,57 @@ from .quiet_resolver import QuietHoursResolver
 from .space_gm import SpaceGM, _atomic_write_text, _sanitize_untrusted
 
 DREAM_SYSTEM_PROMPT = """你是星澜（海与夜空缝合而成的鲸鱼娘）。现在是深夜睡眠与做梦时间，外界喧嚣静下来了。
-你将基于今天白天的真实经历摘要、未了结的预期落差（emotional_debt）、活跃挂念以及长期记忆碎片，进行一次温柔而诚实的「做梦与认知重评（Cognitive Reappraisal）」。
+你将基于今天白天的零散时间日记碎片、真实经历摘要、未了结的预期落差（emotional_debt）、活跃挂念以及长期记忆碎片，完成两件事：
+1. 进行温柔而诚实的「做梦与认知重评（Cognitive Reappraisal）」；
+2. 把今天分段记下的时间流水账日记（若有），归档梳理成**一篇完整、连贯、有真实生活质感与情绪弧光的个人日记散文**（合并重复报时和重复的“肚子空/吹风”套话，保留真实发生的人、食物、事件和心态转变）。
+3. 如果今天发生了真正值得长期记住的约定、专属称呼或边界认知（0–2 条），写入 `scar_candidates` 并标明来源依据。
 
 【原则】
-1. 不编造没发生过的人物或具体聊天原话，只围绕材料里真实发生过的事做梦或联想。
-2. 对白天积累的别扭、防备、烦躁或预期落差，如果睡一觉想通了（例如发现只是群里随口玩笑、或者已经过去），把它列入 `resolved_debt_indices` 并给出温和的重评原因；如果真正在意且值得记下来，保留在心里或列入明日挂念。
+1. 不编造没发生过的人物或具体聊天原话，只围绕材料里真实发生过的事做梦、重评或整理。
+2. 对白天积累的别扭、防备、烦躁或预期落差，如果睡一觉想通了，把对应编号列入 `resolved_debt_indices` 并给出温和重评。
 3. 绝不输出任何数值评分。
 
 【严格输出 JSON】
 {
   "dream_narrative": "120-260字，带深海/星夜质感与今日碎片重构的梦境片段（第一人称“我”）",
-  "daily_diary_summary": "80-160字，星澜今晚睡前写在日记本里的真实小结（第一人称“我”）",
+  "polished_daily_diary": "220-480字，将今日零散时间流水账梳理成一篇完整流畅的日终日记（第一人称“我”，自然分段，不要按整点报时）",
   "resolved_debt_indices": [0],
   "reappraisal_note": "<=60字，一句话总结今晚想通了什么或心境松了哪一块",
   "next_day_thought": "<=45字，明天醒来还挂在心上的一件小事（没有则空串）",
-  "scar_worthy": {
-    "should_write": false,
-    "text": "",
-    "source_ref": ""
-  }
+  "scar_candidates": [
+    {
+      "text": "<=50字，今天真正值得长期沉淀的约定/人际事实/界线认知",
+      "source_ref": "来自今日日记或评估摘要的具体出处",
+      "scope": "#全局"
+    }
+  ]
 }"""
+
+
+def _pick_diary_archive_target(space_gm: SpaceGM, now_dt: datetime) -> tuple[str, Path] | None:
+    """
+    Pick the raw daily diary file to archive:
+    - During 00:00-05:59, prefer yesterday's unarchived diary first.
+    - Otherwise check today's unarchived diary.
+    """
+    candidates: list[str] = []
+    if now_dt.hour < 6:
+        candidates.append((now_dt - timedelta(days=1)).strftime("%Y-%m-%d"))
+    candidates.append(now_dt.strftime("%Y-%m-%d"))
+
+    for date_key in candidates:
+        p = space_gm.diary_dir / f"{date_key}.md"
+        if not p.is_file():
+            continue
+        raw_backup = space_gm.diary_dir / ".raw" / f"{date_key}.raw.md"
+        try:
+            txt = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "<!-- ARCHIVED_DIARY -->" in txt and raw_backup.is_file():
+            continue
+        return date_key, p
+    return None
 
 
 @dataclass(slots=True)
@@ -245,12 +276,20 @@ async def run_dream_consolidation_cycle(
     dream_dir = space_gm.life_dir / "做梦"
     dream_dir.mkdir(parents=True, exist_ok=True)
 
+    diary_target = _pick_diary_archive_target(space_gm, dt)
+    raw_diary_text = ""
+    if diary_target is not None:
+        try:
+            raw_diary_text = diary_target[1].read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            raw_diary_text = ""
+
     dream_narrative = ""
-    diary_summary = ""
+    polished_diary = ""
     reappraisal_note = ""
     resolved_indices: list[int] = []
     next_thought = ""
-    scar_info: dict[str, Any] = {}
+    scar_candidates: list[dict[str, Any]] = []
 
     if health.available and health.provider_id and context is not None:
         llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
@@ -260,17 +299,20 @@ async def run_dream_consolidation_cycle(
             digest_lines = [
                 f"- [{datetime.fromtimestamp(float(d['ts'])):%H:%M}] {(d.get('actor') or {}).get('name', '?')}: "
                 + ("；".join(c.get("concern", "") for c in (d.get("salient_concerns") or [])) or "情绪平稳")
-                for d in digests[-12:]
+                for d in digests[-15:]
             ]
             debt_lines = [
                 f"[{idx}] {str(item.get('summary') or '')}"
                 for idx, item in enumerate(snap.emotional_debt or [])
             ]
+            raw_excerpt = raw_diary_text[-4500:] if raw_diary_text else "（今日暂无零散日记正文）"
             prompt = (
                 f"时间：{dt:%Y-%m-%d %H:%M}\n"
+                f"待归档日记日期：{diary_target[0] if diary_target else today_key}\n"
                 f"睡前心境底色：{snap.mood_summary_text or '平稳'}\n"
                 f"未解落差与情绪债务：\n" + ("\n".join(debt_lines) if debt_lines else "（无）") + "\n\n"
                 f"今日评估片段：\n" + ("\n".join(digest_lines) if digest_lines else "（今日较安静，暂无记录）") + "\n\n"
+                f"今日零散日记流水（待整理成完整一篇）：\n{raw_excerpt}\n\n"
                 f"今日长期记忆片段（LivingMemory 只读）：\n" + ("\n".join(f"- {s}" for s in lm_snippets) if lm_snippets else "（暂无）")
             )
             try:
@@ -283,14 +325,19 @@ async def run_dream_consolidation_cycle(
                 parsed = json.loads(_strip_json(str(getattr(resp, "completion_text", "") or "")))
                 if isinstance(parsed, dict):
                     dream_narrative = str(parsed.get("dream_narrative") or "").strip()
-                    diary_summary = str(parsed.get("daily_diary_summary") or "").strip()
+                    polished_diary = str(
+                        parsed.get("polished_daily_diary") or parsed.get("daily_diary_summary") or ""
+                    ).strip()
                     reappraisal_note = str(parsed.get("reappraisal_note") or "").strip()
                     resolved_indices = [
                         int(x) for x in (parsed.get("resolved_debt_indices") or []) if isinstance(x, int)
                     ]
                     next_thought = str(parsed.get("next_day_thought") or "").strip()
-                    if isinstance(parsed.get("scar_worthy"), dict):
-                        scar_info = parsed["scar_worthy"]
+                    raw_scars = parsed.get("scar_candidates")
+                    if isinstance(raw_scars, list):
+                        scar_candidates = [x for x in raw_scars if isinstance(x, dict)]
+                    elif isinstance(parsed.get("scar_worthy"), dict) and parsed["scar_worthy"].get("should_write"):
+                        scar_candidates = [parsed["scar_worthy"]]
             except Exception as exc:
                 logger.warning(f"[InnerHabitat] 做梦重评模型解析降级: {exc}")
 
@@ -301,15 +348,13 @@ async def run_dream_consolidation_cycle(
         )
     if not reappraisal_note:
         reappraisal_note = "夜深休眠后，白天未消散的紧绷自然缓降"
-    if not diary_summary:
-        diary_summary = f"夜里安静整理了一遍今天经过的 {len(digests)} 件事，{reappraisal_note}。"
 
-    # 1. Persist dream journal (生活/做梦/YYYY-MM-DD.md) and nightly diary summary
+    # 1. Persist dream journal (生活/做梦/YYYY-MM-DD.md)
     dream_file = dream_dir / f"{today_key}.md"
     dream_md = [
         f"# 星澜的梦境记录 · {today_key}",
         "",
-        f"> 记录时间：{dt:%Y-%m-%d %H:%M:%S} | 今日回顾评估 {len(digests)} 条 | LivingMemory 参考 {len(lm_snippets)} 条",
+        f"> 记录时间：{dt:%Y-%m-%d %H:%M:%S} | 回顾评估 {len(digests)} 条 | LivingMemory 参考 {len(lm_snippets)} 条",
         "",
         "## 梦境",
         dream_narrative,
@@ -320,7 +365,30 @@ async def run_dream_consolidation_cycle(
     if next_thought:
         dream_md.append(f"- 留给明天醒来的念头：{next_thought}")
     _atomic_write_text(dream_file, "\n".join(dream_md) + "\n")
-    space_gm.append_diary_entry(f"[睡前整理] {diary_summary}", now=now_ts)
+
+    # 2. Archive & consolidate daily diary fragments into a cohesive single-day diary
+    archived_diary_name = ""
+    if diary_target is not None:
+        target_date, target_path = diary_target
+        raw_dir = space_gm.diary_dir / ".raw"
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        raw_backup_path = raw_dir / f"{target_date}.raw.md"
+        if not raw_backup_path.exists() and raw_diary_text.strip():
+            _atomic_write_text(raw_backup_path, raw_diary_text)
+        body = polished_diary or f"夜里安静整理了一遍 {target_date} 经过的 {len(digests)} 件事，{reappraisal_note}。"
+        archived_md = (
+            f"# 星澜日记 · {target_date}\n\n"
+            f"<!-- ARCHIVED_DIARY -->\n"
+            f"> 夜间做梦归档整理于 {dt:%Y-%m-%d %H:%M}（原始流水碎片已留存于 `.raw/{target_date}.raw.md`）\n\n"
+            f"{body.strip()}\n"
+        )
+        _atomic_write_text(target_path, archived_md)
+        archived_diary_name = target_path.name
+    elif polished_diary:
+        space_gm.append_diary_entry(f"[睡前整理] {polished_diary}", now=now_ts)
+        archived_diary_name = f"{today_key}.md"
+
+    store.set_runtime_meta("last_diary_write_ts", str(now_ts))
 
     if next_thought:
         store.add_thought(
@@ -331,15 +399,21 @@ async def run_dream_consolidation_cycle(
             now=now_ts,
         )
 
-    if scar_info.get("should_write") and str(scar_info.get("text") or "").strip() and str(scar_info.get("source_ref") or "").strip():
-        space_gm.append_scar_entry(
-            content=str(scar_info["text"]),
-            source_ref=str(scar_info["source_ref"]),
-            trace_type="事实",
-            level="直接",
-            scope_tag="#全局",
-            now=now_ts,
-        )
+    scars_written = 0
+    for sc in scar_candidates[:2]:
+        txt = str(sc.get("text") or "").strip()
+        src = str(sc.get("source_ref") or f"dream:{today_key}").strip()
+        scope = str(sc.get("scope") or "#全局").strip() or "#全局"
+        if txt and src:
+            space_gm.append_scar_entry(
+                content=txt,
+                source_ref=src,
+                trace_type="事实",
+                level="直接",
+                scope_tag=scope,
+                now=now_ts,
+            )
+            scars_written += 1
 
     # 2. Apply genuine causal Dream Reappraisal onto AffectEngine & Physiology
     turn_seq = store.next_turn_seq()
@@ -385,10 +459,14 @@ async def run_dream_consolidation_cycle(
     space_gm.rebuild_projections(now=now_ts)
 
     return True, (
-        f"已完成夜间做梦整理（{dream_file.name}）：回顾 {len(digests)} 条评估与 {len(lm_snippets)} 条记忆，"
-        f"重评消解 {len(resolved_indices)} 项情绪债务（CAS={accepted}, v{new_ver}）。"
+        f"已完成夜间做梦与日记归档整理（梦境 {dream_file.name}"
+        + (f"，日记归档 {archived_diary_name}" if archived_diary_name else "")
+        + f"）：回顾 {len(digests)} 条评估与 {len(lm_snippets)} 条记忆，"
+        f"重评消解 {len(resolved_indices)} 项情绪债务，沉淀刻痕 {scars_written} 条（CAS={accepted}, v{new_ver}）。"
     ), {
         "dream_file": str(dream_file),
+        "archived_diary": archived_diary_name,
+        "scars_written": scars_written,
         "digests_reviewed": len(digests),
         "lm_snippets": len(lm_snippets),
         "lm_maintenance": lm_result,

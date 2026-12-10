@@ -425,6 +425,41 @@ class TestM2NLAndTools(unittest.TestCase):
         )
         self.assertTrue(detect_poke_to_self(ev_poke))
 
+    def test_06_colloquial_nl_l1_and_act_not_clogging_mailbox(self) -> None:
+        # 1. Colloquial private feeding passes L1: "先给你一杯可乐～"
+        self.assertTrue(
+            l1_prescreen("先给你一杯可乐～", is_group=False, bot_names=[], at_bot=False, has_foreign_at=False)
+        )
+        # 2. Short @bot group feeding passes L1: "喝牛奶" / "喝热牛奶~"
+        self.assertTrue(
+            l1_prescreen("喝牛奶", is_group=True, bot_names=[], at_bot=True, has_foreign_at=False)
+        )
+        self.assertTrue(
+            l1_prescreen("喝热牛奶~", is_group=True, bot_names=[], at_bot=True, has_foreign_at=False)
+        )
+        # 3. Gaming banter "吃井退坑" must NOT pass L1
+        self.assertFalse(
+            l1_prescreen("吃井退坑", is_group=True, bot_names=[], at_bot=True, has_foreign_at=False)
+        )
+
+        # 4. Instant 'act' (hug/head_pat) is immediately settled as 'consumed', NOT left in unseen mailbox!
+        ident = extract_platform_identity(
+            _FakeEvent(sender_id="10002", sender_name="访客A", umo="napcat:FriendMessage:10002", is_group=False, msg_id="m_hug")
+        )
+        created, eid = record_parsed_interaction(
+            self.gm,
+            identity=ident,
+            act_kind="act",
+            display_name="抱抱",
+            item_key="hug",
+            raw_text="抱抱睡~",
+            physiology_hint="head_pat",
+        )
+        self.assertTrue(created)
+        self.assertEqual(len(self.store.get_unconsumed_events()), 0)
+        self.assertEqual(len(list(self.gm.mailbox_dir.glob("*.md"))), 0)
+        self.assertIn("抱抱", self.store.get_physiology().touch_trace)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

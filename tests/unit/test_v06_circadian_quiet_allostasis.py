@@ -174,6 +174,13 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
                 calls["maintenance"] += 1
                 return {"expired": 1}
 
+        # Seed yesterday's raw fragmented diary (2026-12-09) when running at 2026-12-10 02:30
+        yesterday_diary = self.gm.diary_dir / "2026-12-09.md"
+        yesterday_diary.write_text(
+            "# 星澜日记 · 2026-12-09\n\n## 12:17\n肚子空空的吹风。\n\n## 20:40\n收到热白饭和蛋挞吃掉了。\n",
+            encoding="utf-8",
+        )
+
         fake_lm_star = type(
             "LMStar",
             (),
@@ -207,11 +214,17 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
                             "completion_text": json.dumps(
                                 {
                                     "dream_narrative": "今晚梦到一片很安静的星海，白天的磕绊都变成气泡浮散了。",
-                                    "daily_diary_summary": "睡前翻了下今天的事，大部分小别扭都放下了。",
+                                    "polished_daily_diary": "今天从中午吹风到晚上吃上热白饭和蛋挞，折腾了一天但最后心里还是暖暖收尾。",
                                     "resolved_debt_indices": [0],
                                     "reappraisal_note": "意识到那只是群里随口插科打诨，不算恶意",
                                     "next_day_thought": "明天再温和问问文件进度",
-                                    "scar_worthy": {"should_write": False},
+                                    "scar_candidates": [
+                                        {
+                                            "text": "约定好晚上按时睡前收尾",
+                                            "source_ref": "diary:2026-12-09",
+                                            "scope": "#全局",
+                                        }
+                                    ],
                                 },
                                 ensure_ascii=False,
                             )
@@ -235,6 +248,13 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
         self.assertEqual(calls["consolidation"], 1)
         self.assertEqual(calls["maintenance"], 1)
         self.assertTrue(Path(detail["dream_file"]).is_file())
+        self.assertEqual(detail["archived_diary"], "2026-12-09.md")
+        self.assertEqual(detail["scars_written"], 1)
+        self.assertTrue((self.gm.diary_dir / ".raw" / "2026-12-09.raw.md").is_file())
+        archived_txt = yesterday_diary.read_text(encoding="utf-8")
+        self.assertIn("<!-- ARCHIVED_DIARY -->", archived_txt)
+        self.assertIn("暖暖收尾", archived_txt)
+        self.assertIn("约定好晚上按时睡前收尾", self.gm.scars_file.read_text(encoding="utf-8"))
         after = self.store.get_committed_snapshot()
         self.assertEqual(len(after.emotional_debt), 1)
         self.assertLess(after.slow_mood["levels"]["irritated"], 0.95)

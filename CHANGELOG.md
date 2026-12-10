@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0 (2026-12-11)
+基于 2026-12-10 全天 255 轮实机日志复盘，完成 6 项核心链路修复与夜间「做梦+日记归档」升级。
+
+### 变更记录
+- **修复自然语言投递漏杀、抢跑与信箱滞留（`core/nl_interaction.py`, `core/memory_field.py`, `main.py`）**：
+  - 扩展 `_ACTION_CUE_RE` 覆盖常见中文口语投喂（如“先给你一杯可乐”“喝牛奶~”“给你买了/泡了…”），并加强 `L2_NL_SYSTEM_PROMPT` 对实物 `feed` 与躯体轻触 `act` 的区分；
+  - 将 `on_message` 优先级提前至 `10`（先于 `attention_gate` 合并窗口，与合并等待并行跑 L2），`on_llm_request` 短等放宽至 `2.2s` 并在调试日志中明确记录 L1/L2 放行或拒收原因；
+  - 将 `kind="act"`（摸头/抱抱）标记为即时体感消费（不再在 `生活/信箱/` 永久堆积 `unseen` 待办），清理已有历史积压。
+- **修复跨群并行导致的 CAS 40% 评估丢弃率（`core/memory_field.py`, `main.py`）**：
+  - `turn_seq` 分配从 `on_llm_request` 移至 `on_agent_done` 完成时刻，并将 CAS 顺序校验改为**按 `umo` 会话内严格单调**，防止别的群一句 2 秒水聊作废本窗耗时 30 秒的高 CoT 长评估。
+- **隔离对象专属未了挂念 `open_loops` & 防跨窗偷吃（`core/memory_field.py`, `core/projector.py`, `core/affect_engine.py`）**：
+  - `session_peer_context` 新增 `open_loops_json` 按 `(umo, actor_id)` 隔离对话约定/斗嘴事项；`Projector` 优先呈现当前窗口递来的物品。
+- **治理自主环 45 分钟流水账日记并上线夜间「做梦 + 日记归档」（`core/autonomous_loop.py`, `core/circadian.py`, `tools/habitat_tools.py`）**：
+  - 空闲唤醒阈值上调至 3.5h，新增 3 小时写日记冷却引导；
+  - 夜间做梦循环新增**自动归档日终日记**：先将白天的零散时间流水完整备份到 `生活/日记/.raw/YYYY-MM-DD.raw.md`，再合成一篇连贯完整的散文体个人日记写回 `生活/日记/YYYY-MM-DD.md`（附 `<!-- ARCHIVED_DIARY -->` 标记防重），并同步筛选 `scar_candidates` 激活 `刻痕.jsonl` 沉淀。
+- 单元测试扩充至 33 项（全部在无 `astrbot` 隔离环境通过）+ 集成测试 5 项，总计 **38 / 38 通过**。
+
 ## 0.7.1 (2026-12-10)
 WebUI 分版块独立滑动 + 真后端分页与检索重构。
 

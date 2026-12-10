@@ -107,6 +107,9 @@ def _update_open_loops(
     return loops[:6]
 
 
+update_open_loops = _update_open_loops
+
+
 def compute_allostatic_load(
     slow_levels: dict[str, float],
     debt_list: list[dict[str, Any]],
@@ -274,6 +277,7 @@ class AffectEngine:
         items_active_count: int = 0,
         thoughts_active_count: int = 0,
         is_wind_down_or_sleep: bool = False,
+        update_global_loops: bool = True,
         params: DynamicsParams = DEFAULT_PARAMS,
     ) -> tuple[CommittedSnapshot, dict[str, Any]]:
         dt = max(0.0, now - (prev.updated_at or now))
@@ -342,7 +346,11 @@ class AffectEngine:
         slow_mood = {"levels": new_levels, "velocity": new_vel}
 
         # 4. Open loops & Emotional Debt (APE-gated + daytime alignment relief)
-        open_loops = _update_open_loops(prev.open_loops, appraisal.open_loop_action, now)
+        open_loops = (
+            _update_open_loops(prev.open_loops, appraisal.open_loop_action, now)
+            if update_global_loops
+            else list(prev.open_loops or [])
+        )
         prev_check = str(appraisal.expectation_next.get("prev_check") or "none")
         align_factor = 0.55 if prev_check == "aligned" else 1.0
         debt_list: list[dict[str, Any]] = []
