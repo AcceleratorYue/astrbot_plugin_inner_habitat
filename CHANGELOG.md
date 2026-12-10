@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0 (2026-12-11)
+上线完整 **Borbély 双过程仿生物钟 + 社交电量 + 跨插件行为调制闭环**（使 `quiet_hours` 退居外部兜底）。
+
+### 变更记录
+- **多维仿生物钟引擎（`core/biorhythm.py`, `scripts/eval_biorhythm.py`）**：
+  - 实现 Borbély Two-Process ($S(t)$ 稳态睡眠压力 $\tau_w=18.2\text{h}/\tau_s=4.2\text{h}$ + 双谐波昼夜节律 $C(t)$)、Åkerstedt TPMA 起床惯性 $W(t)$、Phillips–Robinson 醒睡滞回切换，以及对齐星澜人设「Mira 明暗周期」的 `social_energy` 社交电量耗竭/恢复模型与饱腹食困/饥渴躯体反馈；
+  - 演化出 `deep_sleep / wind_down / wake_inertia / morning_clear / afternoon_dip / daytime_steady / evening_bright / dark_phase_rest` 连续相态，统一输出回复欲望 `reply_desire`、`budget_scale`、`attention_threshold_offset` 与 `silence_tendency`（对主模型严格零数字暴露）。
+- **夜间睡眠真实降温（涵盖管理员与静默豁免会话）**：
+  - 区分普通闲聊与任务/报错/急事（`_is_emergency_or_task`）：技术正事照常唤醒处理；非紧急深夜闲聊支持三种模式（`adaptive` 先迷糊短回一句再强引导 `keep_silent`、`soft_only` 仅缩小篇幅、`deep_rest_gate` 睡中连续闲聊直接安静挂起）。
+- **四插件零硬依赖软协同（`attention_gate`, `reply_budget`, `suanle_bushuo`）**：
+  - `attention_gate` 读取 `_habitat_threshold_offset` 动态升降群聊主动插话门槛（深睡 `+1.40`、暗面 `+0.60`、傍晚亮面 `-0.12`）；
+  - `reply_budget` 读取 `_habitat_budget_scale` 动态伸缩非任务对话字数（深睡 `0.35–0.42x`、午后犯懒 `0.80x`、傍晚 `1.15x`），`task` 任务模式不缩水；
+  - `suanle_bushuo` 读取 `_habitat_sleep_silence_nudge` 强化夜间/暗面 `keep_silent` 沉默引导。
+- 新增 `/habitat bio` 指令与 WebUI 首页「仿生物钟与生理调制」四通道进度条与睡眠模式切换开关；全库纯单测（37 项）+ 集成测试（6 项）全部通过。
+
 ## 0.8.0 (2026-12-11)
 基于 2026-12-10 全天 255 轮实机日志复盘，完成 6 项核心链路修复与夜间「做梦+日记归档」升级。
 

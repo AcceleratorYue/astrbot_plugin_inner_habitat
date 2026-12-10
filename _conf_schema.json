@@ -122,6 +122,18 @@
     "type": "int",
     "default": 6
   },
+  "biorhythm_enabled": {
+    "description": "启用 Borbély 双过程生物钟、社交电量与躯体行为调制",
+    "type": "bool",
+    "default": true
+  },
+  "sleep_behavior_mode": {
+    "description": "睡眠期非紧急来信响应模式（含管理员与豁免会话）",
+    "type": "string",
+    "options": ["adaptive", "soft_only", "deep_rest_gate"],
+    "hint": "adaptive=首次迷糊短答后强引导 keep_silent 继续睡（任务/紧急消息照常唤醒）；soft_only=仅注入体感与缩短篇幅；deep_rest_gate=睡中再次非紧急闲聊直接安静挂起不耗主模型",
+    "default": "adaptive"
+  },
   "debug_log": {
     "description": "输出详细调试日志",
     "type": "bool",

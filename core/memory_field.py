@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
 from .models import (
     CommittedSnapshot,
     ItemState,
@@ -674,6 +675,8 @@ class MemoryFieldStore:
                         (stomach, hydration, warmth, taste, last_feed, now),
                     )
                 conn.execute("COMMIT;")
+                if physiology_delta and action in {"eat", "drink"}:
+                    self.advance_biorhythm(now=now, consumed_food_or_drink=True)
                 return True
             except Exception:
                 if conn.in_transaction:
@@ -1229,6 +1232,44 @@ class MemoryFieldStore:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
                 raise
+
+    def get_biorhythm_state(self) -> BiorhythmState:
+        raw = self.get_runtime_meta("biorhythm_state_json", "")
+        return BiorhythmState.from_json(raw)
+
+    def save_biorhythm_state(self, bio: BiorhythmState) -> None:
+        self.set_runtime_meta("biorhythm_state_json", bio.to_json())
+
+    def advance_biorhythm(
+        self,
+        *,
+        now: float | None = None,
+        curfew_active: bool = False,
+        params: BiorhythmParams | None = None,
+        chat_turn_occurred: bool = False,
+        turn_intensity: float = 1.0,
+        is_emergency_or_task: bool = False,
+        consumed_food_or_drink: bool = False,
+    ) -> BiorhythmState:
+        now_ts = float(now if now is not None else time.time())
+        prev = self.get_biorhythm_state()
+        phys = self.get_physiology()
+        snap = self.get_committed_snapshot()
+        eff_params = params or BiorhythmParams()
+        next_bio = BiorhythmEngine.advance(
+            prev,
+            now=now_ts,
+            phys=phys,
+            allostatic_load=float(getattr(snap, "allostatic_load", 0.0) or 0.0),
+            curfew_active=curfew_active,
+            params=eff_params,
+            chat_turn_occurred=chat_turn_occurred,
+            turn_intensity=turn_intensity,
+            is_emergency_or_task=is_emergency_or_task,
+            consumed_food_or_drink=consumed_food_or_drink,
+        )
+        self.save_biorhythm_state(next_bio)
+        return next_bio
 
     def get_recent_active_sessions(self, limit: int = 8) -> list[dict[str, Any]]:
         """List recent active sessions & peers from peer_context + space_events (no numeric scores)."""

@@ -188,6 +188,17 @@
     const brk = ext.breaker || {};
     const phys = ov.physiology || {};
     const circ = ov.circadian || {};
+    const bio = circ.biorhythm || {};
+    const BIO_ZH = {
+      deep_sleep: "深度睡眠 (deep_sleep)",
+      wind_down: "睡前缓降 (wind_down)",
+      wake_inertia: "起床惯性 (wake_inertia)",
+      morning_clear: "清晨清晰 (morning_clear)",
+      afternoon_dip: "午后微倦 (afternoon_dip)",
+      daytime_steady: "日间平稳 (daytime_steady)",
+      evening_bright: "傍晚亮面 (evening_bright)",
+      dark_phase_rest: "暗面休息 (dark_phase_rest)",
+    };
 
     const fastBars = (aff.fast_tensions || [])
       .map((t) => {
@@ -261,7 +272,39 @@
         <h2><span>此刻内景底色</span><span class="tag">${esc(ov.now_str)}</span></h2>
         <div class="mood-banner">${esc(aff.mood_summary_text || "此刻心绪平稳，暂未累积明显波澜。")}</div>
         ${aff.allostatic_drive ? `<div class="list-item" style="margin-bottom:8px;"><strong>主动推断调节策略 [${esc(aff.allostatic_policy || "")}]：</strong>${esc(aff.allostatic_drive)}</div>` : ""}
-        <div class="stat-sub">慢心境底色：${slowTags || "<span>中性平稳</span>"} ｜ 客观身体体感：${physCues} ｜ 生物钟：${esc(circ.description || "—")}</div>
+        <div class="stat-sub">慢心境底色：${slowTags || "<span>中性平稳</span>"} ｜ 客观身体体感：${physCues}</div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>仿生物钟与生理调制 (Borbély S/C/W + 社交电量)</span>
+          <span class="tag">${esc(BIO_ZH[circ.bio_phase || bio.phase] || circ.bio_phase || circ.phase || "—")}</span>
+        </h2>
+        <div class="grid-4" style="margin-bottom:8px;">
+          <div class="bar-wrap">
+            <div class="bar-head"><span>睡眠压力 S(t)</span><strong>${esc(Number(bio.sleep_pressure ?? circ.sleep_pressure ?? 0).toFixed(2))}</strong></div>
+            <div class="bar-track"><div class="bar-fill neg" style="width:${Math.min(100, Math.round(Number(bio.sleep_pressure ?? 0) * 100))}%"></div></div>
+          </div>
+          <div class="bar-wrap">
+            <div class="bar-head"><span>昼夜节律 C(t)</span><strong>${esc((Number(bio.circadian_drive ?? 0) >= 0 ? "+" : "") + Number(bio.circadian_drive ?? 0).toFixed(2))}</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round(((Number(bio.circadian_drive ?? 0) + 1) / 2) * 100))}%"></div></div>
+          </div>
+          <div class="bar-wrap">
+            <div class="bar-head"><span>社交电量 E_soc</span><strong>${esc(Number(bio.social_energy ?? 0.85).toFixed(2))}</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round(Number(bio.social_energy ?? 0.85) * 100))}%"></div></div>
+          </div>
+          <div class="bar-wrap">
+            <div class="bar-head"><span>回复欲望 desire</span><strong>${esc(Number(bio.reply_desire ?? 0.75).toFixed(2))}</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round(Number(bio.reply_desire ?? 0.75) * 100))}%"></div></div>
+          </div>
+        </div>
+        <div class="stat-sub">
+          起床惯性 W=${esc(Number(bio.sleep_inertia ?? 0).toFixed(2))} ｜
+          篇幅缩放=${esc(Number(bio.budget_scale ?? 1).toFixed(2))}x ｜
+          群插话阈值偏移=${esc((Number(bio.attention_threshold_offset ?? 0) >= 0 ? "+" : "") + Number(bio.attention_threshold_offset ?? 0).toFixed(2))} ｜
+          沉默倾向=${esc(bio.silence_tendency || "none")} ｜
+          睡中惊醒=${esc(bio.woken_turns_during_sleep ?? 0)}次
+        </div>
       </div>
 
       <div class="grid-2">
@@ -296,6 +339,18 @@
             <div class="switch-row">
               <div><strong>自由自主生活环 (M3)</strong><div class="stat-sub">独立会话 background_task · CID=${esc(ov.autonomous_cid ? ov.autonomous_cid.slice(0, 10) + "…" : "待首次唤醒创建")}</div></div>
               <button class="btn small ${sw.autonomous_enabled ? "primary" : ""}" data-toggle="autonomous_enabled" data-next="${!sw.autonomous_enabled}">${sw.autonomous_enabled ? "已开启" : "已关闭"}</button>
+            </div>
+            <div class="switch-row">
+              <div><strong>仿生物钟与行为调制</strong><div class="stat-sub">驱动 reply_desire、篇幅与夜间睡眠沉默（含管理员与豁免会话）</div></div>
+              <button class="btn small ${sw.biorhythm_enabled !== false ? "primary" : ""}" data-toggle="biorhythm_enabled" data-next="${!(sw.biorhythm_enabled !== false)}">${sw.biorhythm_enabled !== false ? "已开启" : "已关闭"}</button>
+            </div>
+            <div class="switch-row">
+              <div><strong>夜间睡眠响应模式</strong><div class="stat-sub">adaptive=先迷糊短回再静默 | deep_rest_gate=二次闲聊直接挂起</div></div>
+              <select id="sleep-mode-select">
+                <option value="adaptive" ${sw.sleep_behavior_mode === "adaptive" ? "selected" : ""}>adaptive (自然适应)</option>
+                <option value="soft_only" ${sw.sleep_behavior_mode === "soft_only" ? "selected" : ""}>soft_only (仅提示体感)</option>
+                <option value="deep_rest_gate" ${sw.sleep_behavior_mode === "deep_rest_gate" ? "selected" : ""}>deep_rest_gate (深睡挂起)</option>
+              </select>
             </div>
             <div style="margin-top:10px;" class="form-inline">
               <input type="text" id="test-feed-name" value="热腾腾的白米饭" placeholder="输入测试投喂物件名" />
@@ -343,6 +398,13 @@
           item_name: ($("test-feed-name")?.value || "热白饭").trim(),
           temp: $("test-feed-temp")?.value || "hot",
         });
+      });
+    }
+
+    const sleepSel = $("sleep-mode-select");
+    if (sleepSel) {
+      sleepSel.addEventListener("change", () => {
+        runAction({ action: "set_sleep_mode", mode: sleepSel.value });
       });
     }
   }

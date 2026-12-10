@@ -175,7 +175,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.8.0")
+            self.assertEqual(mod.VERSION, "0.9.0")
         finally:
             os.chdir(prev)
 
@@ -237,12 +237,92 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.8.0")
+            self.assertEqual(meta["version"], "0.9.0")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])
             self.assertEqual(spec.target, "plugin_page")
             self.assertTrue((PLUGIN_ROOT / spec.entry).is_file())
+        finally:
+            os.chdir(prev)
+
+    def test_06_companion_plugins_soft_coupling_smoke(self) -> None:
+        """Verify reply_budget & suanle_bushuo read InnerHabitat event extras cleanly without hard deps."""
+        prev = os.getcwd()
+        cw = self.root / "coupling_cwd"
+        cw.mkdir(parents=True, exist_ok=True)
+        os.chdir(cw)
+        try:
+            plugins_root = Path(r"D:\QQbot\astrbot\data\plugins")
+            rb_path = plugins_root / "astrbot_plugin_reply_budget" / "main.py"
+            sl_path = plugins_root / "astrbot_plugin_suanle_bushuo" / "main.py"
+            if not rb_path.is_file() or not sl_path.is_file():
+                self.skipTest("Companion plugins not present on this host")
+
+            import importlib.util
+
+            def _load_mod(name: str, path: Path):
+                spec = importlib.util.spec_from_file_location(name, str(path))
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules[name] = mod
+                spec.loader.exec_module(mod)
+                return mod
+
+            from astrbot.core.provider.entities import ProviderRequest
+
+            class _FakeEvt:
+                def __init__(self, msg: str) -> None:
+                    self.message_str = msg
+                    self.unified_msg_origin = "napcat:FriendMessage:10001"
+                    self._extras = {
+                        "_habitat_budget_scale": 0.42,
+                        "_habitat_sleep_silence_nudge": "strong",
+                        "_habitat_sleep_silence_reason": "夜深正在熟睡",
+                    }
+
+                def get_extra(self, k, d=None):
+                    return self._extras.get(k, d)
+
+                def set_extra(self, k, v):
+                    self._extras[k] = v
+
+                def get_sender_id(self):
+                    return "10001"
+
+                def get_group_id(self):
+                    return ""
+
+                def is_private_chat(self):
+                    return True
+
+                def get_platform_name(self):
+                    return "aiocqhttp"
+
+                def is_stopped(self):
+                    return False
+
+            rb_mod = _load_mod("_rb_test", rb_path)
+            rb = rb_mod.ReplyBudgetPlugin(
+                context=type("Ctx", (), {})(),
+                config={"enable": True, "human_speech_mode": True, "direct_target_chars": 20, "direct_max_chars": 30},
+            )
+            req = ProviderRequest(prompt="晚安", session_id="s1", system_prompt="SYS")
+            req.func_tool = {"keep_silent": object()}
+            ev = _FakeEvt("睡了吗")
+            block = rb._soft_budget_block(ev, req)
+            # 20 * 0.42 => 8 chars; strong sleep silence nudge included!
+            self.assertIn("8 字左右", block)
+            self.assertIn("深睡", block)
+
+            sl_mod = _load_mod("_sl_test", sl_path)
+            sl = sl_mod.Main(
+                context=type("Ctx", (), {"get_config": lambda _s: {"admins_id": []}})(),
+                config={"enable": True, "silence_tool_enable": True},
+            )
+            asyncio.run(sl.on_llm_request(ev, req))
+            joined = "\n".join(getattr(p, "text", "") for p in req.extra_user_content_parts)
+            self.assertIn("内生生物钟强引导", joined)
+            self.assertIn("夜深正在熟睡", joined)
         finally:
             os.chdir(prev)
 

@@ -239,3 +239,15 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
   - `GLANCE.md` `未处理来信` 从 5 条误滞留 `act` 清理归零；
   - `LivingMemory` 于 `00:01–00:03` 首次在睡梦周期触发完整每日整理（`candidates=120, groups=5, merged=86, archived=86`）；
   - `00:41:13` 触发 `v0.8.0` 做梦归档周期，`starryapi_glm/glm-5.3-flash` 生成 228 字梦境存入 `生活/做梦/2026-12-11.md`，将 `2026-12-10` 11.6KB 18 段流水账备份至 `生活/日记/.raw/2026-12-10.raw.md` 并重写为 401 字连贯日终散文（`<!-- ARCHIVED_DIARY -->`），同步向 `内景/刻痕.jsonl` 沉淀 2 条带源事实刻痕，CAS 提交 `v213`。
+
+---
+
+## 十一、v0.9.0 仿生物钟调研落地与跨插件行为调制闭环（2026-12-11 01:45）
+
+- **调研与设计归档**：完成 [biorhythm_survey_and_design.md](biorhythm_survey_and_design.md)（Borbély Two-Process $S/C/W$、TPMA 睡眠惯性、`arXiv:2508.11829`、`oasyce_psyche` 社交电量与本机 24h QQ 作息采样分析）。
+- **核心引擎与 48h 仿真验证（`core/biorhythm.py`, `scripts/eval_biorhythm.py`）**：实测 `mean_sleep_desire=0.1346` vs `mean_evening_desire=0.6281`；高强度群聊冲击精准触发 `dark_phase_rest`（24 个步长）；夜间多次惊醒在次晨真实诱发睡眠惯性 $W=0.48 \to 0.09$ 渐消与睡眠碎片累积。
+- **四插件零硬依赖软协同**：
+  - `astrbot_plugin_attention_gate`（114/114 全过）接入 `_habitat_threshold_offset`；
+  - `astrbot_plugin_reply_budget` 接入 `_habitat_budget_scale` 与强睡眠沉默提醒（`task` 任务模式保留完整）；
+  - `astrbot_plugin_suanle_bushuo` 接入 `_habitat_sleep_silence_nudge`，使 `keep_silent` 自然覆盖管理员与静默豁免会话的深夜非紧急闲聊（`quiet_hours` 退居外部兜底）。
+- **测试与 WebUI**：纯单测扩至 37 项（拦截 `astrbot` 隔离跑通）+ 集成测试 6 项（含跨插件联测），WebUI `v0.9.0` 实机截图确认四通道生物钟指标与 `sleep_behavior_mode` 切换正常，控制台 0 报错。

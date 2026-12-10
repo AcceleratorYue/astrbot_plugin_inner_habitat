@@ -12,6 +12,7 @@ from astrbot.api.star import Context, Star, StarTools
 
 from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
+from .core.biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
 from .core.config_utils import cfg_bool, cfg_get, cfg_int, resolve_extractor_provider
 from .core.cot_extractor import (
     ExtractorCircuitBreaker,
@@ -39,8 +40,40 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 LOG = "[InnerHabitat]"
+
+_URGENT_TASK_KW = (
+    "报错",
+    "异常",
+    "紧急",
+    "救命",
+    "叫醒",
+    "起床",
+    "快醒",
+    "代码",
+    "排查",
+    "修复",
+    "怎么实现",
+    "怎么写",
+    "帮我写",
+    "帮我改",
+    "文件",
+    "脚本",
+    "详细",
+    "教程",
+    "bug",
+)
+
+
+def _is_emergency_or_task(text: str) -> bool:
+    t = (text or "").strip()
+    if not t:
+        return False
+    if t.startswith("/"):
+        return True
+    low = t.lower()
+    return any(kw in low for kw in _URGENT_TASK_KW)
 
 
 def _optional_filter_hook(name: str, **kwargs: Any):
@@ -244,6 +277,45 @@ class InnerHabitatPlugin(Star):
     @staticmethod
     def _is_poke_to_self(event: AstrMessageEvent) -> bool:
         return detect_poke_to_self(event)
+
+    def _biorhythm_params(self) -> BiorhythmParams:
+        return BiorhythmParams(
+            sleep_start_hour=float(cfg_int(self._config, "sleep_start_hour", 0) % 24),
+            sleep_end_hour=float(cfg_int(self._config, "sleep_end_hour", 6) % 24),
+        )
+
+    def _is_curfew_active(self, now: float) -> bool:
+        if self._quiet_resolver is None:
+            return False
+        try:
+            q = self._quiet_resolver.resolve_target(
+                target_umo="napcat:FriendMessage:__circadian_probe__",
+                caller_actor_id="__circadian_probe__",
+                now=now,
+            )
+            return bool(q.is_nocturnal_curfew)
+        except Exception:
+            return False
+
+    def _advance_biorhythm_now(
+        self,
+        *,
+        chat_turn_occurred: bool = False,
+        turn_intensity: float = 1.0,
+        is_emergency_or_task: bool = False,
+        now: float | None = None,
+    ) -> BiorhythmState | None:
+        if self._store is None or not cfg_bool(self._config, "biorhythm_enabled", True):
+            return None
+        now_ts = float(now if now is not None else time.time())
+        return self._store.advance_biorhythm(
+            now=now_ts,
+            curfew_active=self._is_curfew_active(now_ts),
+            params=self._biorhythm_params(),
+            chat_turn_occurred=chat_turn_occurred,
+            turn_intensity=turn_intensity,
+            is_emergency_or_task=is_emergency_or_task,
+        )
 
     def _should_extract_turn(self, ev: TurnEvidence) -> bool:
         mode = str(cfg_get(self._config, "extraction_mode", "significant_only") or "significant_only")
@@ -555,6 +627,36 @@ class InnerHabitatPlugin(Star):
                     event.stop_event()
                 return
 
+            is_urgent = _is_emergency_or_task(clean_text)
+            bio = self._advance_biorhythm_now(chat_turn_occurred=False)
+            if bio is not None:
+                event.set_extra("_habitat_biorhythm_phase", bio.phase)
+                event.set_extra("_habitat_reply_desire", bio.reply_desire)
+                event.set_extra(
+                    "_habitat_threshold_offset",
+                    0.0 if is_urgent else bio.attention_threshold_offset,
+                )
+                event.set_extra(
+                    "_habitat_budget_scale", 1.0 if is_urgent else bio.budget_scale
+                )
+                event.set_extra("_habitat_is_emergency_or_task", is_urgent)
+
+                sleep_mode = str(cfg_get(self._config, "sleep_behavior_mode", "adaptive") or "adaptive").lower()
+                if (
+                    sleep_mode == "deep_rest_gate"
+                    and bio.is_sleeping
+                    and not is_urgent
+                    and bio.woken_turns_during_sleep >= 1
+                    and (not identity.is_group or at_bot)
+                ):
+                    if cfg_bool(self._config, "debug_log", True):
+                        logger.info(
+                            f"{LOG} 深睡静默模式挂起非紧急打扰 | umo={identity.source_umo} "
+                            f"actor={identity.actor_name} woken={bio.woken_turns_during_sleep}"
+                        )
+                    event.stop_event()
+                    return
+
             if not cfg_bool(self._config, "nl_interaction_enabled", True):
                 return
             if self._extractor_health is None or not self._extractor_health.available:
@@ -668,7 +770,50 @@ class InnerHabitatPlugin(Star):
             )
 
             # Autonomous turns already receive full structured materials in their prompt
-            if is_auto or not self._is_inject_enabled():
+            if is_auto:
+                return
+
+            now_ts = time.time()
+            is_urgent = bool(
+                event.get_extra("_habitat_is_emergency_or_task", False)
+                or _is_emergency_or_task(user_text)
+            )
+            bio = self._advance_biorhythm_now(chat_turn_occurred=False, now=now_ts)
+            if bio is not None:
+                event.set_extra("_habitat_biorhythm_phase", bio.phase)
+                event.set_extra("_habitat_reply_desire", bio.reply_desire)
+                event.set_extra(
+                    "_habitat_threshold_offset",
+                    0.0 if is_urgent else bio.attention_threshold_offset,
+                )
+                event.set_extra(
+                    "_habitat_budget_scale", 1.0 if is_urgent else bio.budget_scale
+                )
+                event.set_extra("_habitat_is_emergency_or_task", is_urgent)
+
+                sleep_mode = str(cfg_get(self._config, "sleep_behavior_mode", "adaptive") or "adaptive").lower()
+                if sleep_mode != "soft_only" and not is_urgent:
+                    if bio.phase == "deep_sleep":
+                        if bio.woken_turns_during_sleep >= 1 or bio.reply_desire <= 0.16:
+                            event.set_extra("_habitat_sleep_silence_nudge", "strong")
+                            event.set_extra(
+                                "_habitat_sleep_silence_reason",
+                                "夜深正在熟睡且已被叫醒过或极度犯困，非紧急闲聊建议调用 keep_silent 翻身继续睡",
+                            )
+                        else:
+                            event.set_extra("_habitat_sleep_silence_nudge", "mild")
+                            event.set_extra(
+                                "_habitat_sleep_silence_reason",
+                                "正值深睡刚迷糊睁眼，若懒得接话可调用 keep_silent 继续睡",
+                            )
+                    elif bio.phase == "dark_phase_rest":
+                        event.set_extra("_habitat_sleep_silence_nudge", "mild")
+                        event.set_extra(
+                            "_habitat_sleep_silence_reason",
+                            "社交电量见底转入「暗面」休息，非必要时建议调用 keep_silent 潜水歇会儿",
+                        )
+
+            if not self._is_inject_enabled():
                 return
 
             surfaced_ids = self._projector.inject_into_request(
@@ -677,6 +822,8 @@ class InnerHabitatPlugin(Star):
                 actor_name=ident.actor_name,
                 is_group=ident.is_group,
                 current_umo=umo,
+                biorhythm=bio,
+                now=now_ts,
             )
             if surfaced_ids:
                 self._store.mark_events_seen(surfaced_ids)
@@ -769,6 +916,16 @@ class InnerHabitatPlugin(Star):
                 start_msg_idx=start_idx if isinstance(start_idx, int) else None,
                 is_autonomous=bool(meta.get("is_autonomous", is_auto)),
             )
+
+            if not ev.is_autonomous:
+                is_urgent = bool(event.get_extra("_habitat_is_emergency_or_task", False))
+                reply_len = len(ev.assistant_text or "")
+                turn_intensity = 0.25 if kept_silent else (0.85 + min(0.95, reply_len / 120.0))
+                self._advance_biorhythm_now(
+                    chat_turn_occurred=(not kept_silent),
+                    turn_intensity=turn_intensity,
+                    is_emergency_or_task=(is_urgent and not kept_silent),
+                )
 
             if not self._should_extract_turn(ev):
                 return
@@ -1066,6 +1223,25 @@ class InnerHabitatPlugin(Star):
             f"目标会话：{target_umo}",
             f"- 管理员本人发话判定：{'管理员豁免' if st_for_caller.admin_exempt else st_for_caller.reason}",
             f"- 自主外发/普通群友判定：{'静默中 (' + st_for_bot.reason + ')' if st_for_bot.active_for_target else ('管理员私聊豁免' if st_for_bot.admin_exempt else st_for_bot.reason)}",
+        ]
+        yield event.plain_result("\n".join(lines))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("bio")
+    async def cmd_bio(self, event: AstrMessageEvent):
+        """[Admin] 查看 Borbély 双过程生物钟、社交电量与当前调制参数。"""
+        self._ensure_ready()
+        assert self._store is not None
+        bio = self._advance_biorhythm_now(chat_turn_occurred=False) or self._store.get_biorhythm_state()
+        phys = self._store.get_physiology()
+        rhythm_line, pace_line = BiorhythmEngine.render_non_numeric_cues(bio, phys)
+        lines = [
+            f"星澜实时生物钟状态（phase={bio.phase} | sleeping={bio.is_sleeping}）",
+            f"- 睡眠压力 S={bio.sleep_pressure:.2f} | 昼夜节律 C={bio.circadian_drive:+.2f} | 起床惯性 W={bio.sleep_inertia:.2f} | 社交电量={bio.social_energy:.2f}",
+            f"- 调制参数：reply_desire={bio.reply_desire:.2f} | 篇幅缩放={bio.budget_scale:.2f}x | 群插话阈值偏移={bio.attention_threshold_offset:+.2f} | 沉默倾向={bio.silence_tendency}",
+            f"- 睡眠模式={cfg_get(self._config, 'sleep_behavior_mode', 'adaptive')} | 睡中叫醒次数={bio.woken_turns_during_sleep} | 睡眠碎片={bio.sleep_fragmentation:.2f}",
+            f"- 自然体感：{rhythm_line}",
+            f"- 说话节奏：{pace_line}",
         ]
         yield event.plain_result("\n".join(lines))
 

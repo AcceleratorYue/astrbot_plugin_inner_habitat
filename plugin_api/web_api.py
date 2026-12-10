@@ -182,7 +182,9 @@ class HabitatWebApi:
                 "inject_enabled": self.plugin._is_inject_enabled(),
                 "nl_interaction_enabled": cfg_bool(self.plugin._config, "nl_interaction_enabled", True),
                 "autonomous_enabled": self.plugin._is_auto_enabled(),
-                "extraction_mode": str(cfg_get(self.plugin._config, "extraction_mode", "every_turn")),
+                "biorhythm_enabled": cfg_bool(self.plugin._config, "biorhythm_enabled", True),
+                "sleep_behavior_mode": str(cfg_get(self.plugin._config, "sleep_behavior_mode", "adaptive") or "adaptive"),
+                "extraction_mode": str(cfg_get(self.plugin._config, "extraction_mode", "significant_only")),
             },
             "extractor": {
                 "available": bool(h.available) if h else False,
@@ -217,16 +219,26 @@ class HabitatWebApi:
     def _build_circadian_summary(self, now: float) -> dict[str, Any]:
         auto = getattr(self.plugin, "_autonomous", None)
         if auto is None or not callable(getattr(auto, "current_circadian", None)):
-            return {"phase": "awake_active", "description": "未初始化", "dream_due_tonight": False, "sleep_pressure": 0.0}
+            return {
+                "phase": "awake_active",
+                "bio_phase": "morning_clear",
+                "description": "未初始化",
+                "dream_due_tonight": False,
+                "sleep_pressure": 0.0,
+                "biorhythm": {},
+            }
         c = auto.current_circadian(now=now)
+        bio = getattr(c, "biorhythm", None)
         return {
             "phase": c.phase,
+            "bio_phase": getattr(c, "bio_phase", c.phase),
             "description": c.description,
             "nocturnal_curfew_active": c.nocturnal_curfew_active,
             "sleep_pressure": c.sleep_pressure,
             "allow_social_autonomous": c.allow_social_autonomous,
             "dream_due_tonight": c.dream_due_tonight,
             "last_dream_date": self.plugin._store.get_runtime_meta("last_dream_date", ""),
+            "biorhythm": bio.to_dict() if bio is not None else {},
         }
 
     def _build_quiet_summary(self, now: float) -> list[dict[str, Any]]:
@@ -547,7 +559,17 @@ class HabitatWebApi:
             if key == "nl_interaction_enabled":
                 self.plugin._save_cfg_flag("nl_interaction_enabled", val)
                 return True, f"已将自然语言动作解析切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "biorhythm_enabled":
+                self.plugin._save_cfg_flag("biorhythm_enabled", val)
+                return True, f"已将仿生物钟与行为调制切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
             return False, f"不支持的开关项：{key}", {}
+
+        if action == "set_sleep_mode":
+            mode = str(payload.get("mode") or "adaptive").strip().lower()
+            if mode not in {"adaptive", "soft_only", "deep_rest_gate"}:
+                return False, f"不支持的睡眠响应模式：{mode}", {}
+            self.plugin._save_cfg_flag("sleep_behavior_mode", mode)
+            return True, f"已将睡眠期响应模式设为 {mode}", {"mode": mode}
 
         if action == "rebuild_projections":
             res = self.plugin._space_gm.rebuild_projections()

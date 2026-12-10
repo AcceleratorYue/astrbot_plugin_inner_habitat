@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from .biorhythm import BiorhythmEngine, BiorhythmState
 from .memory_field import MemoryFieldStore
 from .models import CommittedSnapshot, ItemState
 from .space_gm import _age_label, _sanitize_untrusted
@@ -115,6 +116,7 @@ class Projector:
         actor_name: str,
         is_group: bool,
         current_umo: str = "",
+        biorhythm: BiorhythmState | None = None,
         now: float | None = None,
     ) -> tuple[str, list[str]]:
         now = float(now if now is not None else time.time())
@@ -187,7 +189,18 @@ class Projector:
             peer_bits.append("分寸：若语境契合可自然提起这份在意")
         peer_line = "；".join(peer_bits)
 
-        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance)
+        rhythm_line = ""
+        pace_line = ""
+        if biorhythm is not None:
+            rhythm_line, pace_line = BiorhythmEngine.render_non_numeric_cues(
+                biorhythm, phys, now=now
+            )
+            # Only inject daytime steady rhythm if something notable (non-steady or low energy/sleepy/hungry)
+            if biorhythm.phase in {"morning_clear", "daytime_steady"} and "饿" not in rhythm_line and "嗓子" not in rhythm_line and "碎" not in rhythm_line:
+                rhythm_line = ""
+                pace_line = ""
+
+        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance or rhythm_line)
         if not has_signal:
             if not self.inject_minimal_when_neutral:
                 return "", []
@@ -205,6 +218,10 @@ class Projector:
         optional_lines: list[tuple[str, str]] = []
         if mood_line:
             optional_lines.append(("core", f"· 心情余韵：{mood_line}"))
+        if rhythm_line:
+            optional_lines.append(("core", f"· 身体节律：{rhythm_line}"))
+        if pace_line:
+            optional_lines.append(("core", f"· 说话节奏：{pace_line}"))
         if open_loops_txt:
             optional_lines.append(("core", f"· 心里挂着：{open_loops_txt}"))
         if peer_line:
@@ -232,6 +249,7 @@ class Projector:
         actor_name: str,
         is_group: bool,
         current_umo: str = "",
+        biorhythm: BiorhythmState | None = None,
         now: float | None = None,
     ) -> list[str]:
         """Inject temp TextPart into req.extra_user_content_parts without touching system_prompt or contexts."""
@@ -241,6 +259,7 @@ class Projector:
             actor_name=actor_name,
             is_group=is_group,
             current_umo=current_umo,
+            biorhythm=biorhythm,
             now=now,
         )
         if not text:

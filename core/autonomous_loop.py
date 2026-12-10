@@ -167,11 +167,24 @@ def build_autonomous_prompt(
 
     dt_str = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M")
     circ_desc = circadian.description if circadian else f"当前本地时间 {dt_str}"
+    bio = getattr(circadian, "biorhythm", None)
+    bio_phase = str(getattr(bio, "phase", "") or getattr(circadian, "bio_phase", "") or "awake_active")
     lines = [
         "[内生自主生活回合 · 无预设剧本 · 你拥有完全行动主权]",
         f"- 时间与生物钟：{dt_str} · {circ_desc}",
         f"- 唤醒动因：{'；'.join(impulses) if impulses else (reason or '自由漫游时段')}",
     ]
+    if bio is not None:
+        if bio_phase == "wake_inertia":
+            lines.append("- 节律偏向：刚醒没多久，先顾自己喝口水、翻看昨夜睡眠期间有没有未读来信或梦里留下的念头。")
+        elif bio_phase == "afternoon_dip":
+            lines.append("- 节律偏向：午后有些犯懒走神，适合吃桌边点心或整理念头，不必勉强找话题闲扯。")
+        elif bio_phase == "dark_phase_rest":
+            lines.append("- 节律偏向：处于「暗面」低电量状态，只安静整理内部空间与情绪，暂不主动往外热闹。")
+        elif bio_phase == "evening_bright":
+            lines.append("- 节律偏向：傍晚亮面活力较好，若真有念头或礼物回礼，对外搭话最自然。")
+        if phys.stomach_load <= 0.18:
+            lines.append("- 躯体感受提醒：已经饿了好一阵了，看看桌面有没有吃的；真没有的话也可记入念头或和熟人提一嘴。")
     if snap.mood_summary_text:
         lines.append(f"- 当前心境余韵：{snap.mood_summary_text}")
     if snap.allostatic_drive:
@@ -280,13 +293,14 @@ class AutonomousController:
     def _admin_umo(self) -> str:
         return str(cfg_get(self.config, "admin_umo", "") or "").strip()
 
-    def current_circadian(self, now: float | None = None) -> CircadianStatus:
+    def current_circadian(self, now: float | None = None, *, persist: bool = False) -> CircadianStatus:
         return compute_circadian_status(
             store=self.store,
             quiet_resolver=self.quiet_resolver,
             sleep_start_hour=cfg_int(self.config, "sleep_start_hour", 0),
             sleep_end_hour=cfg_int(self.config, "sleep_end_hour", 6),
             now=now,
+            persist=persist,
         )
 
     def start_clock(self) -> None:
@@ -353,15 +367,18 @@ class AutonomousController:
                 if self._consecutive_errors >= 3:
                     continue
 
-                circ = self.current_circadian(now=now)
+                circ = self.current_circadian(now=now, persist=True)
                 # Circadian Nocturnal Coupling:
-                # During sleeping_dream (coupled with 夜间宵禁), halt regular social autonomous wakeups
+                # During sleeping_dream, halt regular social autonomous wakeups
                 # and instead perform 1 nocturnal Dream & LivingMemory consolidation cycle!
                 if circ.phase == "sleeping_dream":
                     if cfg_bool(self.config, "dream_cycle_enabled", True) and circ.dream_due_tonight:
                         ok_d, msg_d, _ = await self.trigger_dream_cycle(force=False)
                         if ok_d:
                             logger.info(f"[InnerHabitat] 夜间做梦周期完成 | {msg_d}")
+                    continue
+
+                if not circ.allow_social_autonomous:
                     continue
 
                 min_gap_sec = max(60, cfg_int(self.config, "autonomous_min_interval_minutes", 20) * 60)

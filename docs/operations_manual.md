@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.8.0`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.9.0`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -73,6 +73,8 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `autonomous_max_turns_per_cid` | `24` | 单个隔离自主会话轮数上限，达到后自动轮转至新 `autonomous_cid`。 |
 | `dream_cycle_enabled` | `true` | 夜间睡眠时段自动运行做梦重评整理与 `LivingMemory` 联动。 |
 | `sleep_start_hour` / `sleep_end_hour` | `0` / `6` | 生物钟默认夜间睡眠区间（同时耦合 `quiet_hours` 夜间宵禁方案）。 |
+| `biorhythm_enabled` | `true` | 开启 Borbély 双过程生物钟、社交电量与多插件行为调制闭环。 |
+| `sleep_behavior_mode` | `adaptive` | 睡眠期非紧急来信响应模式：`adaptive`（首次迷糊短答后引导 `keep_silent`，正事照常唤醒）/ `soft_only`（仅缩篇幅）/ `deep_rest_gate`（睡中再次闲聊直接本地挂起）。 |
 | `debug_log` | `true` | 输出评估提交、NL 落盘与注入摘要日志。 |
 
 ---
@@ -82,6 +84,7 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 ### 1. 管理员管控指令（`/` 开头）
 - `/habitat status`：查看插件版本、开关、辅助模型状态、熔断器、双轨 `cot / overt / cas_rejected` 统计与当前 `state_version`。
 - `/habitat mood`：查看当前非数值化心境余韵、活跃关切切面、未了挂念、当前会话 ToM/分寸与异稳态调节状态。
+- `/habitat bio`：查看实时睡眠压力 $S$、昼夜节律 $C$、起床惯性 $W$、社交电量、`reply_desire`、篇幅缩放、群插话阈值偏移与当前睡眠模式。
 - `/habitat glance`：查看 `D:\XingLan_Space\GLANCE.md` 实时缩略总览。
 - `/habitat rebuild`：从 SQLite SSOT 立即重建全部衍生投影文件。
 - `/habitat ab on|off`：在线切换临时体感注入（A/B 对照）。

@@ -5,10 +5,10 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.8.0-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.9.0-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-33%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
-![Integration Tests](https://img.shields.io/badge/integration%20tests-5%20passing-4e73df?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-37%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 </div>
 
@@ -72,7 +72,7 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 - **开箱安全默认**：首次启动默认将账本建在 `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`，空间目录建在 `.../space/`，管理员鉴权默认跟随宿主 `event.is_admin()`；若需启用 M3 跨端自主唤醒或映射外部工作区，请在插件配置页填写自己的 `space_root`、`admin_umo` 与 `bot_names`。
 
 ### 2. 常用指令与交互
-- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
+- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
 - **日常互动指令**：`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`）。
 - **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」。
@@ -95,7 +95,8 @@ astrbot_plugin_inner_habitat/
 │   ├── cot_extractor.py         # 本轮切片提取、三阶段因果 ToM 与证据加权显著萃取器
 │   ├── affect_engine.py         # 双尺度张力动力学、内感受负荷 L_allo、EFE 四策略调节与做梦重评缓解
 │   ├── quiet_resolver.py        # 精准对齐 astrbot_plugin_quiet_hours 的分群/分用户/管理员静默门控
-│   ├── circadian.py             # 昼夜生物钟、夜间做梦整理循环与 LivingMemory 夜间联动
+│   ├── circadian.py             # 昼夜生物钟耦合、夜间做梦整理、日记归档与 LivingMemory 夜间联动
+│   ├── biorhythm.py             # Borbély 双过程 (S/C/W) + 社交电量与躯体调制核（v0.9.0）
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析与冷却限流
 │   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、background_task 唤醒与防洪保护
 ├── tools/
@@ -117,6 +118,7 @@ astrbot_plugin_inner_habitat/
 ## 文档导航（完整证据链与运行手册）
 
 - **完整运行与运维手册**：[docs/operations_manual.md](docs/operations_manual.md)（部署、配置表、指令/工具速查、WebUI 使用、排障与回滚）
+- **仿生物钟与多维体感调研及设计方案**：[docs/biorhythm_survey_and_design.md](docs/biorhythm_survey_and_design.md)（Borbély 双过程/TPMA 理论基线、24h 实机作息采样与四插件耦合设计）
 - **参数标定、对照实验与消融评测报告**：[docs/calibration_and_ablation_report.md](docs/calibration_and_ablation_report.md)（81 组网格寻优、4 组消融实验、72 轮实测回放与理论去标签化声明）
 - **插件架构设计方案（v0.2 复核定稿）**：[docs/architecture_v0.2.md](docs/architecture_v0.2.md)
 - **开源项目、学术文献与实机运行时证据库**：[docs/evidence_and_literature_survey.md](docs/evidence_and_literature_survey.md)
@@ -130,14 +132,15 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 33 项）
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 37 项）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
-# 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 5 项）
+# 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）
 python -m unittest discover -s tests/integration -p "test_*.py" -v
 
 # 3. 标定与消融可复现评测脚本
 python scripts/eval_calibration_ablation.py
+python scripts/eval_biorhythm.py
 ```
 
 ---

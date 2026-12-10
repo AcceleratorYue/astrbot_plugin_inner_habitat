@@ -16,6 +16,7 @@ except ImportError:  # pragma: no cover - bare Python unit test fallback
     logger = logging.getLogger("inner_habitat")
 
 from .affect_engine import AffectEngine
+from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
 from .memory_field import MemoryFieldStore
 from .models import CommittedSnapshot, ExtractorHealth, make_id
 from .quiet_resolver import QuietHoursResolver
@@ -78,13 +79,15 @@ def _pick_diary_archive_target(space_gm: SpaceGM, now_dt: datetime) -> tuple[str
 @dataclass(slots=True)
 class CircadianStatus:
     phase: str  # awake_active | wind_down | sleeping_dream
+    bio_phase: str  # 7-state biorhythm phase (deep_sleep | wind_down | wake_inertia | morning_clear | afternoon_dip | daytime_steady | evening_bright | dark_phase_rest)
     hour: int
     minute: int
     nocturnal_curfew_active: bool
-    sleep_pressure: float  # 0..1 continuous circadian fatigue/sleep drive
+    sleep_pressure: float  # Process S in [0, 1]
     allow_social_autonomous: bool
     dream_due_tonight: bool
     description: str
+    biorhythm: BiorhythmState | None = None
 
 
 def compute_circadian_status(
@@ -95,14 +98,13 @@ def compute_circadian_status(
     sleep_start_hour: int = 0,
     sleep_end_hour: int = 6,
     now: float | None = None,
+    persist: bool = False,
 ) -> CircadianStatus:
-    """Couple local circadian rhythm with quiet_hours nocturnal curfew (e.g. 00:00-06:00)."""
+    """Couple Borbély Two-Process Biorhythm + Social Energy with quiet_hours nocturnal curfew."""
     now_ts = float(now if now is not None else time.time())
     dt = datetime.fromtimestamp(now_ts)
     hh, mm = dt.hour, dt.minute
-    mins = hh * 60 + mm
 
-    # Check quiet_hours nocturnal curfew state across host config
     q_admin = quiet_resolver.resolve_target(
         target_umo="napcat:FriendMessage:__circadian_probe__",
         caller_actor_id="__circadian_probe__",
@@ -110,50 +112,55 @@ def compute_circadian_status(
     )
     curfew_active = q_admin.is_nocturnal_curfew
 
-    s_min = (sleep_start_hour % 24) * 60
-    e_min = (sleep_end_hour % 24) * 60
-    if s_min < e_min:
-        in_sleep_window = s_min <= mins < e_min
-    else:
-        in_sleep_window = mins >= s_min or mins < e_min
+    params = BiorhythmParams(
+        sleep_start_hour=float(sleep_start_hour % 24),
+        sleep_end_hour=float(sleep_end_hour % 24),
+    )
+    prev_bio = store.get_biorhythm_state()
+    phys = store.get_physiology()
+    snap = store.get_committed_snapshot()
+    bio = BiorhythmEngine.advance(
+        prev_bio,
+        now=now_ts,
+        phys=phys,
+        allostatic_load=float(getattr(snap, "allostatic_load", 0.0) or 0.0),
+        curfew_active=curfew_active,
+        params=params,
+    )
+    if persist:
+        store.save_biorhythm_state(bio)
 
-    is_sleeping = curfew_active or in_sleep_window
-    wind_start = (s_min - max(10, wind_down_minutes)) % (24 * 60)
-    if wind_start < s_min:
-        is_wind_down = (not is_sleeping) and (wind_start <= mins < s_min)
-    else:
-        is_wind_down = (not is_sleeping) and (mins >= wind_start or mins < s_min)
-
-    if is_sleeping:
+    if bio.is_sleeping or curfew_active:
         phase = "sleeping_dream"
-        sleep_pressure = 0.85
         allow_social = False
-        desc = f"夜间睡眠与做梦时段（{dt:%H:%M}，暂停常规自主冒泡，只做做梦整理）"
-    elif is_wind_down:
+    elif bio.phase == "wind_down":
         phase = "wind_down"
-        sleep_pressure = 0.65
         allow_social = True
-        desc = f"睡前缓降时段（{dt:%H:%M}，困意渐浓，适合收拾桌面与准备休息）"
+    elif bio.phase == "dark_phase_rest":
+        phase = "awake_active"
+        allow_social = bio.social_energy >= 0.22
     else:
         phase = "awake_active"
-        # Mild natural fatigue buildup over evening hours
-        sleep_pressure = 0.15 if 6 <= hh < 20 else 0.40
         allow_social = True
-        desc = f"清醒活跃时段（{dt:%H:%M}）"
+
+    rhythm_desc, _ = BiorhythmEngine.render_non_numeric_cues(bio, phys, now=now_ts)
+    desc = f"{dt:%H:%M} [{bio.phase}] {rhythm_desc}"
 
     today_key = dt.strftime("%Y-%m-%d")
     last_dream = store.get_runtime_meta("last_dream_date", "")
-    dream_due = is_sleeping and (last_dream != today_key)
+    dream_due = bio.is_sleeping and (last_dream != today_key)
 
     return CircadianStatus(
         phase=phase,
+        bio_phase=bio.phase,
         hour=hh,
         minute=mm,
         nocturnal_curfew_active=curfew_active,
-        sleep_pressure=sleep_pressure,
+        sleep_pressure=bio.sleep_pressure,
         allow_social_autonomous=allow_social,
         dream_due_tonight=dream_due,
         description=desc,
+        biorhythm=bio,
     )
 
 
@@ -450,7 +457,7 @@ async def run_dream_consolidation_cycle(
         max_stale_age_sec=86400.0,
     )
 
-    # Restore rested physiological state (mark last_rest_at = now_ts)
+    # Restore rested physiological & biorhythm state after dream consolidation
     with store._lock:
         conn = store._connect()
         conn.execute("BEGIN IMMEDIATE;")
@@ -463,6 +470,13 @@ async def run_dream_consolidation_cycle(
         except Exception:
             if conn.in_transaction:
                 conn.execute("ROLLBACK;")
+
+    bio_cur = store.get_biorhythm_state()
+    bio_cur.social_energy = max(bio_cur.social_energy, 0.92)
+    bio_cur.sleep_fragmentation = 0.0
+    bio_cur.woken_turns_during_sleep = 0
+    bio_cur.updated_at = now_ts
+    store.save_biorhythm_state(bio_cur)
 
     # 3. Coordinate with LivingMemory nocturnal maintenance
     lm_result = await trigger_livingmemory_nocturnal_maintenance(context)

@@ -28,6 +28,8 @@ DEFAULTS: dict[str, Any] = {
     "dream_cycle_enabled": True,
     "sleep_start_hour": 0,
     "sleep_end_hour": 6,
+    "biorhythm_enabled": True,
+    "sleep_behavior_mode": "adaptive",  # adaptive | soft_only | deep_rest_gate
     "debug_log": True,
 }
 
