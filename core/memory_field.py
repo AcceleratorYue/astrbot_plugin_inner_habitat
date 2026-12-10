@@ -201,6 +201,16 @@ class MemoryFieldStore:
                         key TEXT PRIMARY KEY,
                         value TEXT NOT NULL
                     );
+
+                    CREATE TABLE IF NOT EXISTS session_peer_context (
+                        umo TEXT NOT NULL,
+                        actor_id TEXT NOT NULL,
+                        other_intent_tom TEXT NOT NULL,
+                        stance_hint TEXT NOT NULL,
+                        last_expectation TEXT NOT NULL,
+                        updated_at REAL NOT NULL,
+                        PRIMARY KEY (umo, actor_id)
+                    );
                     """
             )
             conn.execute("BEGIN IMMEDIATE;")
@@ -568,6 +578,7 @@ class MemoryFieldStore:
         action: str,
         note: str = "",
         new_location: str | None = None,
+        physiology_delta: dict[str, Any] | None = None,
         now: float | None = None,
     ) -> bool:
         now = float(now if now is not None else time.time())
@@ -599,10 +610,43 @@ class MemoryFieldStore:
                     """,
                     (loc, now, event_id),
                 )
+                if physiology_delta:
+                    prow = conn.execute(
+                        "SELECT * FROM state_physiology WHERE id = 1"
+                    ).fetchone()
+                    stomach = float(prow["stomach_load"])
+                    hydration = float(prow["hydration"])
+                    warmth = str(prow["warmth_stimulus"])
+                    taste = str(prow["taste_trace"])
+                    last_feed = float(prow["last_feed_at"])
+                    if "stomach_delta" in physiology_delta:
+                        stomach = max(
+                            0.0, min(1.0, stomach + float(physiology_delta["stomach_delta"]))
+                        )
+                        last_feed = now
+                    if "hydration_delta" in physiology_delta:
+                        hydration = max(
+                            0.0, min(1.0, hydration + float(physiology_delta["hydration_delta"]))
+                        )
+                        last_feed = now
+                    if "warmth_stimulus" in physiology_delta:
+                        warmth = str(physiology_delta["warmth_stimulus"])
+                    if "taste_trace" in physiology_delta:
+                        taste = str(physiology_delta["taste_trace"])
+                    conn.execute(
+                        """
+                        UPDATE state_physiology
+                        SET stomach_load=?, hydration=?, warmth_stimulus=?, taste_trace=?,
+                            last_feed_at=?, updated_at=?
+                        WHERE id = 1
+                        """,
+                        (stomach, hydration, warmth, taste, last_feed, now),
+                    )
                 conn.execute("COMMIT;")
                 return True
             except Exception:
-                conn.execute("ROLLBACK;")
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
                 raise
 
     # ------------------------------------------------------------------
@@ -997,6 +1041,178 @@ class MemoryFieldStore:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
                 raise
+
+    def get_peer_context(
+        self,
+        umo: str,
+        actor_id: str,
+        *,
+        max_age_sec: float = 7200.0,
+        now: float | None = None,
+    ) -> dict[str, Any] | None:
+        if not umo or not actor_id:
+            return None
+        now = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT * FROM session_peer_context WHERE umo = ? AND actor_id = ?",
+                (umo, actor_id),
+            ).fetchone()
+            if row is None:
+                return None
+            if (now - float(row["updated_at"])) > max_age_sec:
+                return None
+            return {
+                "umo": str(row["umo"]),
+                "actor_id": str(row["actor_id"]),
+                "other_intent_tom": str(row["other_intent_tom"]),
+                "stance_hint": str(row["stance_hint"]),
+                "last_expectation": str(row["last_expectation"]),
+                "updated_at": float(row["updated_at"]),
+            }
+
+    def upsert_peer_context(
+        self,
+        *,
+        umo: str,
+        actor_id: str,
+        other_intent_tom: str,
+        stance_hint: str,
+        last_expectation: str,
+        updated_at: float | None = None,
+    ) -> None:
+        if not umo or not actor_id:
+            return
+        now = float(updated_at if updated_at is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO session_peer_context
+                    (umo, actor_id, other_intent_tom, stance_hint, last_expectation, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (umo, actor_id, other_intent_tom, stance_hint, last_expectation, now),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def add_thought(
+        self,
+        *,
+        thought_id: str,
+        content: str,
+        urge_reason: str = "",
+        source: str = "self",
+        ttl_hours: float = 48.0,
+        now: float | None = None,
+    ) -> str:
+        now = float(now if now is not None else time.time())
+        ttl_at = now + ttl_hours * 3600.0 if ttl_hours > 0 else None
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO thought_pool
+                    (thought_id, created_at, updated_at, source, content, urge_reason, status, ttl_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'active', ?)
+                    """,
+                    (thought_id, now, now, source, content, urge_reason, ttl_at),
+                )
+                conn.execute("COMMIT;")
+                return thought_id
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def resolve_thought(self, thought_id: str, *, now: float | None = None) -> bool:
+        now = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    """
+                    UPDATE thought_pool
+                    SET status = 'resolved', updated_at = ?
+                    WHERE thought_id = ? AND status = 'active'
+                    """,
+                    (now, thought_id),
+                )
+                conn.execute("COMMIT;")
+                return int(cur.rowcount or 0) > 0
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def get_runtime_meta(self, key: str, default: str = "") -> str:
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT value FROM runtime_meta WHERE key = ?", (key,)
+            ).fetchone()
+            return str(row["value"]) if row is not None else default
+
+    def set_runtime_meta(self, key: str, value: str) -> None:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES (?, ?)",
+                    (key, str(value)),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def get_recent_active_sessions(self, limit: int = 8) -> list[dict[str, Any]]:
+        """List recent active sessions & peers from peer_context + space_events (no numeric scores)."""
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT umo, MAX(updated_at) AS last_ts
+                FROM session_peer_context
+                WHERE umo != ''
+                GROUP BY umo
+                ORDER BY last_ts DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            out = [{"umo": str(r["umo"]), "last_ts": float(r["last_ts"])} for r in rows]
+            if len(out) < limit:
+                ev_rows = conn.execute(
+                    """
+                    SELECT source_umo AS umo, MAX(ts) AS last_ts
+                    FROM space_events
+                    WHERE source_umo != '' AND trust_tier != 'self'
+                    GROUP BY source_umo
+                    ORDER BY last_ts DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+                known = {x["umo"] for x in out}
+                for r in ev_rows:
+                    u = str(r["umo"])
+                    if u not in known:
+                        out.append({"umo": u, "last_ts": float(r["last_ts"])})
+                        known.add(u)
+            return out[:limit]
 
     def get_evidence_mode_stats(self) -> dict[str, int]:
         with self._lock:

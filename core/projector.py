@@ -116,6 +116,7 @@ class Projector:
             all_items, current_umo=current_umo, is_group=is_group
         )
         rel = self.store.get_relation(actor_id)
+        peer_ctx = self.store.get_peer_context(current_umo, actor_id, max_age_sec=1800.0, now=now)
 
         surfaced_event_ids = [it.event_id for it in salient_items]
 
@@ -147,13 +148,15 @@ class Projector:
             disp = _sanitize_untrusted(str(rel.get("display_name") or actor_name or ""), 20)
             if disp and stage:
                 peer_bits.append(f"眼前是{disp}（{stage}）")
-        if snap.other_intent_tom and snap.stance_hint:
-            peer_bits.append(f"{snap.other_intent_tom}——{snap.stance_hint}")
-        elif snap.stance_hint:
-            peer_bits.append(snap.stance_hint)
+        p_tom = str((peer_ctx or {}).get("other_intent_tom") or "").strip()
+        p_stance = str((peer_ctx or {}).get("stance_hint") or "").strip()
+        if p_tom and p_stance:
+            peer_bits.append(f"{p_tom}——{p_stance}")
+        elif p_stance:
+            peer_bits.append(p_stance)
         peer_line = "；".join(peer_bits)
 
-        has_signal = bool(mood_line or open_loops_txt or body_line or snap.stance_hint)
+        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance)
         if not has_signal:
             if not self.inject_minimal_when_neutral:
                 return "", []

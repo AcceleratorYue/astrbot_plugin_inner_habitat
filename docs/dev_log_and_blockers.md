@@ -117,4 +117,45 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
   - `astrbot.log:56585`：`[InnerHabitat] 评估提交成功 v1 | seq=2 mode=overt_appraisal cot_chars=0 concerns=1 ape=none neutral=False`
   - `D:\XingLan_Space\内景\判断摘要.jsonl` 实写摘要：`concern="对一百刀被卖到一千二的离谱定价感到恼火"`, `direction="irritated"`, `persistence="fleeting"`, `anchor="一百刀敢卖一千二，抢钱呢。"`, `other_intent_tom="对方在追问突发状况，可能也被报价震惊"`，零数值打分、零裸 CoT 堆积。
 - **实机多群并发下的新观察（M1.1 优化项）**：
-  - 实测发现星澜同时活跃于多个 QQ 群，**自身内生情绪底色（`fast_tensions` / `slow_mood` / `open_loops` / `allostatic_drive`）应归属全局星澜本人**（实现跨场景情绪延续），但 **`other_intent_tom`、`stance_hint` 与 `last_expectation` 应按会话/对象（`umo` / `actor_id`）隔离**，避免 A 群的对话分寸提示串入 B 群下一轮对话（将在进入 M2 前作为 M1.1 小补丁收口）。
+  - 实测发现星澜同时活跃于多个 QQ 群，**自身内生情绪底色（`fast_tensions` / `slow_mood` / `open_loops` / `allostatic_drive`）应归属全局星澜本人**（实现跨场景情绪延续），但 **`other_intent_tom`、`stance_hint` 与 `last_expectation` 应按会话/对象（`umo` / `actor_id`）隔离**，避免 A 群的对话分寸提示串入 B 群下一轮对话（已于 v0.3.0 M1.1 补丁中通过 `session_peer_context` 表完成隔离）。
+
+### 阻碍 11：AstrBot `@filter.llm_tool` 拒绝 `"integer"` 参数类型注解
+- **现象**：M2 首次运行 `test_05_plugin_import_and_llm_tool_docstrings_valid` 导入 `main.py` 时抛出 `ValueError: LLM 函数工具 recall_peer_context 不支持的参数类型：integer`。
+- **根因**：`core/star/register/star_handler.py:648,702` 的工具 docstring 解析器仅支持 `string / number / object / array / boolean` 枚举（Python `int` 可映射为 `number`，但 docstring 内直接写 `(integer)` 会被拦截）。
+- **解法**：将 `recall_peer_context` docstring 参数标注修正为 `limit(number)` 并在函数内 `max(1, int(limit))` 强转；再次导入验证 `space_interact`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context` 全部成功注册。
+
+### 阻碍 12：`LivingMemory` 实际库表名为 `documents` 而非 `memories`
+- **现象**：在实现 `recall_peer_context` 只读桥接前实机核验 `livingmemory.db` schema，发现文档型长期记忆主表名为 `documents`（含 `doc_id, text, metadata`）与 `livingmemory_memories_fts`。
+- **解法**：以 `sqlite3` `mode=ro` 查询 `documents` 表并解析 `metadata.source_session_id` 做群聊/私聊隐私边界隔离。
+
+---
+
+## 四、M1.1 + M2 测试与部署数据（v0.3.0，2026-12-10）
+
+### 4.1 全量离线回归（`test_m0_offline.py` + `test_m1_offline.py` + `test_m2_offline.py`）
+- **19 项测试全部通过**（M0 7 项 `3.20s` + M1 7 项 `0.15s` + M2 5 项 `3.04s`）：
+  1. `test_01_m1_1_per_peer_stance_scoping`：验证同群同对象读取 `stance_hint`、跨群仅继承全球情绪底色而不串话。
+  2. `test_02_identity_anchoring_reply_strip_and_l1_l2`：验证自动剥离 `Reply` 引用、屏蔽 `@他人`、拦截 L2 转述(`hearsay`)与低置信度(`0.65`)。
+  3. `test_03_gm_actor_separation_and_percent_commands`：验证无关 `%` 不吞指令、非管理员 `%寄` 鉴权拦截、非管理员 60s 冷却拦截、投喂到桌不提前加饱腹度、管理员 `/mail_item` 自动剥离强制情绪脚本。
+  4. `test_04_tools_action_awareness_scars_thoughts_and_privacy`：验证 `space_interact` 动作觉察（吃完后 `stomach_load` 上升并清理桌面、二次吃报未找到）、无源 `scar` 被拒、念头池同步 `念头池.md`、以及 `recall_peer_context` 在群聊严格隔离私聊记忆。
+  5. `test_05_plugin_import_and_llm_tool_docstrings_valid`：直连 AstrBot 4.30.2 核心模块导入 `main.py` 验证 4 个 `@filter.llm_tool` 工具零报错注册。
+
+### 4.2 实机热重载校验（2026-12-10 11:31:12）
+- `POST /api/v1/plugins/astrbot_plugin_inner_habitat/reload` → `HTTP 200`，日志确认 `space_interact`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context` 全部注册成功。
+- 热重载前实机记录显示：M1 已连续提交到 `v5`（`seq=6 mode=cot cot_chars=1008 concerns=1 ape=aligned`），其中 60%（`seq=4/5/6`）真实命中共 `1008–2690` 字 `ThinkPart.think` 明文推理。
+
+---
+
+## 五、M3 隔离会话自由自主环测试与部署（v0.4.0，2026-12-10 11:34）
+
+### 5.1 M3 离线回归（`tests/test_m3_offline.py` 4 项全过，全库累计 23/23 通过）
+1. `test_01_isolated_cid_creation_and_rotation_without_hijack`：验证直接调用 `db.create_conversation` 创建 `autonomous_cid`（绝不触发 `new_conversation()`），管理员 `sel_conv_id` 纹丝不动；满轮数后干净轮转至下一代 `cid`。
+2. `test_02_real_agent_wakeup_event_and_admin_preemption`：构造真实 `AgentWakeupEvent(source="background_task", role="admin", agent_session=...)`，验证 `enable_streaming=False`、`_send_gate_internal=True` 及管理员活动立即触发 `stop_signal.set()` 让路。
+3. `test_03_outbound_flood_guard_technical_only`：验证对同目标 `<30s` 连续发信或重复文本触发技术防洪保护，同时不限制跨不同对象的正常交流。
+4. `test_04_impulses_and_non_numeric_autonomous_prompt`：验证桌面物件、异稳态驱动、念头池、空闲时间唤醒动因与纯客观材料 Prompt 渲染（零预设剧本、零数值分数）。
+
+### 5.2 实机热重载与配置状态（2026-12-10 11:34:58）
+- **热重载回执**：`POST /api/v1/plugins/astrbot_plugin_inner_habitat/reload` → `HTTP 200`；`GET /api/v1/plugins` → `version="0.4.0"`, `activated=true`, `failed=false`, `ANY_FAILED=[]`。
+- **实机日志**（`astrbot.log:57199`）：
+  `[InnerHabitat] v0.4.0 就绪 | data=D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat | space=D:\XingLan_Space | extractor=starryapi_minimax/MiniMax-M3.1-Flash (host_functional_provider) | auto=False`
+- **默认安全策略**：M3 自主环默认开关保持 `auto=False`，可通过 `/habitat wake` 单次安全验证或 `/habitat auto on` 开启全自动内生时钟节律。

@@ -170,6 +170,7 @@ def collect_turn_evidence(
     kept_silent: bool = False,
     silent_reason: str = "",
     start_msg_idx: int | None = None,
+    is_autonomous: bool = False,
 ) -> TurnEvidence:
     """
     Collect CoT & behavior evidence strictly from THIS turn's slice of run_context.messages.
@@ -242,6 +243,7 @@ def collect_turn_evidence(
         kept_silent=kept_silent,
         silent_reason=_clean_text(silent_reason, 120),
         run_end_reason=str(getattr(run_context, "run_end_reason", None) or "completed"),
+        is_autonomous=is_autonomous,
     )
 
 

@@ -11,6 +11,7 @@ from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
 from .core.affect_engine import DIRECTION_ZH, AffectEngine
+from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
 from .core.config_utils import cfg_bool, cfg_get, cfg_int, resolve_extractor_provider
 from .core.cot_extractor import (
     ExtractorCircuitBreaker,
@@ -19,11 +20,23 @@ from .core.cot_extractor import (
 )
 from .core.memory_field import MemoryFieldStore
 from .core.models import ExtractorHealth, SpaceEvent, TurnEvidence, make_id
+from .core.nl_interaction import (
+    InteractionRateLimiter,
+    PlatformIdentity,
+    extract_clean_body_and_targets,
+    extract_platform_identity,
+    handle_mail_item_json,
+    handle_percent_command,
+    l1_prescreen,
+    record_parsed_interaction,
+    verify_nl_spatial_action,
+)
 from .core.projector import Projector
 from .core.space_gm import SpaceGM
+from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.2.0"
+VERSION = "0.4.0"
 LOG = "[InnerHabitat]"
 
 
@@ -39,7 +52,7 @@ def _optional_filter_hook(name: str, **kwargs: Any):
 
 
 class InnerHabitatPlugin(Star):
-    """AstrBot 内生情感与虚拟生活空间插件（M0+M1：双轨 CoT 评估与异稳态闭环）。"""
+    """AstrBot 内生情感与虚拟生活空间插件（M0+M1+M2+M3 完整闭环）。"""
 
     def __init__(self, context: Context, config: Any | None = None) -> None:
         super().__init__(context)
@@ -47,10 +60,14 @@ class InnerHabitatPlugin(Star):
         self._store: MemoryFieldStore | None = None
         self._space_gm: SpaceGM | None = None
         self._projector: Projector | None = None
+        self._tools_svc: SpaceToolsService | None = None
+        self._rate_limiter: InteractionRateLimiter | None = None
+        self._autonomous: AutonomousController | None = None
         self._extractor_health: ExtractorHealth | None = None
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
         self._data_dir: Path | None = None
         self._inject_override: bool | None = None
+        self._auto_override: bool | None = None
         self._bg_tasks: set[asyncio.Task[Any]] = set()
         self._eval_sem: asyncio.Semaphore | None = None
         self._shutting_down = False
@@ -60,13 +77,15 @@ class InnerHabitatPlugin(Star):
     async def initialize(self) -> None:
         self._shutting_down = False
         self._ensure_ready()
+        if self._autonomous is not None:
+            self._autonomous.start_clock()
         if self._extractor_health is not None:
             h = self._extractor_health
             if h.available and not h.warning:
                 logger.info(
                     f"{LOG} v{VERSION} 就绪 | data={self._data_dir} | "
                     f"space={self._space_gm.root if self._space_gm else '?'} | "
-                    f"extractor={h.provider_id} ({h.source})"
+                    f"extractor={h.provider_id} ({h.source}) | auto={self._is_auto_enabled()}"
                 )
             elif h.available:
                 logger.warning(
@@ -77,6 +96,8 @@ class InnerHabitatPlugin(Star):
 
     async def terminate(self) -> None:
         self._shutting_down = True
+        if self._autonomous is not None:
+            await self._autonomous.stop_clock()
         pending = list(self._bg_tasks)
         for task in pending:
             if not task.done():
@@ -105,6 +126,17 @@ class InnerHabitatPlugin(Star):
                 p.mkdir(parents=True, exist_ok=True)
                 return p
 
+    def _resolve_livingmemory_db(self) -> Path | None:
+        try:
+            lm_dir = self._data_dir.parent / "astrbot_plugin_livingmemory" if self._data_dir else None
+            if lm_dir is not None:
+                cand = lm_dir / "livingmemory.db"
+                if cand.is_file():
+                    return cand
+        except Exception:
+            pass
+        return None
+
     def _ensure_ready(self) -> None:
         if self._initialized and self._store is not None and self._space_gm is not None:
             return
@@ -121,10 +153,40 @@ class InnerHabitatPlugin(Star):
                 self._config, "inject_minimal_when_neutral", False
             ),
         )
+        self._tools_svc = SpaceToolsService(
+            self._store,
+            self._space_gm,
+            livingmemory_db_path=self._resolve_livingmemory_db(),
+        )
+        self._rate_limiter = InteractionRateLimiter(
+            cooldown_sec=cfg_int(self._config, "nl_cooldown_seconds", 60),
+            group_hourly_limit=cfg_int(self._config, "nl_group_hourly_limit", 30),
+        )
+        self._autonomous = AutonomousController(
+            context=self.context,
+            config=self._config,
+            store=self._store,
+            space_gm=self._space_gm,
+        )
         self._extractor_health = resolve_extractor_provider(self.context, self._config)
         if self._eval_sem is None:
             self._eval_sem = asyncio.Semaphore(2)
         self._initialized = True
+
+    def _save_cfg_flag(self, key: str, value: bool) -> None:
+        if isinstance(self._config, dict):
+            self._config[key] = value
+        else:
+            try:
+                self._config[key] = value
+            except Exception:
+                setattr(self._config, key, value)
+        saver = getattr(self._config, "save_config", None)
+        if callable(saver):
+            try:
+                saver()
+            except Exception:
+                logger.warning(f"{LOG} 保存配置 {key} 失败", exc_info=True)
 
     def _is_inject_enabled(self) -> bool:
         if self._inject_override is not None:
@@ -133,38 +195,37 @@ class InnerHabitatPlugin(Star):
 
     def _set_inject_enabled(self, enabled: bool) -> None:
         self._inject_override = enabled
-        if isinstance(self._config, dict):
-            self._config["inject_enabled"] = enabled
-        else:
-            try:
-                self._config["inject_enabled"] = enabled
-            except Exception:
-                setattr(self._config, "inject_enabled", enabled)
-        saver = getattr(self._config, "save_config", None)
-        if callable(saver):
-            try:
-                saver()
-            except Exception:
-                logger.warning(f"{LOG} 保存 inject_enabled 配置失败", exc_info=True)
+        self._save_cfg_flag("inject_enabled", enabled)
+
+    def _is_auto_enabled(self) -> bool:
+        if self._auto_override is not None:
+            return self._auto_override
+        return cfg_bool(self._config, "autonomous_enabled", False)
+
+    def _set_auto_enabled(self, enabled: bool) -> None:
+        self._auto_override = enabled
+        self._save_cfg_flag("autonomous_enabled", enabled)
 
     @staticmethod
     def _actor_from_event(event: AstrMessageEvent) -> tuple[str, str, bool]:
-        sender_id = ""
-        sender_name = ""
-        is_group = False
+        ident = extract_platform_identity(event)
+        return ident.actor_id, ident.actor_name, ident.is_group
+
+    @staticmethod
+    def _is_poke_to_self(event: AstrMessageEvent) -> bool:
+        raw = getattr(getattr(event, "message_obj", None), "raw_message", None)
+        if not isinstance(raw, dict):
+            return False
+        if raw.get("post_type") != "notice" or raw.get("notice_type") != "notify":
+            return False
+        if raw.get("sub_type") != "poke":
+            return False
         try:
-            sender_id = str(event.get_sender_id() or "")
+            self_id = str(event.get_self_id() or "")
         except Exception:
-            sender_id = ""
-        try:
-            sender_name = str(event.get_sender_name() or "")
-        except Exception:
-            sender_name = ""
-        try:
-            is_group = event.is_private_chat() is False
-        except Exception:
-            is_group = False
-        return sender_id, sender_name or sender_id or "访客", is_group
+            self_id = ""
+        target_id = str(raw.get("target_id") or "")
+        return bool(self_id and target_id == self_id)
 
     def _should_extract_turn(self, ev: TurnEvidence) -> bool:
         mode = str(cfg_get(self._config, "extraction_mode", "every_turn") or "every_turn")
@@ -186,6 +247,57 @@ class InnerHabitatPlugin(Star):
         task.add_done_callback(self._bg_tasks.discard)
         return task
 
+    async def _run_nl_verification(
+        self,
+        *,
+        clean_text: str,
+        identity: PlatformIdentity,
+    ) -> bool:
+        if self._shutting_down or self._space_gm is None or self._rate_limiter is None:
+            return False
+        if self._extractor_health is None or not self._extractor_health.available:
+            return False
+        res = await verify_nl_spatial_action(
+            self.context,
+            self._extractor_health,
+            clean_text=clean_text,
+            identity=identity,
+        )
+        try:
+            threshold = float(cfg_get(self._config, "nl_confidence_threshold", 0.80) or 0.80)
+        except (TypeError, ValueError):
+            threshold = 0.80
+        if not res.accepted or res.confidence < threshold:
+            return False
+
+        ok_rate, _ = self._rate_limiter.check_and_consume(
+            actor_id=identity.actor_id,
+            source_umo=identity.source_umo,
+            is_group=identity.is_group,
+            is_admin=identity.is_admin,
+        )
+        if not ok_rate:
+            return False
+
+        created, eid = record_parsed_interaction(
+            self._space_gm,
+            identity=identity,
+            act_kind=res.act_kind,
+            display_name=res.display_name,
+            item_key=res.item_key,
+            raw_text=clean_text,
+            physical_props=res.physical_props,
+            affordances=res.affordances,
+            physiology_hint=res.physiology_hint,
+            source_channel="nl",
+        )
+        if created and cfg_bool(self._config, "debug_log", True):
+            logger.info(
+                f"{LOG} 自然语言空间互动入账 | eid={eid} kind={res.act_kind} "
+                f"item={res.display_name} actor={identity.actor_name}({identity.actor_id}) conf={res.confidence:.2f}"
+            )
+        return created
+
     async def _process_turn_appraisal(self, ev: TurnEvidence) -> None:
         if self._shutting_down or self._store is None or self._space_gm is None:
             return
@@ -201,17 +313,28 @@ class InnerHabitatPlugin(Star):
             if self._shutting_down:
                 return
             try:
-                if ev.actor_id:
+                # Never inflate admin relation counters on autonomous background_task turns!
+                if ev.actor_id and not ev.is_autonomous:
                     self._store.touch_relation_on_chat(
                         actor_id=ev.actor_id,
                         actor_name=ev.actor_name,
                         ts=ev.created_at,
                     )
                 prev_snap = self._store.get_committed_snapshot()
-                rel = self._store.get_relation(ev.actor_id)
+                peer_ctx = (
+                    None
+                    if ev.is_autonomous
+                    else self._store.get_peer_context(ev.umo, ev.actor_id, max_age_sec=7200.0)
+                )
+                prev_exp = str((peer_ctx or {}).get("last_expectation") or "")
+
+                rel = None if ev.is_autonomous else self._store.get_relation(ev.actor_id)
                 rel_summary = ""
                 if rel is not None:
-                    rel_summary = f"关系阶段：{rel.get('stage', '初见')}（交互{rel.get('interact_count', 1)}次，投喂{rel.get('feed_count', 0)}次）"
+                    rel_summary = (
+                        f"关系阶段：{rel.get('stage', '初见')}"
+                        f"（交互{rel.get('interact_count', 1)}次，投喂{rel.get('feed_count', 0)}次）"
+                    )
                 loop_texts = [
                     str(x.get("summary") or "")
                     for x in (prev_snap.open_loops or [])
@@ -222,7 +345,7 @@ class InnerHabitatPlugin(Star):
                     self.context,
                     self._extractor_health,
                     ev,
-                    prev_expectation=prev_snap.last_expectation,
+                    prev_expectation=prev_exp,
                     relation_summary=rel_summary,
                     active_open_loops=loop_texts,
                 )
@@ -236,19 +359,20 @@ class InnerHabitatPlugin(Star):
 
                 self._breaker.record_success()
                 now = time.time()
-                # Re-read latest committed snapshot immediately before state transition
                 latest_snap = self._store.get_committed_snapshot()
                 new_snap, ep_meta = AffectEngine.evolve_snapshot(
                     latest_snap,
                     appraisal,
                     ev,
                     now=now,
+                    prev_expectation=prev_exp,
                 )
 
                 audit_payload = {
                     "cot_sha1": ev.cot_sha1,
                     "cot_chars": ev.cot_chars,
                     "kept_silent": ev.kept_silent,
+                    "is_autonomous": ev.is_autonomous,
                     "tool_calls": ev.tool_calls,
                     **appraisal.to_digest_dict(),
                     "mood_summary": new_snap.mood_summary_text,
@@ -269,12 +393,22 @@ class InnerHabitatPlugin(Star):
                     )
                     return
 
+                if not ev.is_autonomous:
+                    self._store.upsert_peer_context(
+                        umo=ev.umo,
+                        actor_id=ev.actor_id,
+                        other_intent_tom=appraisal.other_intent_tom,
+                        stance_hint=appraisal.stance_hint,
+                        last_expectation=str(appraisal.expectation_next.get("expect") or ""),
+                        updated_at=now,
+                    )
+
                 if not appraisal.is_emotionally_neutral or ep_meta["ape_level"] == "sharp_gap":
                     self._store.insert_affect_episode(
                         episode_id=make_id("ep"),
                         ts=now,
-                        umo=ev.umo,
-                        actor_id=ev.actor_id,
+                        umo="space:self" if ev.is_autonomous else ev.umo,
+                        actor_id="self" if ev.is_autonomous else ev.actor_id,
                         evidence_mode=ev.evidence_mode,
                         cot_sha1=ev.cot_sha1,
                         cot_chars=ev.cot_chars,
@@ -285,10 +419,9 @@ class InnerHabitatPlugin(Star):
                         anchors=[c.anchor for c in appraisal.salient_concerns],
                         salience=float(ep_meta["salience"]),
                     )
-                if ep_meta["ape_level"] == "sharp_gap" and ev.actor_id:
+                if ep_meta["ape_level"] == "sharp_gap" and ev.actor_id and not ev.is_autonomous:
                     self._store.reconsolidate_on_ape(actor_id=ev.actor_id, ts=now)
 
-                # Digest-only write to 内景/判断摘要.jsonl (NEVER raw CoT)
                 self._space_gm.append_judge_digest(
                     {
                         "schema": "inner_habitat.judge_digest/1",
@@ -296,9 +429,10 @@ class InnerHabitatPlugin(Star):
                         "run_id": ev.run_id,
                         "turn_seq": ev.turn_seq,
                         "state_version": new_ver,
-                        "umo": ev.umo,
-                        "actor": {"id": ev.actor_id, "name": ev.actor_name},
+                        "umo": "space:self" if ev.is_autonomous else ev.umo,
+                        "actor": {"id": "self" if ev.is_autonomous else ev.actor_id, "name": "星澜" if ev.is_autonomous else ev.actor_name},
                         "evidence_mode": ev.evidence_mode,
+                        "is_autonomous": ev.is_autonomous,
                         "cot_sha1": ev.cot_sha1,
                         "cot_chars": ev.cot_chars,
                         "kept_silent": ev.kept_silent,
@@ -311,7 +445,7 @@ class InnerHabitatPlugin(Star):
                 if cfg_bool(self._config, "debug_log", True):
                     logger.info(
                         f"{LOG} 评估提交成功 v{new_ver} | seq={ev.turn_seq} mode={ev.evidence_mode} "
-                        f"cot_chars={ev.cot_chars} concerns={len(appraisal.salient_concerns)} "
+                        f"auto={ev.is_autonomous} cot_chars={ev.cot_chars} concerns={len(appraisal.salient_concerns)} "
                         f"ape={ep_meta['ape_level']} neutral={appraisal.is_emotionally_neutral}"
                     )
             except asyncio.CancelledError:
@@ -320,8 +454,117 @@ class InnerHabitatPlugin(Star):
                 logger.exception(f"{LOG} 异步评估任务执行异常 turn_seq={ev.turn_seq}")
 
     # ------------------------------------------------------------------
-    # 运行时四段钩子协同
+    # M2/M3 消息入站拦截 + 主人活动让路
     # ------------------------------------------------------------------
+
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=-50)
+    async def on_message(self, event: AstrMessageEvent) -> None:
+        if not cfg_bool(self._config, "enable", True):
+            return
+        if getattr(event, "event_kind", "") == "agent_wakeup":
+            return
+        try:
+            self._ensure_ready()
+            assert self._space_gm is not None and self._rate_limiter is not None
+            admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
+            admin_umo = str(cfg_get(self._config, "admin_umo", "napcat:FriendMessage:2394211873") or "napcat:FriendMessage:2394211873")
+            identity = extract_platform_identity(event, admin_qq=admin_qq)
+
+            try:
+                if str(event.get_self_id() or "") == identity.actor_id:
+                    return
+            except Exception:
+                pass
+
+            if identity.source_umo == admin_umo and self._autonomous is not None:
+                self._autonomous.notify_admin_activity()
+
+            if self._is_poke_to_self(event):
+                record_parsed_interaction(
+                    self._space_gm,
+                    identity=identity,
+                    act_kind="act",
+                    display_name="戳一戳",
+                    item_key="poke_to_self",
+                    raw_text="[戳一戳]",
+                    physiology_hint="head_pat",
+                    source_channel="notice_poke",
+                )
+                return
+
+            clean_text, at_bot, has_foreign_at = extract_clean_body_and_targets(event)
+            if not clean_text:
+                return
+
+            if clean_text.startswith("%"):
+                res = handle_percent_command(
+                    clean_text,
+                    identity=identity,
+                    space_gm=self._space_gm,
+                    limiter=self._rate_limiter,
+                )
+                if res is not None:
+                    _, reply_txt = res
+                    await event.send(event.plain_result(reply_txt))
+                    event.stop_event()
+                return
+
+            if not cfg_bool(self._config, "nl_interaction_enabled", True):
+                return
+            if self._extractor_health is None or not self._extractor_health.available:
+                return
+
+            bot_names = list(cfg_get(self._config, "bot_names", ["星澜", "澜澜"]) or ["星澜", "澜澜"])
+            if not l1_prescreen(
+                clean_text,
+                is_group=identity.is_group,
+                bot_names=bot_names,
+                at_bot=at_bot,
+                has_foreign_at=has_foreign_at,
+            ):
+                return
+
+            can_go, _ = self._rate_limiter.can_accept(
+                actor_id=identity.actor_id,
+                source_umo=identity.source_umo,
+                is_group=identity.is_group,
+                is_admin=identity.is_admin,
+            )
+            if not can_go:
+                return
+
+            nl_task = self._track_task(
+                self._run_nl_verification(clean_text=clean_text, identity=identity)
+            )
+            event.set_extra("_habitat_nl_task", nl_task)
+        except Exception:
+            logger.exception(f"{LOG} on_message 互动解析异常（已放行主流程）")
+
+    # ------------------------------------------------------------------
+    # 运行时钩子协同（含 M3 自主外发技术防洪保护）
+    # ------------------------------------------------------------------
+
+    @filter.on_using_llm_tool(priority=50)
+    async def guard_autonomous_outbound_tool(
+        self,
+        event: AstrMessageEvent,
+        tool: Any,
+        tool_args: dict | None,
+    ) -> None:
+        """Technical flood/duplicate guard ONLY for autonomous wakeup send_message_to_user."""
+        if getattr(event, "source_id", "") != AUTONOMOUS_SOURCE_ID:
+            return
+        if getattr(tool, "name", "") != "send_message_to_user":
+            return
+        if not isinstance(tool_args, dict) or self._autonomous is None:
+            return
+        ok, reason = self._autonomous.flood_guard.allow_send(
+            str(tool_args.get("session") or ""),
+            tool_args.get("messages"),
+        )
+        if not ok:
+            logger.warning(f"{LOG} 自主外发触发技术防洪保护：{reason}")
+            tool_args["messages"] = []
 
     @filter.on_llm_request(priority=5000)
     async def on_llm_request(self, event: AstrMessageEvent, req: ProviderRequest) -> None:
@@ -331,8 +574,19 @@ class InnerHabitatPlugin(Star):
             self._ensure_ready()
             if self._projector is None or self._store is None:
                 return
-            sender_id, sender_name, is_group = self._actor_from_event(event)
-            umo = str(getattr(event, "unified_msg_origin", "") or "")
+
+            is_auto = getattr(event, "source_id", "") == AUTONOMOUS_SOURCE_ID
+
+            nl_task = event.get_extra("_habitat_nl_task")
+            if isinstance(nl_task, asyncio.Task) and not nl_task.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(nl_task), timeout=0.8)
+                except (asyncio.TimeoutError, Exception):
+                    pass
+
+            admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
+            ident = extract_platform_identity(event, admin_qq=admin_qq)
+            umo = ident.source_umo
             user_text = str(getattr(req, "prompt", None) or getattr(event, "message_str", "") or "")
 
             turn_seq = self._store.next_turn_seq()
@@ -343,22 +597,24 @@ class InnerHabitatPlugin(Star):
                     "run_id": make_id("run"),
                     "turn_seq": turn_seq,
                     "base_state_version": base_ver,
-                    "actor_id": sender_id,
-                    "actor_name": sender_name,
-                    "is_group": is_group,
+                    "actor_id": "self" if is_auto else ident.actor_id,
+                    "actor_name": "星澜" if is_auto else ident.actor_name,
+                    "is_group": False if is_auto else ident.is_group,
                     "umo": umo,
                     "user_text": user_text,
+                    "is_autonomous": is_auto,
                 },
             )
 
-            if not self._is_inject_enabled():
+            # Autonomous turns already receive full structured materials in their prompt
+            if is_auto or not self._is_inject_enabled():
                 return
 
             surfaced_ids = self._projector.inject_into_request(
                 req,
-                actor_id=sender_id,
-                actor_name=sender_name,
-                is_group=is_group,
+                actor_id=ident.actor_id,
+                actor_name=ident.actor_name,
+                is_group=ident.is_group,
                 current_umo=umo,
             )
             if surfaced_ids:
@@ -385,7 +641,6 @@ class InnerHabitatPlugin(Star):
     async def on_llm_response(
         self, event: AstrMessageEvent, resp: LLMResponse | None
     ) -> None:
-        """Capture resp.reasoning_content before suanle_bushuo(priority=90) clears it."""
         if resp is None or not cfg_bool(self._config, "enable", True):
             return
         try:
@@ -402,12 +657,16 @@ class InnerHabitatPlugin(Star):
         run_context: Any,
         response: LLMResponse | None,
     ) -> None:
+        if getattr(event, "source_id", "") == AUTONOMOUS_SOURCE_ID and self._autonomous is not None:
+            self._autonomous._active_stop_signal = None
+
         if self._shutting_down or not cfg_bool(self._config, "enable", True):
             return
         try:
             self._ensure_ready()
             if self._store is None:
                 return
+            is_auto = getattr(event, "source_id", "") == AUTONOMOUS_SOURCE_ID
             meta = event.get_extra("_habitat_turn_meta")
             if not isinstance(meta, dict):
                 sender_id, sender_name, is_group = self._actor_from_event(event)
@@ -415,11 +674,12 @@ class InnerHabitatPlugin(Star):
                     "run_id": make_id("run"),
                     "turn_seq": self._store.next_turn_seq(),
                     "base_state_version": self._store.get_committed_snapshot().state_version,
-                    "actor_id": sender_id,
-                    "actor_name": sender_name,
-                    "is_group": is_group,
+                    "actor_id": "self" if is_auto else sender_id,
+                    "actor_name": "星澜" if is_auto else sender_name,
+                    "is_group": False if is_auto else is_group,
                     "umo": str(getattr(event, "unified_msg_origin", "") or ""),
                     "user_text": str(getattr(event, "message_str", "") or ""),
+                    "is_autonomous": is_auto,
                 }
 
             kept_silent = bool(
@@ -445,6 +705,7 @@ class InnerHabitatPlugin(Star):
                 kept_silent=kept_silent,
                 silent_reason=silent_reason,
                 start_msg_idx=start_idx if isinstance(start_idx, int) else None,
+                is_autonomous=bool(meta.get("is_autonomous", is_auto)),
             )
 
             if not self._should_extract_turn(ev):
@@ -456,8 +717,129 @@ class InnerHabitatPlugin(Star):
             logger.exception(f"{LOG} on_agent_done 派发评估失败（不影响主流程）")
 
     # ------------------------------------------------------------------
-    # 管理与验证命令组 /habitat
+    # M2 通道 C：星澜自主空间工具（LLM Tools）
     # ------------------------------------------------------------------
+
+    @filter.llm_tool(name="space_interact")
+    async def tool_space_interact(
+        self,
+        event: AstrMessageEvent,
+        action: str,
+        target_event_id: str = "",
+        note: str = "",
+    ) -> str:
+        """处置你生活空间桌面上收到的物件（查看、吃掉、喝掉、收进收藏盒或清理）。
+
+        Args:
+            action(string): 要执行的动作，必须是 eat、drink、store、discard、inspect 之一
+            target_event_id(string): 可选，目标物件的 event_id 或物件名称；留空时默认匹配桌面最近一件
+            note(string): 可选，你自己的随手备注或感受
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        return self._tools_svc.space_interact(
+            action=action, target_event_id=target_event_id, note=note
+        )
+
+    @filter.llm_tool(name="space_write_trace")
+    async def tool_space_write_trace(
+        self,
+        event: AstrMessageEvent,
+        content: str,
+        trace_type: str = "diary",
+        source_ref: str = "",
+        scope_tag: str = "",
+    ) -> str:
+        """把真实想法记入你的空间日记，或把带来源的要事写进刻痕账本。
+
+        Args:
+            content(string): 要记下来的内容正文
+            trace_type(string): diary（生活日记）或 scar（带出处刻痕）
+            source_ref(string): 当 trace_type 为 scar 时必填：来源依据（例如聊天会话/文件行号）
+            scope_tag(string): 作用域标签，如 #全局 或 #群:123456
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        ident = extract_platform_identity(event)
+        default_scope = f"#群:{ident.group_id}" if ident.is_group and ident.group_id else f"#私聊:{ident.actor_id}"
+        return self._tools_svc.space_write_trace(
+            content=content,
+            trace_type=trace_type,
+            source_ref=source_ref,
+            scope_tag=scope_tag,
+            default_scope=default_scope,
+        )
+
+    @filter.llm_tool(name="inner_thought_manage")
+    async def tool_inner_thought_manage(
+        self,
+        event: AstrMessageEvent,
+        op: str,
+        content: str = "",
+        urge_reason: str = "",
+        thought_id: str = "",
+    ) -> str:
+        """管理你心里的隐性念头池（挂起想做的事、查看列表或划掉已了结的事）。
+
+        Args:
+            op(string): 操作类型，必须是 add、resolve 或 list
+            content(string): op=add 时填写具体念头内容
+            urge_reason(string): op=add 时填写为什么突然想到这件事
+            thought_id(string): op=resolve 时填写要划掉的 thought_id
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        return self._tools_svc.inner_thought_manage(
+            op=op, content=content, urge_reason=urge_reason, thought_id=thought_id
+        )
+
+    @filter.llm_tool(name="recall_peer_context")
+    async def tool_recall_peer_context(
+        self,
+        event: AstrMessageEvent,
+        target_query: str,
+        limit: int = 5,
+    ) -> str:
+        """只读检索某位熟人或群友的交互档案及允许作用域内的历史记忆。
+
+        Args:
+            target_query(string): 对方昵称、QQ 号或群号
+            limit(number): 最多返回的记忆条目数，默认 5
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
+        ident = extract_platform_identity(event, admin_qq=admin_qq)
+        is_admin_priv = ident.is_admin and (not ident.is_group)
+        return self._tools_svc.recall_peer_context(
+            target_query=target_query,
+            current_umo=ident.source_umo,
+            is_group=ident.is_group,
+            is_admin_private=is_admin_priv,
+            limit=max(1, int(limit)),
+        )
+
+    # ------------------------------------------------------------------
+    # 管理命令组 /habitat 与 /mail_item
+    # ------------------------------------------------------------------
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mail_item")
+    async def cmd_mail_item(self, event: AstrMessageEvent, raw_json: str = ""):
+        """[Admin] 结构化投喂道具包裹（物理与可供性协议）。"""
+        self._ensure_ready()
+        assert self._space_gm is not None
+        admin_qq = str(cfg_get(self._config, "admin_qq", "2394211873") or "2394211873")
+        identity = extract_platform_identity(event, admin_qq=admin_qq)
+        text = str(getattr(event, "message_str", "") or "").strip()
+        payload = raw_json
+        if not payload and " " in text:
+            payload = text.split(maxsplit=1)[1]
+        if not payload:
+            yield event.plain_result("用法：/mail_item {\"id\":\"...\",\"name\":\"...\",\"description\":\"...\"}")
+            return
+        _, reply_txt = handle_mail_item_json(payload, identity=identity, space_gm=self._space_gm)
+        yield event.plain_result(reply_txt)
 
     @filter.command_group("habitat")
     def habitat(self):
@@ -482,10 +864,11 @@ class InnerHabitatPlugin(Star):
             if brk["open"]
             else f"CLOSED (连续失败={brk['consecutive_failures']})"
         )
+        auto_cid = self._store.get_runtime_meta("autonomous_cid", "未创建")
         lines = [
             f"InnerHabitat v{VERSION}",
-            f"- 总开关: {cfg_bool(self._config, 'enable', True)} | 注入(AB): {self._is_inject_enabled()} | 抽取频率: {cfg_get(self._config, 'extraction_mode', 'every_turn')}",
-            f"- 空间根: {self._space_gm.root}",
+            f"- 总开关: {cfg_bool(self._config, 'enable', True)} | 注入(AB): {self._is_inject_enabled()} | NL解析: {cfg_bool(self._config, 'nl_interaction_enabled', True)} | 自主环: {self._is_auto_enabled()}",
+            f"- 空间根: {self._space_gm.root} | 隔离自主CID: {auto_cid[:12] if auto_cid != '未创建' else '未创建'}",
             f"- 数据库: {self._store.db_path}",
             f"- 辅助评估: {ext_line} | 熔断器: {brk_line}",
             f"- 证据统计: cot={stats['cot_ok']} | overt={stats['overt_ok']} | cas_rejected={stats['rejected']} | 经历节点={stats['episodes_active']}",
@@ -500,6 +883,8 @@ class InnerHabitatPlugin(Star):
         self._ensure_ready()
         assert self._store is not None
         snap = self._store.get_committed_snapshot()
+        ident = extract_platform_identity(event)
+        peer_ctx = self._store.get_peer_context(ident.source_umo, ident.actor_id, max_age_sec=7200.0)
         active_dirs = [
             f"{DIRECTION_ZH.get(k, k)}({v.get('concern', '')})"
             for k, v in (snap.fast_tensions or {}).items()
@@ -515,8 +900,7 @@ class InnerHabitatPlugin(Star):
             f"- 心境余韵：{snap.mood_summary_text or '平稳无明显波澜'}",
             f"- 活跃关切：{'；'.join(active_dirs) if active_dirs else '暂无'}",
             f"- 未了挂念：{'；'.join(loops) if loops else '暂无'}",
-            f"- 上轮预期：{snap.last_expectation or '暂无'}",
-            f"- ToM/分寸：{snap.other_intent_tom or '无'} | {snap.stance_hint or '自然随心'}",
+            f"- 当前窗口/对象 ToM：{(peer_ctx or {}).get('other_intent_tom') or '无'} | 分寸：{(peer_ctx or {}).get('stance_hint') or '自然随心'}",
             f"- 异稳态调节：{snap.allostatic_drive or '未触发'}",
         ]
         yield event.plain_result("\n".join(lines))
@@ -560,27 +944,49 @@ class InnerHabitatPlugin(Star):
             )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("auto")
+    async def cmd_auto(self, event: AstrMessageEvent, mode: str = "status"):
+        self._ensure_ready()
+        val = (mode or "").strip().lower()
+        if val in {"on", "1", "true", "开"}:
+            self._set_auto_enabled(True)
+            yield event.plain_result("已开启 M3 自由自主环（时钟每轮检查内生冲动，不设聊天次数与对象硬上限）。")
+        elif val in {"off", "0", "false", "关"}:
+            self._set_auto_enabled(False)
+            yield event.plain_result("已暂停 M3 自由自主环（仍可用 /habitat wake 手动唤醒单次检查）。")
+        else:
+            yield event.plain_result(
+                f"当前自主环状态：{'ON' if self._is_auto_enabled() else 'OFF'}（用法：/habitat auto on|off）"
+            )
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("wake")
+    async def cmd_wake(self, event: AstrMessageEvent):
+        """[Admin] 立即触发一次隔离会话的自由自主生活回合（background_task 模式）。"""
+        self._ensure_ready()
+        assert self._autonomous is not None
+        ok, msg = await self._autonomous.wake_once(reason="admin_manual_wake", force=True)
+        yield event.plain_result(msg)
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("test_event")
     async def cmd_test_event(self, event: AstrMessageEvent, item_name: str = "热腾腾的白米饭"):
-        """[M0测试] 从平台锚定身份写入一笔可控物理投喂事件并重建投影。"""
         self._ensure_ready()
         assert self._space_gm is not None
-        sender_id, sender_name, _ = self._actor_from_event(event)
-        umo = str(getattr(event, "unified_msg_origin", "") or "manual:test")
-        msg_id = str(getattr(getattr(event, "message_obj", None), "message_id", "") or make_id("msg"))
+        ident = extract_platform_identity(event)
         eid = make_id("evt")
         ev = SpaceEvent(
             event_id=eid,
             ts=time.time(),
             kind="feed",
-            actor_id=sender_id or "admin",
-            actor_name=sender_name,
-            source_umo=umo,
-            trust_tier="admin",
+            actor_id=ident.actor_id,
+            actor_name=ident.actor_name,
+            source_umo=ident.source_umo or "manual:test",
+            trust_tier=ident.trust_tier,
             item_key="test_feed",
             display_name=item_name,
             payload={"raw_text": f"/habitat test_event {item_name}"},
-            idempotency_key=f"{umo}:{msg_id}:{eid}",
+            idempotency_key=f"{ident.source_umo}:{ident.message_id}:{eid}",
         )
         created, real_eid = self._space_gm.record_external_event(
             ev,

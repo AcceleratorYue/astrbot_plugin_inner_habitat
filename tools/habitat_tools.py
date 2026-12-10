@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any
+
+try:
+    from ..core.memory_field import MemoryFieldStore
+    from ..core.models import make_id
+    from ..core.space_gm import SpaceGM, _sanitize_untrusted
+except ImportError:  # pragma: no cover - direct package-root import fallback
+    from core.memory_field import MemoryFieldStore  # type: ignore[no-redef]
+    from core.models import make_id  # type: ignore[no-redef]
+    from core.space_gm import SpaceGM, _sanitize_untrusted  # type: ignore[no-redef]
+
+
+class SpaceToolsService:
+    """Pure testable backend for Agent self-owned space tools (Channel C)."""
+
+    def __init__(
+        self,
+        store: MemoryFieldStore,
+        space_gm: SpaceGM,
+        *,
+        livingmemory_db_path: Path | None = None,
+    ) -> None:
+        self.store = store
+        self.space_gm = space_gm
+        self.livingmemory_db_path = livingmemory_db_path
+
+    def space_interact(
+        self,
+        *,
+        action: str,
+        target_event_id: str = "",
+        note: str = "",
+    ) -> str:
+        act = (action or "").strip().lower()
+        if act not in {"eat", "drink", "store", "discard", "inspect"}:
+            return f"不支持的空间动作 `{action}`；可选：eat / drink / store / discard / inspect。"
+        _, msg = self.space_gm.consume_item_via_actor(
+            action=act,
+            target_event_id=target_event_id,
+            note=_sanitize_untrusted(note, 100),
+        )
+        return msg
+
+    def space_write_trace(
+        self,
+        *,
+        content: str,
+        trace_type: str = "diary",
+        source_ref: str = "",
+        scope_tag: str = "",
+        scar_kind: str = "事实",
+        level: str = "直接",
+        default_scope: str = "#全局",
+    ) -> str:
+        text = (content or "").strip()
+        if not text:
+            return "写入失败：内容不能为空。"
+        kind = (trace_type or "diary").strip().lower()
+        if kind == "diary":
+            p = self.space_gm.append_diary_entry(text)
+            self.space_gm.rebuild_projections()
+            return f"已写进今天的生活日记（{p.name}）。"
+        if kind == "scar":
+            src = (source_ref or "").strip()
+            if not src:
+                return "写入刻痕失败：必须指明来源出处 `source_ref`（无源不入桶）。"
+            scope = (scope_tag or default_scope or "#全局").strip()
+            p = self.space_gm.append_scar_entry(
+                content=text,
+                source_ref=src,
+                trace_type=scar_kind or "事实",
+                level=level or "直接",
+                scope_tag=scope,
+            )
+            self.space_gm.rebuild_projections()
+            return f"已记下一条带源刻痕（域={scope}，出处={src}，文件={p.name}）。"
+        return f"未知的记录类型 `{trace_type}`，请填 `diary` 或 `scar`。"
+
+    def inner_thought_manage(
+        self,
+        *,
+        op: str,
+        content: str = "",
+        urge_reason: str = "",
+        thought_id: str = "",
+    ) -> str:
+        action = (op or "").strip().lower()
+        if action == "list":
+            rows = self.store.get_thought_pool(limit=15)
+            if not rows:
+                return "当前念头池里空空的。"
+            return "\n".join(
+                f"- {r['thought_id']}: {r['content']}（缘由：{r['urge_reason']}）"
+                for r in rows
+            )
+        if action == "add":
+            txt = (content or "").strip()
+            if not txt:
+                return "添加念头失败：content 不能为空。"
+            tid = self.store.add_thought(
+                thought_id=make_id("th"),
+                content=txt[:160],
+                urge_reason=(urge_reason or "心里突然冒出的念头")[:120],
+                source="self",
+            )
+            self.space_gm.rebuild_projections()
+            return f"已把念头放进念头池（{tid}）。"
+        if action == "resolve":
+            tid = (thought_id or "").strip()
+            if not tid:
+                return "消解念头失败：请提供 thought_id。"
+            ok = self.store.resolve_thought(tid)
+            self.space_gm.rebuild_projections()
+            return f"已划掉念头 {tid}。" if ok else f"未找到活跃念头 {tid}。"
+        return f"不支持的操作 `{op}`；可选：add / resolve / list。"
+
+    def recall_peer_context(
+        self,
+        *,
+        target_query: str,
+        current_umo: str,
+        is_group: bool,
+        is_admin_private: bool,
+        limit: int = 5,
+    ) -> str:
+        q = (target_query or "").strip()
+        if not q:
+            return "请提供要查询的对方昵称、QQ号或群号。"
+
+        lines: list[str] = []
+        # 1. Local objective relation evidence
+        rels = self.store.get_all_relations()
+        for aid, info in rels.items():
+            aliases = " ".join(info.get("别名") or [])
+            if q == aid or q in str(info.get("称呼") or "") or q in aliases:
+                lines.append(
+                    f"[客观档案] {info.get('称呼')}({aid})：阶段={info.get('阶段')}，"
+                    f"记录交互={info.get('交互')}次，投喂={info.get('投喂')}次"
+                )
+
+        # 2. Optional read-only bridge to LivingMemory (strictly mode=ro, privacy-scoped)
+        lm_path = self.livingmemory_db_path
+        if lm_path is not None and lm_path.is_file():
+            try:
+                uri = f"file:{lm_path.as_posix()}?mode=ro"
+                con = sqlite3.connect(uri, uri=True, timeout=3.0)
+                try:
+                    rows = con.execute(
+                        """
+                        SELECT text, metadata, updated_at
+                        FROM documents
+                        WHERE text LIKE ?
+                        ORDER BY updated_at DESC
+                        LIMIT ?
+                        """,
+                        (f"%{q}%", max(1, min(12, limit * 3))),
+                    ).fetchall()
+                finally:
+                    con.close()
+
+                matched_lm = 0
+                for text_val, meta_raw, _ in rows:
+                    if matched_lm >= limit:
+                        break
+                    try:
+                        meta = json.loads(meta_raw or "{}")
+                    except Exception:
+                        meta = {}
+                    src_session = str(meta.get("source_session_id") or meta.get("session_id") or "")
+                    # Enforce privacy boundary: in group chats NEVER leak other sessions' or private memories!
+                    if is_group and not is_admin_private:
+                        if src_session != current_umo:
+                            continue
+                    snippet = _sanitize_untrusted(str(text_val or ""), 140)
+                    if snippet:
+                        lines.append(f"[记忆参考] {snippet}")
+                        matched_lm += 1
+            except Exception as exc:
+                lines.append(f"[记忆桥只读提示] 暂未读到外部库：{exc}")
+
+        if not lines:
+            return f"暂未找到关于「{q}」的档案或当前作用域允许的记忆线索。"
+        return "\n".join(lines)

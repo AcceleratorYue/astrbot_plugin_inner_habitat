@@ -167,6 +167,7 @@ class AffectEngine:
         ev: TurnEvidence,
         *,
         now: float,
+        prev_expectation: str | None = None,
     ) -> tuple[CommittedSnapshot, dict[str, Any]]:
         dt = max(0.0, now - (prev.updated_at or now))
         fast_decay = _decay_factor(dt, FAST_HALF_LIFE_SEC)
@@ -243,11 +244,14 @@ class AffectEngine:
                 debt_list.append(copy_item)
 
         prev_check = str(appraisal.expectation_next.get("prev_check") or "none")
-        if prev_check == "sharp_gap" and prev.last_expectation:
+        effective_prev_exp = (
+            prev.last_expectation if prev_expectation is None else prev_expectation
+        )
+        if prev_check == "sharp_gap" and effective_prev_exp:
             debt_list.insert(
                 0,
                 {
-                    "summary": f"刚才与预期「{prev.last_expectation}」落空了",
+                    "summary": f"刚才与预期「{effective_prev_exp}」落空了",
                     "weight": 0.85,
                     "ts": now,
                 },

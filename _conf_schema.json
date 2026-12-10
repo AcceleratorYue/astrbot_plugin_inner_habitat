@@ -59,8 +59,31 @@
     "type": "bool",
     "default": true
   },
+  "nl_cooldown_seconds": {
+    "description": "同用户触发自然语言/快捷空间互动的冷却秒数",
+    "type": "int",
+    "default": 60
+  },
+  "nl_group_hourly_limit": {
+    "description": "单群每小时自然语言/快捷空间互动次数上限",
+    "type": "int",
+    "default": 30
+  },
+  "nl_confidence_threshold": {
+    "description": "L2 自然语言动作确认最低置信度",
+    "type": "float",
+    "default": 0.8
+  },
+  "bot_names": {
+    "description": "群聊自然语言互动识别用的角色呼唤名",
+    "type": "list",
+    "items": {
+      "type": "string"
+    },
+    "default": ["星澜", "澜澜"]
+  },
   "autonomous_enabled": {
-    "description": "M3 内生自由自主环开关（M0 阶段默认关闭）",
+    "description": "M3 内生自由自主环开关（支持 /habitat auto on|off 随时切换）",
     "type": "bool",
     "default": false
   },
@@ -68,6 +91,21 @@
     "description": "内生时钟轮询间隔（分钟）",
     "type": "int",
     "default": 5
+  },
+  "autonomous_min_interval_minutes": {
+    "description": "连续两次自发唤醒之间的最小技术防抖间隔（分钟）",
+    "type": "int",
+    "default": 20
+  },
+  "autonomous_idle_guard_seconds": {
+    "description": "管理员发言后多久空闲才允许启动自主回合（秒，防抢锁）",
+    "type": "int",
+    "default": 60
+  },
+  "autonomous_max_turns_per_cid": {
+    "description": "单个隔离自主会话轮转上限（防上下文无限膨胀）",
+    "type": "int",
+    "default": 40
   },
   "debug_log": {
     "description": "输出详细调试日志",

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 (2026-12-10)
+M3 隔离会话自由自主环与技术防洪保护上线（M0–M3 完整闭环）。
+
+### 变更记录
+- 新增 `core/autonomous_loop.py`：
+  - `AutonomousSessionManager` 通过 `db.create_conversation()` 创建并轮转隔离 `autonomous_cid`，绝不调用 `new_conversation()` 劫持管理员当前对话。
+  - `AutonomousController` 基于 `AgentWakeupEvent(source="background_task", role="admin", agent_session=...)` 与 `_send_gate_internal=True` 唤醒，支持空闲优先守卫、管理员来信 `stop_signal` 立即让路、`quiet_hours` 客观时段感知、以及无每日次数/对象硬上限的纯材料注入。
+  - `OutboundFloodGuard` 通过 `@filter.on_using_llm_tool(priority=50)` 拦截自主回合对 `send_message_to_user` 的短时间高频重复刷屏，把机器防洪与角色社交自由解耦。
+- `main.py` 修复自主回合不误增管理员个人 `relation_evidence` 与 `session_peer_context` 的边界，新增 `/habitat auto on|off` 与 `/habitat wake` 管理指令。
+- 新增 `tests/test_m3_offline.py` 4 项测试，全库 23 项回归全部通过。
+
+## 0.3.0 (2026-12-10)
+M1.1 多群分寸隔离补丁 + M2 三通道空间交互与工具落地。
+
+### 变更记录
+- **M1.1 修复**：新增 `session_peer_context` 表按 `(umo, actor_id)` 隔离 `other_intent_tom`、`stance_hint` 与 `last_expectation`（带 TTL 过期），防止 A 群的对话分寸提示和预期误差串入 B 群；全局 `affect_state` 仍保留跨群连续心境底色。
+- **M2 通道 A/B（`core/nl_interaction.py`）**：新增平台身份强锚定与 `Reply` 引用/他向 `@` 剥离；实现 L1 毫秒预筛 + L2 轻量模型四项否决门控（非当前动作/非面向星澜/转述引用/角色扮演越权）两级自然语言互动解析（支持同轮 800ms 短等即刻可见）；支持 `%喂 / %递 / %摸头 / %送信 / %空间 / %寄` 与管理员 `/mail_item <json>`（剥离预设情绪台词，只留物理可供性），并同步接入戳一戳物理感知。
+- **M2 通道 C（`tools/habitat_tools.py`）**：注册 `space_interact`（动作觉察校验+仅在食用/饮用时变更饱腹与水分）、`space_write_trace`（日记与带源带域刻痕）、`inner_thought_manage`（念头池）与 `recall_peer_context`（基于 `mode=ro` 的隐私隔离记忆桥）4 项 LLM 工具。
+- 补全 `tests/test_m2_offline.py` 5 项测试，全库 19 项回归全部通过。
+
 ## 0.2.0 (2026-12-10)
 M1 双轨 CoT 评估、非数值动力学与异步 CAS 闭环上线。
 

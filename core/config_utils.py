@@ -16,8 +16,15 @@ DEFAULTS: dict[str, Any] = {
     "extraction_every_n": 1,
     "extractor_provider_id": "",
     "nl_interaction_enabled": True,
+    "nl_cooldown_seconds": 60,
+    "nl_group_hourly_limit": 30,
+    "nl_confidence_threshold": 0.80,
+    "bot_names": ["星澜", "澜澜"],
     "autonomous_enabled": False,
     "autonomous_poll_minutes": 5,
+    "autonomous_min_interval_minutes": 20,
+    "autonomous_idle_guard_seconds": 60,
+    "autonomous_max_turns_per_cid": 40,
     "debug_log": True,
 }
 

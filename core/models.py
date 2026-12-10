@@ -208,6 +208,7 @@ class TurnEvidence:
     kept_silent: bool = False
     silent_reason: str = ""
     run_end_reason: str = "completed"
+    is_autonomous: bool = False
     created_at: float = field(default_factory=time.time)
 
 

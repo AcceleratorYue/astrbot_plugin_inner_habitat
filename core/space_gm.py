@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .memory_field import MemoryFieldStore
-from .models import ItemState, SpaceEvent
+from .models import ItemState, SpaceEvent, make_id
 
 _SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _TEMP_LABELS = {
@@ -147,6 +147,135 @@ class SpaceGM:
             with self.judge_digest_file.open("a", encoding="utf-8", newline="\n") as fh:
                 fh.write(line)
         return self.judge_digest_file
+
+    def append_diary_entry(self, content: str, *, now: float | None = None) -> Path:
+        """Append a timestamped diary paragraph into Agent-owned 生活/日记/YYYY-MM-DD.md."""
+        self.ensure_dirs_and_agent_files()
+        now = float(now if now is not None else time.time())
+        dt = datetime.fromtimestamp(now)
+        diary_file = self.diary_dir / f"{dt:%Y-%m-%d}.md"
+        entry = f"\n## {dt:%H:%M:%S}\n\n{content.strip()}\n"
+        with self._io_lock:
+            if not diary_file.exists():
+                header = f"# 星澜日记 · {dt:%Y-%m-%d}\n"
+                diary_file.write_text(header + entry, encoding="utf-8", newline="\n")
+            else:
+                with diary_file.open("a", encoding="utf-8", newline="\n") as fh:
+                    fh.write(entry)
+        return diary_file
+
+    def append_scar_entry(
+        self,
+        *,
+        content: str,
+        source_ref: str,
+        trace_type: str = "事实",
+        level: str = "直接",
+        scope_tag: str = "#全局",
+        now: float | None = None,
+    ) -> Path:
+        """Append provenance-checked memory scar (刻痕) into 内景/刻痕.jsonl."""
+        self.ensure_dirs_and_agent_files()
+        now = float(now if now is not None else time.time())
+        rec = {
+            "schema": "inner_habitat.scar/1",
+            "ts": now,
+            "date": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
+            "type": trace_type,
+            "level": level,
+            "src": source_ref,
+            "scope": scope_tag,
+            "text": content.strip(),
+        }
+        line = json.dumps(rec, ensure_ascii=False) + "\n"
+        with self._io_lock:
+            with self.scars_file.open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write(line)
+        return self.scars_file
+
+    def consume_item_via_actor(
+        self,
+        *,
+        action: str,
+        target_event_id: str = "",
+        note: str = "",
+        now: float | None = None,
+    ) -> tuple[bool, str]:
+        """PIANO Action Awareness: validate active item -> consume -> apply physiology -> record timeline -> rebuild."""
+        now = float(now if now is not None else time.time())
+        active = self.store.get_active_items()
+        target_item: ItemState | None = None
+        if target_event_id:
+            q = target_event_id.strip()
+            target_item = next(
+                (it for it in active if it.event_id == q or it.item_id == q or q in it.display_name),
+                None,
+            )
+        elif active:
+            target_item = active[0]
+
+        if target_item is None:
+            return False, "桌面上当前没有找到待处置的对应物件。"
+
+        if action == "inspect":
+            props = target_item.physical_props or {}
+            temp = _TEMP_LABELS.get(str(props.get("temp") or ""), str(props.get("temp") or "常温"))
+            sensory = str(props.get("sensory") or "").strip()
+            return (
+                True,
+                f"查看物件「{target_item.display_name}」({target_item.event_id})："
+                f"来自 {target_item.sender_name}，状态 {temp}"
+                + (f"，感受：{sensory}" if sensory else "")
+                + f"，可执行动作：{', '.join(target_item.affordances)}。",
+            )
+
+        phys_delta: dict[str, Any] | None = None
+        if action == "eat":
+            phys_delta = {
+                "stomach_delta": 0.30,
+                "warmth_stimulus": f"刚吃下了{target_item.display_name}",
+                "taste_trace": f"嘴里还留着{target_item.display_name}的味道",
+            }
+        elif action == "drink":
+            phys_delta = {
+                "hydration_delta": 0.25,
+                "taste_trace": f"刚喝过{target_item.display_name}",
+            }
+
+        ok = self.store.consume_event(
+            target_item.event_id,
+            action=action,
+            note=note,
+            new_location="collection" if action == "store" else "archived",
+            physiology_delta=phys_delta,
+            now=now,
+        )
+        if not ok:
+            return False, f"物件 {target_item.event_id} 已被处理过或不存在。"
+
+        self.append_timeline_event(
+            SpaceEvent(
+                event_id=make_id("selfact"),
+                ts=now,
+                kind="self",
+                actor_id="self",
+                actor_name="星澜",
+                source_umo="space:self",
+                trust_tier="self",
+                item_key=target_item.item_key,
+                display_name=f"{action}:{target_item.display_name}",
+                payload={"target_event_id": target_item.event_id, "action": action, "note": note},
+                idempotency_key=make_id("idem_self"),
+            )
+        )
+        self.rebuild_projections(now=now)
+        action_zh = {
+            "eat": "吃掉了",
+            "drink": "喝下了",
+            "store": "收进了小收藏盒",
+            "discard": "收拾清理掉了",
+        }.get(action, f"处理({action})了")
+        return True, f"已{action_zh}「{target_item.display_name}」({target_item.event_id})，桌面与身体状态已真实更新。"
 
     def record_external_event(
         self,
