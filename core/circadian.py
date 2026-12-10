@@ -305,7 +305,7 @@ async def run_dream_consolidation_cycle(
                 f"[{idx}] {str(item.get('summary') or '')}"
                 for idx, item in enumerate(snap.emotional_debt or [])
             ]
-            raw_excerpt = raw_diary_text[-4500:] if raw_diary_text else "（今日暂无零散日记正文）"
+            raw_excerpt = raw_diary_text[-12000:] if raw_diary_text else "（今日暂无零散日记正文）"
             prompt = (
                 f"时间：{dt:%Y-%m-%d %H:%M}\n"
                 f"待归档日记日期：{diary_target[0] if diary_target else today_key}\n"
@@ -322,7 +322,8 @@ async def run_dream_consolidation_cycle(
                     system_prompt=DREAM_SYSTEM_PROMPT,
                     fallback_provider_ids=health.fallback_ids or None,
                 )
-                parsed = json.loads(_strip_json(str(getattr(resp, "completion_text", "") or "")))
+                raw_out = str(getattr(resp, "completion_text", "") or "")
+                parsed = json.loads(_strip_json(raw_out))
                 if isinstance(parsed, dict):
                     dream_narrative = str(parsed.get("dream_narrative") or "").strip()
                     polished_diary = str(
@@ -338,8 +339,18 @@ async def run_dream_consolidation_cycle(
                         scar_candidates = [x for x in raw_scars if isinstance(x, dict)]
                     elif isinstance(parsed.get("scar_worthy"), dict) and parsed["scar_worthy"].get("should_write"):
                         scar_candidates = [parsed["scar_worthy"]]
+                    logger.info(
+                        f"[InnerHabitat] 做梦重评 LLM 完成 | provider={health.provider_id} "
+                        f"dream_chars={len(dream_narrative)} diary_chars={len(polished_diary)} "
+                        f"resolved_debt={len(resolved_indices)} scars={len(scar_candidates)}"
+                    )
             except Exception as exc:
                 logger.warning(f"[InnerHabitat] 做梦重评模型解析降级: {exc}")
+    else:
+        logger.warning(
+            f"[InnerHabitat] 做梦重评跳过模型调用，使用确定性恢复 | "
+            f"available={health.available} provider={health.provider_id!r}"
+        )
 
     if not dream_narrative:
         dream_narrative = (

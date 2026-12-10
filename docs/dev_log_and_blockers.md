@@ -233,5 +233,9 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - 扩充口语 L1 正则、`on_message` 提权至 `priority=10` 抢跑在 `attention_gate` 等待窗口前、L2 等待放宽至 `2.2s`、`kind="act"` 自动标为 `sensed` 不积压信箱。
 - `turn_seq` 移至 `on_agent_done` 分配，CAS 改按同 `umo` 单调。
 - `session_peer_context` 增加 `open_loops_json` 实现按 `(umo, actor_id)` 隔离；`Projector` 优先呈现当前会话递来物品。
-- 空闲唤醒阈值升至 3.5h 并加 3h 写日记冷却提示；夜间做梦循环新增**日终日记归档**（原始流水备份至 `生活/日记/.raw/YYYY-MM-DD.raw.md`，合成连贯散文写回 `生活/日记/YYYY-MM-DD.md`）并同步沉淀 `scar_candidates` 至 `刻痕.jsonl`。
+- 夜间做梦循环新增**日终日记归档**（原始流水备份至 `生活/日记/.raw/YYYY-MM-DD.raw.md`，合成连贯散文写回 `生活/日记/YYYY-MM-DD.md`）并同步沉淀 `scar_candidates` 至 `刻痕.jsonl`。
 - 全库纯单测（33 项）+ 集成测试（5 项）共 **38 / 38 全部通过**。
+- **实机联调与凌晨归档实证（2026-12-11 00:29–00:41）**：
+  - `GLANCE.md` `未处理来信` 从 5 条误滞留 `act` 清理归零；
+  - `LivingMemory` 于 `00:01–00:03` 首次在睡梦周期触发完整每日整理（`candidates=120, groups=5, merged=86, archived=86`）；
+  - `00:41:13` 触发 `v0.8.0` 做梦归档周期，`starryapi_glm/glm-5.3-flash` 生成 228 字梦境存入 `生活/做梦/2026-12-11.md`，将 `2026-12-10` 11.6KB 18 段流水账备份至 `生活/日记/.raw/2026-12-10.raw.md` 并重写为 401 字连贯日终散文（`<!-- ARCHIVED_DIARY -->`），同步向 `内景/刻痕.jsonl` 沉淀 2 条带源事实刻痕，CAS 提交 `v213`。
