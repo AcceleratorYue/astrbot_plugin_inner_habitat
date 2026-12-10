@@ -111,3 +111,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **版本校验**：`GET /api/v1/plugins` → `version="0.2.0"`, `activated=true`, `failed=false`, `ANY_FAILED=[]`；`cmp main.py` 与开发库完全一致。
 - **日志确认**（`astrbot.log:56525`）：
   `[InnerHabitat] v0.2.0 就绪 | data=D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_inner_habitat | space=D:\XingLan_Space | extractor=starryapi_minimax/MiniMax-M3.1-Flash (host_functional_provider)`
+
+### 3.3 M1 首笔实机群聊评估落盘（2026-12-10 11:11:15）
+- 群 `957302634` 对话在 `11:11:08` 发出回复后，异步评估任务于 `11:11:15`（耗时 ~6s、对主回复零延迟阻塞）自动完成提交：
+  - `astrbot.log:56585`：`[InnerHabitat] 评估提交成功 v1 | seq=2 mode=overt_appraisal cot_chars=0 concerns=1 ape=none neutral=False`
+  - `D:\XingLan_Space\内景\判断摘要.jsonl` 实写摘要：`concern="对一百刀被卖到一千二的离谱定价感到恼火"`, `direction="irritated"`, `persistence="fleeting"`, `anchor="一百刀敢卖一千二，抢钱呢。"`, `other_intent_tom="对方在追问突发状况，可能也被报价震惊"`，零数值打分、零裸 CoT 堆积。
+- **实机多群并发下的新观察（M1.1 优化项）**：
+  - 实测发现星澜同时活跃于多个 QQ 群，**自身内生情绪底色（`fast_tensions` / `slow_mood` / `open_loops` / `allostatic_drive`）应归属全局星澜本人**（实现跨场景情绪延续），但 **`other_intent_tom`、`stance_hint` 与 `last_expectation` 应按会话/对象（`umo` / `actor_id`）隔离**，避免 A 群的对话分寸提示串入 B 群下一轮对话（将在进入 M2 前作为 M1.1 小补丁收口）。
