@@ -208,6 +208,8 @@ body {
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn:hover:not(:disabled) {
@@ -364,6 +366,8 @@ body {
   background: var(--surface-2);
   border: 1px solid var(--border);
   margin-right: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tag.cot {
