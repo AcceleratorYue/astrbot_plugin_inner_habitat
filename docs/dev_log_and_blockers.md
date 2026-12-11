@@ -285,3 +285,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：新增 `core/crafting.py`（6 套基础配方 + 标签自由混搭）、`ingredient_box` 原料位置与原子扣减、`%囤原料` 与 `craft_item` 工具（支持 `render_image` + `share_in_reply`）、`/habitat craft` 指令、自主生活闲暇制作冲动，以及 WebUI「原料与合成工坊」子版块。
 - **验证**：纯单测（46 项）+ 集成测试（6 项）全部通过（52/52 OK）；Playwright 实机渲染「原料与合成工坊」零报错。
+
+---
+
+## 十六、v0.13.0 包 4：互动游戏角、Pillow 实时绘盘与明文规则存档（2026-12-11 19:25）
+
+- **核心交付**：新增 `core/game_corner.py`（五子棋/黑白棋/21点引擎 + Pillow 实时高对比度渲染）、`game_sessions` 账本与胜负反馈、空间明文 `生活/游戏角规则.md` 同步投影、`play_board_game` 工具、`%下棋 / %黑白棋 / %21点 / %游戏规则` 与 `/habitat game` 指令，以及 WebUI「游戏角与规则」子版块。
+- **验证**：全库纯单测（49 项）+ 集成测试（6 项）**55 / 55 全过**；Playwright 实机在「游戏角与规则」开局试玩五子棋 `H8` 并截图验收棋盘 PNG 渲染与规则查看，控制台 0 报错。

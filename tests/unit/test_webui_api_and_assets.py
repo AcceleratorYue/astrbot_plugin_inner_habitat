@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.12.0"
+        self._version = "0.13.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,7 +114,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.12.0")
+            self.assertEqual(ov["version"], "0.13.0")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
@@ -125,6 +125,12 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             self.assertEqual(len(hm["desk_items"]), 1)
             self.assertIn("wardrobe", hm)
             self.assertIn("recipes", hm)
+            self.assertIn("game_corner", hm)
+            ok_gp, _, data_gp = await self.api.execute_action(
+                {"action": "game_play", "game_action": "start_or_move", "game_type": "gomoku", "move": "H8"}
+            )
+            self.assertTrue(ok_gp)
+            self.assertTrue(Path(data_gp["image_path"]).is_file())
             ok_ing, _, _ = await self.api.execute_action(
                 {"action": "send_test_feed", "item_name": "一罐茶叶", "category": "ingredient", "servings": 3}
             )

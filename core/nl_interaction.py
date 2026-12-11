@@ -695,3 +695,28 @@ def handle_percent_command(
         return True, f"已把「{_sanitize_untrusted(arg, 24)}」放进星澜的小空间（{eid}）。"
 
     return None
+
+
+def parse_game_percent_command(raw_text: str) -> tuple[str, str, str] | None:
+    """
+    Parse explicit `%` game commands:
+    - `%游戏规则 [game]` -> ("rules", game, "")
+    - `%五子棋 [坐标|重开]` / `%下棋 [坐标|重开]` -> ("start_or_move", "gomoku", arg)
+    - `%黑白棋 [坐标|重开]` -> ("start_or_move", "reversi", arg)
+    - `%21点 [要牌|停牌|新局]` / `%牌桌 [arg]` -> ("start_or_move", "blackjack", arg)
+    """
+    txt = (raw_text or "").strip()
+    if not txt.startswith("%"):
+        return None
+    parts = txt.split(maxsplit=1)
+    cmd = parts[0].lower()
+    arg = parts[1].strip() if len(parts) > 1 else ""
+    if cmd in {"%游戏规则", "%规则"}:
+        return ("rules", arg, "")
+    if cmd in {"%五子棋", "%下棋"}:
+        return ("start_or_move", "gomoku", arg)
+    if cmd == "%黑白棋":
+        return ("start_or_move", "reversi", arg)
+    if cmd in {"%21点", "%牌桌", "%二十一点"}:
+        return ("start_or_move", "blackjack", arg)
+    return None

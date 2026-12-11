@@ -218,6 +218,11 @@ class Projector:
                 outfit_name=outfit_name,
                 now=now,
             )
+        if current_umo:
+            active_game = self.store.get_active_game_for_umo(current_umo)
+            if active_game is not None:
+                gt_zh = {"gomoku": "五子棋", "reversi": "黑白棋", "blackjack": "21点"}.get(active_game.game_type, active_game.game_type)
+                home_lines.append(f"· 眼前棋桌：正与对方下着{gt_zh}（可用 play_board_game 落子/查规则）")
 
         has_signal = bool(mood_line or open_loops_txt or body_line or p_stance or rhythm_line or home_lines)
         if not has_signal:

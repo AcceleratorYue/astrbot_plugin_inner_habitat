@@ -9,6 +9,7 @@ from typing import Any
 
 from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
 from .crafting import CraftRecipe, default_recipes, infer_ingredient_tags
+from .game_corner import GameSession
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
 from .models import (
     CommittedSnapshot,
@@ -237,6 +238,18 @@ class MemoryFieldStore:
                         last_fired_date TEXT NOT NULL DEFAULT '',
                         last_fired_at REAL NOT NULL DEFAULT 0.0,
                         created_at REAL NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS game_sessions (
+                        session_key TEXT PRIMARY KEY,
+                        umo TEXT NOT NULL,
+                        game_type TEXT NOT NULL,
+                        opponent_id TEXT NOT NULL,
+                        opponent_name TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        state_json TEXT NOT NULL,
+                        last_image_path TEXT NOT NULL DEFAULT '',
+                        updated_at REAL NOT NULL
                     );
                     """
             )
@@ -2017,3 +2030,118 @@ class MemoryFieldStore:
                 "allostatic_drive": str(aff["allostatic_drive"]) if aff else "",
                 **ev_stats,
             }
+
+    # ------------------------------------------------------------------
+    # Game Corner Sessions & Stats (v0.13.0)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _row_to_game_session(r: sqlite3.Row) -> GameSession:
+        try:
+            st = json.loads(r["state_json"] or "{}")
+        except Exception:
+            st = {}
+        return GameSession(
+            session_key=str(r["session_key"]),
+            umo=str(r["umo"]),
+            game_type=str(r["game_type"]),
+            opponent_id=str(r["opponent_id"]),
+            opponent_name=str(r["opponent_name"]),
+            status=str(r["status"]),
+            state=st if isinstance(st, dict) else {},
+            last_image_path=str(r["last_image_path"] or ""),
+            updated_at=float(r["updated_at"] or 0.0),
+        )
+
+    def get_game_session(self, umo: str, game_type: str) -> GameSession | None:
+        key = f"{umo}:{game_type}"
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute("SELECT * FROM game_sessions WHERE session_key = ?", (key,)).fetchone()
+            return self._row_to_game_session(row) if row is not None else None
+
+    def get_active_game_for_umo(self, umo: str) -> GameSession | None:
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT * FROM game_sessions WHERE umo = ? AND status = 'playing' ORDER BY updated_at DESC LIMIT 1",
+                (umo,),
+            ).fetchone()
+            return self._row_to_game_session(row) if row is not None else None
+
+    def list_game_sessions(self, limit: int = 20) -> list[GameSession]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                "SELECT * FROM game_sessions ORDER BY updated_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [self._row_to_game_session(r) for r in rows]
+
+    def save_game_session(self, sess: GameSession) -> None:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO game_sessions
+                    (session_key, umo, game_type, opponent_id, opponent_name, status, state_json, last_image_path, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        sess.session_key,
+                        sess.umo,
+                        sess.game_type,
+                        sess.opponent_id,
+                        sess.opponent_name,
+                        sess.status,
+                        json.dumps(sess.state, ensure_ascii=False),
+                        sess.last_image_path,
+                        sess.updated_at or time.time(),
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def delete_game_session(self, session_key: str) -> bool:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute("DELETE FROM game_sessions WHERE session_key = ?", (session_key,))
+                conn.execute("COMMIT;")
+                return cur.rowcount > 0
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def get_game_stats(self) -> dict[str, int]:
+        raw = self.get_runtime_meta("game_stats_json", "")
+        base = {"played": 0, "player_wins": 0, "bot_wins": 0, "draws": 0}
+        if not raw:
+            return base
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                for k in base:
+                    base[k] = int(data.get(k, 0) or 0)
+        except Exception:
+            pass
+        return base
+
+    def record_game_outcome(self, status: str) -> dict[str, int]:
+        st = self.get_game_stats()
+        if status in {"player_win", "bot_win", "draw"}:
+            st["played"] += 1
+            if status == "player_win":
+                st["player_wins"] += 1
+            elif status == "bot_win":
+                st["bot_wins"] += 1
+            else:
+                st["draws"] += 1
+            self.set_runtime_meta("game_stats_json", json.dumps(st))
+        return st

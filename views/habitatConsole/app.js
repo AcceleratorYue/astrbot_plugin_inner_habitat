@@ -453,6 +453,9 @@
     const ingredients = hm.ingredient_items || [];
     const recipes = hm.recipes || [];
     const craftedGallery = hm.crafted_gallery || [];
+    const gc = hm.game_corner || {};
+    const gameStats = gc.stats || {};
+    const gameSessions = gc.sessions || [];
     const rules = hm.supply_rules || [];
     const clutter = h.clutter_items || [];
 
@@ -845,6 +848,62 @@
           </div>
         </div>
       `;
+    } else if (sub === "game") {
+      const sessCards = gameSessions
+        .map(
+          (gs) => `
+          <div class="corner-card ${gs.status === "playing" ? "current" : ""}">
+            <div class="corner-head">
+              <strong>${esc(gs.game_type)} · ${esc(gs.opponent_name)}</strong>
+              <span class="tag ${gs.status === "playing" ? "cot" : ""}">${esc(gs.status)}</span>
+            </div>
+            ${
+              gs.board_thumb_data_url
+                ? `<img src="${gs.board_thumb_data_url}" alt="${esc(gs.game_type)}" style="width:100%;border-radius:8px;max-height:280px;object-fit:contain;background:#161a2c;" />`
+                : `<div class="provenance-chip">暂无渲染图片</div>`
+            }
+            <div class="stat-sub">${esc((gs.state || {}).last_note || "")} · ${esc(gs.age || "")}</div>
+            <div class="form-inline">
+              <button class="btn small" data-game-reset-umo="${esc(gs.umo)}" data-game-reset-type="${esc(gs.game_type)}" type="button">重开此局</button>
+              <button class="btn small" data-game-del="${esc(gs.session_key)}" type="button">清理记录</button>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+
+      bodyHtml = `
+        <div class="home-atmosphere-banner">
+          <div>
+            <h2 style="margin:0 0 4px 0;">互动游戏角 (Pillow 实时渲染棋牌桌)</h2>
+            <div class="stat-sub">累计对局=${esc(gameStats.played || 0)} ｜ 星澜胜=${esc(gameStats.bot_wins || 0)} ｜ 挑战者胜=${esc(gameStats.player_wins || 0)} ｜ 平局=${esc(gameStats.draws || 0)}</div>
+          </div>
+          <div class="form-inline">
+            <select id="gm-type">
+              <option value="gomoku">星海五子棋 (15×15)</option>
+              <option value="reversi">星海黑白棋 (8×8)</option>
+              <option value="blackjack">茶水角 21 点</option>
+            </select>
+            <input type="text" id="gm-move" placeholder="落子坐标/操作（如 H8 / D3 / 要牌 / 停牌）" style="min-width:210px;" />
+            <button class="btn small primary" id="btn-gm-play" type="button">开局 / 落子</button>
+            <button class="btn small" id="btn-gm-reset" type="button">重开</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span>实时对局观战与控制台试玩 (${gameSessions.length} 桌)</span><span class="tag">支持 QQ 快捷指令「%下棋」「%黑白棋」「%21点」「%游戏规则」</span></h2>
+          <div class="home-corners-grid">
+            ${sessCards || '<div class="stat-sub">目前还没开桌呢，选一款游戏点击「开局 / 落子」或者在群里发 `%五子棋` 试试看吧~</div>'}
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span>游戏角明文规则存档 (生活/游戏角规则.md)</span><span class="tag">群友与星澜可随时查询</span></h2>
+          <div class="scroll-pane">
+            <pre class="pre-box">${esc(gc.rules_md || "")}</pre>
+          </div>
+        </div>
+      `;
     } else {
       const scarsHtml = (sp.scars || [])
         .map((s) => `<div class="list-item"><span class="tag">${esc(s.scope || "#全局")}</span><span class="tag">${esc(s.level || "直接")}</span>${esc(s.text)}<div class="stat-sub">出处：${esc(s.src)} · ${esc(s.date || "")}</div></div>`)
@@ -864,6 +923,7 @@
           <button class="sub-tab-btn ${sub === "room" ? "active" : ""}" data-space-sub="room" type="button">小屋与桌面 (${esc((pg.items || {}).total ?? (sp.items || []).length)}+${pantry.length})</button>
           <button class="sub-tab-btn ${sub === "wardrobe" ? "active" : ""}" data-space-sub="wardrobe" type="button">衣柜与影像 (${outfits.length})</button>
           <button class="sub-tab-btn ${sub === "craft" ? "active" : ""}" data-space-sub="craft" type="button">原料与合成工坊 (${ingredients.length}/${recipes.length})</button>
+          <button class="sub-tab-btn ${sub === "game" ? "active" : ""}" data-space-sub="game" type="button">游戏角与规则 (${gameSessions.length})</button>
           <button class="sub-tab-btn ${sub === "supply" ? "active" : ""}" data-space-sub="supply" type="button">定时补给排班 (${rules.length})</button>
           <button class="sub-tab-btn ${sub === "journal" ? "active" : ""}" data-space-sub="journal" type="button">日记与梦境 (${esc((pg.diaries || {}).total ?? 0)}+${esc((pg.dreams || {}).total ?? 0)})</button>
           <button class="sub-tab-btn ${sub === "scars" ? "active" : ""}" data-space-sub="scars" type="button">带源刻痕 (${esc((pg.scars || {}).total ?? 0)})</button>
@@ -991,6 +1051,34 @@
         output_servings: Number($("rec-serv")?.value || 2),
       })
     );
+    $("btn-gm-play")?.addEventListener("click", () =>
+      runAction({
+        action: "game_play",
+        game_action: "start_or_move",
+        game_type: $("gm-type")?.value || "gomoku",
+        move: ($("gm-move")?.value || "").trim(),
+      })
+    );
+    $("btn-gm-reset")?.addEventListener("click", () =>
+      runAction({
+        action: "game_play",
+        game_action: "restart",
+        game_type: $("gm-type")?.value || "gomoku",
+      })
+    );
+    panel.querySelectorAll("[data-game-reset-umo]").forEach((b) => {
+      b.addEventListener("click", () =>
+        runAction({
+          action: "game_play",
+          game_action: "restart",
+          umo: b.getAttribute("data-game-reset-umo"),
+          game_type: b.getAttribute("data-game-reset-type") || "gomoku",
+        })
+      );
+    });
+    panel.querySelectorAll("[data-game-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "game_delete", session_key: b.getAttribute("data-game-del") }));
+    });
     $("btn-pantry-add")?.addEventListener("click", () =>
       runAction({
         action: "send_test_feed",

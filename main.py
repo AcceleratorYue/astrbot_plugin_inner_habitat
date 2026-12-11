@@ -39,6 +39,7 @@ from .core.nl_interaction import (
     handle_mail_item_json,
     handle_percent_command,
     l1_prescreen,
+    parse_game_percent_command,
     record_parsed_interaction,
     verify_nl_spatial_action,
 )
@@ -52,7 +53,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -683,6 +684,26 @@ class InnerHabitatPlugin(Star):
                 return
 
             if clean_text.startswith("%"):
+                g_cmd = parse_game_percent_command(clean_text)
+                if g_cmd is not None and self._tools_svc is not None:
+                    g_act, g_type, g_arg = g_cmd
+                    ok_g, msg_g, img_g = self._tools_svc.play_board_game(
+                        action=g_act,
+                        game_type=g_type,
+                        move=g_arg,
+                        umo=identity.source_umo,
+                        actor_id=identity.actor_id,
+                        actor_name=identity.actor_name,
+                        event=None,
+                    )
+                    if img_g and Path(img_g).is_file():
+                        from astrbot.api.message_components import Plain
+                        await event.send(event.chain_result([MsgImage.fromFileSystem(img_g), Plain(msg_g)]))
+                    else:
+                        await event.send(event.plain_result(msg_g))
+                    event.stop_event()
+                    return
+
                 res = handle_percent_command(
                     clean_text,
                     identity=identity,
@@ -1285,6 +1306,35 @@ class InnerHabitatPlugin(Star):
             return msg
         return f"不支持的合成动作 `{action}`；可选：list_recipes / check_ingredients / craft。"
 
+    @filter.llm_tool(name="play_board_game")
+    async def tool_play_board_game(
+        self,
+        event: AstrMessageEvent,
+        action: str,
+        game_type: str = "gomoku",
+        move: str = "",
+    ) -> str:
+        """在星澜游戏角和对方一起玩视觉棋牌游戏（五子棋、黑白棋、21点），或查询游戏规则。每次开局或落子都会实时生成棋盘/牌桌画面并随本轮回复自动发给对方。
+
+        Args:
+            action(string): 要执行的动作，必须是 start_or_move、start、move、restart、status、rules 之一
+            game_type(string): 游戏类型，必须是 gomoku（五子棋）、reversi（黑白棋）、blackjack（21点）之一
+            move(string): 落子坐标或操作（五子棋/黑白棋填如 H8 / D3；21点填 要牌/hit 或 停牌/stand）
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        ident = extract_platform_identity(event)
+        _, msg, _ = self._tools_svc.play_board_game(
+            action=action,
+            game_type=game_type,
+            move=move,
+            umo=ident.source_umo or "space:chat",
+            actor_id=ident.actor_id,
+            actor_name=ident.actor_name,
+            event=event,
+        )
+        return msg
+
     @filter.llm_tool(name="space_write_trace")
     async def tool_space_write_trace(
         self,
@@ -1649,6 +1699,31 @@ class InnerHabitatPlugin(Star):
                 yield event.plain_result(msg)
             return
         yield event.plain_result(self._tools_svc.craft_list_or_check(action="list_recipes"))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("game")
+    async def cmd_game(self, event: AstrMessageEvent, game_type: str = "rules", move: str = ""):
+        """[Admin] 游玩/测试游戏角与查看明文规则：/habitat game rules | gomoku [H8] | reversi [D3] | blackjack [要牌/停牌]"""
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        gt = (game_type or "rules").strip().lower()
+        ident = extract_platform_identity(event)
+        if gt in {"rules", "规则"}:
+            yield event.plain_result(self._tools_svc.play_board_game(action="rules", game_type=move)[1])
+            return
+        ok, msg, img_p = self._tools_svc.play_board_game(
+            action="start_or_move",
+            game_type=gt,
+            move=move,
+            umo=ident.source_umo or "space:admin",
+            actor_id=ident.actor_id,
+            actor_name=ident.actor_name,
+        )
+        if img_p and Path(img_p).is_file():
+            from astrbot.api.message_components import Plain
+            yield event.chain_result([MsgImage.fromFileSystem(img_p), Plain(msg)])
+        else:
+            yield event.plain_result(msg)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("supply")

@@ -8,9 +8,10 @@ from typing import Any
 
 try:
     from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
+    from ..core.game_corner import GameCornerEngine, get_rules_text
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.memory_field import MemoryFieldStore
-    from ..core.models import make_id
+    from ..core.models import SpaceEvent, make_id
     from ..core.space_gm import SpaceGM, _sanitize_untrusted
     from ..core.wardrobe import (
         WARDROBE_BASE_PERSONA_NAME,
@@ -19,9 +20,10 @@ try:
     )
 except ImportError:  # pragma: no cover - direct package-root import fallback
     from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
+    from core.game_corner import GameCornerEngine, get_rules_text  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.memory_field import MemoryFieldStore  # type: ignore[no-redef]
-    from core.models import make_id  # type: ignore[no-redef]
+    from core.models import SpaceEvent, make_id  # type: ignore[no-redef]
     from core.space_gm import SpaceGM, _sanitize_untrusted  # type: ignore[no-redef]
     from core.wardrobe import (  # type: ignore[no-redef]
         WARDROBE_BASE_PERSONA_NAME,
@@ -586,3 +588,106 @@ class SpaceToolsService:
             f"亲手做好了「{chosen_recipe.output_item_name}」（×{chosen_recipe.output_servings}份 → {chosen_recipe.output_location}，id={eid}），消耗原料：{used_desc}{img_note}。",
             {"event_id": eid, "recipe_id": chosen_recipe.recipe_id, "craft_image_path": img_path},
         )
+
+    def play_board_game(
+        self,
+        *,
+        action: str,
+        game_type: str = "gomoku",
+        move: str = "",
+        umo: str = "space:local",
+        actor_id: str = "10001",
+        actor_name: str = "朋友",
+        event: Any | None = None,
+    ) -> tuple[bool, str, str]:
+        """Execute a board/card game action, render Pillow PNG, and optionally attach it to event."""
+        act = (action or "start_or_move").strip().lower()
+        gt_raw = (game_type or "gomoku").strip().lower()
+        gt = (
+            "reversi"
+            if gt_raw in {"reversi", "othello", "黑白棋"}
+            else ("blackjack" if gt_raw in {"blackjack", "21点", "二十一点", "牌桌"} else "gomoku")
+        )
+        if act == "rules":
+            return True, get_rules_text(gt_raw if game_type else ""), ""
+
+        render_dir = self.store.db_path.parent / "game_renders"
+        existing = self.store.get_game_session(umo, gt)
+
+        mv = (move or "").strip()
+        if act in {"restart", "new"} or mv in {"重开", "新局", "重新开始", "new", "restart"}:
+            sess, msg = GameCornerEngine.start_game(
+                umo=umo,
+                game_type=gt,
+                opponent_id=actor_id,
+                opponent_name=_sanitize_untrusted(actor_name, 20) or "朋友",
+                render_dir=render_dir,
+            )
+            self.store.save_game_session(sess)
+            self._attach_game_img(event, sess.last_image_path)
+            return True, msg, sess.last_image_path
+
+        if act == "status":
+            if existing is None:
+                return False, f"当前会话还没有开启的 {gt} 对局，先发送开局吧~", ""
+            self._attach_game_img(event, existing.last_image_path)
+            return True, f"当前 {gt} 状态：{existing.status}｜{existing.state.get('last_note', '')}", existing.last_image_path
+
+        if existing is None or existing.status != "playing":
+            sess, start_msg = GameCornerEngine.start_game(
+                umo=umo,
+                game_type=gt,
+                opponent_id=actor_id,
+                opponent_name=_sanitize_untrusted(actor_name, 20) or "朋友",
+                render_dir=render_dir,
+            )
+            if not mv or act == "start":
+                self.store.save_game_session(sess)
+                self._attach_game_img(event, sess.last_image_path)
+                return True, start_msg, sess.last_image_path
+            existing = sess
+
+        if not mv:
+            self._attach_game_img(event, existing.last_image_path)
+            return True, f"对局正在进行中：{existing.state.get('last_note', '')}", existing.last_image_path
+
+        ok_mv, msg_mv, updated = GameCornerEngine.apply_move(existing, move=mv, render_dir=render_dir)
+        self.store.save_game_session(updated)
+        self._attach_game_img(event, updated.last_image_path)
+
+        if ok_mv and updated.status in {"player_win", "bot_win", "draw"}:
+            stats = self.store.record_game_outcome(updated.status)
+            gt_zh = {"gomoku": "五子棋", "reversi": "黑白棋", "blackjack": "21点"}.get(gt, gt)
+            self.space_gm.append_timeline_event(
+                SpaceEvent(
+                    event_id=make_id("game"),
+                    ts=time.time(),
+                    kind="self",
+                    actor_id=actor_id or "guest",
+                    actor_name=actor_name or "朋友",
+                    source_umo=umo,
+                    trust_tier="member",
+                    item_key=f"game_{gt}",
+                    display_name=f"{gt_zh}({updated.status})",
+                    payload={"raw_text": msg_mv, "stats": stats},
+                    idempotency_key=make_id("idem_game"),
+                )
+            )
+            if updated.status == "player_win":
+                self.store.upsert_peer_context(
+                    umo=umo,
+                    actor_id=actor_id,
+                    other_intent_tom=f"刚刚在{gt_zh}赢了自己一局",
+                    stance_hint="不服气想赢回来，带点傲娇胜负欲",
+                    last_expectation="",
+                    open_loops=[{"summary": f"刚在{gt_zh}输给{actor_name or '对方'}，下回有机会再讨教一盘"}],
+                )
+        return ok_mv, msg_mv, updated.last_image_path
+
+    @staticmethod
+    def _attach_game_img(event: Any | None, img_path: str) -> None:
+        if event is not None and img_path and callable(getattr(event, "get_extra", None)):
+            pending = list(event.get_extra("_habitat_pending_images", []) or [])
+            if img_path not in pending:
+                pending.append(img_path)
+            event.set_extra("_habitat_pending_images", pending)

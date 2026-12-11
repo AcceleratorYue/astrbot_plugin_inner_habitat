@@ -21,6 +21,7 @@ except Exception:  # pragma: no cover - bare offline test fallback
 try:
     from ..core.config_utils import cfg_bool, cfg_get
     from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
+    from ..core.game_corner import GAME_RULES_MARKDOWN
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
@@ -29,6 +30,7 @@ try:
 except ImportError:  # pragma: no cover
     from core.config_utils import cfg_bool, cfg_get  # type: ignore[no-redef]
     from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
+    from core.game_corner import GAME_RULES_MARKDOWN  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
@@ -1021,6 +1023,29 @@ class HabitatWebApi:
             ok = self.plugin._store.delete_craft_recipe(rid)
             return ok, "已删除自定义配方。" if ok else "内置基础配方不可删除或未找到。", {}
 
+        if action == "game_play":
+            tools = getattr(self.plugin, "_tools_svc", None)
+            if tools is None:
+                return False, "工具服务未初始化", {}
+            act = str(payload.get("game_action") or "start_or_move").strip()
+            gt = str(payload.get("game_type") or "gomoku").strip()
+            mv = str(payload.get("move") or "").strip()
+            umo = str(payload.get("umo") or "webui:game_corner").strip()
+            ok, msg, img_p = tools.play_board_game(
+                action=act,
+                game_type=gt,
+                move=mv,
+                umo=umo,
+                actor_id="webui_player",
+                actor_name="控制台玩家",
+            )
+            return ok, msg, {"image_path": img_p}
+
+        if action == "game_delete":
+            skey = str(payload.get("session_key") or "").strip()
+            ok = self.plugin._store.delete_game_session(skey)
+            return ok, "已清理该局棋牌存档。" if ok else "未找到该对局存档。", {}
+
         return False, f"未知操作：{action}", {}
 
     def build_home_payload(self) -> dict[str, Any]:
@@ -1117,6 +1142,31 @@ class HabitatWebApi:
                             pass
                 crafted_gallery.append(entry)
 
+        game_sessions_out: list[dict[str, Any]] = []
+        for gs in store.list_game_sessions(limit=10):
+            gd = gs.to_dict()
+            gd["age"] = _age_label(gs.updated_at, now)
+            gp = Path(gs.last_image_path) if gs.last_image_path else None
+            if gp is not None and gp.is_file() and gp.stat().st_size <= 8 * 1024 * 1024:
+                try:
+                    import base64, io
+                    from PIL import Image as _PilImg
+
+                    with _PilImg.open(gp) as im:
+                        im.thumbnail((420, 420))
+                        buf = io.BytesIO()
+                        im.save(buf, format="PNG")
+                        gd["board_thumb_data_url"] = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                except Exception:
+                    pass
+            game_sessions_out.append(gd)
+
+        rules_md = (
+            self.plugin._space_gm.game_rules_file.read_text(encoding="utf-8")
+            if self.plugin._space_gm.game_rules_file.is_file()
+            else GAME_RULES_MARKDOWN
+        )
+
         return {
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "home": home.to_dict(),
@@ -1141,6 +1191,11 @@ class HabitatWebApi:
             ],
             "recipes": recipes_out,
             "crafted_gallery": crafted_gallery[:8],
+            "game_corner": {
+                "stats": store.get_game_stats(),
+                "sessions": game_sessions_out,
+                "rules_md": rules_md,
+            },
             "desk_items": [
                 {**it.to_json_dict(), "age": _age_label(it.received_at, now), "is_liquid": _is_liquid_text(it.display_name)}
                 for it in desk_items

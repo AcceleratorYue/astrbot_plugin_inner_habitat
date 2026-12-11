@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .affect_engine import AffectEngine
+from .game_corner import GAME_RULES_MARKDOWN
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
 from .memory_field import MemoryFieldStore
 from .models import ItemState, SpaceEvent, make_id
@@ -107,6 +108,7 @@ class SpaceGM:
         self.glance_file = self.root / "GLANCE.md"
         self.desk_file = self.life_dir / "桌面.md"
         self.home_file = self.life_dir / "房间总览.md"
+        self.game_rules_file = self.life_dir / "游戏角规则.md"
         self.physiology_file = self.life_dir / "身体与节律.json"
 
         self.skills_dir = self.root / "skills"
@@ -526,6 +528,7 @@ class SpaceGM:
                 elif cid != "tea_corner":
                     home_lines.append("- （暂未摆放固定纪念摆件）")
             _atomic_write_text(self.home_file, "\n".join(home_lines) + "\n")
+            _atomic_write_text(self.game_rules_file, GAME_RULES_MARKDOWN.strip() + "\n")
 
             # 5. 内景/人.json
             _atomic_write_text(
@@ -619,7 +622,7 @@ class SpaceGM:
             f"- 桌面物件（{len(active_items)}）：{item_preview} ｜ 茶水角储备：{pantry_preview} ｜ 角落摆件（{placed_cnt}）",
             f"- 未处理来信（{unseen_mail_cnt}）→ `生活/信箱/`",
             f"- 客观身体体感：{cue_preview} → `生活/身体与节律.json`",
-            f"- 念头池（{thoughts_cnt}）→ `内景/念头池.md`｜刻痕→ `内景/刻痕.jsonl`",
+            f"- 念头池（{thoughts_cnt}）→ `内景/念头池.md`｜刻痕→ `内景/刻痕.jsonl`｜游戏规则→ `生活/游戏角规则.md`",
             f"- 自有创作：日记 {diary_cnt} 篇（`生活/日记/`）｜自写技能 {skill_cnt} 个（`skills/`）",
         ]
         text = "\n".join(lines).strip() + "\n"
