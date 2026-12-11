@@ -598,6 +598,7 @@ class SpaceToolsService:
         mode: str = "",
         difficulty: str = "",
         bj_mode: str = "",
+        bot_override_coord: str = "",
         player2_id: str = "",
         player2_name: str = "",
         umo: str = "space:local",
@@ -632,19 +633,40 @@ class SpaceToolsService:
         lobby_only = False
         force_restart = act in {"restart", "new"} or mv_low in {"重开", "新局", "重新开始", "new", "restart"}
 
-        if mv_low in {"普通", "normal"}:
-            eff_diff, force_restart, mv = "normal", True, ""
+        if mv_low in {"星澜", "vs_xinglan"}:
+            eff_mode, force_restart, mv = "vs_xinglan", True, ""
+        elif mv_low.startswith("脚本"):
+            eff_mode, force_restart = "vs_bot", True
+            sub_d = mv_low.replace("脚本", "").strip()
+            if sub_d in {"普通", "normal"}:
+                eff_diff = "normal"
+            elif sub_d in {"大师", "master"}:
+                eff_diff = "master"
+            elif sub_d in {"进阶", "hard"}:
+                eff_diff = "hard"
+            mv = ""
+        elif mv_low in {"普通", "normal"}:
+            eff_mode, eff_diff, force_restart, mv = "vs_bot", "normal", True, ""
         elif mv_low in {"进阶", "hard"}:
-            eff_diff, force_restart, mv = "hard", True, ""
+            eff_mode, eff_diff, force_restart, mv = "vs_bot", "hard", True, ""
         elif mv_low in {"大师", "master"}:
-            eff_diff, force_restart, mv = "master", True, ""
-        elif mv_low in {"摆擂", "pvp", "对战"}:
+            eff_mode, eff_diff, force_restart, mv = "vs_bot", "master", True, ""
+        elif mv_low in {"摆擂", "pvp", "对战", "群友"}:
             eff_mode, force_restart, mv = "pvp", True, ""
-        elif mv_low in {"多人", "multi"} and gt == "blackjack":
-            eff_bj, lobby_only, force_restart, mv = "xinglan_dealer", True, True, ""
-        elif mv_low in {"抽庄", "gm", "gm抽庄"} and gt == "blackjack":
-            eff_bj, lobby_only, force_restart, mv = "gm_player_dealer", True, True, ""
-        elif eff_mode == "pvp" and act in {"start", "start_or_move"} and not mv and (existing is None or existing.status != "waiting_p2"):
+        elif mv_low in {"1v1", "单挑", "solo"} and gt == "blackjack":
+            eff_bj, lobby_only, force_restart, mv = "solo_1v1", False, True, ""
+        elif mv_low in {"多人", "multi", "星澜坐庄"} and gt == "blackjack":
+            eff_bj, lobby_only, force_restart, mv = "multi_xinglan_dealer", True, True, ""
+        elif mv_low in {"抽庄", "gm", "gm抽庄", "星澜发牌"} and gt == "blackjack":
+            eff_bj, lobby_only, force_restart, mv = "multi_gm_player_dealer", True, True, ""
+        elif act == "start":
+            if eff_mode == "pvp" and existing is not None and existing.status == "waiting_p2":
+                force_restart = False
+            elif gt == "blackjack" and eff_bj and existing is not None and existing.status == "lobby":
+                force_restart = False
+            else:
+                force_restart = True
+        elif eff_mode == "pvp" and act == "start_or_move" and not mv and (existing is None or existing.status != "waiting_p2"):
             force_restart = True
 
         if act == "hint" or mv_low in {"提示", "求助", "hint"}:
@@ -654,6 +676,9 @@ class SpaceToolsService:
             hint_msg = GameCornerEngine.get_hint(existing, mood_summary=mood_txt, slow_dirs=slow_dirs)
             return True, hint_msg, existing.last_image_path
 
+        default_mode = eff_mode or "vs_xinglan"
+        default_bj = eff_bj or "solo_1v1"
+
         if force_restart:
             sess, msg = GameCornerEngine.start_game(
                 umo=umo,
@@ -661,9 +686,9 @@ class SpaceToolsService:
                 opponent_id=actor_id,
                 opponent_name=_sanitize_untrusted(actor_name, 20) or "朋友",
                 render_dir=render_dir,
-                mode=eff_mode or "pve",
+                mode=default_mode,
                 difficulty=eff_diff,
-                bj_mode=eff_bj or "xinglan_dealer",
+                bj_mode=default_bj,
                 player2_id=player2_id,
                 player2_name=_sanitize_untrusted(player2_name, 20),
                 lobby_only=lobby_only,
@@ -685,9 +710,9 @@ class SpaceToolsService:
                 opponent_id=actor_id,
                 opponent_name=_sanitize_untrusted(actor_name, 20) or "朋友",
                 render_dir=render_dir,
-                mode=eff_mode or "pve",
+                mode=default_mode,
                 difficulty=eff_diff,
-                bj_mode=eff_bj or "xinglan_dealer",
+                bj_mode=default_bj,
                 player2_id=player2_id,
                 player2_name=_sanitize_untrusted(player2_name, 20),
                 lobby_only=lobby_only,
@@ -709,6 +734,7 @@ class SpaceToolsService:
             actor_name=_sanitize_untrusted(actor_name, 20) or "朋友",
             render_dir=render_dir,
             mood_summary=mood_txt,
+            bot_override_coord=bot_override_coord,
         )
         self.store.save_game_session(updated)
         self._attach_game_img(event, updated.last_image_path)

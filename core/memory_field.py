@@ -1282,6 +1282,22 @@ class MemoryFieldStore:
         self.save_wardrobe_state(w)
         return w
 
+    def delete_wardrobe_photo(self, path_or_index: str) -> bool:
+        w = self.get_wardrobe_state()
+        key = (path_or_index or "").strip()
+        if not key:
+            return False
+        kept = [ph for ph in w.recent_photos if str(ph.get("path") or "") != key]
+        if len(kept) == len(w.recent_photos) and key.isdigit():
+            idx = int(key)
+            if 0 <= idx < len(w.recent_photos):
+                kept = [ph for i, ph in enumerate(w.recent_photos) if i != idx]
+        if len(kept) == len(w.recent_photos):
+            return False
+        w.recent_photos = kept
+        self.save_wardrobe_state(w)
+        return True
+
     # ------------------------------------------------------------------
     # Supply Schedules CRUD (v0.10.0)
     # ------------------------------------------------------------------

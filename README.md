@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.13.1-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.13.2-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-52%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-54%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 </div>
@@ -140,7 +140,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 52 项）
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 54 项）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

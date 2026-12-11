@@ -11,8 +11,14 @@ if str(PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(PLUGIN_ROOT))
 
 from core.autonomous_loop import build_autonomous_prompt, detect_endogenous_impulses  # noqa: E402
-from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # noqa: E402
+from core.crafting import (  # noqa: E402
+    INGREDIENT_CATALOG_GUIDE,
+    CraftingEngine,
+    CraftRecipe,
+    infer_ingredient_tags,
+)
 from core.memory_field import MemoryFieldStore  # noqa: E402
+from core.models import SupplyRule  # noqa: E402
 from core.nl_interaction import (  # noqa: E402
     InteractionRateLimiter,
     PlatformIdentity,
@@ -20,6 +26,7 @@ from core.nl_interaction import (  # noqa: E402
 )
 from core.projector import Projector  # noqa: E402
 from core.space_gm import SpaceGM  # noqa: E402
+from core.supply_scheduler import SupplyScheduler  # noqa: E402
 from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 
@@ -159,6 +166,33 @@ class TestV12Crafting(unittest.TestCase):
         self.assertTrue(ok_out, msg_out)
         w = self.store.get_wardrobe_state()
         self.assertTrue(any(o.outfit_id == "craft_shell_ribbon_hairwear" for o in w.outfits))
+
+    def test_04_ingredient_catalog_and_scheduled_ingredient_supply(self) -> None:
+        self.assertGreaterEqual(len(INGREDIENT_CATALOG_GUIDE), 10)
+        rule = SupplyRule(
+            rule_id="sup_ing_tea",
+            title="每日下午茶原料",
+            trigger_type="daily_time",
+            trigger_value="15:00",
+            kind="feed",
+            item_key="sup_tea",
+            display_name="一罐红茶",
+            servings=5,
+            storable=True,
+            location="ingredient_box",
+            max_stock=8,
+            sender_name="空间补给站",
+        )
+        self.store.create_supply_rule(rule)
+        sched = SupplyScheduler(self.store, self.gm)
+        ok, msg = sched.fire_rule(rule, force=True)
+        self.assertTrue(ok, msg)
+        self.assertIn("ingredient_box", msg)
+        ings = self.store.get_ingredient_items()
+        self.assertEqual(len(ings), 1)
+        self.assertEqual(ings[0].display_name, "一罐红茶")
+        self.assertEqual(ings[0].servings_remaining, 5)
+        self.assertIn("tea", (ings[0].physical_props or {}).get("tags", []))
 
 
 if __name__ == "__main__":

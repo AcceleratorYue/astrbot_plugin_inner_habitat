@@ -25,7 +25,12 @@ try:
         list_host_chat_provider_ids,
         resolve_game_provider,
     )
-    from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
+    from ..core.crafting import (
+        INGREDIENT_CATALOG_GUIDE,
+        CraftingEngine,
+        CraftRecipe,
+        infer_ingredient_tags,
+    )
     from ..core.game_corner import GAME_RULES_MARKDOWN
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.models import SpaceEvent, SupplyRule, make_id
@@ -39,7 +44,12 @@ except ImportError:  # pragma: no cover
         list_host_chat_provider_ids,
         resolve_game_provider,
     )
-    from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
+    from core.crafting import (  # type: ignore[no-redef]
+        INGREDIENT_CATALOG_GUIDE,
+        CraftingEngine,
+        CraftRecipe,
+        infer_ingredient_tags,
+    )
     from core.game_corner import GAME_RULES_MARKDOWN  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
@@ -227,6 +237,7 @@ class HabitatWebApi:
             ("space", self.get_space, ["GET"], "InnerHabitat 生活空间、桌面物件、日记与刻痕"),
             ("evaluations", self.get_evaluations, ["GET"], "InnerHabitat 双轨评估摘要、CAS审计与会话隔离"),
             ("relations", self.get_relations, ["GET"], "InnerHabitat 客观人物关系物证"),
+            ("media", self.get_media, ["GET"], "InnerHabitat 安全受控图片原图预览"),
             ("action", self.post_action, ["POST"], "InnerHabitat 控制台操作与开关"),
         )
         for path, handler, methods, desc in routes:
@@ -763,7 +774,23 @@ class HabitatWebApi:
                 outfit_name=str(payload.get("outfit_name") or ""),
                 caller_type="system",
             )
+            if ok and paths:
+                self.plugin._store.record_wardrobe_photo(
+                    {
+                        "path": paths[0],
+                        "outfit_name": self.plugin._store.get_wardrobe_state().current_outfit().name,
+                        "corner": self.plugin._store.get_home_state().current_corner,
+                        "weather": self.plugin._store.get_home_state().weather,
+                        "prompt_summary": str(payload.get("extra_prompt") or "") or "控制台居家留影",
+                        "ts": time.time(),
+                    }
+                )
             return ok, msg, {"paths": paths}
+
+        if action == "wardrobe_photo_delete":
+            key = str(payload.get("path") or payload.get("index") or "").strip()
+            ok = self.plugin._store.delete_wardrobe_photo(key)
+            return ok, "已从留影相册移除。" if ok else "未找到该留影记录。", {}
 
         if action == "move_corner":
             corner = str(payload.get("corner") or "windowsill").strip().lower()
@@ -824,6 +851,9 @@ class HabitatWebApi:
             servings = max(1, min(30, int(payload.get("servings") or 1)))
             storable = bool(payload.get("storable", servings > 1))
             location = str(payload.get("location") or ("pantry" if storable else "desk"))
+            if location == "ingredient_box":
+                storable = True
+                kind = "feed"
             max_stock = max(1, min(30, int(payload.get("max_stock") or max(4, servings))))
             rule = SupplyRule(
                 rule_id=make_id("sup"),
@@ -835,7 +865,7 @@ class HabitatWebApi:
                 display_name=display_name,
                 servings=servings,
                 storable=storable,
-                location=location if location in {"desk", "pantry"} else "desk",
+                location=location if location in {"desk", "pantry", "ingredient_box"} else "desk",
                 max_stock=max_stock,
                 sender_name=_sanitize_untrusted(str(payload.get("sender_name") or "空间小补给"), 20),
                 note=_sanitize_untrusted(str(payload.get("note") or ""), 60),
@@ -1242,6 +1272,7 @@ class HabitatWebApi:
                 for it in ingredient_items
             ],
             "recipes": recipes_out,
+            "ingredient_catalog": INGREDIENT_CATALOG_GUIDE,
             "crafted_gallery": crafted_gallery[:8],
             "game_corner": {
                 "stats": store.get_game_stats(),
@@ -1314,6 +1345,46 @@ class HabitatWebApi:
             page_size=_q_int(q, "page_size", 12, 1, 100),
         )
         return astrbot_web.json_response({"status": "ok", "data": data})
+
+    async def get_media(self):
+        """Serve full-resolution data URL strictly for plugin-owned or image_generation output images."""
+        import base64
+        import mimetypes
+
+        self.plugin._ensure_ready()
+        raw_p = _q_str(astrbot_web.request.query, "path", "")
+        if not raw_p:
+            return astrbot_web.error_response("缺少 path 参数", status_code=400)
+        try:
+            target = Path(raw_p).resolve()
+        except Exception:
+            return astrbot_web.error_response("非法路径", status_code=400)
+        if not target.is_file() or target.stat().st_size > 12 * 1024 * 1024:
+            return astrbot_web.error_response("文件不存在或过大", status_code=404)
+
+        allowed_roots: list[Path] = []
+        store = self.plugin._store
+        if store is not None:
+            allowed_roots.append(store.db_path.parent.resolve())
+            allowed_roots.append((store.db_path.parent.parent / "astrbot_plugin_image_generation").resolve())
+        if self.plugin._space_gm is not None:
+            allowed_roots.append(self.plugin._space_gm.root.resolve())
+        recorded_paths = {
+            str(ph.get("path") or "") for ph in store.get_wardrobe_state().recent_photos
+        } if store is not None else set()
+
+        is_allowed = (str(target) in recorded_paths or raw_p in recorded_paths) or any(
+            target.is_relative_to(r) for r in allowed_roots
+        )
+        if not is_allowed or target.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
+            return astrbot_web.error_response("拒绝访问非空间媒体文件", status_code=403)
+
+        mime, _ = mimetypes.guess_type(str(target))
+        mime = mime or "image/png"
+        b64 = base64.b64encode(target.read_bytes()).decode("ascii")
+        return astrbot_web.json_response(
+            {"status": "ok", "data": {"data_url": f"data:{mime};base64,{b64}", "name": target.name}}
+        )
 
     async def post_action(self):
         payload = await astrbot_web.request.json(default={})

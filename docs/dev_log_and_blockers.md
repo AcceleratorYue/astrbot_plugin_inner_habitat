@@ -299,3 +299,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：五子棋升级为 **PVP 擂台（星澜裁判+提示）+ PVE 三档难度（普通/进阶/大师 Alpha-Beta）**；21 点升级为 **多人星澜坐庄 + 荷官 GM 抽群友坐庄 + 公平护栏小互动**；新增 **独立于评估模型的 `game_provider_id` / `game_use_light_model`**，在对话游戏回合自动通过 `selected_provider` 切至轻量模型降本，并在 WebUI「游戏角与规则」支持手动选型与难度切换。
 - **验证**：全库纯单测（52 项）+ 集成测试（6 项）**58 / 58 全过**；实机热重载至 `0.13.1` 并在 Playwright 控制台验证独立游戏模型选择器（自动识别宿主 `starryapi_gemini/gemini-3.5-flash-lite`）与五子棋大师档 / 21点抽庄功能正常，0 JS 报错。
+
+---
+
+## 十八、v0.13.2 游戏模式拆分、原料清单对照与居家相册放大预览修复（2026-12-11 20:20）
+
+- **核心交付**：五子棋精确拆分 `vs_xinglan` / `vs_bot(normal|hard|master)` / `pvp`，黑白棋拆分 `vs_xinglan` / `pvp`，21点拆分 `solo_1v1` / `multi_xinglan_dealer` / `multi_gm_player_dealer`；工坊补充 10 类原料对照表与一键填入胶囊；定时补给支持 `ingredient_box`；修复单卡网格过宽与 `object-fit:cover` 裁切问题，新增 `GET /media` 原图 Lightbox 弹窗放大查看与相册移出功能，同时对游戏模式选择器、定时补给表单与相册按钮排布做了易用性打磨。
+- **验证**：全库纯单测（54 项）+ 集成测试（6 项）**60 / 60 全过**；Playwright 实机验证居家相册完整构图 + 点击弹窗看原图、原料对照表、定时补给原料下拉与按游戏联动模式框，0 控制台报错。

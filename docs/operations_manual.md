@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.13.1`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.13.2`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---

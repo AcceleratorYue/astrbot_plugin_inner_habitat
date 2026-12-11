@@ -185,7 +185,7 @@ class TestV13GameCorner(unittest.TestCase):
             action="start", game_type="blackjack", bj_mode="gm_player_dealer", umo=umo, actor_id="u1", actor_name="小鱼"
         )
         self.assertTrue(ok_open, msg_open)
-        self.assertIn("GM抽庄", msg_open)
+        self.assertIn("GM发牌", msg_open)
         self.assertTrue(Path(img_open).is_file())
 
         # Needs >= 2 players before dealing
@@ -251,6 +251,61 @@ class TestV13GameCorner(unittest.TestCase):
         cfg2 = {"extractor_provider_id": "starryapi_glm/glm-5.3-flash", "game_provider_id": "big_pro"}
         self.assertEqual(resolve_game_provider(ctx, cfg2).provider_id, "big_pro")
         self.assertEqual(resolve_extractor_provider(ctx, cfg2).provider_id, "starryapi_glm/glm-5.3-flash")
+
+    def test_07_explicit_modes_split_vs_xinglan_vs_bot_and_bj_1v1_lock(self) -> None:
+        # 1. Gomoku vs_xinglan respects bot_override_coord & renders [和星澜对战]; vs_bot renders [和脚本对战]
+        umo = "napcat:GroupMessage:modes_split"
+        ok_xl, msg_xl, _ = self.tools.play_board_game(
+            action="start_or_move",
+            game_type="gomoku",
+            mode="vs_xinglan",
+            move="H8",
+            bot_override_coord="G8",
+            umo=umo,
+            actor_id="u1",
+            actor_name="小鱼",
+        )
+        self.assertTrue(ok_xl, msg_xl)
+        self.assertIn("星澜回手落在 G8", msg_xl)
+        s_xl = self.store.get_game_session(umo, "gomoku")
+        assert s_xl is not None
+        self.assertEqual(s_xl.state["mode"], "vs_xinglan")
+
+        ok_bot, msg_bot, _ = self.tools.play_board_game(
+            action="restart",
+            game_type="gomoku",
+            mode="vs_bot",
+            difficulty="master",
+            umo=umo,
+            actor_id="u1",
+            actor_name="小鱼",
+        )
+        self.assertTrue(ok_bot, msg_bot)
+        self.assertIn("脚本(master)", msg_bot)
+
+        # 2. Blackjack 1v1 blocks extra players from joining, while multi_xinglan_dealer allows joining
+        ok_1v1, msg_1v1, _ = self.tools.play_board_game(
+            action="start", game_type="blackjack", bj_mode="solo_1v1", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertTrue(ok_1v1, msg_1v1)
+        ok_intrude, msg_intrude, _ = self.tools.play_board_game(
+            action="move", game_type="blackjack", move="上桌", umo=umo, actor_id="u2", actor_name="路人"
+        )
+        self.assertFalse(ok_intrude)
+        self.assertIn("1v1", msg_intrude)
+
+        ok_m, msg_m, _ = self.tools.play_board_game(
+            action="start", game_type="blackjack", bj_mode="multi_xinglan_dealer", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertTrue(ok_m, msg_m)
+        ok_j, _, _ = self.tools.play_board_game(
+            action="move", game_type="blackjack", move="上桌", umo=umo, actor_id="u2", actor_name="阿哲"
+        )
+        self.assertTrue(ok_j)
+        ok_d, msg_d, _ = self.tools.play_board_game(
+            action="move", game_type="blackjack", move="发牌", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertTrue(ok_d, msg_d)
 
 
 if __name__ == "__main__":

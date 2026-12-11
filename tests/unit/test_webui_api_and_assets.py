@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.13.1"
+        self._version = "0.13.2"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,7 +114,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.13.1")
+            self.assertEqual(ov["version"], "0.13.2")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
@@ -125,7 +125,17 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             self.assertEqual(len(hm["desk_items"]), 1)
             self.assertIn("wardrobe", hm)
             self.assertIn("recipes", hm)
+            self.assertIn("ingredient_catalog", hm)
             self.assertIn("game_corner", hm)
+            # Test wardrobe photo delete + scheduled ingredient supply creation
+            self.plugin._store.record_wardrobe_photo({"path": "dummy.png", "outfit_name": "星海常服", "ts": 100.0})
+            ok_ph_del, _, _ = await self.api.execute_action({"action": "wardrobe_photo_delete", "path": "dummy.png"})
+            self.assertTrue(ok_ph_del)
+            ok_sup_ing, _, sup_ing = await self.api.execute_action(
+                {"action": "supply_add", "title": "每日茶叶", "display_name": "一罐红茶", "location": "ingredient_box", "servings": 4}
+            )
+            self.assertTrue(ok_sup_ing)
+            self.assertEqual(sup_ing["location"], "ingredient_box")
             ok_gm_set, _, _ = await self.api.execute_action(
                 {"action": "set_game_model", "game_use_light_model": True, "game_provider_id": "", "game_default_gomoku_difficulty": "master"}
             )
@@ -165,7 +175,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
 
             ok_sup, _, _ = await self.api.execute_action({"action": "supply_preset"})
             self.assertTrue(ok_sup)
-            self.assertEqual(len(self.api.build_home_payload()["supply_rules"]), 4)
+            self.assertEqual(len(self.api.build_home_payload()["supply_rules"]), 5)
 
             sp = self.api.build_space_payload(item_page=1, item_size=6)
             self.assertEqual(len(sp["items"]), 2)

@@ -30,6 +30,19 @@ INGREDIENT_TAG_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("star_sand", ("星砂", "玻璃瓶", "夜光石", "水晶", "珠子", "sand")),
 ]
 
+INGREDIENT_CATALOG_GUIDE: list[dict[str, str]] = [
+    {"tag": "tea", "zh": "茶类", "examples": "一罐茶叶、红茶、乌龙茶、绿茶、抹茶、花茶", "quick_item": "一罐红茶"},
+    {"tag": "dairy", "zh": "乳品", "examples": "鲜牛奶、纯牛奶、炼乳、酸奶、淡奶油", "quick_item": "鲜牛奶"},
+    {"tag": "flour", "zh": "谷粉", "examples": "低筋面粉、高筋粉、小麦粉", "quick_item": "低筋面粉"},
+    {"tag": "butter", "zh": "油脂", "examples": "黄油、动物奶油、牛油", "quick_item": "黄油"},
+    {"tag": "salt", "zh": "海盐", "examples": "海盐、细盐", "quick_item": "海盐"},
+    {"tag": "sweet", "zh": "甜味", "examples": "方糖、蜂蜜、枫糖、巧克力、可可粉", "quick_item": "蜂蜜"},
+    {"tag": "fruit", "zh": "鲜果", "examples": "草莓、苹果、柠檬、白桃、橙子、蓝莓、芒果", "quick_item": "新鲜草莓"},
+    {"tag": "shell", "zh": "海贝", "examples": "漂流贝壳、海螺、珍珠、海星", "quick_item": "漂流贝壳"},
+    {"tag": "ribbon", "zh": "缎带", "examples": "银丝带、蓝丝带、绸带、蕾丝、发圈", "quick_item": "银丝带"},
+    {"tag": "star_sand", "zh": "星砂瓶", "examples": "星砂玻璃瓶、星砂、夜光石、小水晶", "quick_item": "星砂玻璃瓶"},
+]
+
 
 def infer_ingredient_tags(name: str, extra_tags: list[str] | None = None) -> list[str]:
     tags: list[str] = []

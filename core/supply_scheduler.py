@@ -195,37 +195,58 @@ class SupplyScheduler:
             is_admin=False,
             trust_tier="system",
         )
-        is_liq = _is_liquid_name(rule.display_name, rule.item_key)
+        is_ing = rule.location == "ingredient_box" or rule.kind == "ingredient"
+        is_liq = False if is_ing else _is_liquid_name(rule.display_name, rule.item_key)
         is_act = rule.kind == "act"
-        props: dict[str, Any] = {
-            "temp": "warm" if (not is_act and not rule.storable) else "none",
-            "portion": "multi" if rule.servings > 1 else "standard",
-            "servings_total": max(1, int(rule.servings)),
-            "servings_remaining": max(1, int(rule.servings)),
-            "storable": bool(rule.storable),
-            "sensory": rule.note or f"{rule.sender_name}按时放好的{rule.display_name}",
-            "freshness_half_life_sec": (14 * 86400) if rule.storable else 7200,
-        }
-        affordances = (
-            ["acknowledge"]
-            if is_act
-            else (
-                ["place", "store", "inspect"]
-                if rule.kind == "mail"
+        if is_ing:
+            from .crafting import infer_ingredient_tags
+
+            props: dict[str, Any] = {
+                "category": "ingredient",
+                "tags": infer_ingredient_tags(rule.display_name),
+                "temp": "none",
+                "portion": "multi" if rule.servings > 1 else "standard",
+                "servings_total": max(1, int(rule.servings)),
+                "servings_remaining": max(1, int(rule.servings)),
+                "storable": True,
+                "sensory": rule.note or f"{rule.sender_name}按时补充进原料箱的{rule.display_name}",
+                "freshness_half_life_sec": 30 * 86400,
+            }
+            affordances = ["craft", "inspect"]
+            hint = "none"
+            loc = "ingredient_box"
+            act_kind = "feed"
+        else:
+            props = {
+                "temp": "warm" if (not is_act and not rule.storable) else "none",
+                "portion": "multi" if rule.servings > 1 else "standard",
+                "servings_total": max(1, int(rule.servings)),
+                "servings_remaining": max(1, int(rule.servings)),
+                "storable": bool(rule.storable),
+                "sensory": rule.note or f"{rule.sender_name}按时放好的{rule.display_name}",
+                "freshness_half_life_sec": (14 * 86400) if rule.storable else 7200,
+            }
+            affordances = (
+                ["acknowledge"]
+                if is_act
                 else (
-                    ["drink", "store_pantry", "leave_on_desk"]
-                    if is_liq
-                    else ["eat", "store_pantry", "leave_on_desk"]
+                    ["place", "store", "inspect"]
+                    if rule.kind == "mail"
+                    else (
+                        ["drink", "store_pantry", "leave_on_desk"]
+                        if is_liq
+                        else ["eat", "store_pantry", "leave_on_desk"]
+                    )
                 )
             )
-        )
-        hint = "head_pat" if is_act else ("hydration" if is_liq else "warm_food")
-        loc = "pantry" if (rule.location == "pantry" or (rule.storable and rule.kind == "feed")) else "desk"
+            hint = "head_pat" if is_act else ("hydration" if is_liq else "warm_food")
+            loc = "pantry" if (rule.location == "pantry" or (rule.storable and rule.kind == "feed")) else "desk"
+            act_kind = rule.kind
 
         created, eid = record_parsed_interaction(
             self.space_gm,
             identity=ident,
-            act_kind=rule.kind,
+            act_kind=act_kind,
             display_name=rule.display_name,
             item_key=rule.item_key,
             raw_text=rule.note or f"[定时空间补给] {rule.title}：{rule.display_name}",

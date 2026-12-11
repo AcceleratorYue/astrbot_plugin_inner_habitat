@@ -60,6 +60,20 @@
         <section class="tab-panel" id="tab-timeline"></section>
       </main>
     </div>
+
+    <div class="lightbox-backdrop" id="media-lightbox" hidden>
+      <div class="lightbox-card" role="dialog" aria-modal="true">
+        <div class="lightbox-head">
+          <strong id="lb-title">图片预览</strong>
+          <button class="btn small" id="lb-close" type="button">关闭 (ESC)</button>
+        </div>
+        <div class="lightbox-body">
+          <img id="lb-img" alt="大图预览" />
+        </div>
+        <div class="stat-sub" id="lb-caption"></div>
+      </div>
+    </div>
+
     <script src="/api/plugin/page/bridge-sdk.js"></script>
     <script type="module" src="./app.js"></script>
   </body>

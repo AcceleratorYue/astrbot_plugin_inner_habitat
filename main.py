@@ -60,7 +60,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.13.1"
+VERSION = "0.13.2"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -314,6 +314,48 @@ class InnerHabitatPlugin(Star):
     def _refresh_game_provider(self) -> ExtractorHealth:
         self._game_health = resolve_game_provider(self.context, self._config)
         return self._game_health
+
+    async def _pick_xinglan_gomoku_move(
+        self,
+        *,
+        umo: str,
+        player_move: str,
+    ) -> str:
+        """When playing `vs_xinglan` Gomoku, let the lightweight game model pick one move from top tactical spots."""
+        if not cfg_bool(self._config, "game_use_light_model", True):
+            return ""
+        if self._game_health is None or not self._game_health.available:
+            return ""
+        llm_fn = getattr(self.context, "llm_generate", None)
+        if not callable(llm_fn) or self._store is None:
+            return ""
+        sess = self._store.get_game_session(umo, "gomoku")
+        if sess is None or str((sess.state or {}).get("mode") or "") != "vs_xinglan":
+            return ""
+        from .core.game_corner import GameCornerEngine
+
+        cands = GameCornerEngine.gomoku_top_candidates(sess.state.get("board") or [], limit=6)
+        if not cands:
+            return ""
+        try:
+            snap = self._store.get_committed_snapshot()
+            mood = (snap.mood_summary_text or "平稳").strip()
+            prompt = (
+                f"你在和朋友下五子棋（你执蓝紫后手，心情：{mood}），对方刚下了 {player_move}。\n"
+                f"候选高价值空位：{', '.join(cands)}。\n"
+                "只输出你决定落的这一个坐标（例如 F8），不要多余文字。"
+            )
+            resp = await asyncio.wait_for(
+                llm_fn(chat_provider_id=self._game_health.provider_id, prompt=prompt),
+                timeout=1.8,
+            )
+            txt = str(getattr(resp, "completion_text", "") or "").strip().upper()
+            m = re.search(r"\b([A-O](?:1[0-5]|[1-9]))\b", txt)
+            if m and m.group(1) in cands:
+                return m.group(1)
+        except Exception:
+            pass
+        return ""
 
     async def _generate_light_game_commentary(
         self,
@@ -774,11 +816,17 @@ class InnerHabitatPlugin(Star):
                 if g_cmd is not None and self._tools_svc is not None:
                     g_act, g_type, g_arg = g_cmd
                     def_diff = str(cfg_get(self._config, "game_default_gomoku_difficulty", "hard") or "hard")
+                    bot_ov = ""
+                    if g_type == "gomoku" and g_act == "start_or_move" and g_arg:
+                        bot_ov = await self._pick_xinglan_gomoku_move(
+                            umo=identity.source_umo, player_move=g_arg
+                        )
                     ok_g, msg_g, img_g = self._tools_svc.play_board_game(
                         action=g_act,
                         game_type=g_type,
                         move=g_arg,
                         difficulty=def_diff,
+                        bot_override_coord=bot_ov,
                         umo=identity.source_umo,
                         actor_id=identity.actor_id,
                         actor_name=identity.actor_name,
@@ -1426,20 +1474,24 @@ class InnerHabitatPlugin(Star):
         difficulty: str = "",
         bj_mode: str = "",
     ) -> str:
-        """在星澜游戏角和群友/对方一起玩视觉棋牌游戏（五子棋支持三档PVE与群友PVP擂台、黑白棋支持PVE/PVP、21点支持星澜坐庄及GM抽群友坐庄多人桌），提供战术提示与规则查询。每次开局或落子都会实时生成高清棋盘/牌桌画面并随回复发送。
+        """在星澜游戏角陪对方或群友玩视觉棋牌游戏：五子棋支持和星澜对战(vs_xinglan)/和脚本对战(vs_bot三档)/和群友对战(pvp)；黑白棋支持与星澜对战(vs_xinglan)/与群友对战(pvp)；21点支持1v1(solo_1v1)/星澜坐庄多人桌(multi_xinglan_dealer)/星澜GM发牌抽庄多人桌(multi_gm_player_dealer)。支持战术提示与查规则，每次操作均实时生成棋盘/牌桌画面并随回复发出。
 
         Args:
             action(string): 要执行的动作，必须是 start_or_move、start、move、hint、restart、status、rules 之一
             game_type(string): 游戏类型，必须是 gomoku（五子棋）、reversi（黑白棋）、blackjack（21点）之一
             move(string): 落子坐标或牌桌操作（五子棋/黑白棋填如 H8/D3/应战/摆擂；21点填 上桌/发牌/要牌/停牌/开牌）
-            mode(string): 可选，五子棋/黑白棋模式：pve（人机）或 pvp（群友对战，星澜当裁判）
-            difficulty(string): 可选，五子棋 PVE 难度：normal（普通）、hard（进阶）、master（大师）
-            bj_mode(string): 可选，21点多人模式：xinglan_dealer（星澜坐庄）或 gm_player_dealer（星澜做GM发牌并抽一位群友坐庄）
+            mode(string): 可选，棋类模式：vs_xinglan（和星澜对战）、vs_bot（和脚本对战）、pvp（和群友对战，星澜裁判）
+            difficulty(string): 可选，五子棋脚本对战(vs_bot)难度：normal（普通）、hard（进阶）、master（大师）
+            bj_mode(string): 可选，21点模式：solo_1v1（1v1）、multi_xinglan_dealer（星澜坐庄多人）、multi_gm_player_dealer（星澜GM发牌抽庄多人）
         """
         self._ensure_ready()
         assert self._tools_svc is not None
         ident = extract_platform_identity(event)
         def_diff = difficulty or str(cfg_get(self._config, "game_default_gomoku_difficulty", "hard") or "hard")
+        umo_s = ident.source_umo or "space:chat"
+        bot_ov = ""
+        if game_type in {"gomoku", "五子棋"} and action in {"start_or_move", "move"} and move:
+            bot_ov = await self._pick_xinglan_gomoku_move(umo=umo_s, player_move=move)
         _, msg, _ = self._tools_svc.play_board_game(
             action=action,
             game_type=game_type,
@@ -1447,7 +1499,8 @@ class InnerHabitatPlugin(Star):
             mode=mode,
             difficulty=def_diff,
             bj_mode=bj_mode,
-            umo=ident.source_umo or "space:chat",
+            bot_override_coord=bot_ov,
+            umo=umo_s,
             actor_id=ident.actor_id,
             actor_name=ident.actor_name,
             event=event,

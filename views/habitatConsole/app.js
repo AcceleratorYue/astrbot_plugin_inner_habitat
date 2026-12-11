@@ -51,6 +51,31 @@
     return document.getElementById(id);
   }
 
+  async function openLightbox(title, caption, filePath, fallbackSrc) {
+    const lb = $("media-lightbox");
+    const imgEl = $("lb-img");
+    if (!lb || !imgEl) return;
+    $("lb-title").textContent = title || "图片预览";
+    $("lb-caption").textContent = caption || "";
+    imgEl.src = fallbackSrc || "";
+    lb.hidden = false;
+    if (filePath) {
+      try {
+        const res = await apiGet("media", { path: filePath });
+        if (res && res.data_url && !lb.hidden) {
+          imgEl.src = res.data_url;
+        }
+      } catch (_err) {
+        // Fallback already shown
+      }
+    }
+  }
+
+  function closeLightbox() {
+    const lb = $("media-lightbox");
+    if (lb) lb.hidden = true;
+  }
+
   function esc(val) {
     return String(val ?? "")
       .replaceAll("&", "&amp;")
@@ -451,6 +476,7 @@
     const corners = hm.corners || [];
     const pantry = hm.pantry_items || [];
     const ingredients = hm.ingredient_items || [];
+    const ingredientCatalog = hm.ingredient_catalog || [];
     const recipes = hm.recipes || [];
     const craftedGallery = hm.crafted_gallery || [];
     const gc = hm.game_corner || {};
@@ -639,11 +665,13 @@
             <input type="text" id="sup-item" value="一壶温乌龙茶" placeholder="投放物品名" />
             <input type="number" id="sup-servings" value="4" min="1" max="30" style="width:68px;" title="份数" />
             <select id="sup-loc">
-              <option value="pantry">存入茶水角 (长期)</option>
-              <option value="desk">放桌面 (即时)</option>
+              <option value="pantry">存入茶水角 (长期饮水/零食)</option>
+              <option value="ingredient_box">放入原料箱 (供工坊合成)</option>
+              <option value="desk">放桌面 (即时餐食)</option>
             </select>
             <button class="btn small primary" id="btn-sup-add" type="button">新增规则</button>
           </div>
+          <div class="stat-sub" style="margin-top:6px;">提示：选「放入原料箱」时可定时补进「一罐红茶」「鲜牛奶」「低筋面粉」「漂流贝壳」等合成原料。</div>
         </div>
       `;
     } else if (sub === "wardrobe") {
@@ -674,14 +702,17 @@
 
       const photoCards = photos
         .map(
-          (ph) => `
+          (ph, idx) => `
           <div class="corner-card">
             ${
               ph.thumb_data_url
-                ? `<img src="${ph.thumb_data_url}" alt="${esc(ph.outfit_name)}" style="width:100%;border-radius:8px;max-height:240px;object-fit:cover;" />`
+                ? `<div class="media-thumb-box" data-zoom-src="${ph.thumb_data_url}" data-zoom-path="${esc(ph.path || "")}" data-zoom-title="${esc(ph.outfit_name || "居家留影")}" data-zoom-cap="${esc((ph.weather || "") + " · " + (ph.prompt_summary || ""))}"><img src="${ph.thumb_data_url}" alt="${esc(ph.outfit_name)}" /></div>`
                 : `<div class="provenance-chip">本地文件: ${esc(ph.path || "")}</div>`
             }
-            <div><strong>${esc(ph.outfit_name || "")}</strong> · <span class="tag">${esc(ph.corner || "")}</span></div>
+            <div class="corner-head">
+              <div><strong>${esc(ph.outfit_name || "")}</strong> · <span class="tag">${esc(ph.corner || "")}</span></div>
+              <button class="btn small" data-ph-del="${esc(ph.path || String(idx))}" type="button">移出</button>
+            </div>
             <div class="stat-sub">${esc(ph.weather || "")} · ${esc(ph.prompt_summary || "")}</div>
           </div>
         `
@@ -717,15 +748,13 @@
         </div>
 
         <div class="card">
-          <h2>
-            <span>居家留影相册 (${photos.length} 张)</span>
-            <div class="form-inline">
-              <input type="text" id="wd-photo-extra" placeholder="可选补充神情或动作（如：端着热茶微笑看镜头）" style="min-width:250px;" />
-              <button class="btn small primary" id="btn-wd-photo" type="button">拍一张此刻居家留影</button>
-            </div>
-          </h2>
+          <h2><span>居家留影相册 (${photos.length} 张)</span><span class="tag">点击任意图片可弹出查看完整高清原图</span></h2>
+          <div class="form-inline" style="margin-bottom:10px;">
+            <input type="text" id="wd-photo-extra" placeholder="可选补充神情或动作（例如：端着热茶微笑看镜头）" style="flex:1;min-width:260px;" />
+            <button class="btn small primary" id="btn-wd-photo" type="button">拍一张此刻居家留影</button>
+          </div>
           <div class="home-corners-grid">
-            ${photoCards || '<div class="stat-sub">暂无居家留影，点击右上角「拍一张此刻居家留影」或让星澜在对话中自拍一张。</div>'}
+            ${photoCards || '<div class="stat-sub">暂无居家留影，点击上方「拍一张此刻居家留影」或让星澜在对话中自拍一张。</div>'}
           </div>
         </div>
       `;
@@ -793,7 +822,7 @@
           <div class="corner-card">
             ${
               g.craft_thumb_data_url
-                ? `<img src="${g.craft_thumb_data_url}" alt="${esc(g.display_name)}" style="width:100%;border-radius:8px;max-height:200px;object-fit:cover;" />`
+                ? `<div class="media-thumb-box" data-zoom-src="${g.craft_thumb_data_url}" data-zoom-path="${esc((g.physical_props || {}).craft_image_path || "")}" data-zoom-title="${esc(g.display_name)}" data-zoom-cap="${esc(g.provenance || "")}"><img src="${g.craft_thumb_data_url}" alt="${esc(g.display_name)}" /></div>`
                 : `<div class="provenance-chip">暂未渲染实物效果图</div>`
             }
             <div><strong>${esc(g.display_name)}</strong> · <span class="tag">${esc(g.location)}</span></div>
@@ -808,6 +837,25 @@
         )
         .join("");
 
+      const catPillsHtml = ingredientCatalog
+        .map(
+          (c) =>
+            `<button class="quick-pill" data-ing-quick="${esc(c.quick_item)}" title="${esc(c.examples)}" type="button">+ ${esc(c.quick_item)} (${esc(c.tag)})</button>`
+        )
+        .join("");
+      const catRowsHtml = ingredientCatalog
+        .map(
+          (c) => `
+          <tr>
+            <td><span class="tag">${esc(c.tag)}</span></td>
+            <td><strong>${esc(c.zh)}</strong></td>
+            <td>${esc(c.examples)}</td>
+            <td><button class="btn small" data-ing-quick="${esc(c.quick_item)}" type="button">填入投放</button></td>
+          </tr>
+        `
+        )
+        .join("");
+
       bodyHtml = `
         <div class="grid-2">
           <div class="card">
@@ -816,10 +864,11 @@
               ${ingHtml || '<div class="stat-sub">原料箱空空的，可用 QQ「%囤原料 5 茶叶」或下方快捷投入材料。</div>'}
             </div>
             <div class="form-inline" style="margin-top:10px;">
-              <input type="text" id="ing-add-name" value="一罐茶叶" placeholder="原料名（如：鲜牛奶 / 面粉 / 漂流贝壳）" />
+              <input type="text" id="ing-add-name" value="一罐红茶" placeholder="原料名（见右侧对照表）" />
               <input type="number" id="ing-add-servings" value="4" min="1" max="30" style="width:68px;" />
               <button class="btn small primary" id="btn-ing-add" type="button">放入原料箱</button>
             </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${catPillsHtml}</div>
           </div>
 
           <div class="card">
@@ -827,6 +876,18 @@
             <div class="home-corners-grid">
               ${craftGalleryHtml || '<div class="stat-sub">尚未亲手合成成品，配齐原料即可制作并渲染效果图分享。</div>'}
             </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span>可选原料清单与语义标签对照表 (${ingredientCatalog.length} 类)</span><span class="tag">输入对应中文名称即自动识别标签</span></h2>
+          <div class="table-scroll" style="max-height:240px;">
+            <table>
+              <thead>
+                <tr><th>标签 Tag</th><th>分类</th><th>可识别物品名称示例（支持任意包含关键词的名字）</th><th>快捷操作</th></tr>
+              </thead>
+              <tbody>${catRowsHtml}</tbody>
+            </table>
           </div>
         </div>
 
@@ -859,7 +920,7 @@
             </div>
             ${
               gs.board_thumb_data_url
-                ? `<img src="${gs.board_thumb_data_url}" alt="${esc(gs.game_type)}" style="width:100%;border-radius:8px;max-height:280px;object-fit:contain;background:#161a2c;" />`
+                ? `<div class="media-thumb-box" data-zoom-src="${gs.board_thumb_data_url}" data-zoom-path="${esc(gs.last_image_path || "")}" data-zoom-title="${esc(gs.game_type + " · " + gs.opponent_name)}" data-zoom-cap="${esc((gs.state || {}).last_note || "")}"><img src="${gs.board_thumb_data_url}" alt="${esc(gs.game_type)}" /></div>`
                 : `<div class="provenance-chip">暂无渲染图片</div>`
             }
             <div class="stat-sub">${esc((gs.state || {}).last_note || "")} · ${esc(gs.age || "")}</div>
@@ -886,7 +947,7 @@
       bodyHtml = `
         <div class="home-atmosphere-banner">
           <div>
-            <h2 style="margin:0 0 4px 0;">互动游戏角 (PVE三档 + PVP擂台 + 多人21点)</h2>
+            <h2 style="margin:0 0 4px 0;">互动游戏角 (五子棋3模式 / 黑白棋2模式 / 21点3模式)</h2>
             <div class="stat-sub">累计对局=${esc(gameStats.played || 0)} ｜ 星澜胜=${esc(gameStats.bot_wins || 0)} ｜ 挑战者胜=${esc(gameStats.player_wins || 0)} ｜ 平局=${esc(gameStats.draws || 0)}</div>
           </div>
           <div class="form-inline">
@@ -896,12 +957,11 @@
               <option value="blackjack">21点牌桌</option>
             </select>
             <select id="gm-mode-diff" title="对战模式与难度">
-              <option value="pve:normal" ${defDiff === "normal" ? "selected" : ""}>PVE 普通档</option>
-              <option value="pve:hard" ${defDiff === "hard" ? "selected" : ""}>PVE 进阶档 (推荐)</option>
-              <option value="pve:master" ${defDiff === "master" ? "selected" : ""}>PVE 大师档 (深算)</option>
-              <option value="pvp:hard">PVP 群友擂台 (星澜裁判)</option>
-              <option value="bj:xinglan_dealer">21点 · 星澜坐庄</option>
-              <option value="bj:gm_player_dealer">21点 · GM发牌抽庄</option>
+              <option value="vs_xinglan:hard">和星澜对战</option>
+              <option value="vs_bot:normal">和脚本对战 · 普通档</option>
+              <option value="vs_bot:hard" ${defDiff === "hard" ? "selected" : ""}>和脚本对战 · 进阶档</option>
+              <option value="vs_bot:master" ${defDiff === "master" ? "selected" : ""}>和脚本对战 · 大师档</option>
+              <option value="pvp:hard">和群友对战 · PVP擂台</option>
             </select>
             <input type="text" id="gm-move" placeholder="坐标/操作 (H8 / D3 / 摆擂 / 应战 / 上桌 / 发牌 / 要牌 / 停牌)" style="min-width:210px;" />
             <button class="btn small primary" id="btn-gm-play" type="button">开局 / 落子</button>
@@ -1049,6 +1109,43 @@
         extra_prompt: ($("wd-photo-extra")?.value || "").trim(),
       })
     );
+    panel.querySelectorAll("[data-ph-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "wardrobe_photo_delete", path: b.getAttribute("data-ph-del") }));
+    });
+    panel.querySelectorAll("[data-zoom-src]").forEach((box) => {
+      box.addEventListener("click", () =>
+        openLightbox(
+          box.getAttribute("data-zoom-title"),
+          box.getAttribute("data-zoom-cap"),
+          box.getAttribute("data-zoom-path"),
+          box.getAttribute("data-zoom-src")
+        )
+      );
+    });
+    panel.querySelectorAll("[data-ing-quick]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const inp = $("ing-add-name");
+        if (inp) {
+          inp.value = b.getAttribute("data-ing-quick") || "";
+          inp.focus();
+        }
+      });
+    });
+    $("sup-type")?.addEventListener("change", (ev) => {
+      const val = ev.target.value;
+      const inp = $("sup-val");
+      if (!inp) return;
+      if (val === "daily_time") {
+        inp.value = "20:00";
+        inp.placeholder = "如 08:30 或 20:00";
+      } else if (val === "interval_hours") {
+        inp.value = "12";
+        inp.placeholder = "间隔小时数，如 12";
+      } else {
+        inp.value = "hydration<=0.25";
+        inp.placeholder = "如 hydration<=0.25 或 stomach<=0.20";
+      }
+    });
     $("btn-ing-add")?.addEventListener("click", () =>
       runAction({
         action: "send_test_feed",
@@ -1092,12 +1189,40 @@
         output_servings: Number($("rec-serv")?.value || 2),
       })
     );
+    const _syncGameModeOpts = () => {
+      const gtSel = $("gm-type");
+      const mdSel = $("gm-mode-diff");
+      if (!gtSel || !mdSel) return;
+      const gt = gtSel.value;
+      if (gt === "gomoku") {
+        mdSel.innerHTML = [
+          '<option value="vs_xinglan:hard">和星澜对战</option>',
+          '<option value="vs_bot:normal">和脚本对战 · 普通档</option>',
+          `<option value="vs_bot:hard" ${defDiff === "hard" ? "selected" : ""}>和脚本对战 · 进阶档</option>`,
+          `<option value="vs_bot:master" ${defDiff === "master" ? "selected" : ""}>和脚本对战 · 大师档</option>`,
+          '<option value="pvp:hard">和群友对战 · PVP擂台</option>',
+        ].join("");
+      } else if (gt === "reversi") {
+        mdSel.innerHTML = [
+          '<option value="vs_xinglan:hard">与星澜对战</option>',
+          '<option value="pvp:hard">与群友对战 · PVP擂台</option>',
+        ].join("");
+      } else {
+        mdSel.innerHTML = [
+          '<option value="bj:solo_1v1">和星澜 1v1 对战</option>',
+          '<option value="bj:multi_xinglan_dealer">星澜坐庄的多人对战</option>',
+          '<option value="bj:multi_gm_player_dealer">星澜发牌抽庄的多人对战</option>',
+        ].join("");
+      }
+    };
+    $("gm-type")?.addEventListener("change", _syncGameModeOpts);
+
     const _gmParams = () => {
-      const md = ($("gm-mode-diff")?.value || "pve:hard").split(":");
+      const md = ($("gm-mode-diff")?.value || "vs_xinglan:hard").split(":");
       return {
-        mode: md[0] === "pvp" ? "pvp" : "pve",
-        difficulty: md[0] === "pve" ? md[1] : "hard",
-        bj_mode: md[0] === "bj" ? md[1] : "xinglan_dealer",
+        mode: md[0] === "bj" ? "multi" : md[0],
+        difficulty: md[0] === "vs_bot" ? md[1] : "hard",
+        bj_mode: md[0] === "bj" ? md[1] : "solo_1v1",
       };
     };
     $("btn-gm-play")?.addEventListener("click", () =>
@@ -1536,6 +1661,13 @@
     $("btn-rebuild").addEventListener("click", () => runAction({ action: "rebuild_projections" }));
     $("btn-dream").addEventListener("click", () => runAction({ action: "run_dream" }));
     $("btn-wake").addEventListener("click", () => runAction({ action: "wake_once" }));
+    $("lb-close")?.addEventListener("click", closeLightbox);
+    $("media-lightbox")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "media-lightbox") closeLightbox();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") closeLightbox();
+    });
 
     const bridge = getBridge();
     if (bridge) {
