@@ -18,11 +18,12 @@ from core.cot_extractor import ExtractorCircuitBreaker  # noqa: E402
 from core.memory_field import MemoryFieldStore  # noqa: E402
 from core.space_gm import SpaceGM  # noqa: E402
 from plugin_api.web_api import HabitatWebApi  # noqa: E402
+from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.11.0"
+        self._version = "0.12.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -35,6 +36,7 @@ class _MockPlugin:
         self._space_gm = SpaceGM(root / "Space", self._store)
         self._space_gm.ensure_dirs_and_agent_files()
         self._space_gm.rebuild_projections()
+        self._tools_svc = SpaceToolsService(self._store, self._space_gm)
         self._breaker = ExtractorCircuitBreaker()
         self._extractor_health = resolve_extractor_provider(None, {})
         self.context = type(
@@ -112,7 +114,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.11.0")
+            self.assertEqual(ov["version"], "0.12.0")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
@@ -122,6 +124,20 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             self.assertEqual(len(hm["corners"]), 5)
             self.assertEqual(len(hm["desk_items"]), 1)
             self.assertIn("wardrobe", hm)
+            self.assertIn("recipes", hm)
+            ok_ing, _, _ = await self.api.execute_action(
+                {"action": "send_test_feed", "item_name": "一罐茶叶", "category": "ingredient", "servings": 3}
+            )
+            self.assertTrue(ok_ing)
+            ok_milk, _, _ = await self.api.execute_action(
+                {"action": "send_test_feed", "item_name": "鲜牛奶", "category": "ingredient", "servings": 2}
+            )
+            self.assertTrue(ok_milk)
+            ok_cr, msg_cr, _ = await self.api.execute_action(
+                {"action": "craft_execute", "recipe_id": "hot_milk_tea", "render_image": False}
+            )
+            self.assertTrue(ok_cr, msg_cr)
+            self.assertIn("星澜现煮暖香奶茶", msg_cr)
             ok_wc, _, _ = await self.api.execute_action({"action": "wardrobe_change", "outfit_id": "cozy_sea_salt_pajamas"})
             self.assertTrue(ok_wc)
             self.assertEqual(self.api.build_home_payload()["wardrobe"]["current_outfit_id"], "cozy_sea_salt_pajamas")
@@ -142,10 +158,12 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             self.assertEqual(len(self.api.build_home_payload()["supply_rules"]), 4)
 
             sp = self.api.build_space_payload(item_page=1, item_size=6)
-            self.assertEqual(len(sp["items"]), 1)
-            self.assertEqual(sp["items"][0]["display_name"], "蓝莓蛋糕")
+            self.assertEqual(len(sp["items"]), 2)
+            names_on_desk = [it["display_name"] for it in sp["items"]]
+            self.assertIn("蓝莓蛋糕", names_on_desk)
+            self.assertIn("星澜现煮暖香奶茶", names_on_desk)
             self.assertIn("pagination", sp)
-            self.assertEqual(sp["pagination"]["items"]["total"], 1)
+            self.assertEqual(sp["pagination"]["items"]["total"], 2)
 
             # Seed 3 judge digests to test backend pagination & mode filtering
             for i in range(1, 4):
@@ -167,8 +185,8 @@ class TestWebUIApiAndAssets(unittest.TestCase):
                 {"action": "consume_item", "event_id": eid, "consume_action": "eat"}
             )
             self.assertTrue(ok2)
-            # Only the pantry water remains active (desk cake is consumed)
-            self.assertEqual(len(self.api.build_space_payload()["items"]), 0)
+            # Crafted hot milk tea remains on desk after blueberry cake is eaten
+            self.assertEqual(len(self.api.build_space_payload()["items"]), 1)
 
             ok3, _, _ = await self.api.execute_action(
                 {"action": "toggle_switch", "key": "autonomous_enabled", "value": True}

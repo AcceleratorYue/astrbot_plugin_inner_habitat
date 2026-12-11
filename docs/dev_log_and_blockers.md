@@ -278,3 +278,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：新增 `core/wardrobe.py`（4 套预设穿搭、节律自动换装 + 手动换装 6h 锁定、无固定服装的 `星澜_换装底模` 与 `穿搭·*` 预设同步）、`wardrobe_action` 工具、`on_using_llm_tool` 增强原生 `generate_image`、`on_decorating_result` 本地生图同气泡附带发送、`/habitat wardrobe` 指令及 WebUI「衣柜与影像」子版块。
 - **验证**：纯单测（43 项）+ 集成测试（6 项）全部通过；实机调用 `wardrobe_sync` 成功向 `astrbot_plugin_image_generation/settings.json` 安全写入 `星澜_换装底模` 与 4 套穿搭预设（原 `星澜` 人设完好保留）；Playwright 实机渲染「衣柜与影像」面板零报错。
+
+---
+
+## 十五、v0.12.0 包 3：原料储物箱、双层合成工坊与成品效果图渲染（2026-12-11 18:15）
+
+- **核心交付**：新增 `core/crafting.py`（6 套基础配方 + 标签自由混搭）、`ingredient_box` 原料位置与原子扣减、`%囤原料` 与 `craft_item` 工具（支持 `render_image` + `share_in_reply`）、`/habitat craft` 指令、自主生活闲暇制作冲动，以及 WebUI「原料与合成工坊」子版块。
+- **验证**：纯单测（46 项）+ 集成测试（6 项）全部通过（52/52 OK）；Playwright 实机渲染「原料与合成工坊」零报错。

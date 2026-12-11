@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.11.0`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.12.0`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -92,6 +92,8 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 - `/habitat bio`：查看实时睡眠压力 $S$、昼夜节律 $C$、起床惯性 $W$、社交电量、`reply_desire`、篇幅缩放、群插话阈值偏移与当前睡眠模式。
 - `/habitat home`：查看当前所在角落、窗外天气光影、屋子整洁度、摆件溯源与茶水角多份储备。
 - `/habitat wardrobe [list|sync|change <名>|photo]`：查看/切换当前穿搭、向 `astrbot_plugin_image_generation` 同步换装底模与预设，或现场拍一张带穿搭与屋景的自拍。
+- `/habitat craft [list|ingredients|make <id>|render <id>]`：查看原料储物箱与合成配方、手动合成，或合成并渲染成品效果图。
+- `%囤原料 [份数] <物品>`：快速把茶叶、鲜奶、面粉、贝壳、丝带等原料存进原料储物箱。
 - `/habitat supply [list|preset|run|toggle|remove]`：管理定时补给排班规则（`/habitat supply preset` 可一键导入四条常用早晚补水/点心/低水位兜底预设）。
 - `%囤 [份数] <物品>`：快速把多份饮品或耐放零食存进茶水角小冰箱。
 - `/habitat glance`：查看 `D:\XingLan_Space\GLANCE.md` 实时缩略总览。

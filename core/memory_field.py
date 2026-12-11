@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
+from .crafting import CraftRecipe, default_recipes, infer_ingredient_tags
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
 from .models import (
     CommittedSnapshot,
@@ -927,6 +928,224 @@ class MemoryFieldStore:
             ).fetchall()
             return [self._row_to_item(r) for r in rows]
 
+    def get_ingredient_items(self) -> list[ItemState]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT i.*, COALESCE(c.seen_count, 0) AS seen_count
+                FROM items_state i
+                LEFT JOIN event_consumption c ON i.event_id = c.event_id
+                WHERE i.status IN ('unseen', 'seen') AND i.location = 'ingredient_box'
+                ORDER BY i.updated_at DESC
+                """
+            ).fetchall()
+            return [self._row_to_item(r) for r in rows]
+
+    def deduct_ingredient_allocations(
+        self,
+        allocations: list[tuple[str, int]],
+        *,
+        craft_note: str = "",
+        now: float | None = None,
+    ) -> bool:
+        """Atomically deduct ingredient servings during crafting."""
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                for eid, qty in allocations:
+                    need = max(1, int(qty))
+                    row = conn.execute(
+                        "SELECT * FROM items_state WHERE event_id = ? AND status IN ('unseen', 'seen')",
+                        (eid,),
+                    ).fetchone()
+                    if row is None:
+                        conn.execute("ROLLBACK;")
+                        return False
+                    props = json.loads(row["physical_props_json"] or "{}")
+                    if not isinstance(props, dict):
+                        props = {}
+                    tot = max(1, int(props.get("servings_total", 1) or 1))
+                    rem = int(props.get("servings_remaining", tot) or tot)
+                    if rem < need:
+                        conn.execute("ROLLBACK;")
+                        return False
+                    new_rem = rem - need
+                    props["servings_total"] = tot
+                    props["servings_remaining"] = new_rem
+                    props["last_consumed_at"] = now_ts
+                    if new_rem > 0:
+                        conn.execute(
+                            "UPDATE items_state SET status='seen', physical_props_json=?, updated_at=? WHERE event_id=?",
+                            (json.dumps(props, ensure_ascii=False), now_ts, eid),
+                        )
+                        conn.execute(
+                            "UPDATE event_consumption SET status='consumed', consumed_at=?, consumed_action='craft_portion', note=? WHERE event_id=?",
+                            (now_ts, craft_note, eid),
+                        )
+                    else:
+                        conn.execute(
+                            "UPDATE items_state SET status='consumed', location='archived', physical_props_json=?, updated_at=? WHERE event_id=?",
+                            (json.dumps(props, ensure_ascii=False), now_ts, eid),
+                        )
+                        conn.execute(
+                            "UPDATE event_consumption SET status='consumed', consumed_at=?, consumed_action='craft_used', note=? WHERE event_id=?",
+                            (now_ts, craft_note, eid),
+                        )
+                conn.execute("COMMIT;")
+                return True
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def get_craft_recipes(self) -> list[CraftRecipe]:
+        raw = self.get_runtime_meta("craft_recipes_json", "")
+        if not raw:
+            return default_recipes()
+        try:
+            arr = json.loads(raw)
+            if isinstance(arr, list) and arr:
+                return [CraftRecipe.from_dict(x) for x in arr if isinstance(x, dict)]
+        except Exception:
+            pass
+        return default_recipes()
+
+    def save_craft_recipes(self, recipes: list[CraftRecipe]) -> None:
+        self.set_runtime_meta(
+            "craft_recipes_json",
+            json.dumps([r.to_dict() for r in recipes], ensure_ascii=False),
+        )
+
+    def upsert_craft_recipe(self, recipe: CraftRecipe) -> list[CraftRecipe]:
+        recipes = self.get_craft_recipes()
+        found = False
+        for i, r in enumerate(recipes):
+            if r.recipe_id == recipe.recipe_id:
+                recipes[i] = recipe
+                found = True
+                break
+        if not found:
+            recipes.append(recipe)
+        self.save_craft_recipes(recipes)
+        return recipes
+
+    def delete_craft_recipe(self, recipe_id: str) -> bool:
+        recipes = self.get_craft_recipes()
+        kept = [r for r in recipes if r.recipe_id != recipe_id or not r.is_custom]
+        if len(kept) == len(recipes):
+            return False
+        self.save_craft_recipes(kept)
+        return True
+
+    def record_crafted_artifact(
+        self,
+        *,
+        display_name: str,
+        craft_kind: str,
+        servings: int,
+        storable: bool,
+        location: str,
+        provenance: str,
+        tags: list[str] | None = None,
+        craft_image_path: str = "",
+        now: float | None = None,
+    ) -> tuple[bool, str]:
+        now_ts = float(now if now is not None else time.time())
+        eid = make_id("craft")
+        is_decor = craft_kind == "decor"
+        ev = SpaceEvent(
+            event_id=eid,
+            ts=now_ts,
+            kind="self",
+            actor_id="self",
+            actor_name="星澜",
+            source_umo="space:craft",
+            trust_tier="self",
+            item_key=make_id("citem")[:16],
+            display_name=display_name,
+            payload={"raw_text": f"[自主合成] {display_name}", "craft_kind": craft_kind},
+            idempotency_key=f"craft:{eid}",
+        )
+        props: dict[str, Any] = {
+            "category": craft_kind,
+            "portion": "multi" if servings > 1 else "standard",
+            "servings_total": max(1, servings),
+            "servings_remaining": max(1, servings),
+            "storable": storable,
+            "provenance": provenance,
+            "sensory": f"星澜亲手制作的{display_name}",
+            "freshness_half_life_sec": 14 * 86400 if storable else 7200,
+        }
+        if tags:
+            props["tags"] = tags
+        if craft_image_path:
+            props["craft_image_path"] = craft_image_path
+        if craft_kind in {"food", "drink"}:
+            props["temp"] = "warm" if not storable else "none"
+
+        aff = (
+            ["place", "inspect"]
+            if is_decor
+            else (["drink", "store_pantry"] if craft_kind == "drink" else ["eat", "store_pantry"])
+        )
+        ok, real_eid = self.record_space_event(
+            ev,
+            create_item={
+                "physical_props": props,
+                "affordances": aff,
+                "location": location,
+            },
+        )
+        if ok and is_decor:
+            self.consume_event(
+                real_eid,
+                action="place",
+                new_location=location if location in PLACEABLE_SURFACES else "windowsill",
+                note="自主合成后直接摆在空间角落",
+                now=now_ts,
+            )
+        elif ok:
+            # Mark event_consumption as settled so crafted food doesn't sit in 'unread mail'
+            with self._lock:
+                conn = self._connect()
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute(
+                    "UPDATE event_consumption SET status='consumed', consumed_at=?, consumed_action='crafted' WHERE event_id=?",
+                    (now_ts, real_eid),
+                )
+                conn.execute("COMMIT;")
+        return ok, real_eid
+
+    def attach_craft_image(self, event_id: str, image_path: str) -> bool:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT physical_props_json FROM items_state WHERE event_id = ?",
+                    (event_id,),
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK;")
+                    return False
+                props = json.loads(row["physical_props_json"] or "{}")
+                if not isinstance(props, dict):
+                    props = {}
+                props["craft_image_path"] = image_path
+                conn.execute(
+                    "UPDATE items_state SET physical_props_json = ?, updated_at = ? WHERE event_id = ?",
+                    (json.dumps(props, ensure_ascii=False), time.time(), event_id),
+                )
+                conn.execute("COMMIT;")
+                return True
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
     def count_active_servings(self, *, item_key: str = "", display_name: str = "") -> int:
         total = 0
         key_l = (item_key or "").strip().lower()
@@ -1789,6 +2008,7 @@ class MemoryFieldStore:
                 "events_seen_in_prompt": int(seen_prompt),
                 "items_active": int(items_active),
                 "placed_count": int(placed_cnt),
+                "ingredients_count": len(self.get_ingredient_items()),
                 "supply_rules_count": int(rules_cnt),
                 "relations_count": int(rel_cnt),
                 "episodes_active": int(ep_cnt),

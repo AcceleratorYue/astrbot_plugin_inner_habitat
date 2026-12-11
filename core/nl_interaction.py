@@ -586,7 +586,7 @@ def handle_percent_command(
             space_gm.rebuild_projections()
         return True, space_gm.desk_file.read_text(encoding="utf-8")
 
-    if cmd in {"%喂", "%递", "%摸头", "%送信", "%囤"}:
+    if cmd in {"%喂", "%递", "%摸头", "%送信", "%囤", "%囤原料"}:
         ok_rate, msg_rate = limiter.check_and_consume(
             actor_id=identity.actor_id,
             source_umo=identity.source_umo,
@@ -611,6 +611,40 @@ def handle_percent_command(
 
         if not arg:
             return False, f"用法：{cmd} [份数] <物品或内容>"
+
+        if cmd == "%囤原料":
+            from .crafting import infer_ingredient_tags
+            sub = arg.split(maxsplit=1)
+            servings = 4
+            item_name = arg
+            if len(sub) == 2 and sub[0].isdigit():
+                servings = max(1, min(30, int(sub[0])))
+                item_name = sub[1].strip()
+            tags = infer_ingredient_tags(item_name)
+            created, eid = record_parsed_interaction(
+                space_gm,
+                identity=identity,
+                act_kind="feed",
+                display_name=item_name[:24],
+                item_key="ingredient_stock",
+                raw_text=txt,
+                physical_props={
+                    "category": "ingredient",
+                    "tags": tags,
+                    "temp": "none",
+                    "portion": "multi",
+                    "servings_total": servings,
+                    "servings_remaining": servings,
+                    "storable": True,
+                    "freshness_half_life_sec": 30 * 86400,
+                    "sensory": f"收在原料储物箱里的{item_name[:16]}（共{servings}份）",
+                },
+                affordances=["craft", "inspect"],
+                physiology_hint="none",
+                source_channel="cmd_percent_ingredient",
+                location="ingredient_box",
+            )
+            return True, f"已放进原料储物箱：「{_sanitize_untrusted(item_name, 24)}」×{servings}份 标签={tags}（{eid}）。"
 
         if cmd == "%囤":
             sub = arg.split(maxsplit=1)

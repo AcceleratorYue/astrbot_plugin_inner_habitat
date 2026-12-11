@@ -143,6 +143,15 @@ def detect_endogenous_impulses(
     if pantry and (phys.hydration <= 0.32 or phys.stomach_load <= 0.24):
         impulses.append(f"有些{'渴了' if phys.hydration <= 0.32 else '饿了'}，茶水角小冰箱里正备着{pantry[0].display_name}")
 
+    from .crafting import CraftingEngine
+    ingredients = store.get_ingredient_items()
+    if ingredients:
+        recipes = store.get_craft_recipes()
+        craftable = CraftingEngine.find_craftable_recipes(recipes, ingredients)
+        if craftable:
+            names = "、".join(r.name for r, _ in craftable[:3])
+            impulses.append(f"原料箱有充足材料可做手工/点心（{names}），闲暇时可自主合成并酌情渲染成品图分享")
+
     idle_hours = (now - last_wake_at) / 3600.0 if last_wake_at > 0 else 99.0
     if idle_hours >= 3.5:
         impulses.append("距离上次自主整理已有一阵子，可做自由漫游或空间整理")
@@ -211,7 +220,8 @@ def build_autonomous_prompt(
     cur_outfit = wardrobe.current_outfit()
     placed_items = store.get_placed_items()
     pantry_items = [it for it in items if it.location == "pantry"]
-    desk_items = [it for it in items if it.location != "pantry"]
+    ingredient_items = [it for it in items if it.location == "ingredient_box"]
+    desk_items = [it for it in items if it.location not in {"pantry", "ingredient_box"}]
     lines.append(
         f"- 当前小屋状态：位置={home.current_corner}（{home.activity}）｜穿着={cur_outfit.name}｜天气光影={home.weather}·{home.lighting}｜整洁度={home.tidiness}"
     )
@@ -221,6 +231,15 @@ def build_autonomous_prompt(
             for it in pantry_items[:4]
         ]
         lines.append("- 茶水角小冰箱长期储备：" + "；".join(p_lines))
+    if ingredient_items:
+        from .crafting import CraftingEngine
+        recipes = store.get_craft_recipes()
+        craftable = CraftingEngine.find_craftable_recipes(recipes, ingredient_items)
+        ing_txt = "、".join(f"{it.display_name}({it.servings_remaining}份)" for it in ingredient_items[:5])
+        lines.append(
+            f"- 原料储物箱：{ing_txt}"
+            + (f"｜当前可合成：{'、'.join(r.name for r, _ in craftable[:4])}" if craftable else "")
+        )
     if placed_items:
         pl_lines = [f"{it.display_name}@{it.location}({it.provenance})" for it in placed_items[:4]]
         lines.append("- 屋里已摆放的纪念品：" + "；".join(pl_lines))

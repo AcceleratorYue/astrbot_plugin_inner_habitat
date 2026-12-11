@@ -371,6 +371,7 @@
                 <option value="auto">智能识别</option>
                 <option value="instant">即时餐食</option>
                 <option value="pantry">茶水角囤货</option>
+                <option value="ingredient">合成原料</option>
                 <option value="keepsake">纪念摆件</option>
               </select>
               <input type="number" id="test-feed-servings" value="0" min="0" max="30" style="width:62px;" title="份数（0=按名称自动推断）" />
@@ -449,6 +450,9 @@
     const phys = hm.physiology || {};
     const corners = hm.corners || [];
     const pantry = hm.pantry_items || [];
+    const ingredients = hm.ingredient_items || [];
+    const recipes = hm.recipes || [];
+    const craftedGallery = hm.crafted_gallery || [];
     const rules = hm.supply_rules || [];
     const clutter = h.clutter_items || [];
 
@@ -743,6 +747,104 @@
           </div>
         </div>
       `;
+    } else if (sub === "craft") {
+      const ingHtml = ingredients
+        .map((it) => {
+          const tags = (it.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+          return `
+            <div class="switch-row">
+              <div>
+                <strong>${esc(it.display_name)}</strong> ${tags}
+                <div class="stat-sub">${esc(it.provenance)} · 余 <strong>${esc(it.servings_remaining)}/${esc(it.servings_total)} 份</strong></div>
+              </div>
+              <button class="btn small" data-consume="${esc(it.event_id)}" data-act="discard" type="button">清理</button>
+            </div>
+          `;
+        })
+        .join("");
+
+      const recHtml = recipes
+        .map((r) => {
+          const reqTxt = Object.entries(r.required_tags || {}).map(([k, v]) => `${k}×${v}`).join(" + ");
+          return `
+            <div class="corner-card ${r.craftable ? "current" : ""}">
+              <div class="corner-head">
+                <strong>${esc(r.name)}</strong>
+                <span class="tag ${r.craftable ? "cot" : ""}">${r.craftable ? "材料齐备" : "缺材料"}</span>
+              </div>
+              <div class="stat-sub">${esc(r.description_zh)}</div>
+              <div class="provenance-chip">原料：${esc(reqTxt)} → ${esc(r.output_item_name)} (×${esc(r.output_servings)} → ${esc(r.output_location)})</div>
+              <div class="form-inline">
+                <button class="btn small primary" data-craft-run="${esc(r.recipe_id)}" data-craft-render="false" type="button">立刻合成</button>
+                <button class="btn small" data-craft-run="${esc(r.recipe_id)}" data-craft-render="true" type="button">合成并渲染图</button>
+                ${r.is_custom ? `<button class="btn small" data-rec-del="${esc(r.recipe_id)}" type="button">删除</button>` : ""}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const craftGalleryHtml = craftedGallery
+        .map(
+          (g) => `
+          <div class="corner-card">
+            ${
+              g.craft_thumb_data_url
+                ? `<img src="${g.craft_thumb_data_url}" alt="${esc(g.display_name)}" style="width:100%;border-radius:8px;max-height:200px;object-fit:cover;" />`
+                : `<div class="provenance-chip">暂未渲染实物效果图</div>`
+            }
+            <div><strong>${esc(g.display_name)}</strong> · <span class="tag">${esc(g.location)}</span></div>
+            <div class="stat-sub">${esc(g.provenance || "")}</div>
+            ${
+              !g.craft_thumb_data_url
+                ? `<button class="btn small" data-craft-render-eid="${esc(g.event_id)}" data-craft-render-name="${esc(g.display_name)}" type="button">渲染成品效果图</button>`
+                : ""
+            }
+          </div>
+        `
+        )
+        .join("");
+
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="card">
+            <h2><span>原料储物箱 (Ingredients)</span><span class="tag">${ingredients.length} 种</span></h2>
+            <div class="scroll-pane">
+              ${ingHtml || '<div class="stat-sub">原料箱空空的，可用 QQ「%囤原料 5 茶叶」或下方快捷投入材料。</div>'}
+            </div>
+            <div class="form-inline" style="margin-top:10px;">
+              <input type="text" id="ing-add-name" value="一罐茶叶" placeholder="原料名（如：鲜牛奶 / 面粉 / 漂流贝壳）" />
+              <input type="number" id="ing-add-servings" value="4" min="1" max="30" style="width:68px;" />
+              <button class="btn small primary" id="btn-ing-add" type="button">放入原料箱</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2><span>最近手作/合成成品与效果图 (${craftedGallery.length})</span><button class="btn small" id="btn-craft-auto" type="button">自由标签试合成 (auto)</button></h2>
+            <div class="home-corners-grid">
+              ${craftGalleryHtml || '<div class="stat-sub">尚未亲手合成成品，配齐原料即可制作并渲染效果图分享。</div>'}
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span>合成工坊配方图鉴 (${recipes.length} 个)</span><span class="tag">支持具名配方与自由标签混搭</span></h2>
+          <div class="home-corners-grid">${recHtml}</div>
+          <div class="form-inline" style="margin-top:12px;">
+            <input type="text" id="rec-name" placeholder="配方名称（如：草莓奶昔）" />
+            <input type="text" id="rec-tags" placeholder="所需标签（如：fruit:1, dairy:1）" />
+            <select id="rec-kind">
+              <option value="food">食物 (food)</option>
+              <option value="drink">饮品 (drink)</option>
+              <option value="decor">空间摆件 (decor)</option>
+              <option value="outfit">衣柜服装 (outfit)</option>
+            </select>
+            <input type="text" id="rec-out" placeholder="成品名称" />
+            <input type="number" id="rec-serv" value="2" min="1" max="20" style="width:64px;" />
+            <button class="btn small primary" id="btn-rec-add" type="button">新增配方</button>
+          </div>
+        </div>
+      `;
     } else {
       const scarsHtml = (sp.scars || [])
         .map((s) => `<div class="list-item"><span class="tag">${esc(s.scope || "#全局")}</span><span class="tag">${esc(s.level || "直接")}</span>${esc(s.text)}<div class="stat-sub">出处：${esc(s.src)} · ${esc(s.date || "")}</div></div>`)
@@ -761,6 +863,7 @@
         <div class="sub-tab-group">
           <button class="sub-tab-btn ${sub === "room" ? "active" : ""}" data-space-sub="room" type="button">小屋与桌面 (${esc((pg.items || {}).total ?? (sp.items || []).length)}+${pantry.length})</button>
           <button class="sub-tab-btn ${sub === "wardrobe" ? "active" : ""}" data-space-sub="wardrobe" type="button">衣柜与影像 (${outfits.length})</button>
+          <button class="sub-tab-btn ${sub === "craft" ? "active" : ""}" data-space-sub="craft" type="button">原料与合成工坊 (${ingredients.length}/${recipes.length})</button>
           <button class="sub-tab-btn ${sub === "supply" ? "active" : ""}" data-space-sub="supply" type="button">定时补给排班 (${rules.length})</button>
           <button class="sub-tab-btn ${sub === "journal" ? "active" : ""}" data-space-sub="journal" type="button">日记与梦境 (${esc((pg.diaries || {}).total ?? 0)}+${esc((pg.dreams || {}).total ?? 0)})</button>
           <button class="sub-tab-btn ${sub === "scars" ? "active" : ""}" data-space-sub="scars" type="button">带源刻痕 (${esc((pg.scars || {}).total ?? 0)})</button>
@@ -843,6 +946,49 @@
       runAction({
         action: "wardrobe_photo",
         extra_prompt: ($("wd-photo-extra")?.value || "").trim(),
+      })
+    );
+    $("btn-ing-add")?.addEventListener("click", () =>
+      runAction({
+        action: "send_test_feed",
+        item_name: ($("ing-add-name")?.value || "茶叶").trim(),
+        category: "ingredient",
+        servings: Number($("ing-add-servings")?.value || 4),
+        temp: "none",
+      })
+    );
+    $("btn-craft-auto")?.addEventListener("click", () =>
+      runAction({ action: "craft_execute", recipe_id: "auto", render_image: false })
+    );
+    panel.querySelectorAll("[data-craft-run]").forEach((b) => {
+      b.addEventListener("click", () =>
+        runAction({
+          action: "craft_execute",
+          recipe_id: b.getAttribute("data-craft-run"),
+          render_image: b.getAttribute("data-craft-render") === "true",
+        })
+      );
+    });
+    panel.querySelectorAll("[data-craft-render-eid]").forEach((b) => {
+      b.addEventListener("click", () =>
+        runAction({
+          action: "craft_render_item",
+          event_id: b.getAttribute("data-craft-render-eid"),
+          item_name: b.getAttribute("data-craft-render-name") || "手作品",
+        })
+      );
+    });
+    panel.querySelectorAll("[data-rec-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "craft_recipe_delete", recipe_id: b.getAttribute("data-rec-del") }));
+    });
+    $("btn-rec-add")?.addEventListener("click", () =>
+      runAction({
+        action: "craft_recipe_add",
+        name: ($("rec-name")?.value || "").trim(),
+        required_tags: ($("rec-tags")?.value || "").trim(),
+        craft_kind: $("rec-kind")?.value || "food",
+        output_item_name: ($("rec-out")?.value || "").trim(),
+        output_servings: Number($("rec-serv")?.value || 2),
       })
     );
     $("btn-pantry-add")?.addEventListener("click", () =>

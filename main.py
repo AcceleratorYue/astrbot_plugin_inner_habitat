@@ -47,11 +47,12 @@ from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
 from .core.supply_scheduler import SupplyScheduler, preset_supply_rules
 from .core.wardrobe import WARDROBE_BASE_PERSONA_NAME, WardrobeEngine
+from .core.crafting import CraftingEngine
 from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1243,6 +1244,47 @@ class InnerHabitatPlugin(Star):
             preset=preset,
         )
 
+    @filter.llm_tool(name="craft_item")
+    async def tool_craft_item(
+        self,
+        event: AstrMessageEvent,
+        action: str,
+        recipe_id: str = "auto",
+        render_image: bool = False,
+        share_in_reply: bool = False,
+    ) -> str:
+        """查看原料储物箱与合成配方，或用已有原料自主制作热饮、小曲奇、窗台贝壳风铃或手织衣物；合成后可选调用生图插件渲染成品效果图并分享。
+
+        Args:
+            action(string): 要执行的动作，必须是 list_recipes、check_ingredients、craft 之一
+            recipe_id(string): 当 action 为 craft 时可选填入配方ID或名称（填 auto 则自动挑选当前可做配方或按标签自由混搭）
+            render_image(boolean): 可选，是否顺便调用生图插件渲染这件手作物品的效果图
+            share_in_reply(boolean): 可选，若已渲染出成品效果图，是否附在本轮回复里分享给对方看
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        act = (action or "").strip().lower()
+        if act in {"list_recipes", "check_ingredients"}:
+            return self._tools_svc.craft_list_or_check(action=act)
+        if act == "craft":
+            ident = extract_platform_identity(
+                event, admin_qq=str(cfg_get(self._config, "admin_qq", "") or "").strip()
+            )
+            _, msg, _ = await self._tools_svc.craft_and_optionally_render(
+                recipe_id=recipe_id or "auto",
+                render_image=bool(render_image),
+                share_in_reply=bool(share_in_reply),
+                context=self.context,
+                event=event,
+                unified_msg_origin=ident.source_umo or None,
+                sender_id=ident.actor_id if ident.source_umo else None,
+                group_id=ident.group_id or None,
+                is_admin=ident.is_admin,
+                caller_type="user" if ident.source_umo else "system",
+            )
+            return msg
+        return f"不支持的合成动作 `{action}`；可选：list_recipes / check_ingredients / craft。"
+
     @filter.llm_tool(name="space_write_trace")
     async def tool_space_write_trace(
         self,
@@ -1572,6 +1614,41 @@ class InnerHabitatPlugin(Star):
                 yield event.plain_result(msg)
             return
         yield event.plain_result(self._tools_svc.wardrobe_action(action="list_outfits"))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("craft")
+    async def cmd_craft(self, event: AstrMessageEvent, sub: str = "list", arg: str = ""):
+        """[Admin] 合成工坊与原料查看：/habitat craft list | ingredients | make <配方名或auto> | render <配方名或auto>"""
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        op = (sub or "list").strip().lower()
+        if op == "ingredients":
+            yield event.plain_result(self._tools_svc.craft_list_or_check(action="check_ingredients"))
+            return
+        if op in {"make", "render"}:
+            ident = extract_platform_identity(
+                event, admin_qq=str(cfg_get(self._config, "admin_qq", "") or "").strip()
+            )
+            do_render = op == "render"
+            ok, msg, detail = await self._tools_svc.craft_and_optionally_render(
+                recipe_id=arg or "auto",
+                render_image=do_render,
+                share_in_reply=do_render,
+                context=self.context,
+                event=event,
+                unified_msg_origin=ident.source_umo or None,
+                sender_id=ident.actor_id if ident.source_umo else None,
+                group_id=ident.group_id or None,
+                is_admin=ident.is_admin,
+                caller_type="user" if ident.source_umo else "system",
+            )
+            img_p = str(detail.get("craft_image_path") or "")
+            if ok and do_render and img_p and Path(img_p).is_file():
+                yield event.chain_result([MsgImage.fromFileSystem(img_p)])
+            else:
+                yield event.plain_result(msg)
+            return
+        yield event.plain_result(self._tools_svc.craft_list_or_check(action="list_recipes"))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("supply")

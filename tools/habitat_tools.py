@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.memory_field import MemoryFieldStore
     from ..core.models import make_id
@@ -17,6 +18,7 @@ try:
         WardrobeEngine,
     )
 except ImportError:  # pragma: no cover - direct package-root import fallback
+    from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.memory_field import MemoryFieldStore  # type: ignore[no-redef]
     from core.models import make_id  # type: ignore[no-redef]
@@ -402,4 +404,185 @@ class SpaceToolsService:
             True,
             f"已拍好生活照（穿搭：{outfit.name}｜角落：{HOME_CORNERS.get(home.current_corner, {}).get('name', home.current_corner)}｜天气：{home.weather}），图片将在本轮回复一并发送给对方。",
             paths,
+        )
+
+    def craft_list_or_check(self, *, action: str) -> str:
+        act = (action or "").strip().lower()
+        ingredients = self.store.get_ingredient_items()
+        recipes = self.store.get_craft_recipes()
+        if act == "check_ingredients":
+            if not ingredients:
+                return "原料储物箱目前空空的，还没有收到茶叶、面粉、贝壳等原料。"
+            lines = ["原料储物箱当前存量："]
+            for it in ingredients:
+                tags = infer_ingredient_tags(it.display_name, (it.physical_props or {}).get("tags"))
+                lines.append(
+                    f"- {it.display_name}：余 {it.servings_remaining}/{it.servings_total} 份 "
+                    f"(标签={','.join(tags)}，{it.provenance}，id={it.event_id})"
+                )
+            return "\n".join(lines)
+
+        lines = ["当前可用的合成工坊配方："]
+        for r in recipes:
+            if not r.enabled:
+                continue
+            ok, _ = CraftingEngine.match_ingredients_for_recipe(r, ingredients)
+            req_txt = " + ".join(f"{k}×{v}" for k, v in r.required_tags.items())
+            mark = "【可制作】" if ok else "【缺材料】"
+            lines.append(f"- {mark} {r.name} (`{r.recipe_id}`)：需要 {req_txt} → {r.output_item_name}")
+        return "\n".join(lines)
+
+    async def render_craft_preview(
+        self,
+        *,
+        context: Any,
+        prompt_en: str,
+        item_name: str,
+        unified_msg_origin: str | None = None,
+        sender_id: str | None = None,
+        group_id: str | None = None,
+        is_admin: bool = False,
+        caller_type: str = "system",
+    ) -> tuple[bool, str, str]:
+        if context is None or not callable(getattr(context, "get_registered_star", None)):
+            return False, "当前宿主不支持生图插件", ""
+        meta = context.get_registered_star("astrbot_plugin_image_generation")
+        if meta is None or not getattr(meta, "activated", False):
+            return False, "生图插件未启用", ""
+        api = getattr(getattr(meta, "star_cls", None), "public_api", None)
+        if api is None:
+            return False, "生图插件 public_api 未就绪", ""
+        prompt = (prompt_en or "").strip() or (
+            f"2D anime cozy still-life illustration of handmade {item_name} resting on a warm wooden coastal table, "
+            "soft sunlight, clean crisp lineart, no text, no people"
+        )
+        try:
+            res = await api.generate_image_files(
+                prompt=prompt,
+                unified_msg_origin=unified_msg_origin,
+                source="inner_habitat_craft",
+                image_count=1,
+                aspect_ratio="1:1",
+                is_admin=is_admin,
+                sender_id=sender_id,
+                group_id=group_id,
+                caller_type=caller_type,
+                timeout_seconds=120.0,
+            )
+            if getattr(res, "ok", False) and getattr(res, "paths", None):
+                return True, "成品效果图已渲染完成", str(res.paths[0])
+            return False, getattr(res, "error", "") or getattr(res, "message", "渲染失败"), ""
+        except Exception as exc:
+            return False, f"渲染异常：{exc}", ""
+
+    async def craft_and_optionally_render(
+        self,
+        *,
+        recipe_id: str = "auto",
+        render_image: bool = False,
+        share_in_reply: bool = False,
+        context: Any = None,
+        event: Any | None = None,
+        unified_msg_origin: str | None = None,
+        sender_id: str | None = None,
+        group_id: str | None = None,
+        is_admin: bool = False,
+        caller_type: str = "system",
+    ) -> tuple[bool, str, dict[str, Any]]:
+        now_ts = time.time()
+        ingredients = self.store.get_ingredient_items()
+        recipes = self.store.get_craft_recipes()
+        rid = (recipe_id or "auto").strip()
+
+        chosen_recipe: CraftRecipe | None = None
+        alloc: list[tuple[Any, int]] = []
+
+        if rid.lower() == "auto":
+            craftable = CraftingEngine.find_craftable_recipes(recipes, ingredients)
+            if craftable:
+                chosen_recipe, alloc = craftable[0]
+            else:
+                dyn = CraftingEngine.try_tag_free_craft(ingredients)
+                if dyn is not None:
+                    chosen_recipe, alloc = dyn
+        else:
+            q_low = rid.lower()
+            target_r = next(
+                (r for r in recipes if r.recipe_id.lower() == q_low or q_low in r.name.lower()),
+                None,
+            )
+            if target_r is None:
+                return False, f"未找到配方 `{recipe_id}`，可用 list_recipes 查看全部配方。", {}
+            ok_m, alloc = CraftingEngine.match_ingredients_for_recipe(target_r, ingredients)
+            if not ok_m:
+                req_s = " + ".join(f"{k}×{v}" for k, v in target_r.required_tags.items())
+                return False, f"制作「{target_r.name}」的材料不足（需要：{req_s}）。", {}
+            chosen_recipe = target_r
+
+        if chosen_recipe is None or not alloc:
+            return False, "当前原料不足以合成任何物品，先往原料储物箱补充些食材或小材料吧。", {}
+
+        deduct_pairs = [(it.event_id, qty) for it, qty in alloc]
+        used_desc = "、".join(
+            f"{it.sender_name}送的{it.display_name}×{qty}" for it, qty in alloc
+        )
+        ok_ded = self.store.deduct_ingredient_allocations(
+            deduct_pairs,
+            craft_note=f"用于合成 {chosen_recipe.output_item_name}",
+            now=now_ts,
+        )
+        if not ok_ded:
+            return False, "扣减原料失败，可能已被消耗。", {}
+
+        img_path = ""
+        img_note = ""
+        if render_image:
+            ok_img, img_msg, img_path = await self.render_craft_preview(
+                context=context,
+                prompt_en=chosen_recipe.image_prompt_en,
+                item_name=chosen_recipe.output_item_name,
+                unified_msg_origin=unified_msg_origin,
+                sender_id=sender_id,
+                group_id=group_id,
+                is_admin=is_admin,
+                caller_type=caller_type,
+            )
+            img_note = f"；成品效果图已渲染（{'将随本轮回复可选发出' if (ok_img and share_in_reply and event is not None) else img_msg}）"
+
+        provenance = f"由星澜亲手合成（原料：{used_desc}）"
+        ok_rec, eid = self.store.record_crafted_artifact(
+            display_name=chosen_recipe.output_item_name,
+            craft_kind=chosen_recipe.craft_kind,
+            servings=chosen_recipe.output_servings,
+            storable=chosen_recipe.output_storable,
+            location=chosen_recipe.output_location,
+            provenance=provenance,
+            craft_image_path=img_path,
+            now=now_ts,
+        )
+
+        # Unlock custom wardrobe outfit if recipe crafts wearable attire
+        if ok_rec and chosen_recipe.craft_kind == "outfit" and chosen_recipe.unlock_outfit_prompt:
+            new_outfit = OutfitPreset(
+                outfit_id=f"craft_{chosen_recipe.recipe_id}",
+                name=chosen_recipe.output_item_name,
+                description_zh=chosen_recipe.description_zh,
+                outfit_prompt=chosen_recipe.unlock_outfit_prompt,
+                image_gen_preset="自拍",
+                unlocked=True,
+                provenance=provenance,
+                created_at=now_ts,
+            )
+            self.store.add_wardrobe_outfit(new_outfit)
+
+        if img_path and share_in_reply and event is not None and callable(getattr(event, "get_extra", None)):
+            pending = list(event.get_extra("_habitat_pending_images", []) or [])
+            pending.append(img_path)
+            event.set_extra("_habitat_pending_images", pending)
+
+        self.space_gm.rebuild_projections(now=now_ts)
+        return (
+            True,
+            f"亲手做好了「{chosen_recipe.output_item_name}」（×{chosen_recipe.output_servings}份 → {chosen_recipe.output_location}，id={eid}），消耗原料：{used_desc}{img_note}。",
+            {"event_id": eid, "recipe_id": chosen_recipe.recipe_id, "craft_image_path": img_path},
         )

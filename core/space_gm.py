@@ -398,7 +398,8 @@ class SpaceGM:
         active_items = self.store.get_active_items()
         placed_items = self.store.get_placed_items()
         pantry_items = [it for it in active_items if it.location == "pantry"]
-        desk_items = [it for it in active_items if it.location != "pantry"]
+        ingredient_items = [it for it in active_items if it.location == "ingredient_box"]
+        desk_items = [it for it in active_items if it.location not in {"pantry", "ingredient_box"}]
         unconsumed_events = self.store.get_unconsumed_events(limit=40)
         thoughts = self.store.get_thought_pool(limit=20)
         relations = self.store.get_all_relations()
@@ -469,6 +470,12 @@ class SpaceGM:
                 desk_lines.append("- （茶水角小冰箱暂时空空的）")
             else:
                 for it in pantry_items:
+                    desk_lines.append(self._format_item_line(it, now))
+            desk_lines.extend(["", "## 原料储物箱 (Ingredients)"])
+            if not ingredient_items:
+                desk_lines.append("- （原料储物箱暂无材料）")
+            else:
+                for it in ingredient_items:
                     desk_lines.append(self._format_item_line(it, now))
             desk_lines.extend(["", "## 刚收到、尚未处置的来信/互动"])
             if not expected_mail_files:

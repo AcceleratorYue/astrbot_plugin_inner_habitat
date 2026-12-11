@@ -20,6 +20,7 @@ except Exception:  # pragma: no cover - bare offline test fallback
 
 try:
     from ..core.config_utils import cfg_bool, cfg_get
+    from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
@@ -27,6 +28,7 @@ try:
     from ..core.wardrobe import OutfitPreset, WardrobeEngine
 except ImportError:  # pragma: no cover
     from core.config_utils import cfg_bool, cfg_get  # type: ignore[no-redef]
+    from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
@@ -126,6 +128,24 @@ def _infer_feed_specs(
     is_keepsake = cat == "keepsake" or (
         cat == "auto" and any(w in name for w in ("发卡", "贝壳", "风铃", "挂件", "明信片", "手办", "玩偶", "摆件"))
     )
+    is_ingredient = cat == "ingredient" or (
+        cat == "auto"
+        and any(w in name for w in ("面粉", "黄油", "海盐", "茶叶", "鲜奶", "漂流贝壳", "银丝带", "丝带", "星砂", "方糖", "布料"))
+        and not any(w in name for w in ("风铃", "曲奇", "饼干", "奶茶"))
+    )
+
+    if is_ingredient:
+        final_servings = max(1, min(30, servings)) if servings > 0 else (4 if inferred_servings == 1 else inferred_servings)
+        return {
+            "kind": "feed",
+            "is_liquid": False,
+            "servings": final_servings,
+            "storable": True,
+            "location": "ingredient_box",
+            "temp": "none",
+            "tags": infer_ingredient_tags(name),
+            "affordances": ["craft", "inspect"],
+        }
 
     if is_keepsake:
         final_servings = 1
@@ -390,7 +410,7 @@ class HabitatWebApi:
                 "is_liquid": _is_liquid_text(it.display_name),
             }
             for it in active_raw
-            if it.location != "pantry"
+            if it.location not in {"pantry", "ingredient_box"}
         ]
         items, items_total, item_p, item_pages = _paginate_list(all_items, page=item_page, page_size=item_size)
 
@@ -909,6 +929,9 @@ class HabitatWebApi:
             }
             if spec["temp"] != "none":
                 props["temp"] = spec["temp"]
+            if "tags" in spec:
+                props["tags"] = spec["tags"]
+                props["category"] = "ingredient"
 
             created, real_eid = self.plugin._space_gm.record_external_event(
                 ev,
@@ -919,8 +942,84 @@ class HabitatWebApi:
                 },
                 physiology_delta={"warmth_stimulus": f"桌边刚多了{name}"} if spec["temp"] == "hot" else None,
             )
-            loc_zh = "茶水角" if spec["location"] == "pantry" else "桌面"
+            loc_zh = (
+                "原料储物箱"
+                if spec["location"] == "ingredient_box"
+                else ("茶水角" if spec["location"] == "pantry" else "桌面")
+            )
             return created, f"已向{loc_zh}投放「{name}」×{spec['servings']}份 ({real_eid})", {"event_id": real_eid, "spec": spec}
+
+        if action == "craft_execute":
+            tools = getattr(self.plugin, "_tools_svc", None)
+            if tools is None:
+                return False, "工具服务未初始化", {}
+            ok, msg, detail = await tools.craft_and_optionally_render(
+                recipe_id=str(payload.get("recipe_id") or "auto"),
+                render_image=bool(payload.get("render_image", False)),
+                share_in_reply=False,
+                context=self.plugin.context,
+                caller_type="system",
+            )
+            return ok, msg, detail
+
+        if action == "craft_render_item":
+            eid = str(payload.get("event_id") or "").strip()
+            item_name = str(payload.get("item_name") or "手作品").strip()
+            tools = getattr(self.plugin, "_tools_svc", None)
+            if tools is None or not eid:
+                return False, "缺少 event_id 或工具未就绪", {}
+            ok, msg, img_p = await tools.render_craft_preview(
+                context=self.plugin.context,
+                prompt_en=str(payload.get("prompt_en") or ""),
+                item_name=item_name,
+                caller_type="system",
+            )
+            if ok and img_p:
+                self.plugin._store.attach_craft_image(eid, img_p)
+            return ok, msg, {"path": img_p}
+
+        if action == "craft_recipe_add":
+            name = _sanitize_untrusted(str(payload.get("name") or ""), 24)
+            out_name = _sanitize_untrusted(str(payload.get("output_item_name") or name), 24)
+            req_raw = str(payload.get("required_tags") or "").strip()
+            req_tags: dict[str, int] = {}
+            for part in req_raw.replace("，", ",").split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                if ":" in part:
+                    k, v = part.split(":", 1)
+                    req_tags[k.strip().lower()] = max(1, int(v.strip() or 1))
+                elif "*" in part:
+                    k, v = part.split("*", 1)
+                    req_tags[k.strip().lower()] = max(1, int(v.strip() or 1))
+                else:
+                    req_tags[part.lower()] = 1
+            if not name or not req_tags:
+                return False, "请填写配方名称与所需原料标签（如 tea:1, dairy:1）。", {}
+            ckind = str(payload.get("craft_kind") or "food").strip()
+            storable = ckind in {"decor", "outfit"} or bool(payload.get("output_storable", False))
+            loc = str(payload.get("output_location") or ("windowsill" if ckind == "decor" else ("pantry" if storable else "desk")))
+            rec = CraftRecipe(
+                recipe_id=make_id("rec"),
+                name=name,
+                description_zh=_sanitize_untrusted(str(payload.get("description_zh") or name), 80),
+                craft_kind=ckind if ckind in {"food", "drink", "decor", "outfit"} else "food",
+                required_tags=req_tags,
+                output_item_name=out_name,
+                output_servings=max(1, min(30, int(payload.get("output_servings") or 2))),
+                output_storable=storable,
+                output_location=loc,
+                image_prompt_en=_sanitize_untrusted(str(payload.get("image_prompt_en") or ""), 240),
+                is_custom=True,
+            )
+            self.plugin._store.upsert_craft_recipe(rec)
+            return True, f"已添加自定义合成配方「{rec.name}」。", rec.to_dict()
+
+        if action == "craft_recipe_delete":
+            rid = str(payload.get("recipe_id") or "").strip()
+            ok = self.plugin._store.delete_craft_recipe(rid)
+            return ok, "已删除自定义配方。" if ok else "内置基础配方不可删除或未找到。", {}
 
         return False, f"未知操作：{action}", {}
 
@@ -933,8 +1032,10 @@ class HabitatWebApi:
         active_items = store.get_active_items()
         placed_items = store.get_placed_items()
         pantry_items = [it for it in active_items if it.location == "pantry"]
-        desk_items = [it for it in active_items if it.location != "pantry"]
+        ingredient_items = [it for it in active_items if it.location == "ingredient_box"]
+        desk_items = [it for it in active_items if it.location not in {"pantry", "ingredient_box"}]
         rules = store.list_supply_rules()
+        recipes = store.get_craft_recipes()
 
         corners_out: list[dict[str, Any]] = []
         for cid, meta in HOME_CORNERS.items():
@@ -986,6 +1087,36 @@ class HabitatWebApi:
             except Exception:
                 pass
 
+        recipes_out: list[dict[str, Any]] = []
+        for r in recipes:
+            can_craft, _ = CraftingEngine.match_ingredients_for_recipe(r, ingredient_items)
+            recipes_out.append({**r.to_dict(), "craftable": can_craft})
+
+        crafted_gallery: list[dict[str, Any]] = []
+        for it in active_items + placed_items:
+            props = it.physical_props or {}
+            c_img = str(props.get("craft_image_path") or "")
+            if props.get("category") in {"food", "drink", "decor", "outfit"} or c_img:
+                entry = {
+                    **it.to_json_dict(),
+                    "age": _age_label(it.received_at, now),
+                }
+                if c_img:
+                    cp = Path(c_img)
+                    if cp.is_file() and cp.stat().st_size <= 8 * 1024 * 1024:
+                        try:
+                            import base64, io
+                            from PIL import Image as _PilImg
+
+                            with _PilImg.open(cp) as im:
+                                im.thumbnail((280, 280))
+                                buf = io.BytesIO()
+                                im.save(buf, format="PNG")
+                                entry["craft_thumb_data_url"] = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                        except Exception:
+                            pass
+                crafted_gallery.append(entry)
+
         return {
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "home": home.to_dict(),
@@ -1000,6 +1131,16 @@ class HabitatWebApi:
                 {**it.to_json_dict(), "age": _age_label(it.received_at, now), "is_liquid": _is_liquid_text(it.display_name)}
                 for it in pantry_items
             ],
+            "ingredient_items": [
+                {
+                    **it.to_json_dict(),
+                    "age": _age_label(it.received_at, now),
+                    "tags": infer_ingredient_tags(it.display_name, (it.physical_props or {}).get("tags")),
+                }
+                for it in ingredient_items
+            ],
+            "recipes": recipes_out,
+            "crafted_gallery": crafted_gallery[:8],
             "desk_items": [
                 {**it.to_json_dict(), "age": _age_label(it.received_at, now), "is_liquid": _is_liquid_text(it.display_name)}
                 for it in desk_items
