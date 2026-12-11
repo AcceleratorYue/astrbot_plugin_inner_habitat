@@ -232,9 +232,15 @@ def resolve_game_provider(context: Any, plugin_config: Any) -> ExtractorHealth:
         )
 
     def _light_rank(pid: str) -> tuple[int, str]:
+        import re
         low = pid.lower()
-        is_heavy = any(k in low for k in ("thinking", "search", "pro", "5.4", "v4-pro", "m4"))
-        if any(k in low for k in ("flash-lite", "lite", "mini", "nano", "haiku")) and not is_heavy:
+        is_heavy = any(k in low for k in ("thinking", "search", "pro", "5.4", "v4-pro", "m4", "high"))
+        # Note: strip 'gemini' before matching 'mini' so gemini-* isn't misclassified as *-mini
+        low_no_gemini = low.replace("gemini", "")
+        is_ultra_light = bool(
+            re.search(r"(flash-lite|[-_/]lite\b|\bmini\b|[-_/]mini\b|\bnano\b|\bhaiku\b)", low_no_gemini)
+        )
+        if is_ultra_light and not is_heavy:
             return (0, pid)
         if "flash" in low and not is_heavy:
             return (1, pid)
