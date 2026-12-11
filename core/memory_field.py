@@ -2064,7 +2064,7 @@ class MemoryFieldStore:
         with self._lock:
             conn = self._connect()
             row = conn.execute(
-                "SELECT * FROM game_sessions WHERE umo = ? AND status = 'playing' ORDER BY updated_at DESC LIMIT 1",
+                "SELECT * FROM game_sessions WHERE umo = ? AND status IN ('playing', 'waiting_p2', 'lobby') ORDER BY updated_at DESC LIMIT 1",
                 (umo,),
             ).fetchone()
             return self._row_to_game_session(row) if row is not None else None

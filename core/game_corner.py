@@ -25,7 +25,7 @@ except ImportError:  # pragma: no cover
 
 
 # ---------------------------------------------------------------------------
-# Gomoku Pattern Heuristic (aligned with D:\XingLan_Space\scripts\gomoku_bot.py)
+# Gomoku Pattern Heuristic & Multi-Tier Search
 # ---------------------------------------------------------------------------
 GOMOKU_SIZE = 15
 GOMOKU_COLS = "ABCDEFGHIJKLMNO"
@@ -77,7 +77,7 @@ _REVERSI_WEIGHTS = [
 _COORD_RE = re.compile(r"^\s*([A-Oa-o])\s*([1-9]|1[0-5])\s*$")
 
 
-GAME_RULES_MARKDOWN = """# 星澜游戏角 · 明文规则与操作指南
+GAME_RULES_MARKDOWN = r"""# 星澜游戏角 · 明文规则与操作指南（v0.13.1）
 
 > 本文件由 `InnerHabitat` 空间引擎自动同步维护，供星澜与群友随时查阅或通过 `%游戏规则` 查询。
 
@@ -85,53 +85,68 @@ GAME_RULES_MARKDOWN = """# 星澜游戏角 · 明文规则与操作指南
 
 ## 一、快速开局与指令一览
 
-| 游戏 | 快捷指令（免LLM秒响应） | 自然语言玩法 |
+| 游戏与模式 | 快捷指令（免LLM秒响应） | 自然语言玩法 |
 |---|---|---|
-| **星海五子棋 (15×15)** | `%五子棋` / `%下棋 H8` / `%五子棋 重开` | 直接对星澜说「玩五子棋，我下H8」 |
-| **星海黑白棋 (8×8)** | `%黑白棋` / `%黑白棋 D3` / `%黑白棋 重开` | 直接对星澜说「来盘黑白棋，我落D3」 |
-| **茶水角 21 点牌桌** | `%21点` / `%21点 要牌` / `%21点 停牌` / `%21点 新局` | 直接对星澜说「来一局21点 / 再要一张」 |
-| **查看本规则** | `%游戏规则`（或 `%游戏规则 五子棋`） | 询问星澜游戏规则 |
+| **五子棋 PVE（三档难度）** | `%五子棋 [普通\|进阶\|大师]` / `%下棋 H8` / `%五子棋 重开` | 「来盘大师难度的五子棋，我下H8」 |
+| **五子棋 PVP（群友对弈）** | `%五子棋 摆擂` → `%五子棋 应战`（或 `%五子棋 @某人`） | 「我和某某下盘五子棋，星澜当裁判」 |
+| **黑白棋（PVE / PVP）** | `%黑白棋 [D3\|摆擂\|应战\|重开]` | 「来盘黑白棋，我落D3」 |
+| **21点 · 单人/多人星澜坐庄** | `%21点`（直接开）或 `%21点 多人` → `%21点 上桌` → `%21点 发牌` | 「开一桌多人21点，大家上桌」 |
+| **21点 · 星澜GM发牌抽庄** | `%21点 抽庄` → 群友 `%21点 上桌` → `%21点 发牌` | 「开一局抽庄21点，星澜当荷官」 |
+| **牌桌操作 & 求助提示** | `%21点 要牌` / `%21点 停牌` / `%21点 开牌`；`%下棋 提示` | 「星澜提示一步」 / 「要牌」 / 「停牌」 |
+| **查看本规则** | `%游戏规则`（或 `%游戏规则 五子棋\|黑白棋\|21点`） | 询问星澜游戏规则 |
 
 ---
 
 ## 二、各游戏详细规则
 
-### 1. 星海五子棋 (`gomoku`)
-- **棋盘规格**：`15 × 15`，列坐标为 `A`–`O`（从左到右），行坐标为 `1`–`15`（从上到下）。
-- **执子与先手**：挑战者固定执 **暖金色星子（先手）**，星澜执 **深海蓝紫星子（后手）**。
-- **行棋方式**：报出 `列字母+行号`（例如 `H8`、`G7`，大小写均可）；你落子后引擎会即时校验合法性，随后星澜立即回手并渲染最新高清棋盘图。
-- **胜负判定**：横、竖、正斜、反斜任意方向率先连成 **5 子及以上** 即获胜（棋盘图会高亮红线标出连五位置）；棋盘下满无人连五则和棋。
+### 1. 星海五子棋 (`gomoku`, 15×15)
+- **棋盘坐标**：列 `A`–`O`（从左到右），行 `1`–`15`（从上到下），如 `H8`。
+- **PVE 三档难度**：
+  - `normal`（普通）：基础防守稳健型脚本；
+  - `hard`（进阶）：进攻强化 + 双三/冲四活三组合算子 + 2 步前瞻；
+  - `master`（大师）：3 步 Alpha-Beta 剪枝深算 + 必杀/防杀拦截。
+- **PVP 群友擂台**：先手执暖金色星子，后手执深海蓝紫星子，严格按账号与轮次锁定落子，星澜全程担任裁判、绘盘并在旁边给玩家发提示或吐槽。
+- **求助提示 (`%下棋 提示`)**：星澜会结合当前局面威胁和此刻心情给出点位提示。
 
-### 2. 星海黑白棋 (`reversi`)
-- **棋盘规格**：`8 × 8`，列坐标 `A`–`H`，行坐标 `1`–`8`。初始中心 4 格交错摆放双色棋子。
-- **合法落子**：必须在能**夹住**（横、竖、斜方向）对方至少一枚棋子的空位落子，被夹住的棋子会全部翻转为己方颜色。
-- **贴心辅助**：实时渲染的棋盘图会用 **虚线小圆圈** 标出当前轮所有合法落子坐标，看不清也能轻松选点！
-- **无子可下 & 胜负**：若一方无合法落子则自动跳过回合（Pass）；双方均无子可下或棋盘放满时结算子数，子多者胜。
+### 2. 星海黑白棋 (`reversi`, 8×8)
+- **棋盘坐标**：列 `A`–`H`，行 `1`–`8`（如 `D3`），支持 PVE 与 PVP（`摆擂`/`应战`）。
+- **合法落子**：必须在能夹住对方至少一枚棋子的空位落子；图上 **金色虚线圈** 标出全部合法落点；无子可下自动跳过，终局子多者胜。
 
 ### 3. 茶水角 21 点牌桌 (`blackjack`)
-- **牌堆与点数**：标准 52 张扑克牌（无大小王）。`2–10` 按牌面计点，`J/Q/K` 计 `10` 点，`A` 可灵活计为 `1` 或 `11` 点（爆牌风险时自动降为 `1` 点）。
-- **回合流程**：
-  1. 开局各发 2 张牌：挑战者手牌全明牌，星澜 **1 明 1 暗（`?`）**；
-  2. 挑战者可选择 **`要牌` (`hit`)** 补一张，或 **`停牌` (`stand`)** 结束补牌；若点数超过 `21` 立即爆牌判负；
-  3. 挑战者停牌后，星澜翻开暗牌并遵循庄家固定规则：**点数 `< 17` 必须继续补牌，达到 `>= 17` 停止**；
-  4. 未爆牌且点数更高者获胜，点数相同则平局（Push）。
+- **点数规则**：`2–10` 按面值，`J/Q/K` 计 `10` 点，`A` 可灵活作 `1` 或 `11` 点；超过 `21` 点爆牌判负。
+- **模式一 · 星澜坐庄（单人或多人同桌）**：最多 5 位群友同桌各自要牌/停牌，全部停牌或爆牌后星澜亮暗牌按 `<17` 必补牌结算全场。
+- **模式二 · 星澜做 GM 发牌 · 群友抽庄**：至少 2 人上桌后发牌，系统随机抽 1 位群友坐庄（暗牌隐藏至结算），其余群友当闲家依次要牌/停牌，最后由群友庄家自己要牌/停牌并开牌结算！
+- **荷官小动作护栏**：星澜作 GM 发牌时可能会依心情在牌桌上悄悄搞一点无伤大雅的小互动（例如偷瞄下一张牌面悄悄给个模糊眼神提示，或在发牌前顺手切一次顶两张牌），每局至多 1 次、绝不篡改已发手牌或强行发死牌，严格守护牌桌公平。
 """
 
 
 def get_rules_text(game_type: str = "") -> str:
     gt = (game_type or "").strip().lower()
     if gt in {"gomoku", "五子棋"}:
-        return "【星海五子棋规则】15×15 棋盘，列 A-O、行 1-15（如 H8）。你执暖金棋先手，星澜执深海蓝紫棋；先在横/竖/斜连成 5 子者胜。指令：`%下棋 H8` / `%五子棋 重开`。"
+        return (
+            "【星海五子棋规则】15×15（A-O / 1-15）。\n"
+            "- PVE 三档：`%五子棋 普通` / `%五子棋 进阶` / `%五子棋 大师`；\n"
+            "- PVP 对战：`%五子棋 摆擂` 后另一位群友发 `%五子棋 应战`（暖金先手 vs 蓝紫后手，星澜裁判）；\n"
+            "- 落子与提示：`%下棋 H8`、`%下棋 提示`、`%五子棋 重开`。"
+        )
     if gt in {"reversi", "黑白棋"}:
-        return "【星海黑白棋规则】8×8 棋盘，列 A-H、行 1-8（如 D3）。落子必须横/竖/斜夹住对方棋子并全部翻转，图上虚线圆圈为合法落点；无子可下自动跳过，终局子多者胜。指令：`%黑白棋 D3` / `%黑白棋 重开`。"
-    if gt in {"blackjack", "21点", "二十一点"}:
-        return "【茶水角21点规则】2-10计面值，J/Q/K计10，A可作1或11。开局各2张（星澜盖1张暗牌），可用 `%21点 要牌` 补牌或 `%21点 停牌` 开牌结算（星澜<17必补牌）；超21爆牌判负，点数大者胜。"
+        return (
+            "【星海黑白棋规则】8×8（A-H / 1-8），支持 PVE 与 PVP（`%黑白棋 摆擂` / `%黑白棋 应战`）。\n"
+            "落子须夹住对方棋子并全部翻转，图上金圈为合法落点；无子可下自动跳过，终局子多者胜。"
+        )
+    if gt in {"blackjack", "21点", "二十一点", "牌桌"}:
+        return (
+            "【茶水角21点规则】2-10面值，J/Q/K=10，A=1或11，>21爆牌。\n"
+            "- 单人快开：`%21点` → `%21点 要牌` / `%21点 停牌`；\n"
+            "- 多人星澜坐庄：`%21点 多人` → 群友发 `%21点 上桌` → `%21点 发牌`；\n"
+            "- 多人GM抽庄：`%21点 抽庄` → 至少2人 `%21点 上桌` → `%21点 发牌`（随机抽一位群友坐庄，星澜做荷官发牌互动）。"
+        )
     return (
-        "【星澜游戏角总览】支持三款视觉互动小游戏：\n"
-        "1. 五子棋：`%下棋 H8` / `%五子棋 重开`\n"
-        "2. 黑白棋：`%黑白棋 D3` / `%黑白棋 重开`\n"
-        "3. 21点牌桌：`%21点 要牌` / `%21点 停牌` / `%21点 新局`\n"
-        "完整明文规则已存档在空间 `生活/游戏角规则.md`，也可发送 `%游戏规则 五子棋|黑白棋|21点` 查看细则。"
+        "【星澜游戏角总览】\n"
+        "1. 五子棋（PVE三档 + PVP擂台）：`%五子棋 [普通|进阶|大师|摆擂|应战]`、`%下棋 H8`、`%下棋 提示`\n"
+        "2. 黑白棋（PVE + PVP）：`%黑白棋 [D3|摆擂|应战|提示]`\n"
+        "3. 21点（单人 / 多人星澜庄 / 多人GM抽庄）：`%21点 [多人|抽庄|上桌|发牌|要牌|停牌|开牌]`\n"
+        "明文规则已存档在空间 `生活/游戏角规则.md`，发 `%游戏规则 五子棋|黑白棋|21点` 可看细则。"
     )
 
 
@@ -139,10 +154,8 @@ def _parse_coord(move: str, max_size: int) -> tuple[int, int] | None:
     m = _COORD_RE.match(move or "")
     if not m:
         return None
-    col_ch = m.group(1).upper()
-    row_num = int(m.group(2))
-    x = ord(col_ch) - ord("A")
-    y = row_num - 1
+    x = ord(m.group(1).upper()) - ord("A")
+    y = int(m.group(2)) - 1
     if 0 <= x < max_size and 0 <= y < max_size:
         return x, y
     return None
@@ -153,7 +166,7 @@ def _fmt_coord(x: int, y: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Gomoku Pure Logic
+# Gomoku 3-Tier Engine (normal | hard | master)
 # ---------------------------------------------------------------------------
 def _gomoku_score_line(line: str) -> int:
     best = 0
@@ -172,8 +185,11 @@ def _gomoku_score_line(line: str) -> int:
     return best
 
 
-def _gomoku_point_score(board: list[list[int]], x: int, y: int, color: int) -> int:
+def _gomoku_point_detail(board: list[list[int]], x: int, y: int, color: int) -> tuple[int, int, int]:
+    """Return (total_score, open3_count, four_count) across 4 axes."""
     tot = 0
+    open3 = 0
+    four = 0
     for dx, dy in _DIRS:
         chars = []
         for k in range(-4, 5):
@@ -185,18 +201,33 @@ def _gomoku_point_score(board: list[list[int]], x: int, y: int, color: int) -> i
             else:
                 v = board[ny][nx]
                 chars.append("0" if v == EMPTY else ("1" if v == color else "2"))
-        tot += _gomoku_score_line("".join(chars))
+        sc = _gomoku_score_line("".join(chars))
+        tot += sc
+        if sc >= 100_000:
+            four += 1
+        elif sc >= 10_000:
+            open3 += 1
+    return tot, open3, four
+
+
+def _gomoku_combo_point_score(board: list[list[int]], x: int, y: int, color: int) -> int:
+    tot, open3, four = _gomoku_point_detail(board, x, y, color)
+    # Fork / combo bonuses: double-3, four+open3, double-4
+    if four >= 2 or (four >= 1 and open3 >= 1):
+        tot += 650_000
+    elif open3 >= 2:
+        tot += 280_000
     return tot
 
 
-def _gomoku_ai_pick(board: list[list[int]]) -> tuple[int, int]:
+def _gomoku_candidates(board: list[list[int]], radius: int = 2) -> list[tuple[int, int]]:
     occupied = [(x, y) for y in range(GOMOKU_SIZE) for x in range(GOMOKU_SIZE) if board[y][x] != EMPTY]
     if not occupied:
-        return 7, 7
+        return [(7, 7)]
     cands: set[tuple[int, int]] = set()
     for ox, oy in occupied:
-        for dy in range(-2, 3):
-            for dx in range(-2, 3):
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
                 nx, ny = ox + dx, oy + dy
                 if 0 <= nx < GOMOKU_SIZE and 0 <= ny < GOMOKU_SIZE and board[ny][nx] == EMPTY:
                     cands.add((nx, ny))
@@ -204,20 +235,140 @@ def _gomoku_ai_pick(board: list[list[int]]) -> tuple[int, int]:
         for y in range(GOMOKU_SIZE):
             for x in range(GOMOKU_SIZE):
                 if board[y][x] == EMPTY:
-                    cands.add((x, y))
-                    break
+                    return [(x, y)]
+    return list(cands)
 
-    best_pt = (7, 7)
-    best_val = -1.0
-    for cx, cy in cands:
-        atk = _gomoku_point_score(board, cx, cy, BOT_STONE)
-        dfn = _gomoku_point_score(board, cx, cy, PLAYER_STONE)
-        if atk >= 10_000_000:
-            return cx, cy
-        center_bonus = 10.0 - (abs(cx - 7) + abs(cy - 7)) * 0.5
-        val = atk * 1.05 + dfn * 0.98 + center_bonus
-        if val > best_val:
-            best_val = val
+
+def _gomoku_eval_board(board: list[list[int]], my_color: int) -> float:
+    opp = PLAYER_STONE if my_color == BOT_STONE else BOT_STONE
+    cands = _gomoku_candidates(board, radius=1)
+    my_best = 0.0
+    opp_best = 0.0
+    my_sum = 0.0
+    opp_sum = 0.0
+    for x, y in cands[:18]:
+        ms = _gomoku_combo_point_score(board, x, y, my_color)
+        os = _gomoku_combo_point_score(board, x, y, opp)
+        if ms > my_best:
+            my_best = ms
+        if os > opp_best:
+            opp_best = os
+        my_sum += ms * 0.15
+        opp_sum += os * 0.14
+    return (my_best * 1.1 + my_sum) - (opp_best * 1.05 + opp_sum)
+
+
+def _gomoku_alphabeta(
+    board: list[list[int]],
+    depth: int,
+    alpha: float,
+    beta: float,
+    maximizing: bool,
+    ai_color: int,
+) -> float:
+    opp = PLAYER_STONE if ai_color == BOT_STONE else BOT_STONE
+    cur = ai_color if maximizing else opp
+    cands = _gomoku_candidates(board, radius=2)
+    if depth <= 0 or not cands:
+        return _gomoku_eval_board(board, ai_color)
+
+    scored = sorted(
+        cands,
+        key=lambda pt: (
+            _gomoku_combo_point_score(board, pt[0], pt[1], cur) * 1.25
+            + _gomoku_combo_point_score(board, pt[0], pt[1], ai_color if cur == opp else opp)
+        ),
+        reverse=True,
+    )[:9]
+
+    if maximizing:
+        val = -1e15
+        for x, y in scored:
+            board[y][x] = cur
+            if _gomoku_check_win(board, x, y, cur):
+                board[y][x] = EMPTY
+                return 1e12 + depth
+            val = max(val, _gomoku_alphabeta(board, depth - 1, alpha, beta, False, ai_color))
+            board[y][x] = EMPTY
+            alpha = max(alpha, val)
+            if alpha >= beta:
+                break
+        return val
+    else:
+        val = 1e15
+        for x, y in scored:
+            board[y][x] = cur
+            if _gomoku_check_win(board, x, y, cur):
+                board[y][x] = EMPTY
+                return -1e12 - depth
+            val = min(val, _gomoku_alphabeta(board, depth - 1, alpha, beta, True, ai_color))
+            board[y][x] = EMPTY
+            beta = min(beta, val)
+            if alpha >= beta:
+                break
+        return val
+
+
+def _gomoku_ai_pick(
+    board: list[list[int]],
+    *,
+    difficulty: str = "hard",
+    ai_color: int = BOT_STONE,
+) -> tuple[int, int]:
+    cands = _gomoku_candidates(board, radius=2)
+    if len(cands) == 1:
+        return cands[0]
+    opp = PLAYER_STONE if ai_color == BOT_STONE else BOT_STONE
+    diff = (difficulty or "hard").strip().lower()
+
+    # Immediate win / forced block / open-4 check across all tiers
+    for x, y in cands:
+        if _gomoku_point_detail(board, x, y, ai_color)[0] >= 10_000_000:
+            return x, y
+    for x, y in cands:
+        if _gomoku_point_detail(board, x, y, opp)[0] >= 10_000_000:
+            return x, y
+
+    if diff == "normal":
+        # Tier 1: baseline gomoku_bot.py heuristic (defensive/balanced, zero lookahead)
+        best_pt, best_val = cands[0], -1.0
+        for cx, cy in cands:
+            atk = _gomoku_point_detail(board, cx, cy, ai_color)[0]
+            dfn = _gomoku_point_detail(board, cx, cy, opp)[0]
+            center_bonus = 10.0 - (abs(cx - 7) + abs(cy - 7)) * 0.5
+            val = atk * 1.05 + dfn * 0.98 + center_bonus
+            if val > best_val:
+                best_val = val
+                best_pt = (cx, cy)
+        return best_pt
+
+    # Tier 2 (hard) & Tier 3 (master): immediate open-4 / fork shortcuts + lookahead search
+    for x, y in cands:
+        if _gomoku_combo_point_score(board, x, y, ai_color) >= 1_000_000:
+            return x, y
+
+    ranked = sorted(
+        cands,
+        key=lambda pt: (
+            _gomoku_combo_point_score(board, pt[0], pt[1], ai_color) * 1.38
+            + _gomoku_combo_point_score(board, pt[0], pt[1], opp) * 1.04
+            + (10.0 - (abs(pt[0] - 7) + abs(pt[1] - 7)) * 0.5)
+        ),
+        reverse=True,
+    )
+
+    search_depth = 1 if diff == "hard" else 2  # +1 root move = 2-ply for hard, 3-ply for master
+    top_k = ranked[: (8 if diff == "hard" else 10)]
+    best_pt = top_k[0]
+    best_val = -1e16
+    for cx, cy in top_k:
+        board[cy][cx] = ai_color
+        sc = _gomoku_alphabeta(board, search_depth, -1e15, 1e15, False, ai_color)
+        board[cy][cx] = EMPTY
+        # Tie-break toward offensive combo value
+        sc += _gomoku_combo_point_score(board, cx, cy, ai_color) * 0.02
+        if sc > best_val:
+            best_val = sc
             best_pt = (cx, cy)
     return best_pt
 
@@ -241,7 +392,7 @@ def _gomoku_check_win(board: list[list[int]], x: int, y: int, color: int) -> lis
 
 
 # ---------------------------------------------------------------------------
-# Reversi Pure Logic
+# Reversi Logic
 # ---------------------------------------------------------------------------
 def _reversi_flips(board: list[list[int]], x: int, y: int, color: int) -> list[tuple[int, int]]:
     if board[y][x] != EMPTY:
@@ -272,14 +423,14 @@ def _reversi_legal_moves(board: list[list[int]], color: int) -> list[tuple[int, 
     ]
 
 
-def _reversi_ai_pick(board: list[list[int]]) -> tuple[int, int] | None:
-    moves = _reversi_legal_moves(board, BOT_STONE)
+def _reversi_ai_pick(board: list[list[int]], color: int = BOT_STONE) -> tuple[int, int] | None:
+    moves = _reversi_legal_moves(board, color)
     if not moves:
         return None
     best = moves[0]
     best_sc = -999999
     for x, y in moves:
-        flips = len(_reversi_flips(board, x, y, BOT_STONE))
+        flips = len(_reversi_flips(board, x, y, color))
         sc = _REVERSI_WEIGHTS[y][x] * 3 + flips
         if sc > best_sc:
             best_sc = sc
@@ -288,7 +439,7 @@ def _reversi_ai_pick(board: list[list[int]]) -> tuple[int, int] | None:
 
 
 # ---------------------------------------------------------------------------
-# Blackjack Pure Logic
+# Blackjack Logic & Fair GM Micro-Tricks
 # ---------------------------------------------------------------------------
 _SUITS = ("♠", "♥", "♣", "♦")
 _RANKS = ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")
@@ -318,8 +469,41 @@ def _hand_value(cards: list[str]) -> int:
     return tot
 
 
+def _maybe_apply_fair_gm_trick(
+    state: dict[str, Any],
+    *,
+    deck: list[str],
+    actor_cards: list[str],
+    mood_summary: str = "",
+) -> str:
+    """
+    Playful bounded GM micro-actions during Blackjack:
+    - Strictly capped at <= 1 trick per round (`tricks_used < 1`).
+    - Preserves full 52-card uniform fairness (never injects impossible cards or alters already-dealt cards!).
+    """
+    if int(state.get("tricks_used", 0) or 0) >= 1 or len(deck) < 4:
+        return ""
+    pv = _hand_value(actor_cards)
+    playful_boost = 0.12 if any(w in mood_summary for w in ("调侃", "坏笑", "胜负", "别扭", "开心")) else 0.0
+    roll = random.random()
+    if pv in range(12, 18) and roll < (0.30 + playful_boost):
+        state["tricks_used"] = 1
+        top_card = deck[-1]
+        r = top_card[1:]
+        val_approx = 10 if r in {"10", "J", "Q", "K"} else (11 if r == "A" else int(r))
+        if val_approx >= 8:
+            return "荷官星澜偷瞄了一眼牌堆顶，坏笑着轻哼：『下一张牌面可不小哦，自己掂量着点~』"
+        return "荷官星澜瞄了一眼牌堆顶，轻轻朝你眨了下眼：『看着还挺温和的，要摸摸看吗？』"
+    if roll < (0.48 + playful_boost):
+        state["tricks_used"] = 1
+        # Fair top-2 deck cut before drawing
+        deck[-1], deck[-2] = deck[-2], deck[-1]
+        return "荷官星澜指尖在牌堆顶顺手悄悄切了一张牌，装作若无其事地咳了一声。"
+    return ""
+
+
 # ---------------------------------------------------------------------------
-# Unified GameSession State & Pillow Visualizer
+# Unified GameSession & Pillow Visualizer
 # ---------------------------------------------------------------------------
 @dataclass(slots=True)
 class GameSession:
@@ -328,7 +512,7 @@ class GameSession:
     game_type: str  # gomoku | reversi | blackjack
     opponent_id: str
     opponent_name: str
-    status: str  # playing | player_win | bot_win | draw
+    status: str  # lobby | waiting_p2 | playing | player_win | bot_win | draw | finished
     state: dict[str, Any] = field(default_factory=dict)
     last_image_path: str = ""
     updated_at: float = 0.0
@@ -366,34 +550,44 @@ def _load_font(size: int, bold: bool = False):
 
 
 def render_game_board(session: GameSession, out_dir: Path) -> str:
-    """Render high-contrast, cozy board/table PNG using Pillow."""
+    """Render high-contrast board/multiplayer card table PNG using Pillow."""
     if Image is None or ImageDraw is None:
         return ""
     out_dir.mkdir(parents=True, exist_ok=True)
     slug = hashlib.sha1(session.session_key.encode("utf-8")).hexdigest()[:12]
     out_path = out_dir / f"{session.game_type}_{slug}.png"
 
-    font_title = _load_font(22, bold=True)
-    font_sub = _load_font(15, bold=False)
+    font_title = _load_font(21, bold=True)
+    font_sub = _load_font(14, bold=False)
     font_coord = _load_font(14, bold=True)
-    font_card = _load_font(20, bold=True)
+    font_card = _load_font(18, bold=True)
 
-    status_zh = {
-        "playing": "对局进行中",
-        "player_win": f"{session.opponent_name} 获胜！",
-        "bot_win": "星澜 获胜！",
-        "draw": "棋逢对手 · 平局",
-    }.get(session.status, session.status)
+    st = session.state or {}
+    mode = str(st.get("mode") or "pve")
 
     if session.game_type == "gomoku":
-        w, h = 640, 720
+        w, h = 640, 725
         img = Image.new("RGB", (w, h), (22, 26, 44))
         draw = ImageDraw.Draw(img)
-        draw.rectangle([0, 0, w, 66], fill=(30, 35, 62))
-        draw.text((22, 12), "星澜游戏角 · 星海五子棋 (15×15)", fill=(240, 244, 255), font=font_title)
-        draw.text((22, 42), f"暖金(先手): {session.opponent_name}   蓝紫: 星澜   |   {status_zh}", fill=(182, 198, 236), font=font_sub)
+        draw.rectangle([0, 0, w, 68], fill=(30, 35, 62))
+        diff_zh = {"normal": "普通档", "hard": "进阶档", "master": "大师档"}.get(str(st.get("difficulty") or "hard"), "进阶档")
+        mode_tag = "PVP 擂台 (裁判:星澜)" if mode == "pvp" else f"PVE ({diff_zh})"
+        p1_name = str(st.get("p1_name") or session.opponent_name)
+        p2_name = str(st.get("p2_name") or ("待应战" if session.status == "waiting_p2" else "星澜"))
+        turn_side = int(st.get("turn_side", 1) or 1)
+        turn_label = (
+            "等待群友应战"
+            if session.status == "waiting_p2"
+            else (
+                f"当前行棋: {'暖金·'+p1_name if turn_side == 1 else '蓝紫·'+p2_name}"
+                if session.status == "playing"
+                else f"终局 ({session.status})"
+            )
+        )
+        draw.text((22, 10), f"星澜游戏角 · 星海五子棋 [{mode_tag}]", fill=(240, 244, 255), font=font_title)
+        draw.text((22, 40), f"金: {p1_name}  vs  紫: {p2_name}  |  {turn_label}", fill=(182, 198, 236), font=font_sub)
 
-        margin_x, margin_y = 54, 96
+        margin_x, margin_y = 54, 98
         cell = 38
         board_w = cell * (GOMOKU_SIZE - 1)
         draw.rounded_rectangle([margin_x - 24, margin_y - 24, margin_x + board_w + 24, margin_y + board_w + 24], radius=12, fill=(214, 178, 124), outline=(148, 112, 66), width=3)
@@ -410,9 +604,9 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
             cx, cy = margin_x + sx * cell, margin_y + sy * cell
             draw.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=(70, 50, 25))
 
-        board = session.state.get("board") or []
-        last_mv = session.state.get("last_move")
-        win_line = session.state.get("win_line") or []
+        board = st.get("board") or []
+        last_mv = st.get("last_move")
+        win_line = st.get("win_line") or []
         for y in range(min(GOMOKU_SIZE, len(board))):
             for x in range(min(GOMOKU_SIZE, len(board[y]))):
                 v = board[y][x]
@@ -433,27 +627,31 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
             p1 = (margin_x + win_line[-1][0] * cell, margin_y + win_line[-1][1] * cell)
             draw.line([p0, p1], fill=(235, 52, 52), width=4)
 
-        footer = session.state.get("last_note") or "发送 `%下棋 坐标`（如 `%下棋 H8`）即可落子"
-        draw.text((22, h - 42), footer[:56], fill=(210, 220, 245), font=font_sub)
+        footer = st.get("last_note") or "发送 `%下棋 坐标`（如 `%下棋 H8`）或 `%下棋 提示`"
+        draw.text((22, h - 42), footer[:60], fill=(210, 220, 245), font=font_sub)
 
     elif session.game_type == "reversi":
-        w, h = 580, 660
+        w, h = 580, 665
         img = Image.new("RGB", (w, h), (22, 26, 44))
         draw = ImageDraw.Draw(img)
-        draw.rectangle([0, 0, w, 66], fill=(30, 35, 62))
-        board = session.state.get("board") or []
+        draw.rectangle([0, 0, w, 68], fill=(30, 35, 62))
+        board = st.get("board") or []
         p_cnt = sum(1 for row in board for v in row if v == PLAYER_STONE)
         b_cnt = sum(1 for row in board for v in row if v == BOT_STONE)
-        draw.text((22, 12), "星澜游戏角 · 星海黑白棋 (8×8)", fill=(240, 244, 255), font=font_title)
-        draw.text((22, 42), f"金子({session.opponent_name}): {p_cnt}  蓝紫(星澜): {b_cnt}  |  {status_zh}", fill=(182, 198, 236), font=font_sub)
+        p1_name = str(st.get("p1_name") or session.opponent_name)
+        p2_name = str(st.get("p2_name") or ("待应战" if session.status == "waiting_p2" else "星澜"))
+        turn_side = int(st.get("turn_side", 1) or 1)
+        draw.text((22, 10), f"星澜游戏角 · 星海黑白棋 [{'PVP' if mode == 'pvp' else 'PVE'}]", fill=(240, 244, 255), font=font_title)
+        draw.text((22, 40), f"金({p1_name}): {p_cnt}  紫({p2_name}): {b_cnt}  |  {session.status}", fill=(182, 198, 236), font=font_sub)
 
-        margin_x, margin_y = 58, 96
+        margin_x, margin_y = 58, 98
         cell = 58
         board_w = cell * REVERSI_SIZE
         draw.rounded_rectangle([margin_x - 16, margin_y - 16, margin_x + board_w + 16, margin_y + board_w + 16], radius=10, fill=(32, 98, 72), outline=(22, 64, 48), width=3)
 
-        legal = set(tuple(pt) for pt in _reversi_legal_moves(board, PLAYER_STONE)) if session.status == "playing" else set()
-        last_mv = session.state.get("last_move")
+        legal_color = PLAYER_STONE if (mode == "pve" or turn_side == 1) else BOT_STONE
+        legal = set(tuple(pt) for pt in _reversi_legal_moves(board, legal_color)) if session.status == "playing" else set()
+        last_mv = st.get("last_move")
         for i in range(REVERSI_SIZE + 1):
             px = margin_x + i * cell
             py = margin_y + i * cell
@@ -480,50 +678,83 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
                 if last_mv == [x, y]:
                     draw.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=(235, 65, 65))
 
-        footer = session.state.get("last_note") or "金圈为可落点，发送 `%黑白棋 坐标`（如 `%黑白棋 D3`）"
-        draw.text((22, h - 42), footer[:52], fill=(210, 220, 245), font=font_sub)
+        footer = st.get("last_note") or "金圈为可落点，发送 `%黑白棋 坐标`"
+        draw.text((22, h - 42), footer[:56], fill=(210, 220, 245), font=font_sub)
 
-    else:  # blackjack
-        w, h = 620, 440
+    else:  # multiplayer or solo blackjack
+        players = list(st.get("players") or [])
+        bj_mode = str(st.get("bj_mode") or "xinglan_dealer")
+        bot_cards = list(st.get("bot_cards") or [])
+        reveal = session.status not in {"playing", "lobby"}
+
+        # Separate dealer row vs non-dealer seats
+        dealer_name = "星澜 (庄家)"
+        dealer_cards = bot_cards
+        seats = players
+        if bj_mode == "gm_player_dealer":
+            d_seat = next((p for p in players if p.get("is_dealer")), None)
+            if d_seat is not None:
+                dealer_name = f"{d_seat.get('name', '?')} (抽中坐庄 · 荷官GM:星澜)"
+                dealer_cards = list(d_seat.get("cards") or [])
+                seats = [p for p in players if not p.get("is_dealer")]
+            else:
+                dealer_name = "等待抽庄中（荷官GM: 星澜）"
+                dealer_cards = []
+
+        rows_needed = 1 + max(1, (len(seats) + 1) // 2)
+        w = 720
+        h = max(440, 175 + rows_needed * 140)
         img = Image.new("RGB", (w, h), (18, 68, 48))
         draw = ImageDraw.Draw(img)
-        draw.rectangle([0, 0, w, 62], fill=(24, 34, 52))
-        draw.text((22, 10), "星澜游戏角 · 茶水角 21 点牌桌", fill=(240, 244, 255), font=font_title)
-        draw.text((22, 38), f"挑战者: {session.opponent_name}   |   {status_zh}", fill=(182, 198, 236), font=font_sub)
+        draw.rectangle([0, 0, w, 64], fill=(24, 34, 52))
+        mode_zh = "GM发牌·群友抽庄" if bj_mode == "gm_player_dealer" else "星澜坐庄"
+        draw.text((22, 10), f"星澜游戏角 · 茶水角 21 点 [{mode_zh}]", fill=(240, 244, 255), font=font_title)
+        draw.text((22, 38), f"在座人数: {len(players)}   |   状态: {session.status}", fill=(182, 198, 236), font=font_sub)
 
-        p_cards = session.state.get("player_cards") or []
-        b_cards = session.state.get("bot_cards") or []
-        reveal = session.status != "playing"
+        # Draw Dealer Section
+        if dealer_cards:
+            shown_d = dealer_cards if reveal else (dealer_cards[:1] + ["??"] * max(0, len(dealer_cards) - 1))
+            dv = _hand_value(dealer_cards) if reveal else _hand_value(dealer_cards[:1])
+            draw.text((26, 78), f"庄家 · {dealer_name} ({dv if reveal else f'{dv}+?'}点)", fill=(225, 248, 234), font=font_sub)
+            for idx, c in enumerate(shown_d[:6]):
+                x0, y0 = 26 + idx * 78, 104
+                is_hid = c == "??"
+                draw.rounded_rectangle([x0, y0, x0 + 68, y0 + 96], radius=7, fill=(66, 72, 138) if is_hid else (252, 250, 245), outline=(220, 220, 230), width=2)
+                txt = "?" if is_hid else c
+                col = (225, 230, 255) if is_hid else ((205, 42, 52) if c[:1] in {"♥", "♦"} else (28, 32, 48))
+                draw.text((x0 + 12, y0 + 34), txt, fill=col, font=font_card)
+        else:
+            draw.text((26, 94), f"牌桌准备中：{dealer_name}（发送 `%21点 上桌` 加入，满2人发 `%21点 发牌`）", fill=(225, 248, 234), font=font_sub)
 
-        b_shown = b_cards if reveal else (b_cards[:1] + ["??"] * max(0, len(b_cards) - 1))
-        b_val = _hand_value(b_cards) if reveal else _hand_value(b_cards[:1])
-        p_val = _hand_value(p_cards)
+        # Draw Seated Players (2 columns)
+        base_y = 220
+        for idx, p in enumerate(seats[:6]):
+            col_i = idx % 2
+            row_i = idx // 2
+            sx = 26 + col_i * 345
+            sy = base_y + row_i * 140
+            cards = list(p.get("cards") or [])
+            pv = _hand_value(cards) if cards else 0
+            st_p = str(p.get("status") or "playing")
+            res_p = str(p.get("result") or "")
+            tag = res_p or st_p
+            draw.text((sx, sy), f"{p.get('name', '?')} ({pv}点) [{tag}]", fill=(255, 238, 190), font=font_sub)
+            for ci, c in enumerate(cards[:5]):
+                x0, y0 = sx + ci * 64, sy + 24
+                draw.rounded_rectangle([x0, y0, x0 + 56, y0 + 84], radius=6, fill=(252, 250, 245), outline=(245, 205, 115), width=2)
+                col = (205, 42, 52) if c[:1] in {"♥", "♦"} else (28, 32, 48)
+                draw.text((x0 + 8, y0 + 28), c, fill=col, font=font_card)
 
-        draw.text((30, 82), f"星澜手牌 ({b_val if reveal else f'{b_val}+?' }点)：", fill=(225, 245, 232), font=font_sub)
-        for idx, c in enumerate(b_shown):
-            x0, y0 = 30 + idx * 96, 110
-            is_hidden = c == "??"
-            draw.rounded_rectangle([x0, y0, x0 + 82, y0 + 112], radius=8, fill=(66, 72, 138) if is_hidden else (252, 250, 245), outline=(220, 220, 230), width=2)
-            txt = "?" if is_hidden else c
-            col = (225, 230, 255) if is_hidden else ((205, 42, 52) if c[:1] in {"♥", "♦"} else (28, 32, 48))
-            draw.text((x0 + 16, y0 + 40), txt, fill=col, font=font_card)
-
-        draw.text((30, 242), f"{session.opponent_name}手牌 ({p_val}点)：", fill=(255, 238, 190), font=font_sub)
-        for idx, c in enumerate(p_cards):
-            x0, y0 = 30 + idx * 96, 270
-            draw.rounded_rectangle([x0, y0, x0 + 82, y0 + 112], radius=8, fill=(252, 250, 245), outline=(245, 205, 115), width=2)
-            col = (205, 42, 52) if c[:1] in {"♥", "♦"} else (28, 32, 48)
-            draw.text((x0 + 16, y0 + 40), c, fill=col, font=font_card)
-
-        footer = session.state.get("last_note") or "发送 `%21点 要牌` / `%21点 停牌` / `%21点 新局`"
-        draw.text((22, h - 38), footer[:56], fill=(215, 238, 224), font=font_sub)
+        gm_note = str(st.get("gm_note") or "")
+        footer = gm_note or str(st.get("last_note") or "发送 `%21点 要牌` / `%21点 停牌` / `%21点 上桌`")
+        draw.text((22, h - 38), footer[:64], fill=(215, 238, 224), font=font_sub)
 
     img.save(str(out_path), format="PNG")
     return str(out_path)
 
 
 class GameCornerEngine:
-    """Authoritative board & card game state machine with Pillow rendering."""
+    """Authoritative multi-mode board & card game state machine."""
 
     @staticmethod
     def start_game(
@@ -533,49 +764,152 @@ class GameCornerEngine:
         opponent_id: str,
         opponent_name: str,
         render_dir: Path,
+        mode: str = "pve",
+        difficulty: str = "hard",
+        bj_mode: str = "xinglan_dealer",
+        player2_id: str = "",
+        player2_name: str = "",
+        lobby_only: bool = False,
     ) -> tuple[GameSession, str]:
         gt = (game_type or "gomoku").strip().lower()
         if gt in {"五子棋", "gomoku"}:
             gt = "gomoku"
+            m = "pvp" if mode == "pvp" else "pve"
+            diff = difficulty if difficulty in {"normal", "hard", "master"} else "hard"
             board = [[EMPTY for _ in range(GOMOKU_SIZE)] for _ in range(GOMOKU_SIZE)]
-            state = {"board": board, "ply": 0, "last_move": None, "win_line": [], "last_note": "开局！你执暖金棋先手，输入 H8 试试。"}
-            msg = "星海五子棋开局啦！你执暖金棋先手，发送 `%下棋 H8` 或在对话里直接说落子坐标。"
+            if m == "pvp" and not player2_id:
+                status = "waiting_p2"
+                note = f"{opponent_name} 摆下了五子棋擂台！发送 `%五子棋 应战` 即可接招。"
+                msg = note
+            else:
+                status = "playing"
+                p2n = player2_name or ("星澜" if m == "pve" else "二号棋手")
+                note = f"开局！{opponent_name}(暖金) 先手" + (f" vs {p2n}(蓝紫)" if m == "pvp" else f" vs 星澜({diff})")
+                msg = f"星海五子棋开局啦（{note}）！发送 `%下棋 H8` 落子，随时可 `%下棋 提示` 求助。"
+            state = {
+                "mode": m,
+                "difficulty": diff,
+                "p1_id": opponent_id,
+                "p1_name": opponent_name,
+                "p2_id": player2_id if m == "pvp" else "bot_xinglan",
+                "p2_name": player2_name if m == "pvp" else "星澜",
+                "turn_side": 1,
+                "board": board,
+                "ply": 0,
+                "last_move": None,
+                "win_line": [],
+                "last_note": note,
+            }
         elif gt in {"黑白棋", "reversi", "othello"}:
             gt = "reversi"
+            m = "pvp" if mode == "pvp" else "pve"
             board = [[EMPTY for _ in range(REVERSI_SIZE)] for _ in range(REVERSI_SIZE)]
             board[3][3] = BOT_STONE
             board[3][4] = PLAYER_STONE
             board[4][3] = PLAYER_STONE
             board[4][4] = BOT_STONE
-            state = {"board": board, "ply": 0, "last_move": None, "last_note": "黑白棋开局！金圈为合法落点。"}
-            msg = "星海黑白棋开局啦！图上金色虚线圈是可落点，发送 `%黑白棋 D3` 即可落子。"
-        elif gt in {"21点", "二十一点", "blackjack", "牌桌"}:
-            gt = "blackjack"
-            deck = _new_deck()
-            p_cards = [deck.pop(), deck.pop()]
-            b_cards = [deck.pop(), deck.pop()]
-            p_val = _hand_value(p_cards)
-            status = "player_win" if p_val == 21 else "playing"
-            note = "天胡 BlackJack 21点！" if status == "player_win" else "发牌完成！发送 `%21点 要牌` 或 `%21点 停牌`。"
-            state = {"deck": deck, "player_cards": p_cards, "bot_cards": b_cards, "last_note": note}
-            sess = GameSession(
-                session_key=f"{umo}:{gt}",
-                umo=umo,
-                game_type=gt,
-                opponent_id=opponent_id,
-                opponent_name=opponent_name,
-                status=status,
-                state=state,
-                updated_at=time.time(),
-            )
-            png = render_game_board(sess, render_dir)
-            sess.last_image_path = png
-            return sess, note
+            if m == "pvp" and not player2_id:
+                status = "waiting_p2"
+                note = f"{opponent_name} 发起了黑白棋擂台！发送 `%黑白棋 应战` 接招。"
+                msg = note
+            else:
+                status = "playing"
+                note = "黑白棋开局！金圈为合法落点。"
+                msg = "星海黑白棋开局啦！图上金色虚线圈是可落点，发送 `%黑白棋 D3` 即可落子。"
+            state = {
+                "mode": m,
+                "p1_id": opponent_id,
+                "p1_name": opponent_name,
+                "p2_id": player2_id if m == "pvp" else "bot_xinglan",
+                "p2_name": player2_name if m == "pvp" else "星澜",
+                "turn_side": 1,
+                "board": board,
+                "ply": 0,
+                "last_move": None,
+                "last_note": note,
+            }
         else:
-            gt = "gomoku"
-            board = [[EMPTY for _ in range(GOMOKU_SIZE)] for _ in range(GOMOKU_SIZE)]
-            state = {"board": board, "ply": 0, "last_move": None, "win_line": [], "last_note": "开局！"}
-            msg = "已开启星海五子棋对局！"
+            gt = "blackjack"
+            bm = "gm_player_dealer" if bj_mode == "gm_player_dealer" else "xinglan_dealer"
+            if lobby_only or bm == "gm_player_dealer":
+                status = "lobby"
+                players = [
+                    {
+                        "id": opponent_id,
+                        "name": opponent_name,
+                        "cards": [],
+                        "status": "wait_join",
+                        "is_dealer": False,
+                        "result": "",
+                    }
+                ]
+                mode_zh = "GM抽庄模式（随机抽一位群友坐庄，星澜做荷官）" if bm == "gm_player_dealer" else "多人同桌模式（星澜坐庄）"
+                note = f"{opponent_name} 开启了 21 点[{mode_zh}]！群友发 `%21点 上桌` 加入，够人后发 `%21点 发牌`。"
+                state = {
+                    "mode": "multi",
+                    "bj_mode": bm,
+                    "deck": _new_deck(),
+                    "players": players,
+                    "bot_cards": [],
+                    "tricks_used": 0,
+                    "gm_note": "",
+                    "last_note": note,
+                }
+                msg = note
+            else:
+                # Instant 1-player start (additional group players can still `%21点 上桌` if desired)
+                deck = _new_deck()
+                p_cards = [deck.pop(), deck.pop()]
+                b_cards = [deck.pop(), deck.pop()]
+                pv = _hand_value(p_cards)
+                p_stat = "blackjack" if pv == 21 else "playing"
+                status = "playing"
+                players = [
+                    {
+                        "id": opponent_id,
+                        "name": opponent_name,
+                        "cards": p_cards,
+                        "status": p_stat,
+                        "is_dealer": False,
+                        "result": "",
+                    }
+                ]
+                note = "发牌完成！发送 `%21点 要牌` / `%21点 停牌`（其他人也可 `%21点 上桌`）。"
+                if pv == 21:
+                    # Auto resolve solo natural blackjack
+                    return GameCornerEngine._resolve_blackjack_table(
+                        GameSession(
+                            session_key=f"{umo}:blackjack",
+                            umo=umo,
+                            game_type="blackjack",
+                            opponent_id=opponent_id,
+                            opponent_name=opponent_name,
+                            status="playing",
+                            state={
+                                "mode": "multi",
+                                "bj_mode": "xinglan_dealer",
+                                "deck": deck,
+                                "players": players,
+                                "bot_cards": b_cards,
+                                "tricks_used": 0,
+                                "gm_note": "",
+                                "last_note": note,
+                            },
+                            updated_at=time.time(),
+                        ),
+                        render_dir=render_dir,
+                    )
+                state = {
+                    "mode": "multi",
+                    "bj_mode": "xinglan_dealer",
+                    "deck": deck,
+                    "players": players,
+                    "bot_cards": b_cards,
+                    "tricks_used": 0,
+                    "gm_note": "",
+                    "last_note": note,
+                }
+                msg = note
 
         sess = GameSession(
             session_key=f"{umo}:{gt}",
@@ -583,7 +917,7 @@ class GameCornerEngine:
             game_type=gt,
             opponent_id=opponent_id,
             opponent_name=opponent_name,
-            status="playing",
+            status=status,
             state=state,
             updated_at=time.time(),
         )
@@ -591,154 +925,454 @@ class GameCornerEngine:
         return sess, msg
 
     @staticmethod
+    def join_pvp_or_table(
+        sess: GameSession,
+        *,
+        actor_id: str,
+        actor_name: str,
+        render_dir: Path,
+    ) -> tuple[bool, str, GameSession]:
+        st = sess.state
+        if sess.game_type in {"gomoku", "reversi"}:
+            if sess.status != "waiting_p2":
+                return False, "当前这局不需要再应战啦。", sess
+            if actor_id == str(st.get("p1_id") or ""):
+                return False, "不能自己跟自己应战哦，等另一位群友发送 `应战` 吧~", sess
+            st["p2_id"] = actor_id
+            st["p2_name"] = actor_name
+            st["turn_side"] = 1
+            sess.status = "playing"
+            st["last_note"] = f"{actor_name} 应战成功！由暖金({st.get('p1_name')})先手落子。"
+            sess.updated_at = time.time()
+            sess.last_image_path = render_game_board(sess, render_dir)
+            return True, st["last_note"], sess
+
+        # blackjack join seat
+        players: list[dict[str, Any]] = list(st.get("players") or [])
+        if any(str(p.get("id")) == actor_id for p in players):
+            return False, f"{actor_name} 已经在牌桌上了~", sess
+        if len(players) >= 5:
+            return False, "牌桌已经坐满 5 个人啦，等下一局吧~", sess
+        if sess.status == "lobby":
+            players.append({"id": actor_id, "name": actor_name, "cards": [], "status": "wait_join", "is_dealer": False, "result": ""})
+            st["players"] = players
+            st["last_note"] = f"{actor_name} 上桌了（共 {len(players)} 人）；发 `%21点 发牌` 即可开局！"
+            sess.updated_at = time.time()
+            sess.last_image_path = render_game_board(sess, render_dir)
+            return True, st["last_note"], sess
+        if sess.status == "playing" and st.get("bj_mode") == "xinglan_dealer":
+            deck = st.get("deck") or _new_deck()
+            cards = [deck.pop(), deck.pop()]
+            pv = _hand_value(cards)
+            players.append({"id": actor_id, "name": actor_name, "cards": cards, "status": "blackjack" if pv == 21 else "playing", "is_dealer": False, "result": ""})
+            st["deck"] = deck
+            st["players"] = players
+            st["last_note"] = f"{actor_name} 顺势上桌摸了两张牌（{pv}点）！"
+            sess.updated_at = time.time()
+            sess.last_image_path = render_game_board(sess, render_dir)
+            return True, st["last_note"], sess
+        return False, "当前对局已进入结算阶段，发送 `%21点 新局` 开启新桌吧。", sess
+
+    @staticmethod
+    def deal_blackjack_table(
+        sess: GameSession,
+        *,
+        render_dir: Path,
+        mood_summary: str = "",
+    ) -> tuple[bool, str, GameSession]:
+        if sess.game_type != "blackjack":
+            return False, "只有 21 点需要发牌。", sess
+        st = sess.state
+        players: list[dict[str, Any]] = list(st.get("players") or [])
+        bm = str(st.get("bj_mode") or "xinglan_dealer")
+        if bm == "gm_player_dealer" and len(players) < 2:
+            return False, "GM 抽庄模式至少需要 2 位玩家上桌（请先发送 `%21点 上桌`）！", sess
+
+        deck = _new_deck()
+        dealer_name = "星澜"
+        if bm == "gm_player_dealer":
+            chosen = random.randrange(len(players))
+            for i, p in enumerate(players):
+                p["is_dealer"] = i == chosen
+                p["cards"] = [deck.pop(), deck.pop()]
+                pv = _hand_value(p["cards"])
+                p["status"] = "dealer_wait" if p["is_dealer"] else ("blackjack" if pv == 21 else "playing")
+                p["result"] = ""
+            dealer_name = str(players[chosen]["name"])
+            bot_cards: list[str] = []
+        else:
+            for p in players:
+                p["is_dealer"] = False
+                p["cards"] = [deck.pop(), deck.pop()]
+                pv = _hand_value(p["cards"])
+                p["status"] = "blackjack" if pv == 21 else "playing"
+                p["result"] = ""
+            bot_cards = [deck.pop(), deck.pop()]
+
+        st["deck"] = deck
+        st["players"] = players
+        st["bot_cards"] = bot_cards
+        st["tricks_used"] = 0
+        gm_msg = ""
+        if bm == "gm_player_dealer" and random.random() < 0.25:
+            st["tricks_used"] = 1
+            deck[-1], deck[-2] = deck[-2], deck[-1]
+            gm_msg = "荷官星澜发完首轮牌后轻轻切了下牌底，嘴角勾了勾~"
+        st["gm_note"] = gm_msg
+        st["last_note"] = (
+            f"发牌完成！本局由【{dealer_name}】坐庄，闲家请发 `%21点 要牌` / `%21点 停牌`。"
+        )
+        sess.status = "playing"
+        sess.updated_at = time.time()
+        # Check if everyone already finished (e.g. all natural blackjacks)
+        if not any(p["status"] == "playing" for p in players):
+            if bm == "xinglan_dealer":
+                return GameCornerEngine._resolve_blackjack_table(sess, render_dir=render_dir)
+            d_seat = next((p for p in players if p.get("is_dealer")), None)
+            if d_seat is not None:
+                d_seat["status"] = "playing"
+                st["last_note"] = f"闲家全部停牌！现在轮到庄家【{dealer_name}】决策 `%21点 要牌` / `%21点 停牌`。"
+        sess.last_image_path = render_game_board(sess, render_dir)
+        return True, st["last_note"] + (f" ({gm_msg})" if gm_msg else ""), sess
+
+    @staticmethod
+    def _resolve_blackjack_table(sess: GameSession, *, render_dir: Path) -> tuple[bool, str, GameSession]:
+        st = sess.state
+        bm = str(st.get("bj_mode") or "xinglan_dealer")
+        players: list[dict[str, Any]] = list(st.get("players") or [])
+        deck = st.get("deck") or _new_deck()
+
+        if bm == "gm_player_dealer":
+            d_seat = next((p for p in players if p.get("is_dealer")), None)
+            dv = _hand_value(d_seat["cards"]) if d_seat else 0
+            dealer_name = str(d_seat["name"]) if d_seat else "庄家"
+            d_bust = dv > 21
+        else:
+            b_cards = list(st.get("bot_cards") or [])
+            while _hand_value(b_cards) < 17:
+                if not deck:
+                    deck = _new_deck()
+                b_cards.append(deck.pop())
+            st["bot_cards"] = b_cards
+            dv = _hand_value(b_cards)
+            dealer_name = "星澜"
+            d_bust = dv > 21
+
+        summary_bits: list[str] = []
+        wins_p = 0
+        wins_d = 0
+        for p in players:
+            if p.get("is_dealer"):
+                p["result"] = f"庄家({dv}点{'爆' if d_bust else ''})"
+                continue
+            pv = _hand_value(p.get("cards") or [])
+            if pv > 21:
+                p["result"] = "爆牌负"
+                wins_d += 1
+            elif d_bust or pv > dv:
+                p["result"] = "胜"
+                wins_p += 1
+            elif pv < dv:
+                p["result"] = "负"
+                wins_d += 1
+            else:
+                p["result"] = "平局"
+            summary_bits.append(f"{p['name']}({pv}点:{p['result']})")
+
+        if bm == "xinglan_dealer":
+            sess.status = "player_win" if wins_p > wins_d else ("bot_win" if wins_d > wins_p else "draw")
+        else:
+            sess.status = "player_win" if wins_p >= wins_d else "bot_win"
+
+        res_txt = f"开牌结算！庄家 {dealer_name}({dv}点{'爆牌' if d_bust else ''}) ｜ " + "、".join(summary_bits)
+        st["deck"] = deck
+        st["last_note"] = res_txt
+        sess.updated_at = time.time()
+        sess.last_image_path = render_game_board(sess, render_dir)
+        return True, res_txt, sess
+
+    @staticmethod
+    def get_hint(
+        sess: GameSession,
+        *,
+        mood_summary: str = "",
+        slow_dirs: list[str] | None = None,
+    ) -> str:
+        """Compute board hint colored subtly by XingLan's current emotional mood."""
+        gt = sess.game_type
+        st = sess.state
+        dirs = set(slow_dirs or [])
+        playful_tease = "irritated" in dirs or "别扭" in mood_summary
+
+        if gt == "gomoku":
+            board = st.get("board") or []
+            side = int(st.get("turn_side", 1) or 1)
+            opp = BOT_STONE if side == PLAYER_STONE else PLAYER_STONE
+            pt = _gomoku_ai_pick(board, difficulty="master", ai_color=side)
+            coord = _fmt_coord(pt[0], pt[1])
+            _, _, _ = _gomoku_point_detail(board, pt[0], pt[1], opp)
+            danger = _gomoku_combo_point_score(board, pt[0], pt[1], opp) >= 10_000
+            if playful_tease and st.get("mode") == "pve":
+                return f"哼，明明在跟我对弈还要问提示呀……呐，{coord} 那边看着挺关键的，自己决定下不下哦。"
+            if danger:
+                return f"盯紧一点！对面在 {coord} 附近已经攒出威胁棋型了，建议先落 {coord} 守住或反先~"
+            return f"看这盘面的话，{coord} 的气口和延伸位最舒服，可以试试往 {coord} 落子。"
+
+        if gt == "reversi":
+            board = st.get("board") or []
+            side = int(st.get("turn_side", 1) or 1)
+            pt = _reversi_ai_pick(board, color=side)
+            if pt is None:
+                return "这手已经没有合法落点啦，会自动跳过回合~"
+            coord = _fmt_coord(pt[0], pt[1])
+            return f"按角落和边路权重来看，这步走 {coord} 最划算。"
+
+        # blackjack
+        players = list(st.get("players") or [])
+        cur = next((p for p in players if p.get("status") == "playing"), None)
+        if cur is None:
+            return "牌桌还没开牌或已停牌，看看是否要发牌或新开一局~"
+        pv = _hand_value(cur.get("cards") or [])
+        if pv <= 11:
+            return f"{cur.get('name')} 现在才 {pv} 点，绝对不会爆，放心要一张牌吧！"
+        if pv >= 17:
+            return f"{cur.get('name')} 已经有 {pv} 点了，停牌比较稳妥哦。"
+        return f"{cur.get('name')} 目前 {pv} 点卡在中间区，想拼一把可以再要一张，保守就直接停牌。"
+
+    @staticmethod
     def apply_move(
         sess: GameSession,
         *,
         move: str,
+        actor_id: str = "",
+        actor_name: str = "朋友",
         render_dir: Path,
+        mood_summary: str = "",
     ) -> tuple[bool, str, GameSession]:
+        mv = (move or "").strip()
+        low = mv.lower()
+
+        if low in {"应战", "接招", "加入", "上桌", "join"}:
+            return GameCornerEngine.join_pvp_or_table(
+                sess, actor_id=actor_id or "guest", actor_name=actor_name or "朋友", render_dir=render_dir
+            )
+
+        if sess.game_type == "blackjack":
+            st = sess.state
+            if low in {"发牌", "开牌发牌", "抽庄", "deal"} and sess.status == "lobby":
+                return GameCornerEngine.deal_blackjack_table(sess, render_dir=render_dir, mood_summary=mood_summary)
+            if sess.status == "lobby":
+                return False, "牌桌还在等大家 `%21点 上桌` 呢，坐齐后发 `%21点 发牌` 就能开始！", sess
+            if sess.status != "playing":
+                return False, "这局 21 点已经结算啦，发 `%21点 新局` 或 `%21点 抽庄` 开新桌~", sess
+
+            players: list[dict[str, Any]] = list(st.get("players") or [])
+            bm = str(st.get("bj_mode") or "xinglan_dealer")
+            if low in {"开牌", "全部开牌", "showdown"}:
+                return GameCornerEngine._resolve_blackjack_table(sess, render_dir=render_dir)
+
+            # Find target player by actor_id (fallback to first playing seat if single player)
+            seat = next((p for p in players if str(p.get("id")) == actor_id), None)
+            if seat is None and len(players) == 1:
+                seat = players[0]
+            if seat is None:
+                return False, f"{actor_name} 你还没坐在这桌上呢，可发 `%21点 上桌` 加入！", sess
+
+            # In gm_player_dealer mode, non-dealers act before dealer acts
+            if bm == "gm_player_dealer" and seat.get("is_dealer"):
+                still_idle = [p for p in players if not p.get("is_dealer") and p.get("status") == "playing"]
+                if still_idle:
+                    return False, f"还没轮到庄家呢，先等闲家（{still_idle[0]['name']}）要完或停牌吧。", sess
+            if seat.get("status") not in {"playing", "dealer_wait"}:
+                return False, f"{seat.get('name')} 你这手已经 {seat.get('status')} 啦，等其他玩家结束~", sess
+
+            deck = st.get("deck") or _new_deck()
+            gm_whisper = ""
+            if low in {"hit", "要牌", "要", "摸牌", "h"}:
+                gm_whisper = _maybe_apply_fair_gm_trick(
+                    st, deck=deck, actor_cards=seat["cards"], mood_summary=mood_summary
+                )
+                if not deck:
+                    deck = _new_deck()
+                card = deck.pop()
+                seat["cards"].append(card)
+                pv = _hand_value(seat["cards"])
+                if pv > 21:
+                    seat["status"] = "bust"
+                    note = f"{seat['name']} 摸到 {card} 共 {pv} 点爆牌了！"
+                elif pv == 21:
+                    seat["status"] = "stand"
+                    note = f"{seat['name']} 摸到 {card} 刚好 21 点自动停牌！"
+                else:
+                    note = f"{seat['name']} 摸到 {card}（当前 {pv} 点）。"
+                st["deck"] = deck
+                st["gm_note"] = gm_whisper
+                st["last_note"] = note
+            elif low in {"stand", "停牌", "停", "s"}:
+                seat["status"] = "stand"
+                pv = _hand_value(seat["cards"])
+                note = f"{seat['name']} 选择停牌（{pv}点）。"
+                st["last_note"] = note
+            else:
+                return False, "21点指令请用 `上桌` / `发牌` / `要牌` / `停牌` / `开牌`。", sess
+
+            # Check table progression
+            if bm == "xinglan_dealer":
+                if not any(p.get("status") == "playing" for p in players):
+                    return GameCornerEngine._resolve_blackjack_table(sess, render_dir=render_dir)
+            else:
+                non_dealers_left = [p for p in players if not p.get("is_dealer") and p.get("status") == "playing"]
+                d_seat = next((p for p in players if p.get("is_dealer")), None)
+                if not non_dealers_left:
+                    if d_seat is not None and d_seat.get("status") == "dealer_wait":
+                        d_seat["status"] = "playing"
+                        st["last_note"] += f" 闲家全部结束，现在轮到庄家【{d_seat['name']}】要牌或停牌！"
+                    elif d_seat is not None and d_seat.get("status") in {"stand", "bust"}:
+                        return GameCornerEngine._resolve_blackjack_table(sess, render_dir=render_dir)
+
+            sess.updated_at = time.time()
+            sess.last_image_path = render_game_board(sess, render_dir)
+            out_msg = st["last_note"] + (f"\n{gm_whisper}" if gm_whisper else "")
+            return True, out_msg, sess
+
+        # Gomoku & Reversi
+        if sess.status == "waiting_p2":
+            return False, "这盘擂台还在等第二位玩家发送 `应战` 呢！", sess
         if sess.status != "playing":
             return False, "本局已经分出胜负了，发送「重开 / 新局」可以再开一局~", sess
 
-        gt = sess.game_type
-        mv = (move or "").strip()
+        st = sess.state
+        mode = str(st.get("mode") or "pve")
+        turn_side = int(st.get("turn_side", 1) or 1)
+        if mode == "pvp" and actor_id:
+            expected_id = str(st.get("p1_id") if turn_side == 1 else st.get("p2_id"))
+            expected_name = str(st.get("p1_name") if turn_side == 1 else st.get("p2_name"))
+            if actor_id != expected_id:
+                return False, f"现在轮到 {expected_name} 落子哦，旁观的小伙伴稍安勿躁~", sess
 
-        if gt == "gomoku":
+        if sess.game_type == "gomoku":
             pt = _parse_coord(mv, GOMOKU_SIZE)
             if pt is None:
                 return False, "坐标格式无效，请用 A1~O15（例如 H8）。", sess
             x, y = pt
-            board = sess.state["board"]
+            board = st["board"]
             if board[y][x] != EMPTY:
                 return False, f"{_fmt_coord(x, y)} 已经有棋子啦，换个空位吧。", sess
-            board[y][x] = PLAYER_STONE
-            sess.state["ply"] = int(sess.state.get("ply", 0)) + 1
-            sess.state["last_move"] = [x, y]
-            win_line = _gomoku_check_win(board, x, y, PLAYER_STONE)
+            cur_color = PLAYER_STONE if turn_side == 1 else BOT_STONE
+            board[y][x] = cur_color
+            st["ply"] = int(st.get("ply", 0)) + 1
+            st["last_move"] = [x, y]
+
+            win_line = _gomoku_check_win(board, x, y, cur_color)
             if win_line:
-                sess.status = "player_win"
-                sess.state["win_line"] = win_line
-                sess.state["last_note"] = f"{sess.opponent_name} 落子 {_fmt_coord(x, y)} 连五获胜！"
+                st["win_line"] = win_line
+                if mode == "pvp":
+                    winner_n = st.get("p1_name") if turn_side == 1 else st.get("p2_name")
+                    sess.status = "finished"
+                    st["last_note"] = f"恭喜 {winner_n} 落子 {_fmt_coord(x, y)} 连五获胜！"
+                else:
+                    sess.status = "player_win"
+                    st["last_note"] = f"{sess.opponent_name} 落子 {_fmt_coord(x, y)} 连五获胜！"
                 sess.updated_at = time.time()
                 sess.last_image_path = render_game_board(sess, render_dir)
-                return True, f"你在 {_fmt_coord(x, y)} 连成五子赢了星澜！", sess
+                return True, st["last_note"], sess
 
-            if sess.state["ply"] >= GOMOKU_SIZE * GOMOKU_SIZE:
+            if st["ply"] >= GOMOKU_SIZE * GOMOKU_SIZE:
                 sess.status = "draw"
-                sess.state["last_note"] = "棋盘已满，本局和棋！"
+                st["last_note"] = "棋盘已满，本局和棋！"
                 sess.updated_at = time.time()
                 sess.last_image_path = render_game_board(sess, render_dir)
-                return True, "棋盘满啦，这局算和棋！", sess
+                return True, st["last_note"], sess
 
-            bx, by = _gomoku_ai_pick(board)
+            if mode == "pvp":
+                st["turn_side"] = 2 if turn_side == 1 else 1
+                nxt_name = st.get("p1_name") if st["turn_side"] == 1 else st.get("p2_name")
+                mover = st.get("p1_name") if turn_side == 1 else st.get("p2_name")
+                st["last_note"] = f"{mover} 落 {_fmt_coord(x, y)} → 轮到 {nxt_name}"
+                sess.updated_at = time.time()
+                sess.last_image_path = render_game_board(sess, render_dir)
+                return True, st["last_note"], sess
+
+            # PvE AI response (3-tier difficulty)
+            diff = str(st.get("difficulty") or "hard")
+            bx, by = _gomoku_ai_pick(board, difficulty=diff, ai_color=BOT_STONE)
             board[by][bx] = BOT_STONE
-            sess.state["ply"] += 1
-            sess.state["last_move"] = [bx, by]
+            st["ply"] += 1
+            st["last_move"] = [bx, by]
             bot_win = _gomoku_check_win(board, bx, by, BOT_STONE)
             if bot_win:
                 sess.status = "bot_win"
-                sess.state["win_line"] = bot_win
-                sess.state["last_note"] = f"星澜落子 {_fmt_coord(bx, by)} 连五获胜！"
+                st["win_line"] = bot_win
+                st["last_note"] = f"星澜({diff})落子 {_fmt_coord(bx, by)} 连五获胜！"
                 msg = f"你落子 {_fmt_coord(x, y)}；星澜落在 {_fmt_coord(bx, by)} 连成五子啦~"
             else:
-                sess.state["last_note"] = f"你落 {_fmt_coord(x, y)} → 星澜应 {_fmt_coord(bx, by)}"
+                st["last_note"] = f"你落 {_fmt_coord(x, y)} → 星澜({diff})应 {_fmt_coord(bx, by)}"
                 msg = f"你落子 {_fmt_coord(x, y)}，星澜回手落在 {_fmt_coord(bx, by)}，轮到你啦。"
             sess.updated_at = time.time()
             sess.last_image_path = render_game_board(sess, render_dir)
             return True, msg, sess
 
-        if gt == "reversi":
-            pt = _parse_coord(mv, REVERSI_SIZE)
-            if pt is None:
-                return False, "坐标格式无效，请用 A1~H8（例如 D3）。", sess
-            x, y = pt
-            board = sess.state["board"]
-            flips = _reversi_flips(board, x, y, PLAYER_STONE)
-            if not flips:
-                return False, f"{_fmt_coord(x, y)} 不能夹住任何棋子，请挑图上金色圆圈标出的合法位置。", sess
-            board[y][x] = PLAYER_STONE
-            for fx, fy in flips:
-                board[fy][fx] = PLAYER_STONE
-            sess.state["last_move"] = [x, y]
+        # Reversi
+        pt = _parse_coord(mv, REVERSI_SIZE)
+        if pt is None:
+            return False, "坐标格式无效，请用 A1~H8（例如 D3）。", sess
+        x, y = pt
+        board = st["board"]
+        cur_color = PLAYER_STONE if turn_side == 1 else BOT_STONE
+        flips = _reversi_flips(board, x, y, cur_color)
+        if not flips:
+            return False, f"{_fmt_coord(x, y)} 不能夹住任何棋子，请挑图上金色圆圈标出的合法位置。", sess
+        board[y][x] = cur_color
+        for fx, fy in flips:
+            board[fy][fx] = cur_color
+        st["last_move"] = [x, y]
 
-            notes = [f"你落 {_fmt_coord(x, y)}(翻{len(flips)}子)"]
-            # Bot turn (loop while player has no legal move)
-            while True:
-                bm = _reversi_ai_pick(board)
-                if bm is not None:
-                    bx, by = bm
-                    bflips = _reversi_flips(board, bx, by, BOT_STONE)
-                    board[by][bx] = BOT_STONE
-                    for fx, fy in bflips:
-                        board[fy][fx] = BOT_STONE
-                    sess.state["last_move"] = [bx, by]
-                    notes.append(f"星澜落 {_fmt_coord(bx, by)}(翻{len(bflips)}子)")
-                    if _reversi_legal_moves(board, PLAYER_STONE):
-                        break
-                    if not _reversi_legal_moves(board, BOT_STONE):
-                        break
-                    notes.append("你暂无合法落点自动跳过")
-                else:
-                    if not _reversi_legal_moves(board, PLAYER_STONE):
-                        break
-                    notes.append("星澜无子可下跳过")
+        if mode == "pvp":
+            other = 2 if turn_side == 1 else 1
+            other_col = BOT_STONE if other == 2 else PLAYER_STONE
+            if _reversi_legal_moves(board, other_col):
+                st["turn_side"] = other
+                nxt_n = st.get("p1_name") if other == 1 else st.get("p2_name")
+                note = f"落子 {_fmt_coord(x, y)} 翻{len(flips)}子 → 轮到 {nxt_n}"
+            elif _reversi_legal_moves(board, cur_color):
+                cur_n = st.get("p1_name") if turn_side == 1 else st.get("p2_name")
+                note = f"落子 {_fmt_coord(x, y)}，对方无子可下继续由 {cur_n} 落子"
+            else:
+                p_cnt = sum(1 for r in board for v in r if v == PLAYER_STONE)
+                b_cnt = sum(1 for r in board for v in r if v == BOT_STONE)
+                sess.status = "finished"
+                note = f"终局 金{p_cnt}:紫{b_cnt}！"
+            st["last_note"] = note
+            sess.updated_at = time.time()
+            sess.last_image_path = render_game_board(sess, render_dir)
+            return True, note, sess
+
+        notes = [f"你落 {_fmt_coord(x, y)}(翻{len(flips)}子)"]
+        while True:
+            bm = _reversi_ai_pick(board, color=BOT_STONE)
+            if bm is not None:
+                bx, by = bm
+                bflips = _reversi_flips(board, bx, by, BOT_STONE)
+                board[by][bx] = BOT_STONE
+                for fx, fy in bflips:
+                    board[fy][fx] = BOT_STONE
+                st["last_move"] = [bx, by]
+                notes.append(f"星澜落 {_fmt_coord(bx, by)}(翻{len(bflips)}子)")
+                if _reversi_legal_moves(board, PLAYER_STONE) or not _reversi_legal_moves(board, BOT_STONE):
                     break
-
-            p_legal = _reversi_legal_moves(board, PLAYER_STONE)
-            b_legal = _reversi_legal_moves(board, BOT_STONE)
-            p_cnt = sum(1 for r in board for v in r if v == PLAYER_STONE)
-            b_cnt = sum(1 for r in board for v in r if v == BOT_STONE)
-            if not p_legal and not b_legal:
-                sess.status = "player_win" if p_cnt > b_cnt else ("bot_win" if b_cnt > p_cnt else "draw")
-                notes.append(f"终局 {p_cnt}:{b_cnt}")
-            sess.state["last_note"] = " | ".join(notes[-2:])
-            sess.updated_at = time.time()
-            sess.last_image_path = render_game_board(sess, render_dir)
-            return True, f"{sess.state['last_note']}（当前比分 金{p_cnt}:紫{b_cnt}）", sess
-
-        # blackjack
-        low = mv.lower()
-        deck = sess.state.get("deck") or _new_deck()
-        p_cards = sess.state.get("player_cards") or []
-        b_cards = sess.state.get("bot_cards") or []
-        if low in {"hit", "要牌", "要", "摸牌", "h"}:
-            if not deck:
-                deck = _new_deck()
-            card = deck.pop()
-            p_cards.append(card)
-            pv = _hand_value(p_cards)
-            if pv > 21:
-                sess.status = "bot_win"
-                sess.state["last_note"] = f"摸到 {card} 共 {pv} 点爆牌了！星澜胜。"
-            elif pv == 21:
-                sess.state["last_note"] = f"摸到 {card} 刚好 21 点！请 `%21点 停牌` 开牌。"
+                notes.append("你暂无合法落点自动跳过")
             else:
-                sess.state["last_note"] = f"摸到 {card}，当前 {pv} 点（继续 要牌 或 停牌）。"
-            sess.state["deck"] = deck
-            sess.updated_at = time.time()
-            sess.last_image_path = render_game_board(sess, render_dir)
-            return True, sess.state["last_note"], sess
+                if not _reversi_legal_moves(board, PLAYER_STONE):
+                    break
+                notes.append("星澜无子可下跳过")
+                break
 
-        if low in {"stand", "停牌", "停", "开牌", "s"}:
-            while _hand_value(b_cards) < 17:
-                if not deck:
-                    deck = _new_deck()
-                b_cards.append(deck.pop())
-            pv = _hand_value(p_cards)
-            bv = _hand_value(b_cards)
-            if bv > 21 or pv > bv:
-                sess.status = "player_win"
-                res_txt = f"你 {pv} 点 vs 星澜 {bv} 点{'(爆牌)' if bv > 21 else ''} → 你赢了！"
-            elif bv > pv:
-                sess.status = "bot_win"
-                res_txt = f"你 {pv} 点 vs 星澜 {bv} 点 → 星澜赢啦~"
-            else:
-                sess.status = "draw"
-                res_txt = f"双方都是 {pv} 点 → 平局 Push！"
-            sess.state["deck"] = deck
-            sess.state["last_note"] = res_txt
-            sess.updated_at = time.time()
-            sess.last_image_path = render_game_board(sess, render_dir)
-            return True, res_txt, sess
-
-        return False, "21点指令请用 `要牌` (hit) 或 `停牌` (stand)。", sess
+        p_cnt = sum(1 for r in board for v in r if v == PLAYER_STONE)
+        b_cnt = sum(1 for r in board for v in r if v == BOT_STONE)
+        if not _reversi_legal_moves(board, PLAYER_STONE) and not _reversi_legal_moves(board, BOT_STONE):
+            sess.status = "player_win" if p_cnt > b_cnt else ("bot_win" if b_cnt > p_cnt else "draw")
+            notes.append(f"终局 {p_cnt}:{b_cnt}")
+        st["last_note"] = " | ".join(notes[-2:])
+        sess.updated_at = time.time()
+        sess.last_image_path = render_game_board(sess, render_dir)
+        return True, f"{st['last_note']}（当前比分 金{p_cnt}:紫{b_cnt}）", sess

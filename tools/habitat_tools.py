@@ -595,6 +595,11 @@ class SpaceToolsService:
         action: str,
         game_type: str = "gomoku",
         move: str = "",
+        mode: str = "",
+        difficulty: str = "",
+        bj_mode: str = "",
+        player2_id: str = "",
+        player2_name: str = "",
         umo: str = "space:local",
         actor_id: str = "10001",
         actor_name: str = "朋友",
@@ -613,15 +618,55 @@ class SpaceToolsService:
 
         render_dir = self.store.db_path.parent / "game_renders"
         existing = self.store.get_game_session(umo, gt)
+        snap = self.store.get_committed_snapshot()
+        mood_txt = snap.mood_summary_text or ""
+        slow_dirs = [str(x.get("direction") or "") for x in (snap.slow_mood or []) if isinstance(x, dict)]
 
         mv = (move or "").strip()
-        if act in {"restart", "new"} or mv in {"重开", "新局", "重新开始", "new", "restart"}:
+        mv_low = mv.lower()
+
+        # Infer mode / difficulty / bj_mode shortcuts from move string for % commands
+        eff_mode = (mode or "").strip().lower()
+        eff_diff = (difficulty or "hard").strip().lower()
+        eff_bj = (bj_mode or "").strip().lower()
+        lobby_only = False
+        force_restart = act in {"restart", "new"} or mv_low in {"重开", "新局", "重新开始", "new", "restart"}
+
+        if mv_low in {"普通", "normal"}:
+            eff_diff, force_restart, mv = "normal", True, ""
+        elif mv_low in {"进阶", "hard"}:
+            eff_diff, force_restart, mv = "hard", True, ""
+        elif mv_low in {"大师", "master"}:
+            eff_diff, force_restart, mv = "master", True, ""
+        elif mv_low in {"摆擂", "pvp", "对战"}:
+            eff_mode, force_restart, mv = "pvp", True, ""
+        elif mv_low in {"多人", "multi"} and gt == "blackjack":
+            eff_bj, lobby_only, force_restart, mv = "xinglan_dealer", True, True, ""
+        elif mv_low in {"抽庄", "gm", "gm抽庄"} and gt == "blackjack":
+            eff_bj, lobby_only, force_restart, mv = "gm_player_dealer", True, True, ""
+        elif eff_mode == "pvp" and act in {"start", "start_or_move"} and not mv and (existing is None or existing.status != "waiting_p2"):
+            force_restart = True
+
+        if act == "hint" or mv_low in {"提示", "求助", "hint"}:
+            if existing is None or existing.status not in {"playing", "waiting_p2", "lobby"}:
+                return False, "当前还没有进行中的对局哦，先开一局再来问提示吧~", ""
+            self._attach_game_img(event, existing.last_image_path)
+            hint_msg = GameCornerEngine.get_hint(existing, mood_summary=mood_txt, slow_dirs=slow_dirs)
+            return True, hint_msg, existing.last_image_path
+
+        if force_restart:
             sess, msg = GameCornerEngine.start_game(
                 umo=umo,
                 game_type=gt,
                 opponent_id=actor_id,
                 opponent_name=_sanitize_untrusted(actor_name, 20) or "朋友",
                 render_dir=render_dir,
+                mode=eff_mode or "pve",
+                difficulty=eff_diff,
+                bj_mode=eff_bj or "xinglan_dealer",
+                player2_id=player2_id,
+                player2_name=_sanitize_untrusted(player2_name, 20),
+                lobby_only=lobby_only,
             )
             self.store.save_game_session(sess)
             self._attach_game_img(event, sess.last_image_path)
@@ -633,13 +678,19 @@ class SpaceToolsService:
             self._attach_game_img(event, existing.last_image_path)
             return True, f"当前 {gt} 状态：{existing.status}｜{existing.state.get('last_note', '')}", existing.last_image_path
 
-        if existing is None or existing.status != "playing":
+        if existing is None or existing.status not in {"playing", "waiting_p2", "lobby"}:
             sess, start_msg = GameCornerEngine.start_game(
                 umo=umo,
                 game_type=gt,
                 opponent_id=actor_id,
                 opponent_name=_sanitize_untrusted(actor_name, 20) or "朋友",
                 render_dir=render_dir,
+                mode=eff_mode or "pve",
+                difficulty=eff_diff,
+                bj_mode=eff_bj or "xinglan_dealer",
+                player2_id=player2_id,
+                player2_name=_sanitize_untrusted(player2_name, 20),
+                lobby_only=lobby_only,
             )
             if not mv or act == "start":
                 self.store.save_game_session(sess)
@@ -651,11 +702,18 @@ class SpaceToolsService:
             self._attach_game_img(event, existing.last_image_path)
             return True, f"对局正在进行中：{existing.state.get('last_note', '')}", existing.last_image_path
 
-        ok_mv, msg_mv, updated = GameCornerEngine.apply_move(existing, move=mv, render_dir=render_dir)
+        ok_mv, msg_mv, updated = GameCornerEngine.apply_move(
+            existing,
+            move=mv,
+            actor_id=actor_id,
+            actor_name=_sanitize_untrusted(actor_name, 20) or "朋友",
+            render_dir=render_dir,
+            mood_summary=mood_txt,
+        )
         self.store.save_game_session(updated)
         self._attach_game_img(event, updated.last_image_path)
 
-        if ok_mv and updated.status in {"player_win", "bot_win", "draw"}:
+        if ok_mv and updated.status in {"player_win", "bot_win", "draw", "finished"}:
             stats = self.store.record_game_outcome(updated.status)
             gt_zh = {"gomoku": "五子棋", "reversi": "黑白棋", "blackjack": "21点"}.get(gt, gt)
             self.space_gm.append_timeline_event(

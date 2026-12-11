@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,13 @@ from astrbot.api.star import Context, Star, StarTools
 from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
 from .core.biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
-from .core.config_utils import cfg_bool, cfg_get, cfg_int, resolve_extractor_provider
+from .core.config_utils import (
+    cfg_bool,
+    cfg_get,
+    cfg_int,
+    resolve_extractor_provider,
+    resolve_game_provider,
+)
 from .core.cot_extractor import (
     ExtractorCircuitBreaker,
     collect_turn_evidence,
@@ -53,7 +60,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.13.0"
+VERSION = "0.13.1"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -77,6 +84,39 @@ _URGENT_TASK_KW = (
     "教程",
     "bug",
 )
+
+
+_GAME_MOVE_COORD_RE = re.compile(r"^\s*(?:我?(?:下|落|走)在?\s*)?[A-Oa-o]\s*(?:[1-9]|1[0-5])\s*$")
+_GAME_TURN_KW = (
+    "五子棋",
+    "黑白棋",
+    "21点",
+    "二十一点",
+    "摆擂",
+    "应战",
+    "上桌",
+    "抽庄",
+    "发牌",
+    "要牌",
+    "停牌",
+    "开牌",
+    "提示一步",
+    "游戏规则",
+)
+
+
+def _is_game_turn_text(text: str, *, has_active_game: bool) -> bool:
+    t = (text or "").strip()
+    if not t:
+        return False
+    if any(k in t for k in _GAME_TURN_KW):
+        return True
+    if has_active_game and (
+        bool(_GAME_MOVE_COORD_RE.match(t))
+        or t in {"提示", "求助", "认输", "重开", "新局", "再来一局", "要", "停", "不抓"}
+    ):
+        return True
+    return False
 
 
 def _is_emergency_or_task(text: str) -> bool:
@@ -118,6 +158,7 @@ class InnerHabitatPlugin(Star):
         self._supply_scheduler: SupplyScheduler | None = None
         self._version = VERSION
         self._extractor_health: ExtractorHealth | None = None
+        self._game_health: ExtractorHealth | None = None
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
         self._data_dir: Path | None = None
         self._inject_override: bool | None = None
@@ -234,6 +275,7 @@ class InnerHabitatPlugin(Star):
             group_hourly_limit=cfg_int(self._config, "nl_group_hourly_limit", 30),
         )
         self._extractor_health = resolve_extractor_provider(self.context, self._config)
+        self._game_health = resolve_game_provider(self.context, self._config)
         self._quiet_resolver = QuietHoursResolver(
             context=self.context,
             astrbot_data_dir=self._resolve_astrbot_data_dir(),
@@ -251,7 +293,7 @@ class InnerHabitatPlugin(Star):
             self._eval_sem = asyncio.Semaphore(2)
         self._initialized = True
 
-    def _save_cfg_flag(self, key: str, value: bool) -> None:
+    def _save_cfg_value(self, key: str, value: Any) -> None:
         if isinstance(self._config, dict):
             self._config[key] = value
         else:
@@ -265,6 +307,50 @@ class InnerHabitatPlugin(Star):
                 saver()
             except Exception:
                 logger.warning(f"{LOG} 保存配置 {key} 失败", exc_info=True)
+
+    def _save_cfg_flag(self, key: str, value: bool) -> None:
+        self._save_cfg_value(key, value)
+
+    def _refresh_game_provider(self) -> ExtractorHealth:
+        self._game_health = resolve_game_provider(self.context, self._config)
+        return self._game_health
+
+    async def _generate_light_game_commentary(
+        self,
+        *,
+        base_msg: str,
+        game_type: str,
+        actor_name: str,
+    ) -> str:
+        """Use the independent lightweight game model for a snappy 1-sentence mood-aware comment."""
+        if not cfg_bool(self._config, "game_use_light_model", True):
+            return base_msg
+        if not cfg_bool(self._config, "game_llm_commentary_on_percent", True):
+            return base_msg
+        if self._game_health is None or not self._game_health.available:
+            return base_msg
+        llm_fn = getattr(self.context, "llm_generate", None)
+        if not callable(llm_fn):
+            return base_msg
+        try:
+            assert self._store is not None
+            snap = self._store.get_committed_snapshot()
+            mood = (snap.mood_summary_text or "平常心情").strip()
+            prompt = (
+                f"你现在是星澜（心情：{mood}），正和「{actor_name}」在游戏角玩 {game_type}。\n"
+                f"刚发生的棋牌结算/落子结果：{base_msg}\n"
+                "请用第一人称口吻回一句自然鲜活的话（<=32字，带点此刻心情或吐槽），不要重复多余格式。"
+            )
+            resp = await asyncio.wait_for(
+                llm_fn(chat_provider_id=self._game_health.provider_id, prompt=prompt),
+                timeout=2.2,
+            )
+            txt = str(getattr(resp, "completion_text", "") or "").strip()
+            if txt and len(txt) <= 120:
+                return f"{base_msg}\n星澜：{txt}"
+        except Exception:
+            pass
+        return base_msg
 
     def _is_inject_enabled(self) -> bool:
         if self._inject_override is not None:
@@ -687,15 +773,21 @@ class InnerHabitatPlugin(Star):
                 g_cmd = parse_game_percent_command(clean_text)
                 if g_cmd is not None and self._tools_svc is not None:
                     g_act, g_type, g_arg = g_cmd
+                    def_diff = str(cfg_get(self._config, "game_default_gomoku_difficulty", "hard") or "hard")
                     ok_g, msg_g, img_g = self._tools_svc.play_board_game(
                         action=g_act,
                         game_type=g_type,
                         move=g_arg,
+                        difficulty=def_diff,
                         umo=identity.source_umo,
                         actor_id=identity.actor_id,
                         actor_name=identity.actor_name,
                         event=None,
                     )
+                    if ok_g and g_act != "rules":
+                        msg_g = await self._generate_light_game_commentary(
+                            base_msg=msg_g, game_type=g_type, actor_name=identity.actor_name
+                        )
                     if img_g and Path(img_g).is_file():
                         from astrbot.api.message_components import Plain
                         await event.send(event.chain_result([MsgImage.fromFileSystem(img_g), Plain(msg_g)]))
@@ -715,6 +807,23 @@ class InnerHabitatPlugin(Star):
                     await event.send(event.plain_result(reply_txt))
                     event.stop_event()
                 return
+
+            # Route natural-chat game turns to independent lightweight game model (save main LLM cost)
+            if (
+                clean_text
+                and cfg_bool(self._config, "game_use_light_model", True)
+                and self._game_health is not None
+                and self._game_health.available
+                and not event.get_extra("selected_provider")
+                and self._store is not None
+            ):
+                has_active_g = self._store.get_active_game_for_umo(identity.source_umo) is not None
+                if _is_game_turn_text(clean_text, has_active_game=has_active_g):
+                    event.set_extra("selected_provider", self._game_health.provider_id)
+                    if cfg_bool(self._config, "debug_log", True):
+                        logger.info(
+                            f"{LOG} 游戏回合自动切至轻量模型 | umo={identity.source_umo} | model={self._game_health.provider_id}"
+                        )
 
             is_urgent = _is_emergency_or_task(clean_text)
             bio = self._advance_biorhythm_now(chat_turn_occurred=False)
@@ -1313,21 +1422,31 @@ class InnerHabitatPlugin(Star):
         action: str,
         game_type: str = "gomoku",
         move: str = "",
+        mode: str = "",
+        difficulty: str = "",
+        bj_mode: str = "",
     ) -> str:
-        """在星澜游戏角和对方一起玩视觉棋牌游戏（五子棋、黑白棋、21点），或查询游戏规则。每次开局或落子都会实时生成棋盘/牌桌画面并随本轮回复自动发给对方。
+        """在星澜游戏角和群友/对方一起玩视觉棋牌游戏（五子棋支持三档PVE与群友PVP擂台、黑白棋支持PVE/PVP、21点支持星澜坐庄及GM抽群友坐庄多人桌），提供战术提示与规则查询。每次开局或落子都会实时生成高清棋盘/牌桌画面并随回复发送。
 
         Args:
-            action(string): 要执行的动作，必须是 start_or_move、start、move、restart、status、rules 之一
+            action(string): 要执行的动作，必须是 start_or_move、start、move、hint、restart、status、rules 之一
             game_type(string): 游戏类型，必须是 gomoku（五子棋）、reversi（黑白棋）、blackjack（21点）之一
-            move(string): 落子坐标或操作（五子棋/黑白棋填如 H8 / D3；21点填 要牌/hit 或 停牌/stand）
+            move(string): 落子坐标或牌桌操作（五子棋/黑白棋填如 H8/D3/应战/摆擂；21点填 上桌/发牌/要牌/停牌/开牌）
+            mode(string): 可选，五子棋/黑白棋模式：pve（人机）或 pvp（群友对战，星澜当裁判）
+            difficulty(string): 可选，五子棋 PVE 难度：normal（普通）、hard（进阶）、master（大师）
+            bj_mode(string): 可选，21点多人模式：xinglan_dealer（星澜坐庄）或 gm_player_dealer（星澜做GM发牌并抽一位群友坐庄）
         """
         self._ensure_ready()
         assert self._tools_svc is not None
         ident = extract_platform_identity(event)
+        def_diff = difficulty or str(cfg_get(self._config, "game_default_gomoku_difficulty", "hard") or "hard")
         _, msg, _ = self._tools_svc.play_board_game(
             action=action,
             game_type=game_type,
             move=move,
+            mode=mode,
+            difficulty=def_diff,
+            bj_mode=bj_mode,
             umo=ident.source_umo or "space:chat",
             actor_id=ident.actor_id,
             actor_name=ident.actor_name,
@@ -1715,6 +1834,7 @@ class InnerHabitatPlugin(Star):
             action="start_or_move",
             game_type=gt,
             move=move,
+            difficulty=str(cfg_get(self._config, "game_default_gomoku_difficulty", "hard") or "hard"),
             umo=ident.source_umo or "space:admin",
             actor_id=ident.actor_id,
             actor_name=ident.actor_name,

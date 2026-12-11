@@ -19,7 +19,12 @@ except Exception:  # pragma: no cover - bare offline test fallback
     astrbot_web = None  # type: ignore[assignment]
 
 try:
-    from ..core.config_utils import cfg_bool, cfg_get
+    from ..core.config_utils import (
+        cfg_bool,
+        cfg_get,
+        list_host_chat_provider_ids,
+        resolve_game_provider,
+    )
     from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
     from ..core.game_corner import GAME_RULES_MARKDOWN
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
@@ -28,7 +33,12 @@ try:
     from ..core.supply_scheduler import SupplyScheduler, preset_supply_rules
     from ..core.wardrobe import OutfitPreset, WardrobeEngine
 except ImportError:  # pragma: no cover
-    from core.config_utils import cfg_bool, cfg_get  # type: ignore[no-redef]
+    from core.config_utils import (  # type: ignore[no-redef]
+        cfg_bool,
+        cfg_get,
+        list_host_chat_provider_ids,
+        resolve_game_provider,
+    )
     from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
     from core.game_corner import GAME_RULES_MARKDOWN  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
@@ -299,6 +309,7 @@ class HabitatWebApi:
                 "wardrobe_image_sync": cfg_bool(self.plugin._config, "wardrobe_image_sync", True),
                 "visual_interaction_enabled": cfg_bool(self.plugin._config, "visual_interaction_enabled", True),
                 "supply_scheduler_enabled": cfg_bool(self.plugin._config, "supply_scheduler_enabled", True),
+                "game_use_light_model": cfg_bool(self.plugin._config, "game_use_light_model", True),
                 "extraction_mode": str(cfg_get(self.plugin._config, "extraction_mode", "significant_only")),
             },
             "extractor": {
@@ -692,6 +703,9 @@ class HabitatWebApi:
             if key == "wardrobe_image_sync":
                 self.plugin._save_cfg_flag("wardrobe_image_sync", val)
                 return True, f"已将衣柜×生图联动切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "game_use_light_model":
+                self.plugin._save_cfg_flag("game_use_light_model", val)
+                return True, f"已将游戏轻量模型路由切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
             return False, f"不支持的开关项：{key}", {}
 
         if action == "wardrobe_change":
@@ -1030,16 +1044,51 @@ class HabitatWebApi:
             act = str(payload.get("game_action") or "start_or_move").strip()
             gt = str(payload.get("game_type") or "gomoku").strip()
             mv = str(payload.get("move") or "").strip()
+            mode = str(payload.get("mode") or "").strip()
+            diff = str(
+                payload.get("difficulty")
+                or cfg_get(self.plugin._config, "game_default_gomoku_difficulty", "hard")
+                or "hard"
+            ).strip()
+            bj_mode = str(payload.get("bj_mode") or "").strip()
             umo = str(payload.get("umo") or "webui:game_corner").strip()
             ok, msg, img_p = tools.play_board_game(
                 action=act,
                 game_type=gt,
                 move=mv,
+                mode=mode,
+                difficulty=diff,
+                bj_mode=bj_mode,
                 umo=umo,
-                actor_id="webui_player",
-                actor_name="控制台玩家",
+                actor_id=str(payload.get("actor_id") or "webui_player"),
+                actor_name=str(payload.get("actor_name") or "控制台玩家"),
             )
             return ok, msg, {"image_path": img_p}
+
+        if action == "set_game_model":
+            # Strictly independent from extractor_provider_id / functional_provider_id!
+            pid = str(payload.get("game_provider_id") or "").strip()
+            use_light = bool(payload.get("game_use_light_model", True))
+            diff = str(payload.get("game_default_gomoku_difficulty") or "").strip().lower()
+            saver = getattr(self.plugin, "_save_cfg_value", None)
+            if callable(saver):
+                saver("game_provider_id", pid)
+                saver("game_use_light_model", use_light)
+                if diff in {"normal", "hard", "master"}:
+                    saver("game_default_gomoku_difficulty", diff)
+            else:
+                self.plugin._config["game_provider_id"] = pid
+                self.plugin._config["game_use_light_model"] = use_light
+            gh = (
+                self.plugin._refresh_game_provider()
+                if callable(getattr(self.plugin, "_refresh_game_provider", None))
+                else resolve_game_provider(getattr(self.plugin, "context", None), self.plugin._config)
+            )
+            return (
+                True,
+                f"已更新游戏专用模型配置：{gh.provider_id or '(按本地规则降级)'}（{gh.source}），评估模型未受影响。",
+                {"provider_id": gh.provider_id, "source": gh.source, "available": gh.available},
+            )
 
         if action == "game_delete":
             skey = str(payload.get("session_key") or "").strip()
@@ -1167,6 +1216,9 @@ class HabitatWebApi:
             else GAME_RULES_MARKDOWN
         )
 
+        gh = getattr(self.plugin, "_game_health", None) or resolve_game_provider(ctx, self.plugin._config)
+        avail_chat_providers = list_host_chat_provider_ids(ctx)
+
         return {
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "home": home.to_dict(),
@@ -1195,6 +1247,16 @@ class HabitatWebApi:
                 "stats": store.get_game_stats(),
                 "sessions": game_sessions_out,
                 "rules_md": rules_md,
+                "default_gomoku_difficulty": str(cfg_get(self.plugin._config, "game_default_gomoku_difficulty", "hard") or "hard"),
+                "game_model": {
+                    "use_light_model": cfg_bool(self.plugin._config, "game_use_light_model", True),
+                    "configured_provider_id": str(cfg_get(self.plugin._config, "game_provider_id", "") or ""),
+                    "active_provider_id": gh.provider_id,
+                    "source": gh.source,
+                    "available": gh.available,
+                    "warning": gh.warning,
+                    "available_providers": avail_chat_providers,
+                },
             },
             "desk_items": [
                 {**it.to_json_dict(), "age": _age_label(it.received_at, now), "is_liquid": _is_liquid_text(it.display_name)}

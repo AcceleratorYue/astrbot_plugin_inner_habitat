@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.13.0`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.13.1`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -77,6 +77,9 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `sleep_behavior_mode` | `adaptive` | 睡眠期非紧急来信响应模式：`adaptive`（首次迷糊短答后引导 `keep_silent`，正事照常唤醒）/ `soft_only`（仅缩篇幅）/ `deep_rest_gate`（睡中再次闲聊直接本地挂起）。 |
 | `home_space_enabled` | `true` | 开启五角落家感拓扑、物品溯源摆件与动态天气光影。 |
 | `wardrobe_image_sync` | `true` | 开启衣柜穿搭与 `astrbot_plugin_image_generation` 联动（同步换装底模并自动补全居家生图现场）。 |
+| `game_use_light_model` | `true` | 游戏回合默认改用轻量小模型降低多回合开销。 |
+| `game_provider_id` | `""` | 游戏专用模型（**独立设置，不与评估模型绑定**；留空自动挑选宿主轻量模型）。 |
+| `game_default_gomoku_difficulty` | `"hard"` | 五子棋 PVE 默认难度档位：`normal` / `hard` / `master`。 |
 | `visual_interaction_enabled` | `true` | 开启图片、表情包与 `mface` 多模态空间互动识别。 |
 | `visual_group_policy` | `directed_only` | `directed_only`（群聊仅 `@Bot`、点名或带互动语境时识图）/ `off`（仅私聊识图）。 |
 | `supply_scheduler_enabled` | `true` | 开启定时空间补给、茶水角多份储物与缺水缺食兜底补给。 |

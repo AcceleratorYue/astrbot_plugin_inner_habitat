@@ -161,6 +161,28 @@
     "type": "bool",
     "default": true
   },
+  "game_use_light_model": {
+    "description": "游戏角对战回合默认改用轻量小模型以降低多回合开销（不与主模型或评估模型绑定）",
+    "type": "bool",
+    "default": true
+  },
+  "game_provider_id": {
+    "description": "游戏专用轻量模型 Provider ID（独立设置项；留空自动挑选宿主中可用的 flash-lite / flash 等轻量模型）",
+    "type": "string",
+    "default": ""
+  },
+  "game_default_gomoku_difficulty": {
+    "description": "五子棋 PVE 默认 AI 难度档位",
+    "type": "string",
+    "options": ["normal", "hard", "master"],
+    "hint": "normal=基础稳健防守档；hard=进攻连击+2步预判；master=Alpha-Beta 3步深算",
+    "default": "hard"
+  },
+  "game_llm_commentary_on_percent": {
+    "description": "群内/私聊发送 %下棋 / %黑白棋 / %21点 时附带轻量小模型心境短吐槽",
+    "type": "bool",
+    "default": true
+  },
   "debug_log": {
     "description": "输出详细调试日志",
     "type": "bool",

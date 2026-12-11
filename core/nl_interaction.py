@@ -701,9 +701,9 @@ def parse_game_percent_command(raw_text: str) -> tuple[str, str, str] | None:
     """
     Parse explicit `%` game commands:
     - `%游戏规则 [game]` -> ("rules", game, "")
-    - `%五子棋 [坐标|重开]` / `%下棋 [坐标|重开]` -> ("start_or_move", "gomoku", arg)
-    - `%黑白棋 [坐标|重开]` -> ("start_or_move", "reversi", arg)
-    - `%21点 [要牌|停牌|新局]` / `%牌桌 [arg]` -> ("start_or_move", "blackjack", arg)
+    - `%五子棋 [普通|进阶|大师|摆擂|应战|提示|坐标|重开]` / `%下棋 [坐标|提示|重开]`
+    - `%黑白棋 [摆擂|应战|提示|坐标|重开]`
+    - `%21点 [多人|抽庄|上桌|发牌|要牌|停牌|开牌|提示|新局]`
     """
     txt = (raw_text or "").strip()
     if not txt.startswith("%"):
@@ -714,9 +714,15 @@ def parse_game_percent_command(raw_text: str) -> tuple[str, str, str] | None:
     if cmd in {"%游戏规则", "%规则"}:
         return ("rules", arg, "")
     if cmd in {"%五子棋", "%下棋"}:
+        if arg in {"提示", "求助", "hint"}:
+            return ("hint", "gomoku", "")
         return ("start_or_move", "gomoku", arg)
     if cmd == "%黑白棋":
+        if arg in {"提示", "求助", "hint"}:
+            return ("hint", "reversi", "")
         return ("start_or_move", "reversi", arg)
     if cmd in {"%21点", "%牌桌", "%二十一点"}:
+        if arg in {"提示", "求助", "hint"}:
+            return ("hint", "blackjack", "")
         return ("start_or_move", "blackjack", arg)
     return None

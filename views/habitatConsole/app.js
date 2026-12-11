@@ -872,28 +872,69 @@
         )
         .join("");
 
+      const gmCfg = gc.game_model || {};
+      const gmProvs = gmCfg.available_providers || [];
+      const gmOptsHtml = [
+        `<option value="">自动优选轻量小模型 (${esc(gmCfg.active_provider_id || "未检测到")})</option>`,
+        ...gmProvs.map(
+          (pid) =>
+            `<option value="${esc(pid)}" ${pid === gmCfg.configured_provider_id ? "selected" : ""}>${esc(pid)}</option>`
+        ),
+      ].join("");
+      const defDiff = gc.default_gomoku_difficulty || "hard";
+
       bodyHtml = `
         <div class="home-atmosphere-banner">
           <div>
-            <h2 style="margin:0 0 4px 0;">互动游戏角 (Pillow 实时渲染棋牌桌)</h2>
+            <h2 style="margin:0 0 4px 0;">互动游戏角 (PVE三档 + PVP擂台 + 多人21点)</h2>
             <div class="stat-sub">累计对局=${esc(gameStats.played || 0)} ｜ 星澜胜=${esc(gameStats.bot_wins || 0)} ｜ 挑战者胜=${esc(gameStats.player_wins || 0)} ｜ 平局=${esc(gameStats.draws || 0)}</div>
           </div>
           <div class="form-inline">
             <select id="gm-type">
-              <option value="gomoku">星海五子棋 (15×15)</option>
-              <option value="reversi">星海黑白棋 (8×8)</option>
-              <option value="blackjack">茶水角 21 点</option>
+              <option value="gomoku">五子棋 (15×15)</option>
+              <option value="reversi">黑白棋 (8×8)</option>
+              <option value="blackjack">21点牌桌</option>
             </select>
-            <input type="text" id="gm-move" placeholder="落子坐标/操作（如 H8 / D3 / 要牌 / 停牌）" style="min-width:210px;" />
+            <select id="gm-mode-diff" title="对战模式与难度">
+              <option value="pve:normal" ${defDiff === "normal" ? "selected" : ""}>PVE 普通档</option>
+              <option value="pve:hard" ${defDiff === "hard" ? "selected" : ""}>PVE 进阶档 (推荐)</option>
+              <option value="pve:master" ${defDiff === "master" ? "selected" : ""}>PVE 大师档 (深算)</option>
+              <option value="pvp:hard">PVP 群友擂台 (星澜裁判)</option>
+              <option value="bj:xinglan_dealer">21点 · 星澜坐庄</option>
+              <option value="bj:gm_player_dealer">21点 · GM发牌抽庄</option>
+            </select>
+            <input type="text" id="gm-move" placeholder="坐标/操作 (H8 / D3 / 摆擂 / 应战 / 上桌 / 发牌 / 要牌 / 停牌)" style="min-width:210px;" />
             <button class="btn small primary" id="btn-gm-play" type="button">开局 / 落子</button>
+            <button class="btn small" id="btn-gm-hint" type="button">提示一步</button>
             <button class="btn small" id="btn-gm-reset" type="button">重开</button>
           </div>
         </div>
 
         <div class="card">
-          <h2><span>实时对局观战与控制台试玩 (${gameSessions.length} 桌)</span><span class="tag">支持 QQ 快捷指令「%下棋」「%黑白棋」「%21点」「%游戏规则」</span></h2>
+          <h2>
+            <span>游戏专用轻量模型设置（独立于辅助评估模型）</span>
+            <span class="tag ${gmCfg.use_light_model !== false ? "cot" : ""}">${gmCfg.use_light_model !== false ? `已启用轻量路由: ${esc(gmCfg.active_provider_id || "自动")}` : "使用主聊天模型"}</span>
+          </h2>
+          <div class="form-inline">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+              <input type="checkbox" id="gm-light-chk" ${gmCfg.use_light_model !== false ? "checked" : ""} />
+              玩游戏回合优先使用轻量小模型降低开销
+            </label>
+            <select id="gm-provider-sel" style="min-width:260px;">${gmOptsHtml}</select>
+            <select id="gm-def-diff" title="五子棋默认难度">
+              <option value="normal" ${defDiff === "normal" ? "selected" : ""}>五子棋默认: 普通档</option>
+              <option value="hard" ${defDiff === "hard" ? "selected" : ""}>五子棋默认: 进阶档</option>
+              <option value="master" ${defDiff === "master" ? "selected" : ""}>五子棋默认: 大师档</option>
+            </select>
+            <button class="btn small primary" id="btn-gm-model-save" type="button">保存独立游戏模型</button>
+          </div>
+          <div class="stat-sub" style="margin-top:6px;">当前解析来源：${esc(gmCfg.source || "unknown")}${gmCfg.warning ? " · " + esc(gmCfg.warning) : ""}。修改此处仅作用于游戏对话回合，绝不改动主聊或 M1 评估模型。</div>
+        </div>
+
+        <div class="card">
+          <h2><span>实时对局观战与控制台试玩 (${gameSessions.length} 桌)</span><span class="tag">支持 QQ 快捷指令「%五子棋」「%黑白棋」「%21点」「%游戏规则」</span></h2>
           <div class="home-corners-grid">
-            ${sessCards || '<div class="stat-sub">目前还没开桌呢，选一款游戏点击「开局 / 落子」或者在群里发 `%五子棋` 试试看吧~</div>'}
+            ${sessCards || '<div class="stat-sub">目前还没开桌呢，选一款游戏点击「开局 / 落子」或者在群里发「%五子棋」试试看吧~</div>'}
           </div>
         </div>
 
@@ -1051,12 +1092,28 @@
         output_servings: Number($("rec-serv")?.value || 2),
       })
     );
+    const _gmParams = () => {
+      const md = ($("gm-mode-diff")?.value || "pve:hard").split(":");
+      return {
+        mode: md[0] === "pvp" ? "pvp" : "pve",
+        difficulty: md[0] === "pve" ? md[1] : "hard",
+        bj_mode: md[0] === "bj" ? md[1] : "xinglan_dealer",
+      };
+    };
     $("btn-gm-play")?.addEventListener("click", () =>
       runAction({
         action: "game_play",
         game_action: "start_or_move",
         game_type: $("gm-type")?.value || "gomoku",
         move: ($("gm-move")?.value || "").trim(),
+        ..._gmParams(),
+      })
+    );
+    $("btn-gm-hint")?.addEventListener("click", () =>
+      runAction({
+        action: "game_play",
+        game_action: "hint",
+        game_type: $("gm-type")?.value || "gomoku",
       })
     );
     $("btn-gm-reset")?.addEventListener("click", () =>
@@ -1064,6 +1121,15 @@
         action: "game_play",
         game_action: "restart",
         game_type: $("gm-type")?.value || "gomoku",
+        ..._gmParams(),
+      })
+    );
+    $("btn-gm-model-save")?.addEventListener("click", () =>
+      runAction({
+        action: "set_game_model",
+        game_use_light_model: Boolean($("gm-light-chk")?.checked),
+        game_provider_id: $("gm-provider-sel")?.value || "",
+        game_default_gomoku_difficulty: $("gm-def-diff")?.value || "hard",
       })
     );
     panel.querySelectorAll("[data-game-reset-umo]").forEach((b) => {

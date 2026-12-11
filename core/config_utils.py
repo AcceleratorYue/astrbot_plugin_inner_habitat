@@ -35,6 +35,10 @@ DEFAULTS: dict[str, Any] = {
     "visual_interaction_enabled": True,
     "visual_group_policy": "directed_only",  # directed_only | off
     "supply_scheduler_enabled": True,
+    "game_use_light_model": True,
+    "game_provider_id": "",
+    "game_default_gomoku_difficulty": "hard",  # normal | hard | master
+    "game_llm_commentary_on_percent": True,
     "debug_log": True,
 }
 
@@ -151,4 +155,100 @@ def resolve_extractor_provider(context: Any, plugin_config: Any) -> ExtractorHea
             "宿主 provider_settings 缺少 functional_provider_id（可能 C2/C4 补丁未应用），"
             "且插件未设置 extractor_provider_id；辅助评估已自动降级为停用状态"
         ),
+    )
+
+
+def list_host_chat_provider_ids(context: Any) -> list[str]:
+    """Enumerate enabled text/chat provider ids in host config (excluding embedding/rerank/tts/stt)."""
+    if context is None:
+        return []
+    out: list[str] = []
+    if callable(getattr(context, "get_config", None)):
+        try:
+            raw = context.get_config() or {}
+            if isinstance(raw, dict):
+                for item in raw.get("provider") or []:
+                    if not isinstance(item, dict) or not item.get("enable", False):
+                        continue
+                    pid = str(item.get("id") or "").strip()
+                    ptype = str(item.get("type") or "").lower()
+                    if not pid:
+                        continue
+                    if any(k in ptype for k in ("embedding", "rerank", "tts", "stt", "decision")):
+                        continue
+                    out.append(pid)
+        except Exception:
+            pass
+    if not out and callable(getattr(context, "get_all_providers", None)):
+        try:
+            for p in context.get_all_providers() or []:
+                meta = getattr(p, "meta", None)
+                pid = str(meta().id if callable(meta) else getattr(p, "id", "") or "").strip()
+                if pid:
+                    out.append(pid)
+        except Exception:
+            pass
+    return out
+
+
+def resolve_game_provider(context: Any, plugin_config: Any) -> ExtractorHealth:
+    """
+    Resolve an independent lightweight model for multi-turn Game Corner sessions.
+    Never coupled to extractor_provider_id or functional_provider_id unless explicitly chosen.
+    """
+    explicit_id = str(cfg_get(plugin_config, "game_provider_id", "") or "").strip()
+
+    def _provider_exists(pid: str) -> bool:
+        if not pid or context is None:
+            return False
+        getter = getattr(context, "get_provider_by_id", None)
+        if callable(getter):
+            try:
+                return getter(pid) is not None
+            except Exception:
+                return False
+        return False
+
+    if explicit_id:
+        if _provider_exists(explicit_id) or context is None:
+            return ExtractorHealth(
+                available=True,
+                source="game_plugin_config",
+                provider_id=explicit_id,
+            )
+        return ExtractorHealth(
+            available=False,
+            source="unavailable",
+            provider_id=explicit_id,
+            warning=f"插件配置的 game_provider_id={explicit_id!r} 在宿主中不存在",
+        )
+
+    candidates = list_host_chat_provider_ids(context)
+    if not candidates:
+        return ExtractorHealth(
+            available=False,
+            source="unavailable",
+            warning="未检测到可用轻量化聊天模型（沿用本地规则台词或宿主默认路由）",
+        )
+
+    def _light_rank(pid: str) -> tuple[int, str]:
+        low = pid.lower()
+        is_heavy = any(k in low for k in ("thinking", "search", "pro", "5.4", "v4-pro", "m4"))
+        if any(k in low for k in ("flash-lite", "lite", "mini", "nano", "haiku")) and not is_heavy:
+            return (0, pid)
+        if "flash" in low and not is_heavy:
+            return (1, pid)
+        if not is_heavy:
+            return (2, pid)
+        return (3, pid)
+
+    ranked = sorted((c for c in candidates if _provider_exists(c)), key=_light_rank)
+    if not ranked:
+        ranked = sorted(candidates, key=_light_rank)
+    chosen = ranked[0]
+    return ExtractorHealth(
+        available=True,
+        source="auto_lightweight",
+        provider_id=chosen,
+        fallback_ids=[c for c in ranked[1:4] if c != chosen],
     )

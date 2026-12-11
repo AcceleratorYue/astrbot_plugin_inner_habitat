@@ -9,11 +9,13 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 if str(PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(PLUGIN_ROOT))
 
+from core.config_utils import resolve_extractor_provider, resolve_game_provider  # noqa: E402
 from core.game_corner import (  # noqa: E402
     BOT_STONE,
     GAME_RULES_MARKDOWN,
     PLAYER_STONE,
     GameCornerEngine,
+    _gomoku_ai_pick,
     _gomoku_check_win,
     _reversi_legal_moves,
     get_rules_text,
@@ -106,7 +108,7 @@ class TestV13GameCorner(unittest.TestCase):
             action="move", game_type="gomoku", move="E1", umo=umo, actor_id="u_fish", actor_name="小鱼"
         )
         self.assertTrue(ok_win, msg_win)
-        self.assertIn("赢了星澜", msg_win)
+        self.assertIn("连五获胜", msg_win)
         self.assertTrue(Path(win_img).is_file())
         self.assertEqual(self.store.get_game_stats()["player_wins"], 1)
         peer = self.store.get_peer_context(umo, "u_fish")
@@ -134,6 +136,121 @@ class TestV13GameCorner(unittest.TestCase):
         self.assertTrue(ok_s, msg_s)
         self.assertTrue(Path(img_s).is_file())
         self.assertGreaterEqual(self.store.get_game_stats()["played"], 1)
+
+    def test_04_gomoku_pvp_lock_three_tier_pve_and_hint(self) -> None:
+        # 1. All 3 Gomoku difficulty tiers solve an urgent double-3 / win without error
+        b = [[0 for _ in range(15)] for _ in range(15)]
+        b[7][6] = PLAYER_STONE
+        b[7][7] = PLAYER_STONE
+        b[7][8] = PLAYER_STONE
+        for diff in ("normal", "hard", "master"):
+            px, py = _gomoku_ai_pick([row[:] for row in b], difficulty=diff)
+            self.assertIn((px, py), {(5, 7), (9, 7)})
+
+        # 2. PvP challenge -> self-accept blocked -> player2 accepts -> spectator blocked -> player1 wins
+        umo = "napcat:GroupMessage:888999"
+        ok_p1, msg_p1, _ = self.tools.play_board_game(
+            action="start", game_type="gomoku", mode="pvp", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertTrue(ok_p1, msg_p1)
+        self.assertIn("摆下了五子棋擂台", msg_p1)
+
+        ok_self, _, _ = self.tools.play_board_game(
+            action="move", game_type="gomoku", move="应战", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertFalse(ok_self)
+
+        ok_p2, msg_p2, _ = self.tools.play_board_game(
+            action="move", game_type="gomoku", move="应战", umo=umo, actor_id="u2", actor_name="阿哲"
+        )
+        self.assertTrue(ok_p2, msg_p2)
+
+        # Spectator cannot hijack turn
+        ok_sp, msg_sp, _ = self.tools.play_board_game(
+            action="move", game_type="gomoku", move="H8", umo=umo, actor_id="u_spec", actor_name="路人"
+        )
+        self.assertFalse(ok_sp)
+        self.assertIn("轮到 小鱼", msg_sp)
+
+        # Hint works during PvP/PvE
+        ok_h, msg_h, _ = self.tools.play_board_game(
+            action="hint", game_type="gomoku", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertTrue(ok_h)
+        self.assertTrue(len(msg_h) > 6)
+
+    def test_05_multiplayer_blackjack_gm_player_dealer(self) -> None:
+        umo = "napcat:GroupMessage:bj_multi"
+        ok_open, msg_open, img_open = self.tools.play_board_game(
+            action="start", game_type="blackjack", bj_mode="gm_player_dealer", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertTrue(ok_open, msg_open)
+        self.assertIn("GM抽庄", msg_open)
+        self.assertTrue(Path(img_open).is_file())
+
+        # Needs >= 2 players before dealing
+        ok_early, _, _ = self.tools.play_board_game(
+            action="move", game_type="blackjack", move="发牌", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertFalse(ok_early)
+
+        # Second & third players join, then deal -> draws 1 player as dealer!
+        self.tools.play_board_game(action="move", game_type="blackjack", move="上桌", umo=umo, actor_id="u2", actor_name="阿哲")
+        self.tools.play_board_game(action="move", game_type="blackjack", move="上桌", umo=umo, actor_id="u3", actor_name="雪球")
+        ok_deal, msg_deal, img_deal = self.tools.play_board_game(
+            action="move", game_type="blackjack", move="发牌", umo=umo, actor_id="u1", actor_name="小鱼"
+        )
+        self.assertTrue(ok_deal, msg_deal)
+        self.assertTrue(Path(img_deal).is_file())
+
+        sess = self.store.get_game_session(umo, "blackjack")
+        assert sess is not None
+        dealers = [p for p in sess.state["players"] if p.get("is_dealer")]
+        self.assertEqual(len(dealers), 1)
+        # Every non-dealer stands, then showdown settles cleanly
+        for p in sess.state["players"]:
+            if not p.get("is_dealer"):
+                self.tools.play_board_game(
+                    action="move", game_type="blackjack", move="停牌", umo=umo, actor_id=p["id"], actor_name=p["name"]
+                )
+        ok_show, msg_show, _ = self.tools.play_board_game(
+            action="move", game_type="blackjack", move="开牌", umo=umo, actor_id=dealers[0]["id"], actor_name=dealers[0]["name"]
+        )
+        self.assertTrue(ok_show, msg_show)
+        self.assertIn("开牌结算", msg_show)
+
+    def test_06_independent_game_lightweight_model_resolution(self) -> None:
+        providers = {
+            "big_pro": object(),
+            "starryapi_gemini/gemini-3.5-flash-lite": object(),
+            "starryapi_glm/glm-5.3-flash": object(),
+        }
+        ctx = type(
+            "Ctx",
+            (),
+            {
+                "get_config": lambda _s: {
+                    "provider_settings": {"functional_provider_id": "starryapi_glm/glm-5.3-flash"},
+                    "provider": [
+                        {"id": "big_pro", "enable": True},
+                        {"id": "starryapi_gemini/gemini-3.5-flash-lite", "enable": True},
+                        {"id": "starryapi_glm/glm-5.3-flash", "enable": True},
+                    ],
+                },
+                "get_provider_by_id": lambda _s, pid: providers.get(pid),
+            },
+        )()
+        cfg = {"extractor_provider_id": "starryapi_glm/glm-5.3-flash", "game_provider_id": ""}
+        ext_h = resolve_extractor_provider(ctx, cfg)
+        game_h = resolve_game_provider(ctx, cfg)
+        self.assertEqual(ext_h.provider_id, "starryapi_glm/glm-5.3-flash")
+        # Independent auto lightweight picker picks flash-lite over flash/pro!
+        self.assertEqual(game_h.provider_id, "starryapi_gemini/gemini-3.5-flash-lite")
+
+        # Explicit game_provider_id overrides independently without affecting extractor!
+        cfg2 = {"extractor_provider_id": "starryapi_glm/glm-5.3-flash", "game_provider_id": "big_pro"}
+        self.assertEqual(resolve_game_provider(ctx, cfg2).provider_id, "big_pro")
+        self.assertEqual(resolve_extractor_provider(ctx, cfg2).provider_id, "starryapi_glm/glm-5.3-flash")
 
 
 if __name__ == "__main__":
