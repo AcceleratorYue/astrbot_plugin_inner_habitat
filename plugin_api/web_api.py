@@ -20,12 +20,16 @@ except Exception:  # pragma: no cover - bare offline test fallback
 
 try:
     from ..core.config_utils import cfg_bool, cfg_get
-    from ..core.models import SpaceEvent, make_id
+    from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
+    from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
+    from ..core.supply_scheduler import SupplyScheduler, preset_supply_rules
 except ImportError:  # pragma: no cover
     from core.config_utils import cfg_bool, cfg_get  # type: ignore[no-redef]
-    from core.models import SpaceEvent, make_id  # type: ignore[no-redef]
+    from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
+    from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
+    from core.supply_scheduler import SupplyScheduler, preset_supply_rules  # type: ignore[no-redef]
 
 
 def _read_jsonl_paginated(
@@ -103,6 +107,7 @@ class HabitatWebApi:
             return
         routes = (
             ("overview", self.get_overview, ["GET"], "InnerHabitat 概览与内景状态"),
+            ("home", self.get_home, ["GET"], "InnerHabitat 小屋五角落拓扑、摆件溯源、茶水角与定时补给"),
             ("space", self.get_space, ["GET"], "InnerHabitat 生活空间、桌面物件、日记与刻痕"),
             ("evaluations", self.get_evaluations, ["GET"], "InnerHabitat 双轨评估摘要、CAS审计与会话隔离"),
             ("relations", self.get_relations, ["GET"], "InnerHabitat 客观人物关系物证"),
@@ -184,6 +189,9 @@ class HabitatWebApi:
                 "autonomous_enabled": self.plugin._is_auto_enabled(),
                 "biorhythm_enabled": cfg_bool(self.plugin._config, "biorhythm_enabled", True),
                 "sleep_behavior_mode": str(cfg_get(self.plugin._config, "sleep_behavior_mode", "adaptive") or "adaptive"),
+                "home_space_enabled": cfg_bool(self.plugin._config, "home_space_enabled", True),
+                "visual_interaction_enabled": cfg_bool(self.plugin._config, "visual_interaction_enabled", True),
+                "supply_scheduler_enabled": cfg_bool(self.plugin._config, "supply_scheduler_enabled", True),
                 "extraction_mode": str(cfg_get(self.plugin._config, "extraction_mode", "significant_only")),
             },
             "extractor": {
@@ -562,7 +570,121 @@ class HabitatWebApi:
             if key == "biorhythm_enabled":
                 self.plugin._save_cfg_flag("biorhythm_enabled", val)
                 return True, f"已将仿生物钟与行为调制切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "home_space_enabled":
+                self.plugin._save_cfg_flag("home_space_enabled", val)
+                return True, f"已将家感小屋模式切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "visual_interaction_enabled":
+                self.plugin._save_cfg_flag("visual_interaction_enabled", val)
+                return True, f"已将图片/表情包互动识别切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "supply_scheduler_enabled":
+                self.plugin._save_cfg_flag("supply_scheduler_enabled", val)
+                return True, f"已将定时空间补给切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
             return False, f"不支持的开关项：{key}", {}
+
+        if action == "move_corner":
+            corner = str(payload.get("corner") or "windowsill").strip().lower()
+            activity = _sanitize_untrusted(str(payload.get("activity") or ""), 50)
+            if corner not in HOME_CORNERS:
+                return False, f"未知角落：{corner}", {}
+            now_ts = time.time()
+            cur = self.plugin._store.advance_home_state(now=now_ts)
+            nxt = HomeSpaceEngine.move_corner(cur, corner, activity=activity, now=now_ts)
+            self.plugin._store.save_home_state(nxt)
+            self.plugin._space_gm.rebuild_projections(now=now_ts)
+            return True, f"星澜走到了{HOME_CORNERS[corner]['name']}（{nxt.activity}）", nxt.to_dict()
+
+        if action == "tidy_home":
+            ok, msg = self.plugin._space_gm.consume_item_via_actor(action="tidy")
+            return ok, msg, {}
+
+        if action == "place_item":
+            eid = str(payload.get("event_id") or "").strip()
+            surface = str(payload.get("surface") or "shelf").strip().lower()
+            ok, msg = self.plugin._space_gm.consume_item_via_actor(
+                action="place", target_event_id=eid, target_surface=surface
+            )
+            return ok, msg, {}
+
+        if action == "store_pantry":
+            eid = str(payload.get("event_id") or "").strip()
+            ok, msg = self.plugin._space_gm.consume_item_via_actor(
+                action="store_pantry", target_event_id=eid
+            )
+            return ok, msg, {}
+
+        if action == "consume_portion":
+            eid = str(payload.get("event_id") or "").strip()
+            act = str(payload.get("consume_action") or "drink").strip()
+            portions = max(1, int(payload.get("portions") or 1))
+            ok, msg = self.plugin._space_gm.consume_item_via_actor(
+                action=act, target_event_id=eid, portions=portions, note="WebUI 饮用/享用一份"
+            )
+            return ok, msg, {}
+
+        if action == "supply_preset":
+            presets = preset_supply_rules()
+            for r in presets:
+                self.plugin._store.create_supply_rule(r)
+            return True, f"已导入 {len(presets)} 条推荐补给规则。", {"count": len(presets)}
+
+        if action == "supply_add":
+            title = _sanitize_untrusted(str(payload.get("title") or payload.get("display_name") or "定时补给"), 30)
+            trigger_type = str(payload.get("trigger_type") or "daily_time").strip()
+            if trigger_type not in {"daily_time", "interval_hours", "low_vital_fallback"}:
+                return False, f"不支持的触发类型：{trigger_type}", {}
+            trigger_val = str(payload.get("trigger_value") or "09:00").strip()
+            kind = str(payload.get("kind") or "feed").strip()
+            if kind not in {"feed", "mail", "act"}:
+                kind = "feed"
+            display_name = _sanitize_untrusted(str(payload.get("display_name") or "温水"), 24)
+            servings = max(1, min(30, int(payload.get("servings") or 1)))
+            storable = bool(payload.get("storable", servings > 1))
+            location = str(payload.get("location") or ("pantry" if storable else "desk"))
+            max_stock = max(1, min(30, int(payload.get("max_stock") or max(4, servings))))
+            rule = SupplyRule(
+                rule_id=make_id("sup"),
+                title=title,
+                trigger_type=trigger_type,
+                trigger_value=trigger_val,
+                kind=kind,
+                item_key=make_id("key")[:16],
+                display_name=display_name,
+                servings=servings,
+                storable=storable,
+                location=location if location in {"desk", "pantry"} else "desk",
+                max_stock=max_stock,
+                sender_name=_sanitize_untrusted(str(payload.get("sender_name") or "空间小补给"), 20),
+                note=_sanitize_untrusted(str(payload.get("note") or ""), 60),
+                enabled=True,
+                created_at=time.time(),
+            )
+            self.plugin._store.create_supply_rule(rule)
+            return True, f"已新增定时补给规则「{rule.title}」。", rule.to_dict()
+
+        if action == "supply_toggle":
+            rid = str(payload.get("rule_id") or "").strip()
+            r = self.plugin._store.get_supply_rule(rid)
+            if r is None:
+                return False, f"未找到补给规则 {rid}", {}
+            self.plugin._store.set_supply_rule_enabled(rid, not r.enabled)
+            return True, f"规则「{r.title}」已{'启用' if not r.enabled else '暂停'}", {"enabled": not r.enabled}
+
+        if action == "supply_delete":
+            rid = str(payload.get("rule_id") or "").strip()
+            ok = self.plugin._store.delete_supply_rule(rid)
+            return ok, f"已删除补给规则 {rid}" if ok else f"未找到规则 {rid}", {}
+
+        if action == "supply_run":
+            rid = str(payload.get("rule_id") or "").strip()
+            sched = SupplyScheduler(self.plugin._store, self.plugin._space_gm)
+            if not rid:
+                msgs = sched.tick()
+                return True, ("执行巡检完成：" + "；".join(msgs)) if msgs else "当前无到期或触发的规则。", {}
+            r = self.plugin._store.get_supply_rule(rid)
+            if r is None:
+                return False, f"未找到规则 {rid}", {}
+            ok, msg = sched.fire_rule(r, force=True)
+            return ok, msg, {}
 
         if action == "set_sleep_mode":
             mode = str(payload.get("mode") or "adaptive").strip().lower()
@@ -601,6 +723,10 @@ class HabitatWebApi:
             temp = str(payload.get("temp") or "hot")
             if temp not in {"hot", "warm", "cold"}:
                 temp = "warm"
+            servings = max(1, min(30, int(payload.get("servings") or 1)))
+            storable = bool(payload.get("storable", False))
+            loc = "pantry" if storable else "desk"
+            is_liq = any(w in name for w in ("水", "茶", "奶", "咖啡", "汤", "汁", "可乐", "饮"))
             admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
             admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
             eid = make_id("evt")
@@ -614,7 +740,7 @@ class HabitatWebApi:
                 trust_tier="admin",
                 item_key="webui_feed",
                 display_name=name,
-                payload={"raw_text": f"[WebUI投喂] {name}", "channel": "webui"},
+                payload={"raw_text": f"[WebUI投喂] {name}×{servings}", "channel": "webui"},
                 idempotency_key=f"webui:{eid}",
             )
             created, real_eid = self.plugin._space_gm.record_external_event(
@@ -622,18 +748,67 @@ class HabitatWebApi:
                 create_item={
                     "physical_props": {
                         "temp": temp,
-                        "portion": "standard",
-                        "sensory": "从控制台轻轻递到了桌角",
-                        "freshness_half_life_sec": 3600,
+                        "portion": "multi" if servings > 1 else "standard",
+                        "servings_total": servings,
+                        "servings_remaining": servings,
+                        "storable": storable,
+                        "sensory": "从控制台轻轻递到了空间里",
+                        "freshness_half_life_sec": 14 * 86400 if storable else 3600,
                     },
-                    "affordances": ["eat", "leave_on_desk", "save_for_later"],
-                    "location": "desk",
+                    "affordances": (["drink", "store_pantry", "place"] if is_liq else ["eat", "store_pantry", "place"]),
+                    "location": loc,
                 },
                 physiology_delta={"warmth_stimulus": f"桌边刚多了{name}"} if temp == "hot" else None,
             )
-            return created, f"已向空间投喂「{name}」({real_eid})", {"event_id": real_eid}
+            return created, f"已向空间投喂「{name}」×{servings} ({real_eid})", {"event_id": real_eid}
 
         return False, f"未知操作：{action}", {}
+
+    def build_home_payload(self) -> dict[str, Any]:
+        self.plugin._ensure_ready()
+        now = time.time()
+        store = self.plugin._store
+        home = store.advance_home_state(now=now)
+        phys = store.get_physiology()
+        active_items = store.get_active_items()
+        placed_items = store.get_placed_items()
+        pantry_items = [it for it in active_items if it.location == "pantry"]
+        desk_items = [it for it in active_items if it.location != "pantry"]
+        rules = store.list_supply_rules()
+
+        corners_out: list[dict[str, Any]] = []
+        for cid, meta in HOME_CORNERS.items():
+            placed_here = [
+                {
+                    **it.to_json_dict(),
+                    "age": _age_label(it.received_at, now),
+                }
+                for it in placed_items
+                if it.location == cid
+            ]
+            corners_out.append(
+                {
+                    "id": cid,
+                    "name": meta["name"],
+                    "short": meta["short"],
+                    "desc": meta["desc"],
+                    "is_current": home.current_corner == cid,
+                    "placed_items": placed_here,
+                }
+            )
+
+        return {
+            "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
+            "home": home.to_dict(),
+            "physiology": {
+                **phys.to_json_dict(),
+                "cues": phys.to_descriptive_cues(now),
+            },
+            "corners": corners_out,
+            "pantry_items": [{**it.to_json_dict(), "age": _age_label(it.received_at, now)} for it in pantry_items],
+            "desk_items": [{**it.to_json_dict(), "age": _age_label(it.received_at, now)} for it in desk_items],
+            "supply_rules": [r.to_dict() for r in rules],
+        }
 
     # ------------------------------------------------------------------
     # HTTP Handlers (AstrBot 4.30+ astrbot.api.web)
@@ -641,6 +816,9 @@ class HabitatWebApi:
 
     async def get_overview(self):
         return astrbot_web.json_response({"status": "ok", "data": self.build_overview_payload()})
+
+    async def get_home(self):
+        return astrbot_web.json_response({"status": "ok", "data": self.build_home_payload()})
 
     async def get_space(self):
         q = astrbot_web.request.query

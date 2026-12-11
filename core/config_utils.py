@@ -30,6 +30,10 @@ DEFAULTS: dict[str, Any] = {
     "sleep_end_hour": 6,
     "biorhythm_enabled": True,
     "sleep_behavior_mode": "adaptive",  # adaptive | soft_only | deep_rest_gate
+    "home_space_enabled": True,
+    "visual_interaction_enabled": True,
+    "visual_group_policy": "directed_only",  # directed_only | off
+    "supply_scheduler_enabled": True,
     "debug_log": True,
 }
 

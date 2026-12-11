@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.memory_field import MemoryFieldStore
     from ..core.models import make_id
     from ..core.space_gm import SpaceGM, _sanitize_untrusted
 except ImportError:  # pragma: no cover - direct package-root import fallback
+    from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.memory_field import MemoryFieldStore  # type: ignore[no-redef]
     from core.models import make_id  # type: ignore[no-redef]
     from core.space_gm import SpaceGM, _sanitize_untrusted  # type: ignore[no-redef]
@@ -35,17 +37,66 @@ class SpaceToolsService:
         *,
         action: str,
         target_event_id: str = "",
+        target_surface: str = "",
+        portions: int = 1,
         note: str = "",
     ) -> str:
         act = (action or "").strip().lower()
-        if act not in {"eat", "drink", "store", "discard", "inspect"}:
-            return f"不支持的空间动作 `{action}`；可选：eat / drink / store / discard / inspect。"
+        valid = {"eat", "drink", "place", "store_pantry", "tidy", "store", "discard", "inspect"}
+        if act not in valid:
+            return f"不支持的空间动作 `{action}`；可选：{', '.join(sorted(valid))}。"
         _, msg = self.space_gm.consume_item_via_actor(
             action=act,
             target_event_id=target_event_id,
+            target_surface=target_surface,
+            portions=max(1, int(portions or 1)),
             note=_sanitize_untrusted(note, 100),
         )
         return msg
+
+    def home_action(
+        self,
+        *,
+        action: str,
+        corner: str = "",
+        activity: str = "",
+    ) -> str:
+        act = (action or "").strip().lower()
+        now_ts = time.time()
+        home = self.store.advance_home_state(now=now_ts)
+        if act == "check_room":
+            c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
+            placed = self.store.get_placed_items()
+            pantry = self.store.get_pantry_items()
+            lines = [
+                f"当前位置：{c_info['name']}（{home.activity}）",
+                f"窗外天色与光影：{home.weather} · {home.lighting}",
+                f"整洁度：{home.tidiness}"
+                + (f"（待收：{'、'.join(home.clutter_items)}）" if home.clutter_items else ""),
+                f"角落长期摆件（{len(placed)}）："
+                + ("；".join(f"{HOME_CORNERS.get(p.location, {}).get('short', p.location)}·{p.display_name}({p.provenance})" for p in placed[:6]) or "暂无"),
+                f"茶水角小冰箱储备（{len(pantry)}种）："
+                + ("；".join(f"{p.display_name}(余{p.servings_remaining}/{p.servings_total}份, {p.event_id})" for p in pantry[:6]) or "暂无"),
+            ]
+            return "\n".join(lines)
+        if act == "check_pantry":
+            pantry = self.store.get_pantry_items()
+            if not pantry:
+                return "茶水角小冰箱暂时空空的，没有常备水或小零食。"
+            return "\n".join(
+                f"- {p.display_name}：还剩 {p.servings_remaining}/{p.servings_total} 份（id={p.event_id}，{p.provenance}）"
+                for p in pantry
+            )
+        if act in {"move_corner", "do_ritual"}:
+            c = (corner or home.current_corner).strip().lower()
+            if c not in HOME_CORNERS:
+                return f"未知角落 `{corner}`；可选：{', '.join(HOME_CORNERS.keys())}。"
+            nxt = HomeSpaceEngine.move_corner(home, c, activity=_sanitize_untrusted(activity, 50), now=now_ts)
+            self.store.save_home_state(nxt)
+            self.space_gm.rebuild_projections(now=now_ts)
+            c_name = HOME_CORNERS[c]["name"]
+            return f"已走到{c_name}：{nxt.activity}。"
+        return f"不支持的家务/角落动作 `{action}`；可选：check_room / check_pantry / move_corner / do_ritual。"
 
     def space_write_trace(
         self,

@@ -135,6 +135,14 @@ def detect_endogenous_impulses(
     if store.get_thought_pool(limit=5):
         impulses.append("念头池里有挂着的事还没决定要不要做或说")
 
+    phys = store.get_physiology()
+    home = store.get_home_state()
+    pantry = store.get_pantry_items()
+    if len(home.clutter_items) >= 2:
+        impulses.append(f"屋里留着{'、'.join(home.clutter_items[-2:])}等杂物，想顺手收拾整齐")
+    if pantry and (phys.hydration <= 0.32 or phys.stomach_load <= 0.24):
+        impulses.append(f"有些{'渴了' if phys.hydration <= 0.32 else '饿了'}，茶水角小冰箱里正备着{pantry[0].display_name}")
+
     idle_hours = (now - last_wake_at) / 3600.0 if last_wake_at > 0 else 99.0
     if idle_hours >= 3.5:
         impulses.append("距离上次自主整理已有一阵子，可做自由漫游或空间整理")
@@ -198,10 +206,27 @@ def build_autonomous_prompt(
     if cues:
         lines.append(f"- 客观身体体感：{'；'.join(cues)}")
 
-    if items:
+    home = store.get_home_state()
+    placed_items = store.get_placed_items()
+    pantry_items = [it for it in items if it.location == "pantry"]
+    desk_items = [it for it in items if it.location != "pantry"]
+    lines.append(
+        f"- 当前小屋状态：位置={home.current_corner}（{home.activity}）｜天气光影={home.weather}·{home.lighting}｜整洁度={home.tidiness}"
+    )
+    if pantry_items:
+        p_lines = [
+            f"{it.display_name}(余{it.servings_remaining}/{it.servings_total}份, id={it.event_id})"
+            for it in pantry_items[:4]
+        ]
+        lines.append("- 茶水角小冰箱长期储备：" + "；".join(p_lines))
+    if placed_items:
+        pl_lines = [f"{it.display_name}@{it.location}({it.provenance})" for it in placed_items[:4]]
+        lines.append("- 屋里已摆放的纪念品：" + "；".join(pl_lines))
+
+    if desk_items:
         item_lines = [
-            f"{it.display_name}（{it.sender_name}，{_age_label(it.received_at, now)}，可选：{','.join(it.affordances[:3])}，id={it.event_id}）"
-            for it in items[:4]
+            f"{it.display_name}（{it.sender_name}，{_age_label(it.received_at, now)}，可选：{','.join(it.affordances[:4])}，id={it.event_id}）"
+            for it in desk_items[:4]
         ]
         lines.append("- 桌边未处置物件：" + "；".join(item_lines))
 
@@ -282,6 +307,7 @@ class AutonomousController:
         self.livingmemory_db_path = livingmemory_db_path
         self.extractor_health = extractor_health or ExtractorHealth(available=False, source="unavailable")
         self.flood_guard = OutboundFloodGuard()
+        self.supply_scheduler: Any = None
         self._running_lock = asyncio.Lock()
         self._clock_task: asyncio.Task[Any] | None = None
         self._active_stop_signal: asyncio.Event | None = None
@@ -361,6 +387,13 @@ class AutonomousController:
                 continue
             try:
                 now = time.time()
+                if cfg_bool(self.config, "supply_scheduler_enabled", True):
+                    if self.supply_scheduler is None:
+                        from .supply_scheduler import SupplyScheduler
+                        self.supply_scheduler = SupplyScheduler(self.store, self.space_gm)
+                    fired = self.supply_scheduler.tick(now=now)
+                    for fm in fired:
+                        logger.info(f"[InnerHabitat] 定时空间补给已送达 | {fm}")
                 self.space_gm.rebuild_projections(now=now)
                 if not cfg_bool(self.config, "autonomous_enabled", False):
                     continue

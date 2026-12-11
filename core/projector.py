@@ -4,8 +4,9 @@ import time
 from typing import Any
 
 from .biorhythm import BiorhythmEngine, BiorhythmState
+from .home_space import HomeSpaceEngine
 from .memory_field import MemoryFieldStore
-from .models import CommittedSnapshot, ItemState
+from .models import CommittedSnapshot, HomeState, ItemState
 from .space_gm import _age_label, _sanitize_untrusted
 
 INNER_HABITAT_MARKER = "<!--INNER_HABITAT_BLOCK-->"
@@ -117,6 +118,7 @@ class Projector:
         is_group: bool,
         current_umo: str = "",
         biorhythm: BiorhythmState | None = None,
+        home: HomeState | None = None,
         now: float | None = None,
     ) -> tuple[str, list[str]]:
         now = float(now if now is not None else time.time())
@@ -126,9 +128,12 @@ class Projector:
 
         snap: CommittedSnapshot = self.store.get_committed_snapshot()
         phys = self.store.get_physiology()
-        all_items = self.store.get_active_items()
+        all_active = self.store.get_active_items()
+        desk_items = [it for it in all_active if it.location != "pantry"]
+        pantry_items = [it for it in all_active if it.location == "pantry"]
+        placed_items = self.store.get_placed_items()
         salient_items = self._select_salient_items(
-            all_items, current_umo=current_umo, is_group=is_group
+            desk_items, current_umo=current_umo, is_group=is_group
         )
         rel = self.store.get_relation(actor_id)
         peer_ctx = self.store.get_peer_context(current_umo, actor_id, max_age_sec=1800.0, now=now)
@@ -200,7 +205,17 @@ class Projector:
                 rhythm_line = ""
                 pace_line = ""
 
-        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance or rhythm_line)
+        home_lines: list[str] = []
+        if home is not None:
+            home_lines = HomeSpaceEngine.render_projector_lines(
+                home,
+                placed_items=placed_items,
+                pantry_items=pantry_items,
+                phys=phys,
+                now=now,
+            )
+
+        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance or rhythm_line or home_lines)
         if not has_signal:
             if not self.inject_minimal_when_neutral:
                 return "", []
@@ -228,6 +243,9 @@ class Projector:
             optional_lines.append(("core", f"· 此刻对方与分寸：{peer_line}"))
         if body_line:
             optional_lines.append(("trim", f"· 身体与身边：{body_line}"))
+        for hl in home_lines:
+            tier = "core" if ("茶水角备着" in hl or "屋里杂物" in hl) else "trim"
+            optional_lines.append((tier, hl))
 
         def _assemble(entries: list[tuple[str, str]]) -> str:
             return header + "\n" + "\n".join(line for _, line in entries)
@@ -250,6 +268,7 @@ class Projector:
         is_group: bool,
         current_umo: str = "",
         biorhythm: BiorhythmState | None = None,
+        home: HomeState | None = None,
         now: float | None = None,
     ) -> list[str]:
         """Inject temp TextPart into req.extra_user_content_parts without touching system_prompt or contexts."""
@@ -260,6 +279,7 @@ class Projector:
             is_group=is_group,
             current_umo=current_umo,
             biorhythm=biorhythm,
+            home=home,
             now=now,
         )
         if not text:

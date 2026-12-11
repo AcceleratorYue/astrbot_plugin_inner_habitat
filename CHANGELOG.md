@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.10.0 (2026-12-11)
+上线 **「家感虚拟生活空间 × 图片表情包多模态互动 × 多份长存茶水角 × 定时补给排班」** 全面升级。
+
+### 变更记录
+- **五大角落居家拓扑与动态氛围（`core/home_space.py`, `core/space_gm.py`, `core/projector.py`）**：
+  - 将扁平桌面扩展为 **海天窗台 (`windowsill`) / 茶水角与小冰箱 (`tea_corner` + `pantry`) / 画案与手账桌 (`desk`) / 陈列书架 (`shelf`) / 软垫小窝 (`bed_nook`)**；
+  - 随生物钟和海天天气/室内光影自然迁移所在角落与正在做的日常小事（生成 `生活/房间总览.md`），并在 `Projector` 浓缩融入 1 句空间现状与低频角落摆件溯源闪回（`Provenance` 铭牌永久记录送礼人与日期）；
+  - 吃喝完结会留下极轻量的生活痕迹（空杯子/餐盒），累积后可在自主回合或 WebUI `tidy` 收拾干净；新增 `home_action` LLM 工具与 `space_interact` 的 `place` / `store_pantry` / `tidy` 支持。
+- **多份储备（`servings`）与茶水角长期存储（`core/memory_field.py`, `core/nl_interaction.py`）**：
+  - 一壶茶、一箱矿泉水、一盒饼干等可携带 `servings_total / servings_remaining`（3–8 份）与 `storable=true`，每次 `eat/drink` 只消耗 1 份，余量在茶水角保留多日；
+  - 茶水角储备平时不向聊天刷屏，只在真渴了/饿了或自主巡检时自然提示；支持 `%囤 [份数] <物品>` 快捷入冰箱与 `/mail_item` `servings`/`location` 字段。
+- **图片 / 表情包 / QQ 商城表情多模态空间互动（`core/multimodal_interaction.py`, `main.py`）**：
+  - 完整解析 `Image`、`Face` 与 NapCat `mface`（忽略 `Reply` 引用图）；
+  - Tier 0 零开销漏斗（群内仅 `@Bot`/点名/明确互动句触发，对 `Face` 与 `mface.summary` 走零模型快通道，URL/哈希 600s 去重缓存）；
+  - Tier 1 调用支持图像模态的辅助模型识别食物/饮品（自动估算多份）、摸头/抱抱表情包（直接转温暖体感不积压信箱）与实体礼物，并严格否决游戏截图、报错截图和梗图噪音。
+- **定时空间补给与缺水缺食兜底（`core/supply_scheduler.py`, `_clock_loop`）**：
+  - 支持 `daily_time`、`interval_hours` 与 `low_vital_fallback`（缺水/饿极自动兜底温水饭团），含 `max_stock` 防爆仓上限与每日幂等键；零群刷屏、零额外 LLM 调用；新增 `/habitat supply` 与 `/habitat home` 指令。
+- **WebUI 新增「星澜的小屋」主视角（`views/habitatConsole/`, `plugin_api/web_api.py`）**：
+  - 展示动态天色氛围、五角落摆件溯源卡片（支持切换角落与摆放摆件）、茶水角余量进度条（支持一键 `-1份` 或囤货）、定时补给排班管理（含一键导入推荐预设）。
+- 全库纯单测扩充至 41 项（无 `astrbot` 隔离环境跑通）+ 集成测试 6 项，全部通过。
+
 ## 0.9.0 (2026-12-11)
 上线完整 **Borbély 双过程仿生物钟 + 社交电量 + 跨插件行为调制闭环**（使 `quiet_hours` 退居外部兜底）。
 

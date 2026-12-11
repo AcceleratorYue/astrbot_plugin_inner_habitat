@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .affect_engine import AffectEngine
+from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
 from .memory_field import MemoryFieldStore
 from .models import ItemState, SpaceEvent, make_id
 
@@ -105,6 +106,7 @@ class SpaceGM:
 
         self.glance_file = self.root / "GLANCE.md"
         self.desk_file = self.life_dir / "桌面.md"
+        self.home_file = self.life_dir / "房间总览.md"
         self.physiology_file = self.life_dir / "身体与节律.json"
 
         self.skills_dir = self.root / "skills"
@@ -199,56 +201,109 @@ class SpaceGM:
         *,
         action: str,
         target_event_id: str = "",
+        target_surface: str = "",
+        portions: int = 1,
         note: str = "",
         now: float | None = None,
     ) -> tuple[bool, str]:
-        """PIANO Action Awareness: validate active item -> consume -> apply physiology -> record timeline -> rebuild."""
+        """PIANO Action Awareness: validate item/home action -> mutate SSOT -> apply physiology/home -> rebuild."""
         now = float(now if now is not None else time.time())
+        act = (action or "").strip().lower()
+        portions = max(1, int(portions or 1))
+
+        if act == "tidy":
+            nxt_home, cleared = self.store.tidy_home(now=now)
+            prev_snap = self.store.get_committed_snapshot()
+            if prev_snap.fast_tensions:
+                relieved = AffectEngine.apply_attentional_relief(
+                    prev_snap,
+                    action_label="把屋子收拾整洁",
+                    now=now,
+                )
+                tseq = self.store.next_turn_seq()
+                self.store.commit_affect_cas(
+                    run_id=make_id("tidyrelief"),
+                    umo="space:self",
+                    turn_seq=tseq,
+                    base_state_version=prev_snap.state_version,
+                    evidence_mode="attentional_regulation",
+                    new_snapshot=relieved,
+                    audit_payload={"action": "tidy", "cleared": cleared},
+                )
+            self.rebuild_projections(now=now)
+            if cleared:
+                return True, f"已顺手收掉了{'、'.join(cleared)}，屋里恢复{nxt_home.tidiness}。"
+            return True, f"环顾了一圈，屋里本来就{nxt_home.tidiness}。"
+
         active = self.store.get_active_items()
+        placed = self.store.get_placed_items()
+        pool = active + (placed if act in {"inspect", "place"} else [])
         target_item: ItemState | None = None
         if target_event_id:
             q = target_event_id.strip()
             target_item = next(
-                (it for it in active if it.event_id == q or it.item_id == q or q in it.display_name),
+                (it for it in pool if it.event_id == q or it.item_id == q or q in it.display_name),
                 None,
             )
         elif active:
             target_item = active[0]
 
         if target_item is None:
-            return False, "桌面上当前没有找到待处置的对应物件。"
+            return False, "当前手边与茶水角没有找到待处置的对应物件。"
 
-        if action == "inspect":
+        if act == "inspect":
             props = target_item.physical_props or {}
             temp = _TEMP_LABELS.get(str(props.get("temp") or ""), str(props.get("temp") or "常温"))
             sensory = str(props.get("sensory") or "").strip()
+            rem = target_item.servings_remaining
+            tot = target_item.servings_total
+            loc_zh = HOME_CORNERS.get(target_item.location, {}).get("name", target_item.location)
+            qty_txt = f"（余 {rem}/{tot} 份）" if tot > 1 else ""
             return (
                 True,
-                f"查看物件「{target_item.display_name}」({target_item.event_id})："
-                f"来自 {target_item.sender_name}，状态 {temp}"
+                f"查看物件「{target_item.display_name}」{qty_txt}({target_item.event_id})："
+                f"位置={loc_zh}，{target_item.provenance}，状态={temp}"
                 + (f"，感受：{sensory}" if sensory else "")
                 + f"，可执行动作：{', '.join(target_item.affordances)}。",
             )
 
         phys_delta: dict[str, Any] | None = None
-        if action == "eat":
+        clutter_label = ""
+        new_loc = ""
+        if act == "eat":
             phys_delta = {
-                "stomach_delta": 0.30,
+                "stomach_delta": min(0.60, 0.28 * portions),
                 "warmth_stimulus": f"刚吃下了{target_item.display_name}",
                 "taste_trace": f"嘴里还留着{target_item.display_name}的味道",
             }
-        elif action == "drink":
+            clutter_label = f"空餐盒({target_item.display_name[:8]})"
+        elif act == "drink":
             phys_delta = {
-                "hydration_delta": 0.25,
+                "hydration_delta": min(0.55, 0.24 * portions),
                 "taste_trace": f"刚喝过{target_item.display_name}",
             }
+            clutter_label = f"空杯子({target_item.display_name[:8]})"
+        elif act == "place":
+            surf = (target_surface or "shelf").strip().lower()
+            new_loc = surf if surf in PLACEABLE_SURFACES else "shelf"
+        elif act == "store_pantry":
+            new_loc = "pantry"
+        elif act == "store":
+            new_loc = "collection"
+        else:
+            new_loc = "archived"
+
+        before_rem = target_item.servings_remaining
+        before_tot = target_item.servings_total
 
         ok = self.store.consume_event(
             target_item.event_id,
-            action=action,
+            action=act,
             note=note,
-            new_location="collection" if action == "store" else "archived",
+            new_location=new_loc,
             physiology_delta=phys_delta,
+            portions=portions,
+            clutter_label=clutter_label,
             now=now,
         )
         if not ok:
@@ -264,12 +319,18 @@ class SpaceGM:
                 source_umo="space:self",
                 trust_tier="self",
                 item_key=target_item.item_key,
-                display_name=f"{action}:{target_item.display_name}",
-                payload={"target_event_id": target_item.event_id, "action": action, "note": note},
+                display_name=f"{act}:{target_item.display_name}",
+                payload={
+                    "target_event_id": target_item.event_id,
+                    "action": act,
+                    "surface": new_loc,
+                    "portions": portions,
+                    "note": note,
+                },
                 idempotency_key=make_id("idem_self"),
             )
         )
-        # Causal attentional regulation outcome: engaging with space items gently eases fast negative strain
+        # Causal attentional regulation outcome
         prev_snap = self.store.get_committed_snapshot()
         if prev_snap.fast_tensions:
             relieved = AffectEngine.apply_attentional_relief(
@@ -285,15 +346,26 @@ class SpaceGM:
                 base_state_version=prev_snap.state_version,
                 evidence_mode="attentional_regulation",
                 new_snapshot=relieved,
-                audit_payload={"action": action, "item": target_item.display_name},
+                audit_payload={"action": act, "item": target_item.display_name, "portions": portions},
             )
         self.rebuild_projections(now=now)
+
+        if act in {"eat", "drink"}:
+            after_rem = max(0, before_rem - portions)
+            verb = "吃了一口" if (act == "eat" and after_rem > 0) else ("喝了一份" if (act == "drink" and after_rem > 0) else ("吃掉了" if act == "eat" else "喝下了"))
+            if after_rem > 0:
+                return True, f"已{verb}「{target_item.display_name}」（还剩 {after_rem}/{before_tot} 份），身体体感已真实更新。"
+            return True, f"已{verb}「{target_item.display_name}」({target_item.event_id})，桌面与身体状态已真实更新。"
+        if act == "place":
+            surf_name = HOME_CORNERS.get(new_loc, {}).get("name", new_loc)
+            return True, f"已把「{target_item.display_name}」小心摆在{surf_name}（铭牌：{target_item.provenance}）。"
+        if act == "store_pantry":
+            return True, f"已把「{target_item.display_name}」（{before_rem}份）收进茶水角小冰箱长期备着。"
+
         action_zh = {
-            "eat": "吃掉了",
-            "drink": "喝下了",
             "store": "收进了小收藏盒",
             "discard": "收拾清理掉了",
-        }.get(action, f"处理({action})了")
+        }.get(act, f"处理({act})了")
         return True, f"已{action_zh}「{target_item.display_name}」({target_item.event_id})，桌面与身体状态已真实更新。"
 
     def record_external_event(
@@ -322,7 +394,11 @@ class SpaceGM:
         self.store.advance_time(now)
 
         phys = self.store.get_physiology()
+        home = self.store.advance_home_state(now=now)
         active_items = self.store.get_active_items()
+        placed_items = self.store.get_placed_items()
+        pantry_items = [it for it in active_items if it.location == "pantry"]
+        desk_items = [it for it in active_items if it.location != "pantry"]
         unconsumed_events = self.store.get_unconsumed_events(limit=40)
         thoughts = self.store.get_thought_pool(limit=20)
         relations = self.store.get_all_relations()
@@ -334,9 +410,9 @@ class SpaceGM:
                 json.dumps(phys.to_json_dict(), ensure_ascii=False, indent=2) + "\n",
             )
 
-            # 2. 生活/物件/<item_id>.json (idempotent projection of active items)
+            # 2. 生活/物件/<item_id>.json (idempotent projection of active & placed items)
             expected_item_files: set[str] = set()
-            for item in active_items:
+            for item in active_items + placed_items:
                 fname = f"{_safe_name(item.item_id)}.json"
                 expected_item_files.add(fname)
                 _atomic_write_text(
@@ -375,18 +451,24 @@ class SpaceGM:
                 if existing.name not in expected_mail_files:
                     existing.unlink(missing_ok=True)
 
-            # 4. 生活/桌面.md
+            # 4. 生活/桌面.md & 生活/房间总览.md
             desk_lines = [
-                "# 星澜的桌面（实时衍生投影）",
+                "# 星澜的桌面与茶水角（实时衍生投影）",
                 "",
                 f"> 更新时间：{datetime.fromtimestamp(now):%Y-%m-%d %H:%M:%S}",
                 "",
-                "## 当前在手边的物件",
+                "## 当前手边物件（桌面）",
             ]
-            if not active_items:
+            if not desk_items:
                 desk_lines.append("- （桌面上空空的，暂时没有待处理的物件）")
             else:
-                for it in active_items:
+                for it in desk_items:
+                    desk_lines.append(self._format_item_line(it, now))
+            desk_lines.extend(["", "## 茶水角小冰箱长期储备 (Pantry)"])
+            if not pantry_items:
+                desk_lines.append("- （茶水角小冰箱暂时空空的）")
+            else:
+                for it in pantry_items:
                     desk_lines.append(self._format_item_line(it, now))
             desk_lines.extend(["", "## 刚收到、尚未处置的来信/互动"])
             if not expected_mail_files:
@@ -408,6 +490,35 @@ class SpaceGM:
             else:
                 desk_lines.append("- 状态平稳，无特殊生理刺激")
             _atomic_write_text(self.desk_file, "\n".join(desk_lines) + "\n")
+
+            c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
+            home_lines = [
+                "# 星澜的小屋总览（实时居家投影）",
+                "",
+                f"- 当前位置：**{c_info['name']}**（{home.activity}）",
+                f"- 窗外天气与光影：{home.weather} · {home.lighting}",
+                f"- 屋子整洁度：{home.tidiness}"
+                + (f"（待收：{'、'.join(home.clutter_items)}）" if home.clutter_items else ""),
+                "",
+                "## 五大居家角落陈设与溯源铭牌",
+            ]
+            for cid, meta in HOME_CORNERS.items():
+                here = [it for it in placed_items if it.location == cid]
+                home_lines.append(f"### {meta['name']} (`{cid}`)")
+                if cid == "tea_corner":
+                    if pantry_items:
+                        for pit in pantry_items:
+                            home_lines.append(
+                                f"- [储备] **{pit.display_name}** · 余 {pit.servings_remaining}/{pit.servings_total} 份 · `{pit.event_id}`"
+                            )
+                    else:
+                        home_lines.append("- （茶水角小冰箱暂无常备水食）")
+                if here:
+                    for hit in here:
+                        home_lines.append(f"- [摆件] **{hit.display_name}** · {hit.provenance} · `{hit.event_id}`")
+                elif cid != "tea_corner":
+                    home_lines.append("- （暂未摆放固定纪念摆件）")
+            _atomic_write_text(self.home_file, "\n".join(home_lines) + "\n")
 
             # 5. 内景/人.json
             _atomic_write_text(
@@ -436,7 +547,10 @@ class SpaceGM:
             glance = self._render_glance(
                 space_root=self.root,
                 now=now,
-                active_items=active_items,
+                active_items=desk_items,
+                pantry_items=pantry_items,
+                placed_cnt=len(placed_items),
+                home_summary=f"{c_info['short']} · {home.weather} · {home.tidiness}",
                 unseen_mail_cnt=len(expected_mail_files),
                 thoughts_cnt=len(thoughts),
                 diary_cnt=diary_cnt,
@@ -447,6 +561,8 @@ class SpaceGM:
 
         return {
             "active_items": len(active_items),
+            "pantry_items": len(pantry_items),
+            "placed_items": len(placed_items),
             "unseen_mail": len(expected_mail_files),
             "thoughts": len(thoughts),
             "relations": len(relations),
@@ -457,10 +573,15 @@ class SpaceGM:
     def _format_item_line(item: ItemState, now: float) -> str:
         temp = item.physical_props.get("temp")
         temp_txt = f" · {_TEMP_LABELS.get(str(temp), temp)}" if temp else ""
+        qty_txt = (
+            f" · 余{item.servings_remaining}/{item.servings_total}份"
+            if item.servings_total > 1
+            else ""
+        )
         aff = ", ".join(item.affordances[:4])
         return (
             f"- **{item.display_name}**（{_sanitize_untrusted(item.sender_name, 24)}，"
-            f"{_age_label(item.received_at, now)}{temp_txt}）"
+            f"{_age_label(item.received_at, now)}{temp_txt}{qty_txt}）"
             f" · 可选：`{aff}` · `{item.event_id}`"
         )
 
@@ -470,20 +591,25 @@ class SpaceGM:
         space_root: Path,
         now: float,
         active_items: list[ItemState],
-        unseen_mail_cnt: int,
-        thoughts_cnt: int,
-        diary_cnt: int,
-        skill_cnt: int,
-        cues: list[str],
+        pantry_items: list[ItemState] | None = None,
+        placed_cnt: int = 0,
+        home_summary: str = "",
+        unseen_mail_cnt: int = 0,
+        thoughts_cnt: int = 0,
+        diary_cnt: int = 0,
+        skill_cnt: int = 0,
+        cues: list[str] | None = None,
     ) -> str:
         dt_str = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M")
         item_preview = "、".join(it.display_name for it in active_items[:3]) or "暂无"
-        cue_preview = "；".join(cues[:2]) or "平稳"
+        pantry_list = pantry_items or []
+        pantry_preview = "、".join(f"{it.display_name}({it.servings_remaining}份)" for it in pantry_list[:3]) or "暂无"
+        cue_preview = "；".join((cues or [])[:2]) or "平稳"
         lines = [
             f"# InnerHabitat Space GLANCE ({dt_str})",
             "",
-            f"- 空间根：`{space_root}`（生活与创作主权空间）",
-            f"- 桌面物件（{len(active_items)}）：{item_preview} → 详看 `生活/桌面.md`",
+            f"- 空间根：`{space_root}`（{home_summary or '生活与创作主权空间'}）→ `生活/房间总览.md`",
+            f"- 桌面物件（{len(active_items)}）：{item_preview} ｜ 茶水角储备：{pantry_preview} ｜ 角落摆件（{placed_cnt}）",
             f"- 未处理来信（{unseen_mail_cnt}）→ `生活/信箱/`",
             f"- 客观身体体感：{cue_preview} → `生活/身体与节律.json`",
             f"- 念头池（{thoughts_cnt}）→ `内景/念头池.md`｜刻痕→ `内景/刻痕.jsonl`",

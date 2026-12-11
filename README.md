@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.9.0-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.10.0-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-37%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-41%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 </div>
@@ -44,7 +44,7 @@
    · 不改 system_prompt (零毁缓存)        · 幂等投影: GLANCE/桌面/信箱/物件
                  │                                  ▲
                  ▼                                  │ 工具写回 / 消费
-   AstrBot 原生 Runner + 4 项空间工具 ──────────────┘
+   AstrBot 原生 Runner + 5 项空间工具 ──────────────┘
                  │
    on_agent_begin(100) + on_llm_response(120) + on_agent_done(-100)
                  │
@@ -97,6 +97,9 @@ astrbot_plugin_inner_habitat/
 │   ├── quiet_resolver.py        # 精准对齐 astrbot_plugin_quiet_hours 的分群/分用户/管理员静默门控
 │   ├── circadian.py             # 昼夜生物钟耦合、夜间做梦整理、日记归档与 LivingMemory 夜间联动
 │   ├── biorhythm.py             # Borbély 双过程 (S/C/W) + 社交电量与躯体调制核（v0.9.0）
+│   ├── home_space.py            # 五角落家感居家拓扑、动态天气光影、摆件溯源与整洁度引擎（v0.10.0）
+│   ├── multimodal_interaction.py # 图片/表情包/QQ商城表情多模态空间互动（Tier 0 + VLM）（v0.10.0）
+│   ├── supply_scheduler.py      # 多份茶水角补货、每日/周期/低生理兜底定时补给引擎（v0.10.0）
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析与冷却限流
 │   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、background_task 唤醒与防洪保护
 ├── tools/
@@ -119,6 +122,7 @@ astrbot_plugin_inner_habitat/
 
 - **完整运行与运维手册**：[docs/operations_manual.md](docs/operations_manual.md)（部署、配置表、指令/工具速查、WebUI 使用、排障与回滚）
 - **仿生物钟与多维体感调研及设计方案**：[docs/biorhythm_survey_and_design.md](docs/biorhythm_survey_and_design.md)（Borbély 双过程/TPMA 理论基线、24h 实机作息采样与四插件耦合设计）
+- **家感虚拟生活空间升级方案（v0.10.0）**：[docs/home_living_space_survey_and_design.md](docs/home_living_space_survey_and_design.md)（MOOLLM/Sims/Unpacking/Spirit City 调研、5 角落居家拓扑、多份茶水角、定时补给与图片互动设计）
 - **参数标定、对照实验与消融评测报告**：[docs/calibration_and_ablation_report.md](docs/calibration_and_ablation_report.md)（81 组网格寻优、4 组消融实验、72 轮实测回放与理论去标签化声明）
 - **插件架构设计方案（v0.2 复核定稿）**：[docs/architecture_v0.2.md](docs/architecture_v0.2.md)
 - **开源项目、学术文献与实机运行时证据库**：[docs/evidence_and_literature_survey.md](docs/evidence_and_literature_survey.md)
@@ -132,7 +136,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 37 项）
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 41 项）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

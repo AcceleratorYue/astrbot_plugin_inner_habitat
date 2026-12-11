@@ -131,13 +131,17 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
         self.assertFalse(st_admin_in_fish.active_for_target)
 
     def test_02_circadian_dream_cycle_and_livingmemory_linkage(self) -> None:
-        t_0230 = datetime(2026, 12, 10, 2, 30).timestamp()
+        from datetime import timedelta
+
+        dt_0230 = datetime.now().replace(hour=2, minute=30, second=0, microsecond=0)
+        t_0230 = dt_0230.timestamp()
+        y_key = (dt_0230 - timedelta(days=1)).strftime("%Y-%m-%d")
         circ = compute_circadian_status(store=self.store, quiet_resolver=self.qr, now=t_0230)
         self.assertEqual(circ.phase, "sleeping_dream")
         self.assertFalse(circ.allow_social_autonomous)
         self.assertTrue(circ.dream_due_tonight)
 
-        now_real = time.time()
+        now_real = t_0230 - 600.0
         seq1 = self.store.next_turn_seq()
         snap = CommittedSnapshot(
             state_version=1,
@@ -147,7 +151,7 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
                 {"summary": "群里突然被呛了一下还没缓过来", "weight": 0.85, "ts": now_real - 3600},
                 {"summary": "约定好发的文件一直没回", "weight": 0.65, "ts": now_real - 7200},
             ],
-            updated_at=now_real - 10,
+            updated_at=now_real,
         )
         ok_seed, _, _ = self.store.commit_affect_cas(
             run_id="r_pre",
@@ -157,6 +161,7 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
             evidence_mode="cot",
             new_snapshot=snap,
             audit_payload={},
+            max_stale_age_sec=86400.0,
         )
         self.assertTrue(ok_seed)
 
@@ -174,10 +179,10 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
                 calls["maintenance"] += 1
                 return {"expired": 1}
 
-        # Seed yesterday's raw fragmented diary (2026-12-09) when running at 2026-12-10 02:30
-        yesterday_diary = self.gm.diary_dir / "2026-12-09.md"
+        # Seed yesterday's raw fragmented diary when running at 02:30
+        yesterday_diary = self.gm.diary_dir / f"{y_key}.md"
         yesterday_diary.write_text(
-            "# 星澜日记 · 2026-12-09\n\n## 12:17\n肚子空空的吹风。\n\n## 20:40\n收到热白饭和蛋挞吃掉了。\n",
+            f"# 星澜日记 · {y_key}\n\n## 12:17\n肚子空空的吹风。\n\n## 20:40\n收到热白饭和蛋挞吃掉了。\n",
             encoding="utf-8",
         )
 
@@ -248,9 +253,9 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
         self.assertEqual(calls["consolidation"], 1)
         self.assertEqual(calls["maintenance"], 1)
         self.assertTrue(Path(detail["dream_file"]).is_file())
-        self.assertEqual(detail["archived_diary"], "2026-12-09.md")
+        self.assertEqual(detail["archived_diary"], f"{y_key}.md")
         self.assertEqual(detail["scars_written"], 1)
-        self.assertTrue((self.gm.diary_dir / ".raw" / "2026-12-09.raw.md").is_file())
+        self.assertTrue((self.gm.diary_dir / ".raw" / f"{y_key}.raw.md").is_file())
         archived_txt = yesterday_diary.read_text(encoding="utf-8")
         self.assertIn("<!-- ARCHIVED_DIARY -->", archived_txt)
         self.assertIn("暖暖收尾", archived_txt)

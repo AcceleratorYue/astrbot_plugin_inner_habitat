@@ -20,7 +20,15 @@ from .core.cot_extractor import (
     run_appraisal_extraction,
 )
 from .core.memory_field import MemoryFieldStore
-from .core.models import ExtractorHealth, SpaceEvent, TurnEvidence, make_id
+from .core.models import ExtractorHealth, SpaceEvent, SupplyRule, TurnEvidence, make_id
+from .core.multimodal_interaction import (
+    VisualDedupCache,
+    VisualMediaPayload,
+    extract_visual_payload,
+    record_visual_interaction,
+    run_visual_l2_extraction,
+    visual_l0_gate,
+)
 from .core.nl_interaction import (
     InteractionRateLimiter,
     PlatformIdentity,
@@ -36,11 +44,12 @@ from .core.nl_interaction import (
 from .core.projector import Projector
 from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
+from .core.supply_scheduler import SupplyScheduler, preset_supply_rules
 from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -101,6 +110,8 @@ class InnerHabitatPlugin(Star):
         self._quiet_resolver: QuietHoursResolver | None = None
         self._autonomous: AutonomousController | None = None
         self._web_api: HabitatWebApi | None = None
+        self._visual_dedup = VisualDedupCache(ttl_sec=600.0, max_size=256)
+        self._supply_scheduler: SupplyScheduler | None = None
         self._version = VERSION
         self._extractor_health: ExtractorHealth | None = None
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
@@ -393,6 +404,59 @@ class InnerHabitatPlugin(Star):
             )
         return created
 
+    async def _run_visual_verification(
+        self,
+        *,
+        payload: VisualMediaPayload,
+        clean_text: str,
+        identity: PlatformIdentity,
+        at_bot: bool,
+    ) -> bool:
+        if self._shutting_down or self._space_gm is None or self._rate_limiter is None:
+            return False
+        if self._extractor_health is None:
+            return False
+        res = await run_visual_l2_extraction(
+            context=self.context,
+            health=self._extractor_health,
+            payload=payload,
+            clean_text=clean_text,
+            actor_name=identity.actor_name,
+            is_group=identity.is_group,
+            at_bot=at_bot,
+            dedup_cache=self._visual_dedup,
+        )
+        if not res.accepted:
+            if cfg_bool(self._config, "debug_log", True):
+                logger.info(
+                    f"{LOG} 图片/表情包视觉判定未入空间 | actor={identity.actor_name}({identity.actor_id}) "
+                    f"reason={res.reason} conf={res.confidence:.2f}"
+                )
+            return False
+
+        ok_rate, _ = self._rate_limiter.check_and_consume(
+            actor_id=identity.actor_id,
+            source_umo=identity.source_umo,
+            is_group=identity.is_group,
+            is_admin=identity.is_admin,
+        )
+        if not ok_rate:
+            return False
+
+        created, eid = record_visual_interaction(
+            self._space_gm,
+            identity=identity,
+            parsed=res,
+            raw_text=clean_text,
+        )
+        if created and cfg_bool(self._config, "debug_log", True):
+            servings = (res.physical_props or {}).get("servings_total", 1)
+            logger.info(
+                f"{LOG} 图片/表情包互动已落盘: {res.act_kind}:{res.display_name}(x{servings}) "
+                f"from={identity.actor_name}({identity.actor_id}) reason={res.reason} eid={eid}"
+            )
+        return created
+
     async def _process_turn_appraisal(self, ev: TurnEvidence) -> None:
         if self._shutting_down or self._store is None or self._space_gm is None:
             return
@@ -611,7 +675,8 @@ class InnerHabitatPlugin(Star):
                 return
 
             clean_text, at_bot, has_foreign_at = extract_clean_body_and_targets(event)
-            if not clean_text:
+            visual_payload = extract_visual_payload(event)
+            if not clean_text and not visual_payload.has_any:
                 return
 
             if clean_text.startswith("%"):
@@ -657,39 +722,73 @@ class InnerHabitatPlugin(Star):
                     event.stop_event()
                     return
 
-            if not cfg_bool(self._config, "nl_interaction_enabled", True):
-                return
             if self._extractor_health is None or not self._extractor_health.available:
                 return
 
             bot_names = list(cfg_get(self._config, "bot_names", []) or [])
-            if not l1_prescreen(
-                clean_text,
-                is_group=identity.is_group,
-                bot_names=bot_names,
-                at_bot=at_bot,
-                has_foreign_at=has_foreign_at,
+            nl_triggered = False
+            if clean_text and cfg_bool(self._config, "nl_interaction_enabled", True):
+                if l1_prescreen(
+                    clean_text,
+                    is_group=identity.is_group,
+                    bot_names=bot_names,
+                    at_bot=at_bot,
+                    has_foreign_at=has_foreign_at,
+                ):
+                    can_go, _ = self._rate_limiter.can_accept(
+                        actor_id=identity.actor_id,
+                        source_umo=identity.source_umo,
+                        is_group=identity.is_group,
+                        is_admin=identity.is_admin,
+                    )
+                    if can_go:
+                        nl_triggered = True
+                        if cfg_bool(self._config, "debug_log", True):
+                            logger.info(
+                                f"{LOG} 自然语言 L1 命中，触发 L2 判定 | actor={identity.actor_name}({identity.actor_id}) "
+                                f"group={identity.is_group} at_bot={at_bot} text={clean_text[:40]!r}"
+                            )
+                        nl_task = self._track_task(
+                            self._run_nl_verification(clean_text=clean_text, identity=identity)
+                        )
+                        event.set_extra("_habitat_nl_task", nl_task)
+
+            if (
+                not nl_triggered
+                and visual_payload.has_any
+                and cfg_bool(self._config, "visual_interaction_enabled", True)
             ):
-                return
-
-            can_go, _ = self._rate_limiter.can_accept(
-                actor_id=identity.actor_id,
-                source_umo=identity.source_umo,
-                is_group=identity.is_group,
-                is_admin=identity.is_admin,
-            )
-            if not can_go:
-                return
-
-            if cfg_bool(self._config, "debug_log", True):
-                logger.info(
-                    f"{LOG} 自然语言 L1 命中，触发 L2 判定 | actor={identity.actor_name}({identity.actor_id}) "
-                    f"group={identity.is_group} at_bot={at_bot} text={clean_text[:40]!r}"
-                )
-            nl_task = self._track_task(
-                self._run_nl_verification(clean_text=clean_text, identity=identity)
-            )
-            event.set_extra("_habitat_nl_task", nl_task)
+                vis_policy = str(cfg_get(self._config, "visual_group_policy", "directed_only") or "directed_only")
+                if visual_l0_gate(
+                    visual_payload,
+                    clean_text=clean_text,
+                    is_group=identity.is_group,
+                    at_bot=at_bot,
+                    has_foreign_at=has_foreign_at,
+                    bot_names=bot_names,
+                    group_policy=vis_policy,
+                ):
+                    can_go, _ = self._rate_limiter.can_accept(
+                        actor_id=identity.actor_id,
+                        source_umo=identity.source_umo,
+                        is_group=identity.is_group,
+                        is_admin=identity.is_admin,
+                    )
+                    if can_go:
+                        if cfg_bool(self._config, "debug_log", True):
+                            logger.info(
+                                f"{LOG} 图片/表情包 Tier 0 命中，触发视觉判定 | actor={identity.actor_name}({identity.actor_id}) "
+                                f"imgs={len(visual_payload.image_urls)} faces={len(visual_payload.face_ids)} mfaces={len(visual_payload.mface_summaries)}"
+                            )
+                        v_task = self._track_task(
+                            self._run_visual_verification(
+                                payload=visual_payload,
+                                clean_text=clean_text,
+                                identity=identity,
+                                at_bot=at_bot,
+                            )
+                        )
+                        event.set_extra("_habitat_visual_task", v_task)
         except Exception:
             logger.exception(f"{LOG} on_message 互动解析异常（已放行主流程）")
 
@@ -746,6 +845,13 @@ class InnerHabitatPlugin(Star):
             if isinstance(nl_task, asyncio.Task) and not nl_task.done():
                 try:
                     await asyncio.wait_for(asyncio.shield(nl_task), timeout=2.2)
+                except (asyncio.TimeoutError, Exception):
+                    pass
+
+            vis_task = event.get_extra("_habitat_visual_task")
+            if isinstance(vis_task, asyncio.Task) and not vis_task.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(vis_task), timeout=2.2)
                 except (asyncio.TimeoutError, Exception):
                     pass
 
@@ -816,6 +922,12 @@ class InnerHabitatPlugin(Star):
             if not self._is_inject_enabled():
                 return
 
+            home_state = (
+                self._store.advance_home_state(now=now_ts)
+                if cfg_bool(self._config, "home_space_enabled", True)
+                else None
+            )
+
             surfaced_ids = self._projector.inject_into_request(
                 req,
                 actor_id=ident.actor_id,
@@ -823,6 +935,7 @@ class InnerHabitatPlugin(Star):
                 is_group=ident.is_group,
                 current_umo=umo,
                 biorhythm=bio,
+                home=home_state,
                 now=now_ts,
             )
             if surfaced_ids:
@@ -945,20 +1058,52 @@ class InnerHabitatPlugin(Star):
         event: AstrMessageEvent,
         action: str,
         target_event_id: str = "",
+        target_surface: str = "",
+        portions: int = 1,
         note: str = "",
     ) -> str:
-        """处置你生活空间桌面上收到的实物或信件（查看、吃掉、喝掉、收进收藏盒或清理）。
-        优先响应并处置当前对话者刚刚递来的物件；若正在与他人聊天，请勿顺手消耗另一位发送者刚在别的窗口送来的礼物（留待对方窗口或自主独处时打理）。
+        """处置你生活空间里的实物、茶水角储备、纪念品摆件或桌面杂物（查看/吃/喝/摆上窗台书架/存茶水角/收拾整理）。
+        多份装的水或食物每次 eat/drink 默认消耗 1 份；纪念品可用 place 摆到 windowsill/shelf/desk/bed_nook；可长期存放的瓶装水/零食可用 store_pantry 存进茶水角小冰箱。
+        优先响应当前对话者递来的物件；与某人聊天时请勿顺手消耗另一窗口别人送来的礼物。
 
         Args:
-            action(string): 要执行的动作，必须是 eat、drink、store、discard、inspect 之一
-            target_event_id(string): 可选，目标物件的 event_id 或物件名称；留空时默认匹配桌面最近一件
+            action(string): 要执行的动作，必须是 eat、drink、place、store_pantry、tidy、store、discard、inspect 之一
+            target_event_id(string): 可选，目标物件的 event_id 或名称；action 为 tidy 时可留空
+            target_surface(string): 当 action 为 place 时可选：windowsill（窗台）、shelf（书架）、desk（画案）、bed_nook（软垫小窝）
+            portions(number): 当 action 为 eat 或 drink 时本次消耗几份，默认为 1
             note(string): 可选，你自己的随手备注或感受
         """
         self._ensure_ready()
         assert self._tools_svc is not None
         return self._tools_svc.space_interact(
-            action=action, target_event_id=target_event_id, note=note
+            action=action,
+            target_event_id=target_event_id,
+            target_surface=target_surface,
+            portions=portions,
+            note=note,
+        )
+
+    @filter.llm_tool(name="home_action")
+    async def tool_home_action(
+        self,
+        event: AstrMessageEvent,
+        action: str,
+        corner: str = "",
+        activity: str = "",
+    ) -> str:
+        """查看自己的小屋总览、查看茶水角储备，或在屋里各个角落（海天窗台/茶水角/画案/书架/软垫小窝）之间移动并做点日常小事。
+
+        Args:
+            action(string): 要执行的动作，必须是 check_room、check_pantry、move_corner、do_ritual 之一
+            corner(string): 当 action 为 move_corner 或 do_ritual 时填入角落ID：windowsill、tea_corner、desk、shelf、bed_nook
+            activity(string): 可选，正在做的居家小事简述（如“泡了一杯热乌龙看窗外雨”）
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        return self._tools_svc.home_action(
+            action=action,
+            corner=corner,
+            activity=activity,
         )
 
     @filter.llm_tool(name="space_write_trace")
@@ -1243,6 +1388,73 @@ class InnerHabitatPlugin(Star):
             f"- 自然体感：{rhythm_line}",
             f"- 说话节奏：{pace_line}",
         ]
+        yield event.plain_result("\n".join(lines))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("home")
+    async def cmd_home(self, event: AstrMessageEvent):
+        """[Admin] 查看星澜小屋五角落布局、天气光影、摆件溯源与茶水角余量。"""
+        self._ensure_ready()
+        assert self._space_gm is not None
+        self._space_gm.rebuild_projections()
+        yield event.plain_result(self._space_gm.home_file.read_text(encoding="utf-8"))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("supply")
+    async def cmd_supply(self, event: AstrMessageEvent, sub: str = "list", arg: str = ""):
+        """[Admin] 管理定时补给排班：/habitat supply list | preset | run <id> | toggle <id> | remove <id>"""
+        self._ensure_ready()
+        assert self._store is not None and self._space_gm is not None
+        if self._supply_scheduler is None:
+            self._supply_scheduler = SupplyScheduler(self._store, self._space_gm)
+        op = (sub or "list").strip().lower()
+        target = (arg or "").strip()
+
+        if op == "preset":
+            presets = preset_supply_rules()
+            for r in presets:
+                self._store.create_supply_rule(r)
+            yield event.plain_result(f"已导入 {len(presets)} 条默认空间补给预设（早间温水、茶水角矿泉水、海盐饼干、缺水兜底）。")
+            return
+        if op == "run":
+            if not target:
+                msgs = self._supply_scheduler.tick()
+                yield event.plain_result("补给巡检执行结果：\n" + ("\n".join(msgs) if msgs else "当前无到期或满足条件的补给规则。"))
+                return
+            rule = self._store.get_supply_rule(target)
+            if rule is None:
+                yield event.plain_result(f"未找到补给规则 `{target}`。")
+                return
+            ok, msg = self._supply_scheduler.fire_rule(rule, force=True)
+            yield event.plain_result(msg)
+            return
+        if op == "toggle" and target:
+            rule = self._store.get_supply_rule(target)
+            if rule is None:
+                yield event.plain_result(f"未找到补给规则 `{target}`。")
+                return
+            self._store.set_supply_rule_enabled(target, not rule.enabled)
+            yield event.plain_result(f"已将「{rule.title}」切换为 {'启用' if not rule.enabled else '暂停'}。")
+            return
+        if op == "remove" and target:
+            ok = self._store.delete_supply_rule(target)
+            yield event.plain_result(f"已删除规则 `{target}`。" if ok else f"未找到规则 `{target}`。")
+            return
+
+        rules = self._store.list_supply_rules()
+        pantry = self._store.get_pantry_items()
+        lines = [
+            f"茶水角长期储备（{len(pantry)} 种）："
+            + ("；".join(f"{p.display_name}({p.servings_remaining}/{p.servings_total}份)" for p in pantry) or "暂无"),
+            f"定时补给规则（{len(rules)} 条）：",
+        ]
+        for r in rules:
+            st = "启用" if r.enabled else "暂停"
+            lines.append(
+                f"- [{st}] {r.title} (`{r.rule_id}`) | {r.trigger_type}={r.trigger_value} → {r.display_name}×{r.servings} ({r.location}, 上限{r.max_stock})"
+            )
+        if not rules:
+            lines.append("- （暂无规则；发送 `/habitat supply preset` 可一键导入推荐补给方案，或在 WebUI「星澜的小屋」可视化配置）")
         yield event.plain_result("\n".join(lines))
 
     @filter.permission_type(filter.PermissionType.ADMIN)

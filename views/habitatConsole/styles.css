@@ -539,13 +539,61 @@ body {
   align-items: center;
 }
 
-input[type="text"], select {
+input[type="text"], input[type="number"], select {
   padding: 6px 10px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
   font-size: 13px;
+}
+
+.home-atmosphere-banner {
+  background: linear-gradient(125deg, rgba(78, 115, 223, 0.14), rgba(124, 93, 250, 0.11));
+  border: 1px solid rgba(124, 93, 250, 0.25);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.home-corners-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 12px;
+}
+
+.corner-card {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.corner-card.current {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(78, 115, 223, 0.22);
+}
+
+.corner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.provenance-chip {
+  font-size: 11.5px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  padding: 4px 8px;
+  border-radius: 6px;
 }
 
 table {

@@ -134,6 +134,28 @@
     "hint": "adaptive=首次迷糊短答后强引导 keep_silent 继续睡（任务/紧急消息照常唤醒）；soft_only=仅注入体感与缩短篇幅；deep_rest_gate=睡中再次非紧急闲聊直接安静挂起不耗主模型",
     "default": "adaptive"
   },
+  "home_space_enabled": {
+    "description": "启用 5 角落家感虚拟空间、物品溯源摆件与光影天气",
+    "type": "bool",
+    "default": true
+  },
+  "visual_interaction_enabled": {
+    "description": "启用图片、表情包与 QQ 商城表情的多模态空间互动识别",
+    "type": "bool",
+    "default": true
+  },
+  "visual_group_policy": {
+    "description": "群聊图片/表情包触发规则",
+    "type": "string",
+    "options": ["directed_only", "off"],
+    "hint": "directed_only=群内仅@机器人、呼唤星澜或伴随互动文本时识别（防止刷屏斗图与游戏截图误判）；off=仅私聊识别图片",
+    "default": "directed_only"
+  },
+  "supply_scheduler_enabled": {
+    "description": "启用定时补给、茶水角多份储物与缺水缺食兜底补给",
+    "type": "bool",
+    "default": true
+  },
   "debug_log": {
     "description": "输出详细调试日志",
     "type": "bool",

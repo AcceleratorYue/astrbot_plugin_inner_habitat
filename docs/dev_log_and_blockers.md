@@ -251,3 +251,15 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
   - `astrbot_plugin_reply_budget` 接入 `_habitat_budget_scale` 与强睡眠沉默提醒（`task` 任务模式保留完整）；
   - `astrbot_plugin_suanle_bushuo` 接入 `_habitat_sleep_silence_nudge`，使 `keep_silent` 自然覆盖管理员与静默豁免会话的深夜非紧急闲聊（`quiet_hours` 退居外部兜底）。
 - **测试与 WebUI**：纯单测扩至 37 项（拦截 `astrbot` 隔离跑通）+ 集成测试 6 项（含跨插件联测），WebUI `v0.9.0` 实机截图确认四通道生物钟指标与 `sleep_behavior_mode` 切换正常，控制台 0 报错。
+
+---
+
+## 十二、v0.10.0 家感虚拟生活空间、多模态图互动与定时多份补给（2026-12-11 17:00）
+
+- **调研归档**：完成 [home_living_space_survey_and_design.md](home_living_space_survey_and_design.md)（综合 MOOLLM/Sims、Smallville、Unpacking、Spirit City 设计原则与 `habitat.db` 实机消耗诊断）。
+- **核心落地**：
+  1. `core/home_space.py` + `SpaceGM` + `tools/habitat_tools.py`：实现海天窗台/茶水角/画案/书架/软垫小窝 5 角落拓扑、动态海天天气与光影、礼物溯源铭牌（`place`）、桌面整洁度与 `tidy`、新增 `home_action` 工具；
+  2. `core/memory_field.py` + `core/nl_interaction.py` + `core/supply_scheduler.py`：实现 `servings` 多份部分消耗、茶水角 `pantry` 长效存储（仅饥渴或自主巡检时呈递防止刷屏）、`%囤` 指令以及零 LLM/零刷群的 `supply_schedules`（每日定时/间隔小时/低水位兜底 + `max_stock` 防爆仓）；
+  3. `core/multimodal_interaction.py`：打通 `Image`、`Face` 与 NapCat `mface` 提取，构建 Tier 0 群聊防噪音漏斗与 600s 哈希去重，Tier 1 视觉判定支持食物多份、摸头表情包体感与礼物赠与；
+  4. WebUI 新增 **「星澜的小屋」** 完整交互面板与定时补给排班。
+- **验证**：纯单测（41 项）+ 宿主集成测试（6 项）全部通过，Playwright 实机渲染「星澜的小屋」并通过截图验收，全量同步文档与 GitHub。

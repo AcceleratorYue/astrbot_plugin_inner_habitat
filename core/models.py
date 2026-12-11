@@ -53,10 +53,40 @@ class ItemState:
     received_at: float
     physical_props: dict[str, Any]
     affordances: list[str]
-    location: str  # desk | collection | archived
-    status: str  # unseen | seen | consumed | stale
+    location: str  # desk | pantry | windowsill | shelf | bed_nook | collection | archived
+    status: str  # unseen | seen | placed | consumed | stale
     updated_at: float
     seen_count: int = 0
+
+    @property
+    def servings_total(self) -> int:
+        try:
+            return max(1, int((self.physical_props or {}).get("servings_total", 1) or 1))
+        except (TypeError, ValueError):
+            return 1
+
+    @property
+    def servings_remaining(self) -> int:
+        props = self.physical_props or {}
+        if "servings_remaining" not in props:
+            return 0 if self.status == "consumed" else self.servings_total
+        try:
+            return max(0, int(props.get("servings_remaining", 0) or 0))
+        except (TypeError, ValueError):
+            return 1
+
+    @property
+    def is_storable(self) -> bool:
+        return bool((self.physical_props or {}).get("storable", False))
+
+    @property
+    def provenance(self) -> str:
+        props = self.physical_props or {}
+        p = str(props.get("provenance") or "").strip()
+        if p:
+            return p
+        dt_str = time.strftime("%Y-%m-%d", time.localtime(self.received_at or time.time()))
+        return f"来自 {self.sender_name or '朋友'} · {dt_str}"
 
     def to_json_dict(self) -> dict[str, Any]:
         return {
@@ -73,6 +103,104 @@ class ItemState:
             "location": self.location,
             "status": self.status,
             "updated_at": int(self.updated_at),
+            "servings_total": self.servings_total,
+            "servings_remaining": self.servings_remaining,
+            "storable": self.is_storable,
+            "provenance": self.provenance,
+        }
+
+
+@dataclass(slots=True)
+class HomeState:
+    current_corner: str = "windowsill"  # windowsill | tea_corner | desk | shelf | bed_nook
+    activity: str = "靠在窗台边听风声发呆"
+    lighting: str = "柔和日光"
+    weather: str = "微风晴朗"
+    clutter_items: list[str] = field(default_factory=list)
+    tidiness: str = "整洁清爽"
+    atmosphere_updated_at: float = 0.0
+    corner_entered_at: float = 0.0
+    updated_at: float = 0.0
+
+    @classmethod
+    def from_json(cls, raw: str | dict[str, Any] | None) -> "HomeState":
+        if not raw:
+            return cls()
+        try:
+            data = json.loads(raw) if isinstance(raw, str) else raw
+        except Exception:
+            return cls()
+        if not isinstance(data, dict):
+            return cls()
+        clutter = [str(x).strip() for x in (data.get("clutter_items") or []) if str(x).strip()]
+        return cls(
+            current_corner=str(data.get("current_corner") or "windowsill"),
+            activity=str(data.get("activity") or "靠在窗台边听风声发呆"),
+            lighting=str(data.get("lighting") or "柔和日光"),
+            weather=str(data.get("weather") or "微风晴朗"),
+            clutter_items=clutter[:8],
+            tidiness=str(data.get("tidiness") or ("整洁清爽" if not clutter else "微微有些杂乱")),
+            atmosphere_updated_at=float(data.get("atmosphere_updated_at", 0.0) or 0.0),
+            corner_entered_at=float(data.get("corner_entered_at", 0.0) or 0.0),
+            updated_at=float(data.get("updated_at", 0.0) or 0.0),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "current_corner": self.current_corner,
+            "activity": self.activity,
+            "lighting": self.lighting,
+            "weather": self.weather,
+            "clutter_items": list(self.clutter_items),
+            "tidiness": self.tidiness,
+            "atmosphere_updated_at": self.atmosphere_updated_at,
+            "corner_entered_at": self.corner_entered_at,
+            "updated_at": self.updated_at,
+        }
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), ensure_ascii=False)
+
+
+@dataclass(slots=True)
+class SupplyRule:
+    rule_id: str
+    title: str
+    trigger_type: str  # daily_time | interval_hours | low_vital_fallback
+    trigger_value: str  # "08:00" | "12" | "hydration<=0.25" or "stomach<=0.18"
+    kind: str  # feed | mail | act
+    item_key: str
+    display_name: str
+    servings: int = 1
+    storable: bool = False
+    location: str = "desk"  # desk | pantry
+    max_stock: int = 4
+    sender_name: str = "空间小补给"
+    note: str = ""
+    enabled: bool = True
+    last_fired_date: str = ""
+    last_fired_at: float = 0.0
+    created_at: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rule_id": self.rule_id,
+            "title": self.title,
+            "trigger_type": self.trigger_type,
+            "trigger_value": self.trigger_value,
+            "kind": self.kind,
+            "item_key": self.item_key,
+            "display_name": self.display_name,
+            "servings": self.servings,
+            "storable": self.storable,
+            "location": self.location,
+            "max_stock": self.max_stock,
+            "sender_name": self.sender_name,
+            "note": self.note,
+            "enabled": self.enabled,
+            "last_fired_date": self.last_fired_date,
+            "last_fired_at": self.last_fired_at,
+            "created_at": self.created_at,
         }
 
 

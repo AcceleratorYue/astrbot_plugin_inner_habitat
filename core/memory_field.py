@@ -8,11 +8,14 @@ from pathlib import Path
 from typing import Any
 
 from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
+from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
 from .models import (
     CommittedSnapshot,
+    HomeState,
     ItemState,
     PhysiologyState,
     SpaceEvent,
+    SupplyRule,
     make_id,
 )
 
@@ -213,6 +216,26 @@ class MemoryFieldStore:
                         updated_at REAL NOT NULL,
                         PRIMARY KEY (umo, actor_id)
                     );
+
+                    CREATE TABLE IF NOT EXISTS supply_schedules (
+                        rule_id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        trigger_type TEXT NOT NULL,
+                        trigger_value TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        item_key TEXT NOT NULL,
+                        display_name TEXT NOT NULL,
+                        servings INTEGER NOT NULL DEFAULT 1,
+                        storable INTEGER NOT NULL DEFAULT 0,
+                        location TEXT NOT NULL DEFAULT 'desk',
+                        max_stock INTEGER NOT NULL DEFAULT 4,
+                        sender_name TEXT NOT NULL DEFAULT '空间小补给',
+                        note TEXT NOT NULL DEFAULT '',
+                        enabled INTEGER NOT NULL DEFAULT 1,
+                        last_fired_date TEXT NOT NULL DEFAULT '',
+                        last_fired_at REAL NOT NULL DEFAULT 0.0,
+                        created_at REAL NOT NULL
+                    );
                     """
             )
             # Safe schema migrations on existing DBs before transaction
@@ -336,11 +359,19 @@ class MemoryFieldStore:
                 if create_item is not None:
                     item_id = str(create_item.get("item_id") or make_id("item"))
                     props = dict(create_item.get("physical_props") or {})
+                    servings_total = max(1, int(props.get("servings_total", props.get("servings", 1)) or 1))
+                    props.setdefault("servings_total", servings_total)
+                    props.setdefault("servings_remaining", max(1, int(props.get("servings_remaining", servings_total) or servings_total)))
+                    props.setdefault("storable", bool(props.get("storable", False)))
+                    if "provenance" not in props:
+                        dt_str = time.strftime("%Y-%m-%d", time.localtime(event.ts))
+                        ctx_note = str(create_item.get("provenance_note") or "").strip()
+                        props["provenance"] = f"来自 {event.actor_name or '朋友'} · {dt_str}" + (f"（{ctx_note}）" if ctx_note else "")
                     affordances = list(
                         create_item.get("affordances")
-                        or ["inspect", "consume", "store", "leave_on_desk"]
+                        or ["inspect", "consume", "place", "store", "leave_on_desk"]
                     )
-                    location = str(create_item.get("location") or "desk")
+                    location = str(create_item.get("location") or ("pantry" if props.get("storable") and props["servings_total"] > 1 else "desk"))
                     conn.execute(
                         """
                         INSERT INTO items_state
@@ -611,9 +642,13 @@ class MemoryFieldStore:
         note: str = "",
         new_location: str | None = None,
         physiology_delta: dict[str, Any] | None = None,
+        portions: int = 1,
+        clutter_label: str = "",
         now: float | None = None,
     ) -> bool:
         now = float(now if now is not None else time.time())
+        portions = max(1, int(portions))
+        finished_completely = True
         with self._lock:
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE;")
@@ -625,23 +660,124 @@ class MemoryFieldStore:
                 if row is None:
                     conn.execute("ROLLBACK;")
                     return False
-                conn.execute(
-                    """
-                    UPDATE event_consumption
-                    SET status='consumed', consumed_at=?, consumed_action=?, note=?
-                    WHERE event_id=?
-                    """,
-                    (now, action, note, event_id),
-                )
-                loc = new_location or ("collection" if action in {"store", "collect"} else "archived")
-                conn.execute(
-                    """
-                    UPDATE items_state
-                    SET status='consumed', location=?, updated_at=?
-                    WHERE event_id=?
-                    """,
-                    (loc, now, event_id),
-                )
+
+                irow = conn.execute(
+                    "SELECT * FROM items_state WHERE event_id = ?",
+                    (event_id,),
+                ).fetchone()
+                props: dict[str, Any] = {}
+                cur_loc = "desk"
+                if irow is not None:
+                    cur_loc = str(irow["location"] or "desk")
+                    try:
+                        props = json.loads(irow["physical_props_json"] or "{}")
+                    except Exception:
+                        props = {}
+                    if not isinstance(props, dict):
+                        props = {}
+
+                if action in {"eat", "drink"} and irow is not None:
+                    total = max(1, int(props.get("servings_total", 1) or 1))
+                    rem = int(props.get("servings_remaining", total) or total)
+                    new_rem = max(0, rem - portions)
+                    props["servings_total"] = total
+                    props["servings_remaining"] = new_rem
+                    props["last_consumed_at"] = now
+                    if new_rem > 0:
+                        finished_completely = False
+                        conn.execute(
+                            """
+                            UPDATE event_consumption
+                            SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                            WHERE event_id=?
+                            """,
+                            (now, f"{action}_portion", note, event_id),
+                        )
+                        conn.execute(
+                            """
+                            UPDATE items_state
+                            SET status='seen', physical_props_json=?, updated_at=?
+                            WHERE event_id=?
+                            """,
+                            (json.dumps(props, ensure_ascii=False), now, event_id),
+                        )
+                    else:
+                        conn.execute(
+                            """
+                            UPDATE event_consumption
+                            SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                            WHERE event_id=?
+                            """,
+                            (now, action, note, event_id),
+                        )
+                        conn.execute(
+                            """
+                            UPDATE items_state
+                            SET status='consumed', location='archived', physical_props_json=?, updated_at=?
+                            WHERE event_id=?
+                            """,
+                            (json.dumps(props, ensure_ascii=False), now, event_id),
+                        )
+                elif action == "place" and irow is not None:
+                    loc = new_location if new_location in PLACEABLE_SURFACES else "shelf"
+                    if "provenance" not in props:
+                        dt_s = time.strftime("%Y-%m-%d", time.localtime(float(irow["received_at"] or now)))
+                        props["provenance"] = f"来自 {str(irow['sender_name'] or '朋友')} · {dt_s}"
+                    if note and "place_note" not in props:
+                        props["place_note"] = note[:80]
+                    conn.execute(
+                        """
+                        UPDATE event_consumption
+                        SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                        WHERE event_id=?
+                        """,
+                        (now, action, note, event_id),
+                    )
+                    conn.execute(
+                        """
+                        UPDATE items_state
+                        SET status='placed', location=?, physical_props_json=?, updated_at=?
+                        WHERE event_id=?
+                        """,
+                        (loc, json.dumps(props, ensure_ascii=False), now, event_id),
+                    )
+                elif action == "store_pantry" and irow is not None:
+                    props["storable"] = True
+                    conn.execute(
+                        """
+                        UPDATE event_consumption
+                        SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                        WHERE event_id=?
+                        """,
+                        (now, action, note, event_id),
+                    )
+                    conn.execute(
+                        """
+                        UPDATE items_state
+                        SET status='seen', location='pantry', physical_props_json=?, updated_at=?
+                        WHERE event_id=?
+                        """,
+                        (json.dumps(props, ensure_ascii=False), now, event_id),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        UPDATE event_consumption
+                        SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                        WHERE event_id=?
+                        """,
+                        (now, action, note, event_id),
+                    )
+                    loc = new_location or ("collection" if action in {"store", "collect"} else "archived")
+                    conn.execute(
+                        """
+                        UPDATE items_state
+                        SET status='consumed', location=?, updated_at=?
+                        WHERE event_id=?
+                        """,
+                        (loc, now, event_id),
+                    )
+
                 if physiology_delta:
                     prow = conn.execute(
                         "SELECT * FROM state_physiology WHERE id = 1"
@@ -677,6 +813,8 @@ class MemoryFieldStore:
                 conn.execute("COMMIT;")
                 if physiology_delta and action in {"eat", "drink"}:
                     self.advance_biorhythm(now=now, consumed_food_or_drink=True)
+                if finished_completely and clutter_label and action in {"eat", "drink"}:
+                    self.add_home_clutter(clutter_label, now=now)
                 return True
             except Exception:
                 if conn.in_transaction:
@@ -727,25 +865,238 @@ class MemoryFieldStore:
                 ORDER BY i.received_at DESC
                 """
             ).fetchall()
-            return [
-                ItemState(
-                    item_id=str(r["item_id"]),
-                    event_id=str(r["event_id"]),
-                    item_key=str(r["item_key"]),
-                    display_name=str(r["display_name"]),
-                    sender_id=str(r["sender_id"]),
-                    sender_name=str(r["sender_name"]),
-                    source_scope=str(r["source_scope"]),
-                    received_at=float(r["received_at"]),
-                    physical_props=json.loads(r["physical_props_json"] or "{}"),
-                    affordances=json.loads(r["affordances_json"] or "[]"),
-                    location=str(r["location"]),
-                    status=str(r["status"]),
-                    updated_at=float(r["updated_at"]),
-                    seen_count=int(r["seen_count"] or 0),
+            return [self._row_to_item(r) for r in rows]
+
+    @staticmethod
+    def _row_to_item(r: sqlite3.Row) -> ItemState:
+        return ItemState(
+            item_id=str(r["item_id"]),
+            event_id=str(r["event_id"]),
+            item_key=str(r["item_key"]),
+            display_name=str(r["display_name"]),
+            sender_id=str(r["sender_id"]),
+            sender_name=str(r["sender_name"]),
+            source_scope=str(r["source_scope"]),
+            received_at=float(r["received_at"]),
+            physical_props=json.loads(r["physical_props_json"] or "{}"),
+            affordances=json.loads(r["affordances_json"] or "[]"),
+            location=str(r["location"]),
+            status=str(r["status"]),
+            updated_at=float(r["updated_at"]),
+            seen_count=int(r["seen_count"] or 0),
+        )
+
+    def get_placed_items(self, corner: str | None = None) -> list[ItemState]:
+        with self._lock:
+            conn = self._connect()
+            if corner:
+                rows = conn.execute(
+                    """
+                    SELECT i.*, COALESCE(c.seen_count, 0) AS seen_count
+                    FROM items_state i
+                    LEFT JOIN event_consumption c ON i.event_id = c.event_id
+                    WHERE i.status = 'placed' AND i.location = ?
+                    ORDER BY i.updated_at DESC
+                    """,
+                    (corner,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT i.*, COALESCE(c.seen_count, 0) AS seen_count
+                    FROM items_state i
+                    LEFT JOIN event_consumption c ON i.event_id = c.event_id
+                    WHERE i.status = 'placed'
+                    ORDER BY i.updated_at DESC
+                    """
+                ).fetchall()
+            return [self._row_to_item(r) for r in rows]
+
+    def get_pantry_items(self) -> list[ItemState]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT i.*, COALESCE(c.seen_count, 0) AS seen_count
+                FROM items_state i
+                LEFT JOIN event_consumption c ON i.event_id = c.event_id
+                WHERE i.status IN ('unseen', 'seen') AND i.location = 'pantry'
+                ORDER BY i.updated_at DESC
+                """
+            ).fetchall()
+            return [self._row_to_item(r) for r in rows]
+
+    def count_active_servings(self, *, item_key: str = "", display_name: str = "") -> int:
+        total = 0
+        key_l = (item_key or "").strip().lower()
+        name_l = (display_name or "").strip().lower()
+        for it in self.get_active_items():
+            if key_l and it.item_key.lower() == key_l:
+                total += it.servings_remaining
+            elif name_l and it.display_name.lower() == name_l:
+                total += it.servings_remaining
+        return total
+
+    # ------------------------------------------------------------------
+    # Home Space State (v0.10.0)
+    # ------------------------------------------------------------------
+
+    def get_home_state(self) -> HomeState:
+        raw = self.get_runtime_meta("home_state_json", "")
+        return HomeState.from_json(raw)
+
+    def save_home_state(self, home: HomeState) -> None:
+        self.set_runtime_meta("home_state_json", home.to_json())
+
+    def advance_home_state(self, *, now: float | None = None) -> HomeState:
+        now_ts = float(now if now is not None else time.time())
+        prev = self.get_home_state()
+        bio = self.get_biorhythm_state()
+        phys = self.get_physiology()
+        nxt = HomeSpaceEngine.advance(prev, now=now_ts, bio=bio, phys=phys)
+        self.save_home_state(nxt)
+        return nxt
+
+    def add_home_clutter(self, label: str, *, now: float | None = None) -> HomeState:
+        now_ts = float(now if now is not None else time.time())
+        prev = self.get_home_state()
+        nxt = HomeSpaceEngine.add_clutter(prev, label, now=now_ts)
+        self.save_home_state(nxt)
+        return nxt
+
+    def tidy_home(self, *, now: float | None = None) -> tuple[HomeState, list[str]]:
+        now_ts = float(now if now is not None else time.time())
+        prev = self.get_home_state()
+        nxt, cleared = HomeSpaceEngine.tidy(prev, now=now_ts)
+        self.save_home_state(nxt)
+        return nxt, cleared
+
+    # ------------------------------------------------------------------
+    # Supply Schedules CRUD (v0.10.0)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _row_to_supply_rule(r: sqlite3.Row) -> SupplyRule:
+        return SupplyRule(
+            rule_id=str(r["rule_id"]),
+            title=str(r["title"]),
+            trigger_type=str(r["trigger_type"]),
+            trigger_value=str(r["trigger_value"]),
+            kind=str(r["kind"]),
+            item_key=str(r["item_key"]),
+            display_name=str(r["display_name"]),
+            servings=int(r["servings"] or 1),
+            storable=bool(int(r["storable"] or 0)),
+            location=str(r["location"] or "desk"),
+            max_stock=int(r["max_stock"] or 4),
+            sender_name=str(r["sender_name"] or "空间小补给"),
+            note=str(r["note"] or ""),
+            enabled=bool(int(r["enabled"] or 0)),
+            last_fired_date=str(r["last_fired_date"] or ""),
+            last_fired_at=float(r["last_fired_at"] or 0.0),
+            created_at=float(r["created_at"] or 0.0),
+        )
+
+    def create_supply_rule(self, rule: SupplyRule) -> SupplyRule:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO supply_schedules
+                    (rule_id, title, trigger_type, trigger_value, kind, item_key, display_name,
+                     servings, storable, location, max_stock, sender_name, note, enabled,
+                     last_fired_date, last_fired_at, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        rule.rule_id,
+                        rule.title,
+                        rule.trigger_type,
+                        rule.trigger_value,
+                        rule.kind,
+                        rule.item_key,
+                        rule.display_name,
+                        max(1, int(rule.servings)),
+                        1 if rule.storable else 0,
+                        rule.location,
+                        max(1, int(rule.max_stock)),
+                        rule.sender_name,
+                        rule.note,
+                        1 if rule.enabled else 0,
+                        rule.last_fired_date,
+                        rule.last_fired_at,
+                        rule.created_at or time.time(),
+                    ),
                 )
-                for r in rows
-            ]
+                conn.execute("COMMIT;")
+                return rule
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def list_supply_rules(self, *, enabled_only: bool = False) -> list[SupplyRule]:
+        with self._lock:
+            conn = self._connect()
+            q = "SELECT * FROM supply_schedules"
+            if enabled_only:
+                q += " WHERE enabled = 1"
+            q += " ORDER BY created_at ASC"
+            return [self._row_to_supply_rule(r) for r in conn.execute(q).fetchall()]
+
+    def get_supply_rule(self, rule_id: str) -> SupplyRule | None:
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT * FROM supply_schedules WHERE rule_id = ?", (rule_id,)
+            ).fetchone()
+            return self._row_to_supply_rule(row) if row is not None else None
+
+    def set_supply_rule_enabled(self, rule_id: str, enabled: bool) -> bool:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    "UPDATE supply_schedules SET enabled = ? WHERE rule_id = ?",
+                    (1 if enabled else 0, rule_id),
+                )
+                conn.execute("COMMIT;")
+                return cur.rowcount > 0
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def delete_supply_rule(self, rule_id: str) -> bool:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute("DELETE FROM supply_schedules WHERE rule_id = ?", (rule_id,))
+                conn.execute("COMMIT;")
+                return cur.rowcount > 0
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def mark_supply_rule_fired(self, rule_id: str, *, date_key: str, fired_at: float) -> None:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    "UPDATE supply_schedules SET last_fired_date = ?, last_fired_at = ? WHERE rule_id = ?",
+                    (date_key, fired_at, rule_id),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
 
     def get_unconsumed_events(self, limit: int = 30) -> list[dict[str, Any]]:
         with self._lock:
@@ -1345,6 +1696,10 @@ class MemoryFieldStore:
             ep_cnt = conn.execute(
                 "SELECT COUNT(*) FROM affect_episodes WHERE archived = 0"
             ).fetchone()[0]
+            placed_cnt = conn.execute(
+                "SELECT COUNT(*) FROM items_state WHERE status = 'placed'"
+            ).fetchone()[0]
+            rules_cnt = conn.execute("SELECT COUNT(*) FROM supply_schedules").fetchone()[0]
             aff = conn.execute(
                 "SELECT state_version, last_committed_turn_seq, allostatic_drive FROM affect_state WHERE id = 1"
             ).fetchone()
@@ -1354,6 +1709,8 @@ class MemoryFieldStore:
                 "events_unseen": int(unseen),
                 "events_seen_in_prompt": int(seen_prompt),
                 "items_active": int(items_active),
+                "placed_count": int(placed_cnt),
+                "supply_rules_count": int(rules_cnt),
                 "relations_count": int(rel_cnt),
                 "episodes_active": int(ep_cnt),
                 "state_version": int(aff["state_version"]) if aff else 0,

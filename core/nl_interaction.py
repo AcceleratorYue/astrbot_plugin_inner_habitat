@@ -18,9 +18,9 @@ _STAGE_ACTION_RE = re.compile(r"([\*（(][^)\*）]{2,40}[\*）)])")
 _ACTION_CUE_RE = re.compile(
     r"(?:"
     r"投喂|喂你|给你吃|喂给|端来|端过来|端上|递给|递来|递过来|送你|送来|带了|带来|"
-    r"给你(?:一[杯碗瓶盒袋份颗块片只根条]|这|那|点|些|带|买|拿|泡|倒|盛|烤|煮|热|端|递|送|塞|留|做|冲|准备)|"
+    r"给你(?:一[杯碗瓶盒袋份颗块片只根条壶箱提罐]|这|那|点|些|带|买|拿|泡|倒|盛|烤|煮|热|端|递|送|塞|留|做|冲|准备|囤)|"
     r"请你?(?:吃|喝|尝)|快?(?:吃|喝)(?:点|口|杯|碗|个|吧|掉)|^(?:喝|吃)[\u4e00-\u9fa5]{1,10}[\s~～!！。.,，]*$|"
-    r"放.{0,6}桌|摆.{0,6}桌|留了|塞进|塞给|寄来|寄了|投递|"
+    r"放.{0,6}桌|摆.{0,6}桌|存.{0,4}冰箱|放.{0,4}茶水角|留了|塞进|塞给|寄来|寄了|投递|"
     r"摸摸头|揉.{0,4}头|揉.{0,4}呆毛|拍拍|捏.{0,4}脸|抱抱|顺毛|递纸条|写.{0,4}信|留.{0,4}纸条"
     r")"
 )
@@ -34,7 +34,8 @@ _NON_FEED_IDIOM_RE = re.compile(
 L2_NL_SYSTEM_PROMPT = """你是空间交互判定器。你的唯一任务是判断当前「发送者本人」是否真的在此时此地向星澜（或她的生活空间）发起了一次具体的投喂、递物、物理动作（如摸头）或留信互动。
 
 【动作分类原则】
-- 只要发送了**可食用的食物、饮品或具体实体物件**（例如“先给你一杯可乐”“喝牛奶”“给你买了蛋挞”“递给你一只小发卡”），无论句子多短，一律设为 `act_kind: "feed"` 并填写准确的 `item_or_action`（如“可乐”“牛奶”“蛋挞”）、`physical_props` 与 `affordances`！
+- 只要发送了**可食用的食物、饮品或具体实体物件**（例如“先给你一杯可乐”“喝牛奶”“给你买了蛋挞”“给你带了一箱矿泉水”“递给你一只小发卡”），无论句子多短，一律设为 `act_kind: "feed"` 并填写准确的 `item_or_action`、`physical_props` 与 `affordances`！
+- **多份与长期储存识别**：单碗饭/单杯奶茶设 `servings: 1, storable: false`；一整壶茶、大瓶矿泉水、整提/整箱饮料、整盒饼干、一袋零食等按实际用量设 `servings: 3..8` 且 `storable: true`（此时 `freshness_half_life_sec` 给 `604800`）。
 - 只有无实物的**躯体轻触动作**（例如“摸摸头”“抱抱”“拍拍肩膀”“抱抱睡”）才设为 `act_kind: "act"`。
 - 留下的文字便条/书信设为 `act_kind: "mail"`。
 
@@ -52,15 +53,17 @@ L2_NL_SYSTEM_PROMPT = """你是空间交互判定器。你的唯一任务是判�
   "is_roleplay_impersonation": false,
   "confidence": 0.92,
   "act_kind": "feed | act | mail",
-  "item_or_action": "<=16字的简洁物件或动作名，如“热白饭”“摸摸头”",
+  "item_or_action": "<=16字的简洁物件或动作名，如“热白饭”“一壶乌龙茶”“摸摸头”",
   "item_key": "snake_case_ascii_key",
   "physical_props": {
     "temp": "hot | warm | cold | none",
-    "portion": "small | standard | large | none",
+    "portion": "small | standard | large | multi | none",
+    "servings": 1,
+    "storable": false,
     "sensory": "<=24字纯客观物理特征，绝不写情绪台词",
     "freshness_half_life_sec": 3600
   },
-  "affordances": ["eat", "leave_on_desk", "save_for_later"],
+  "affordances": ["eat", "store_pantry", "place", "leave_on_desk"],
   "physiology_hint": "warm_food | light_snack | bitter_drink | hydration | head_pat | none"
 }"""
 
@@ -296,10 +299,18 @@ def validate_l2_nl_json(raw_text: str, *, threshold: float = 0.80) -> ParsedNLRe
     temp = str(raw_props.get("temp") or "none").lower()
     if temp not in {"hot", "warm", "cold", "none"}:
         temp = "none"
+    try:
+        servings = max(1, min(20, int(raw_props.get("servings", raw_props.get("servings_total", 1)) or 1)))
+    except (TypeError, ValueError):
+        servings = 1
+    storable = bool(raw_props.get("storable", False))
     props: dict[str, Any] = {
-        "portion": str(raw_props.get("portion") or "standard"),
+        "portion": str(raw_props.get("portion") or ("multi" if servings > 1 else "standard")),
+        "servings_total": servings,
+        "servings_remaining": servings,
+        "storable": storable,
         "sensory": _sanitize_untrusted(str(raw_props.get("sensory") or ""), 40),
-        "freshness_half_life_sec": int(raw_props.get("freshness_half_life_sec") or 3600),
+        "freshness_half_life_sec": int(raw_props.get("freshness_half_life_sec") or (7 * 86400 if storable else 3600)),
     }
     if temp != "none":
         props["temp"] = temp
@@ -449,6 +460,8 @@ def record_parsed_interaction(
     affordances: list[str] | None = None,
     physiology_hint: str = "none",
     source_channel: str = "nl",
+    location: str = "",
+    idempotency_key: str = "",
     now: float | None = None,
 ) -> tuple[bool, str]:
     now = float(now if now is not None else time.time())
@@ -467,15 +480,19 @@ def record_parsed_interaction(
             "raw_text": _sanitize_untrusted(raw_text, 200),
             "channel": source_channel,
         },
-        idempotency_key=f"{identity.source_umo}:{identity.message_id}",
+        idempotency_key=idempotency_key or f"{identity.source_umo}:{identity.message_id}",
     )
     create_item = None
     if act_kind != "act":
+        props = dict(
+            physical_props
+            or {"temp": "warm", "portion": "standard", "servings_total": 1, "servings_remaining": 1, "freshness_half_life_sec": 3600}
+        )
+        eff_loc = location or ("pantry" if props.get("storable") and int(props.get("servings_total", 1) or 1) > 1 else "desk")
         create_item = {
-            "physical_props": physical_props
-            or {"temp": "warm", "portion": "standard", "freshness_half_life_sec": 3600},
-            "affordances": affordances or ["eat", "leave_on_desk", "save_for_later"],
-            "location": "desk",
+            "physical_props": props,
+            "affordances": affordances or ["eat", "store_pantry", "place", "leave_on_desk"],
+            "location": eff_loc,
         }
     phys_delta = physiology_delta_for_arrival(act_kind, physiology_hint, display_name)
     return space_gm.record_external_event(
@@ -507,13 +524,22 @@ def handle_mail_item_json(
 
     # Strip any legacy forced-emotion buff script; retain only objective physical/affordance fields
     raw_props = data.get("physical_props") if isinstance(data.get("physical_props"), dict) else {}
+    try:
+        servings = max(1, min(30, int(data.get("servings", raw_props.get("servings_total", 1)) or 1)))
+    except (TypeError, ValueError):
+        servings = 1
+    storable = bool(data.get("storable", raw_props.get("storable", False)))
     props = {
         "temp": str(raw_props.get("temp") or "warm"),
-        "portion": str(raw_props.get("portion") or "standard"),
+        "portion": str(raw_props.get("portion") or ("multi" if servings > 1 else "standard")),
+        "servings_total": servings,
+        "servings_remaining": servings,
+        "storable": storable,
         "sensory": _sanitize_untrusted(str(raw_props.get("sensory") or desc), 60),
-        "freshness_half_life_sec": int(raw_props.get("freshness_half_life_sec") or 7200),
+        "freshness_half_life_sec": int(raw_props.get("freshness_half_life_sec") or (14 * 86400 if storable else 7200)),
     }
-    affordances = data.get("affordances") if isinstance(data.get("affordances"), list) else ["eat", "leave_on_desk", "save_for_later"]
+    affordances = data.get("affordances") if isinstance(data.get("affordances"), list) else ["eat", "store_pantry", "place", "leave_on_desk"]
+    location = str(data.get("location") or ("pantry" if storable else "desk"))
 
     created, eid = record_parsed_interaction(
         space_gm,
@@ -526,6 +552,7 @@ def handle_mail_item_json(
         affordances=[str(x) for x in affordances[:6]],
         physiology_hint="warm_food" if props.get("temp") == "hot" else "none",
         source_channel="mail_item_json",
+        location=location,
     )
     if not created:
         return True, f"该包裹已投递过（幂等跳过）：{eid}"
@@ -559,7 +586,7 @@ def handle_percent_command(
             space_gm.rebuild_projections()
         return True, space_gm.desk_file.read_text(encoding="utf-8")
 
-    if cmd in {"%喂", "%递", "%摸头", "%送信"}:
+    if cmd in {"%喂", "%递", "%摸头", "%送信", "%囤"}:
         ok_rate, msg_rate = limiter.check_and_consume(
             actor_id=identity.actor_id,
             source_umo=identity.source_umo,
@@ -583,10 +610,42 @@ def handle_percent_command(
             return True, f"星澜感受到了你的摸摸头（{eid}）" if created else "刚刚已经记录过啦~"
 
         if not arg:
-            return False, f"用法：{cmd} <物品或内容>"
+            return False, f"用法：{cmd} [份数] <物品或内容>"
+
+        if cmd == "%囤":
+            sub = arg.split(maxsplit=1)
+            servings = 4
+            item_name = arg
+            if len(sub) == 2 and sub[0].isdigit():
+                servings = max(1, min(30, int(sub[0])))
+                item_name = sub[1].strip()
+            is_liq = any(w in item_name for w in ("水", "茶", "奶", "咖啡", "饮", "可乐", "汁"))
+            created, eid = record_parsed_interaction(
+                space_gm,
+                identity=identity,
+                act_kind="feed",
+                display_name=item_name[:24],
+                item_key="pantry_stock",
+                raw_text=txt,
+                physical_props={
+                    "temp": "none",
+                    "portion": "multi",
+                    "servings_total": servings,
+                    "servings_remaining": servings,
+                    "storable": True,
+                    "freshness_half_life_sec": 14 * 86400,
+                    "sensory": f"摆在茶水角小冰箱的{item_name[:16]}（共{servings}份）",
+                },
+                affordances=["drink" if is_liq else "eat", "store_pantry"],
+                physiology_hint="hydration" if is_liq else "light_snack",
+                source_channel="cmd_percent_pantry",
+                location="pantry",
+            )
+            return True, f"已囤入茶水角小冰箱：「{_sanitize_untrusted(item_name, 24)}」×{servings}份（{eid}）。"
 
         act_kind = "mail" if cmd == "%送信" else "feed"
         item_key = "letter" if cmd == "%送信" else "quick_feed"
+        is_liq = any(w in arg for w in ("水", "茶", "奶", "咖啡", "汤", "汁", "可乐"))
         created, eid = record_parsed_interaction(
             space_gm,
             identity=identity,
@@ -594,9 +653,9 @@ def handle_percent_command(
             display_name=arg[:24],
             item_key=item_key,
             raw_text=txt,
-            physical_props={"temp": "warm", "portion": "standard", "freshness_half_life_sec": 3600},
-            affordances=(["read", "store"] if act_kind == "mail" else ["eat", "leave_on_desk", "save_for_later"]),
-            physiology_hint="warm_food" if act_kind == "feed" else "none",
+            physical_props={"temp": "warm", "portion": "standard", "servings_total": 1, "servings_remaining": 1, "freshness_half_life_sec": 3600},
+            affordances=(["place", "read", "store"] if act_kind == "mail" else ["drink" if is_liq else "eat", "store_pantry", "leave_on_desk"]),
+            physiology_hint="hydration" if (act_kind == "feed" and is_liq) else ("warm_food" if act_kind == "feed" else "none"),
             source_channel="cmd_percent",
         )
         return True, f"已把「{_sanitize_untrusted(arg, 24)}」放进星澜的小空间（{eid}）。"
