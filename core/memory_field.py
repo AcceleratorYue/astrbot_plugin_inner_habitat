@@ -18,6 +18,7 @@ from .models import (
     SupplyRule,
     make_id,
 )
+from .wardrobe import OutfitPreset, WardrobeEngine, WardrobeState
 
 SCHEMA_VERSION = 1
 
@@ -970,6 +971,84 @@ class MemoryFieldStore:
         nxt, cleared = HomeSpaceEngine.tidy(prev, now=now_ts)
         self.save_home_state(nxt)
         return nxt, cleared
+
+    # ------------------------------------------------------------------
+    # Wardrobe State (v0.11.0)
+    # ------------------------------------------------------------------
+
+    def get_wardrobe_state(self) -> WardrobeState:
+        raw = self.get_runtime_meta("wardrobe_state_json", "")
+        return WardrobeState.from_json(raw)
+
+    def save_wardrobe_state(self, wardrobe: WardrobeState) -> None:
+        self.set_runtime_meta("wardrobe_state_json", wardrobe.to_json())
+
+    def advance_wardrobe_state(self, *, now: float | None = None) -> WardrobeState:
+        now_ts = float(now if now is not None else time.time())
+        prev = self.get_wardrobe_state()
+        bio = self.get_biorhythm_state()
+        nxt = WardrobeEngine.advance(prev, now=now_ts, bio=bio)
+        if nxt is not prev or not self.get_runtime_meta("wardrobe_state_json", ""):
+            self.save_wardrobe_state(nxt)
+        return nxt
+
+    def change_wardrobe_outfit(
+        self,
+        outfit_query: str,
+        *,
+        pin_hours: float = 6.0,
+        now: float | None = None,
+    ) -> tuple[bool, str, OutfitPreset | None]:
+        now_ts = float(now if now is not None else time.time())
+        q = (outfit_query or "").strip().lower()
+        w = self.get_wardrobe_state()
+        matched: OutfitPreset | None = None
+        for o in w.outfits:
+            if not o.unlocked:
+                continue
+            if q == o.outfit_id.lower() or q == o.name.lower() or q in o.name.lower():
+                matched = o
+                break
+        if matched is None:
+            avail = "、".join(o.name for o in w.outfits if o.unlocked)
+            return False, f"衣柜里没有找到「{outfit_query}」，目前可穿：{avail}", None
+        w.current_outfit_id = matched.outfit_id
+        w.last_changed_at = now_ts
+        w.manual_pin_until = now_ts + max(0.0, pin_hours) * 3600.0
+        self.save_wardrobe_state(w)
+        return True, f"已换上「{matched.name}」：{matched.description_zh or matched.outfit_prompt[:48]}", matched
+
+    def add_wardrobe_outfit(self, outfit: OutfitPreset) -> WardrobeState:
+        w = self.get_wardrobe_state()
+        replaced = False
+        for i, existing in enumerate(w.outfits):
+            if existing.outfit_id == outfit.outfit_id or existing.name == outfit.name:
+                w.outfits[i] = outfit
+                replaced = True
+                break
+        if not replaced:
+            w.outfits.append(outfit)
+        self.save_wardrobe_state(w)
+        return w
+
+    def remove_wardrobe_outfit(self, outfit_id: str) -> bool:
+        if outfit_id == "default_star_sea":
+            return False
+        w = self.get_wardrobe_state()
+        before = len(w.outfits)
+        w.outfits = [o for o in w.outfits if o.outfit_id != outfit_id]
+        if len(w.outfits) == before:
+            return False
+        if w.current_outfit_id == outfit_id:
+            w.current_outfit_id = w.outfits[0].outfit_id if w.outfits else "default_star_sea"
+        self.save_wardrobe_state(w)
+        return True
+
+    def record_wardrobe_photo(self, photo_meta: dict[str, Any]) -> WardrobeState:
+        w = self.get_wardrobe_state()
+        w.recent_photos = [photo_meta, *w.recent_photos][:12]
+        self.save_wardrobe_state(w)
+        return w
 
     # ------------------------------------------------------------------
     # Supply Schedules CRUD (v0.10.0)

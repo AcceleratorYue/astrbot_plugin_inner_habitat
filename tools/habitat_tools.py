@@ -11,11 +11,21 @@ try:
     from ..core.memory_field import MemoryFieldStore
     from ..core.models import make_id
     from ..core.space_gm import SpaceGM, _sanitize_untrusted
+    from ..core.wardrobe import (
+        WARDROBE_BASE_PERSONA_NAME,
+        OutfitPreset,
+        WardrobeEngine,
+    )
 except ImportError:  # pragma: no cover - direct package-root import fallback
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.memory_field import MemoryFieldStore  # type: ignore[no-redef]
     from core.models import make_id  # type: ignore[no-redef]
     from core.space_gm import SpaceGM, _sanitize_untrusted  # type: ignore[no-redef]
+    from core.wardrobe import (  # type: ignore[no-redef]
+        WARDROBE_BASE_PERSONA_NAME,
+        OutfitPreset,
+        WardrobeEngine,
+    )
 
 
 class SpaceToolsService:
@@ -240,3 +250,156 @@ class SpaceToolsService:
         if not lines:
             return f"暂未找到关于「{q}」的档案或当前作用域允许的记忆线索。"
         return "\n".join(lines)
+
+    def wardrobe_action(
+        self,
+        *,
+        action: str,
+        outfit_name: str = "",
+        outfit_prompt: str = "",
+        preset: str = "",
+    ) -> str:
+        act = (action or "").strip().lower()
+        now_ts = time.time()
+        w = self.store.advance_wardrobe_state(now=now_ts)
+        cur = w.current_outfit()
+
+        if act == "list_outfits":
+            lines = [f"当前穿搭：**{cur.name}** (`{cur.outfit_id}`)"]
+            for o in w.outfits:
+                if not o.unlocked:
+                    continue
+                mark = "✓ 当前" if o.outfit_id == cur.outfit_id else "·"
+                lines.append(f"{mark} {o.name}（{o.description_zh or o.outfit_prompt[:40]}）")
+            return "\n".join(lines)
+
+        if act == "change_outfit":
+            if not outfit_name.strip():
+                return "请指定要换上的穿搭名称（如：软绵海盐睡衣、星海常服、午后软针织开衫）。"
+            ok, msg, _ = self.store.change_wardrobe_outfit(outfit_name, now=now_ts)
+            return msg
+
+        if act == "create_outfit":
+            name = _sanitize_untrusted(outfit_name, 20)
+            prompt_en = _sanitize_untrusted(outfit_prompt, 240)
+            if not name or not prompt_en:
+                return "新增穿搭失败：需要填写中文名称 outfit_name 与服饰描述 outfit_prompt。"
+            preset_obj = OutfitPreset(
+                outfit_id=make_id("outfit"),
+                name=name,
+                description_zh=name,
+                outfit_prompt=prompt_en,
+                image_gen_preset=(preset or "自拍").strip() or "自拍",
+                unlocked=True,
+                provenance="星澜自定穿搭",
+                created_at=now_ts,
+            )
+            self.store.add_wardrobe_outfit(preset_obj)
+            self.store.change_wardrobe_outfit(preset_obj.outfit_id, now=now_ts)
+            return f"已在衣柜新增并换上「{name}」。"
+
+        return f"不支持的衣柜操作 `{action}`；可选：list_outfits / change_outfit / create_outfit / take_home_photo。"
+
+    async def take_home_photo(
+        self,
+        *,
+        context: Any,
+        event: Any | None = None,
+        extra_prompt: str = "",
+        preset: str = "",
+        outfit_name: str = "",
+        unified_msg_origin: str | None = None,
+        sender_id: str | None = None,
+        group_id: str | None = None,
+        is_admin: bool = False,
+        caller_type: str = "user",
+    ) -> tuple[bool, str, list[str]]:
+        """Render a scene-consistent home photo via astrbot_plugin_image_generation.public_api."""
+        if context is None or not callable(getattr(context, "get_registered_star", None)):
+            return False, "当前宿主不支持生图插件联动。", []
+        meta = context.get_registered_star("astrbot_plugin_image_generation")
+        if meta is None or not getattr(meta, "activated", False):
+            return False, "生图插件 astrbot_plugin_image_generation 未启用。", []
+        img_plugin = getattr(meta, "star_cls", None)
+        api = getattr(img_plugin, "public_api", None)
+        if api is None:
+            return False, "生图插件尚未暴露 public_api。", []
+
+        now_ts = time.time()
+        wardrobe = self.store.advance_wardrobe_state(now=now_ts)
+        override_outfit: OutfitPreset | None = None
+        if outfit_name.strip():
+            q = outfit_name.strip().lower()
+            for o in wardrobe.outfits:
+                if o.unlocked and (q == o.outfit_id.lower() or q in o.name.lower()):
+                    override_outfit = o
+                    break
+        outfit = override_outfit or wardrobe.current_outfit()
+        home = self.store.advance_home_state(now=now_ts)
+        desk_items = [it for it in self.store.get_active_items() if it.location != "pantry"]
+
+        # Ensure dress-free base persona exists when synced; else safely fallback to '星澜'
+        WardrobeEngine.sync_to_image_generation(context, wardrobe)
+        cfg_mgr = getattr(img_plugin, "config_manager", None)
+        personas_map = getattr(cfg_mgr, "personas", {}) if cfg_mgr is not None else {}
+        persona_name = (
+            WARDROBE_BASE_PERSONA_NAME
+            if WARDROBE_BASE_PERSONA_NAME in personas_map
+            else ("星澜" if "星澜" in personas_map else "")
+        )
+        chosen_preset = (preset or outfit.image_gen_preset or "自拍").strip()
+        if chosen_preset and getattr(cfg_mgr, "presets", None) and chosen_preset not in cfg_mgr.presets:
+            chosen_preset = "自拍" if "自拍" in cfg_mgr.presets else ""
+
+        scene_prompt = WardrobeEngine.build_scene_prompt(
+            wardrobe=wardrobe,
+            home=home,
+            extra_prompt=_sanitize_untrusted(extra_prompt, 200),
+            desk_items=desk_items,
+            override_outfit=outfit,
+        )
+        try:
+            gen_res = await api.generate_image_files(
+                prompt=scene_prompt,
+                unified_msg_origin=unified_msg_origin,
+                source="inner_habitat_wardrobe",
+                image_count=1,
+                presets=chosen_preset or None,
+                personas=persona_name or None,
+                reference_image_sources=list(outfit.reference_images) if outfit.reference_images else None,
+                is_admin=is_admin,
+                sender_id=sender_id,
+                group_id=group_id,
+                caller_type=caller_type,
+                timeout_seconds=120.0,
+            )
+        except Exception as exc:
+            return False, f"居家留影生成异常：{exc}", []
+
+        if not getattr(gen_res, "ok", False) or not getattr(gen_res, "paths", None):
+            err = getattr(gen_res, "error", "") or getattr(gen_res, "message", "生图失败")
+            return False, f"居家留影未生成成功：{err}", []
+
+        paths = [str(p) for p in gen_res.paths if str(p).strip()]
+        if paths:
+            self.store.record_wardrobe_photo(
+                {
+                    "path": paths[0],
+                    "outfit_name": outfit.name,
+                    "corner": home.current_corner,
+                    "weather": home.weather,
+                    "lighting": home.lighting,
+                    "prompt_summary": _sanitize_untrusted(extra_prompt or home.activity, 80),
+                    "ts": int(now_ts),
+                }
+            )
+            if event is not None and callable(getattr(event, "get_extra", None)):
+                pending = list(event.get_extra("_habitat_pending_images", []) or [])
+                pending.extend(paths)
+                event.set_extra("_habitat_pending_images", pending)
+
+        return (
+            True,
+            f"已拍好生活照（穿搭：{outfit.name}｜角落：{HOME_CORNERS.get(home.current_corner, {}).get('name', home.current_corner)}｜天气：{home.weather}），图片将在本轮回复一并发送给对方。",
+            paths,
+        )

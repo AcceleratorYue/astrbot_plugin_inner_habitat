@@ -31,6 +31,7 @@ DEFAULTS: dict[str, Any] = {
     "biorhythm_enabled": True,
     "sleep_behavior_mode": "adaptive",  # adaptive | soft_only | deep_rest_gate
     "home_space_enabled": True,
+    "wardrobe_image_sync": True,
     "visual_interaction_enabled": True,
     "visual_group_policy": "directed_only",  # directed_only | off
     "supply_scheduler_enabled": True,

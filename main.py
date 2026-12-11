@@ -7,6 +7,7 @@ from typing import Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, filter
+from astrbot.api.message_components import Image as MsgImage
 from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
@@ -45,11 +46,12 @@ from .core.projector import Projector
 from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
 from .core.supply_scheduler import SupplyScheduler, preset_supply_rules
+from .core.wardrobe import WARDROBE_BASE_PERSONA_NAME, WardrobeEngine
 from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.10.1"
+VERSION = "0.11.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -804,12 +806,69 @@ class InnerHabitatPlugin(Star):
         tool_args: dict | None,
     ) -> None:
         """
-        Technical flood/duplicate guard + exact per-group quiet_hours enforcement
-        ONLY for autonomous wakeup send_message_to_user.
+        1) Technical flood/duplicate guard + exact per-group quiet_hours enforcement
+           for autonomous wakeup send_message_to_user.
+        2) Wardrobe + Home scene enrichment for native image_generation `generate_image` calls.
         """
+        tool_name = getattr(tool, "name", "")
+
+        # Native generate_image wardrobe/scene coupling
+        if tool_name == "generate_image" and isinstance(tool_args, dict) and cfg_bool(self._config, "wardrobe_image_sync", True):
+            try:
+                self._ensure_ready()
+                assert self._store is not None
+                persona_arg = str(tool_args.get("persona") or "")
+                preset_arg = str(tool_args.get("preset") or "")
+                prompt_arg = str(tool_args.get("prompt") or "")
+                looks_like_self = (
+                    "星澜" in persona_arg
+                    or any(k in preset_arg for k in ("自拍", "立绘", "设定图", "户外随手拍", "穿搭·"))
+                    or (not persona_arg.strip() and "星澜" in prompt_arg)
+                )
+                if looks_like_self:
+                    now_ts = time.time()
+                    wardrobe = self._store.advance_wardrobe_state(now=now_ts)
+                    outfit = wardrobe.current_outfit()
+                    home = self._store.advance_home_state(now=now_ts)
+                    desk_items = [it for it in self._store.get_active_items() if it.location != "pantry"]
+
+                    # Swap hardcoded mini-dress persona -> dress-free base persona when wearing another outfit
+                    if "星澜" in persona_arg and outfit.outfit_id != "default_star_sea":
+                        WardrobeEngine.sync_to_image_generation(self.context, wardrobe)
+                        meta_ig = self.context.get_registered_star("astrbot_plugin_image_generation")
+                        ig_cls = getattr(meta_ig, "star_cls", None) if meta_ig else None
+                        ig_personas = getattr(getattr(ig_cls, "config_manager", None), "personas", {}) or {}
+                        if WARDROBE_BASE_PERSONA_NAME in ig_personas:
+                            tokens = [t for t in persona_arg.split() if t]
+                            tool_args["persona"] = " ".join(
+                                WARDROBE_BASE_PERSONA_NAME if t == "星澜" else t for t in tokens
+                            )
+
+                    if "Wearing:" not in prompt_arg and "穿着" not in prompt_arg:
+                        scene_addon = WardrobeEngine.build_scene_prompt(
+                            wardrobe=wardrobe,
+                            home=home,
+                            desk_items=desk_items,
+                        )
+                        if scene_addon:
+                            tool_args["prompt"] = f"{prompt_arg.strip()} {scene_addon}".strip()
+                    if outfit.reference_images:
+                        existing_refs = list(tool_args.get("reference_images") or [])
+                        for r in outfit.reference_images:
+                            if r not in existing_refs:
+                                existing_refs.append(r)
+                        tool_args["reference_images"] = existing_refs
+                    if cfg_bool(self._config, "debug_log", True):
+                        logger.info(
+                            f"{LOG} 已为 generate_image 自动注入衣柜穿搭与居家场景 | outfit={outfit.name} corner={home.current_corner}"
+                        )
+            except Exception:
+                logger.debug(f"{LOG} generate_image 衣柜增强跳过", exc_info=True)
+            return
+
         if getattr(event, "source_id", "") != AUTONOMOUS_SOURCE_ID:
             return
-        if getattr(tool, "name", "") != "send_message_to_user":
+        if tool_name != "send_message_to_user":
             return
         if not isinstance(tool_args, dict) or self._autonomous is None:
             return
@@ -927,6 +986,11 @@ class InnerHabitatPlugin(Star):
                 if cfg_bool(self._config, "home_space_enabled", True)
                 else None
             )
+            wardrobe_state = (
+                self._store.advance_wardrobe_state(now=now_ts)
+                if cfg_bool(self._config, "home_space_enabled", True)
+                else None
+            )
 
             surfaced_ids = self._projector.inject_into_request(
                 req,
@@ -936,6 +1000,7 @@ class InnerHabitatPlugin(Star):
                 current_umo=umo,
                 biorhythm=bio,
                 home=home_state,
+                wardrobe=wardrobe_state,
                 now=now_ts,
             )
             if surfaced_ids:
@@ -970,6 +1035,32 @@ class InnerHabitatPlugin(Star):
                 event.set_extra("_habitat_resp_cot", rc.strip())
         except Exception:
             pass
+
+    @filter.on_decorating_result(priority=50)
+    async def attach_habitat_pending_images(self, event: AstrMessageEvent) -> None:
+        """Attach locally generated photos (wardrobe selfies / future craft renders & game boards) to outgoing result."""
+        if not cfg_bool(self._config, "enable", True):
+            return
+        pending = event.get_extra("_habitat_pending_images")
+        if not isinstance(pending, list) or not pending:
+            return
+        event.set_extra("_habitat_pending_images", [])
+        imgs = []
+        for raw_p in pending:
+            p_str = str(raw_p or "").strip()
+            if p_str and Path(p_str).is_file():
+                imgs.append(MsgImage.fromFileSystem(p_str))
+        if not imgs:
+            return
+        res = event.get_result()
+        if res is None:
+            event.set_result(event.chain_result(imgs))
+            return
+        chain = getattr(res, "chain", None)
+        if isinstance(chain, list):
+            chain.extend(imgs)
+        else:
+            event.set_result(event.chain_result(imgs))
 
     @_optional_filter_hook("on_agent_done", priority=-100)
     async def on_agent_done(
@@ -1104,6 +1195,52 @@ class InnerHabitatPlugin(Star):
             action=action,
             corner=corner,
             activity=activity,
+        )
+
+    @filter.llm_tool(name="wardrobe_action")
+    async def tool_wardrobe_action(
+        self,
+        event: AstrMessageEvent,
+        action: str,
+        outfit_name: str = "",
+        outfit_prompt: str = "",
+        preset: str = "",
+        extra_prompt: str = "",
+    ) -> str:
+        """查看衣柜穿搭、换装、新增自定义穿搭，或联动生图插件拍一张符合此刻穿搭、所在小屋角落与窗外天色的生活留影。
+
+        Args:
+            action(string): 要执行的动作，必须是 list_outfits、change_outfit、create_outfit、take_home_photo 之一
+            outfit_name(string): 当 action 为 change_outfit/create_outfit 时填入穿搭名称；take_home_photo 时可留空使用当前穿搭
+            outfit_prompt(string): 仅当 action 为 create_outfit 时必填：英文服饰外貌描述（只写衣服与饰品，不改发色瞳色尾巴）
+            preset(string): 可选，take_home_photo 使用的生图预设名（默认用当前穿搭关联预设，如 自拍 / 立绘 / 户外随手拍）
+            extra_prompt(string): 可选，take_home_photo 时的动作、神情或镜头补充描述
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        act = (action or "").strip().lower()
+        if act == "take_home_photo":
+            ident = extract_platform_identity(
+                event, admin_qq=str(cfg_get(self._config, "admin_qq", "") or "").strip()
+            )
+            _, msg, _ = await self._tools_svc.take_home_photo(
+                context=self.context,
+                event=event,
+                extra_prompt=extra_prompt,
+                preset=preset,
+                outfit_name=outfit_name,
+                unified_msg_origin=ident.source_umo or None,
+                sender_id=ident.actor_id if ident.source_umo else None,
+                group_id=ident.group_id or None,
+                is_admin=ident.is_admin,
+                caller_type="user" if ident.source_umo else "system",
+            )
+            return msg
+        return self._tools_svc.wardrobe_action(
+            action=act,
+            outfit_name=outfit_name,
+            outfit_prompt=outfit_prompt,
+            preset=preset,
         )
 
     @filter.llm_tool(name="space_write_trace")
@@ -1398,6 +1535,43 @@ class InnerHabitatPlugin(Star):
         assert self._space_gm is not None
         self._space_gm.rebuild_projections()
         yield event.plain_result(self._space_gm.home_file.read_text(encoding="utf-8"))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("wardrobe")
+    async def cmd_wardrobe(self, event: AstrMessageEvent, sub: str = "list", arg: str = ""):
+        """[Admin] 管理衣柜与生图联动：/habitat wardrobe list | sync | change <名> | photo"""
+        self._ensure_ready()
+        assert self._store is not None and self._tools_svc is not None
+        op = (sub or "list").strip().lower()
+        if op == "sync":
+            w = self._store.get_wardrobe_state()
+            _, msg = WardrobeEngine.sync_to_image_generation(self.context, w)
+            yield event.plain_result(msg)
+            return
+        if op == "change":
+            msg = self._tools_svc.wardrobe_action(action="change_outfit", outfit_name=arg)
+            yield event.plain_result(msg)
+            return
+        if op == "photo":
+            ident = extract_platform_identity(
+                event, admin_qq=str(cfg_get(self._config, "admin_qq", "") or "").strip()
+            )
+            ok, msg, paths = await self._tools_svc.take_home_photo(
+                context=self.context,
+                event=event,
+                extra_prompt=arg,
+                unified_msg_origin=ident.source_umo or None,
+                sender_id=ident.actor_id if ident.source_umo else None,
+                group_id=ident.group_id or None,
+                is_admin=ident.is_admin,
+                caller_type="user" if ident.source_umo else "system",
+            )
+            if ok and paths:
+                yield event.chain_result([MsgImage.fromFileSystem(p) for p in paths if Path(p).is_file()])
+            else:
+                yield event.plain_result(msg)
+            return
+        yield event.plain_result(self._tools_svc.wardrobe_action(action="list_outfits"))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("supply")

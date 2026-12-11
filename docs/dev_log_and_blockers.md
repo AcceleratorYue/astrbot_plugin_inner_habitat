@@ -270,4 +270,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **进阶调研落盘**：完成 [home_advanced_upgrade_design.md](home_advanced_upgrade_design.md)（含衣柜×生图联动、原料合成与效果图渲染分享、Pillow 实时游戏角 4 包规划）。
 - **UI 统一整合**：将原分脑的「星澜的小屋」与「桌面与生活空间」整合为 5 栏结构中的 **「生活空间与小屋」**（下设 `小屋与桌面`、`定时补给排班`、`日记与梦境`、`带源刻痕` 四子版块），桌面物件同步展示剩余份数、温度与 `存茶水角`/`摆窗台`/`摆书架`/`喝一口`/`吃一份` 操作。
-- **智能快投修复**：`_infer_feed_specs` 修复原 `send_test_feed` 默认硬编码 `hot` 与 `servings=1` 的问题，自动识别量词（`一箱/一提/一壶`）与液体/常温物品，全库 48 项单测与集成测试全部通过。
+- **智能快投修复**：`_infer_feed_specs` 修复原 `send_test_feed` 默认硬编码 `hot` 与 `servings=1` 的问题，自动识别量词（`一箱/一提/一壶`）与液体/常温物品，全库 47 项单测与集成测试全部通过。
+
+---
+
+## 十四、v0.11.0 包 2：衣柜系统与 `astrbot_plugin_image_generation` 生图联动（2026-12-11 18:05）
+
+- **核心交付**：新增 `core/wardrobe.py`（4 套预设穿搭、节律自动换装 + 手动换装 6h 锁定、无固定服装的 `星澜_换装底模` 与 `穿搭·*` 预设同步）、`wardrobe_action` 工具、`on_using_llm_tool` 增强原生 `generate_image`、`on_decorating_result` 本地生图同气泡附带发送、`/habitat wardrobe` 指令及 WebUI「衣柜与影像」子版块。
+- **验证**：纯单测（43 项）+ 集成测试（6 项）全部通过；实机调用 `wardrobe_sync` 成功向 `astrbot_plugin_image_generation/settings.json` 安全写入 `星澜_换装底模` 与 4 套穿搭预设（原 `星澜` 人设完好保留）；Playwright 实机渲染「衣柜与影像」面板零报错。

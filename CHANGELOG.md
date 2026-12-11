@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0 (2026-12-11)
+上线 **包 2：衣柜系统（`Wardrobe`）× `astrbot_plugin_image_generation` 生图插件深度联动**。
+
+### 变更记录
+- **衣柜与节律换装引擎（`core/wardrobe.py`, `core/memory_field.py`）**：
+  - 内置 4 套贴合人设的穿搭预设（`星海常服`、`软绵海盐睡衣`、`午后软针织开衫`、`海风贝壳轻裙`），支持在 WebUI 或对话工具新增、切换与删除自定义穿搭（含英文描述与可选参考图）；
+  - 默认随 Borbély 生物钟自动切换（夜间换睡衣、午休/暗面换针织开衫、清晨回常服），主动换装则锁定 6 小时避免被立刻覆写，并通过 `Projector` 以零数字短句融入感知。
+- **与 `astrbot_plugin_image_generation` 双通道协同（`tools/habitat_tools.py`, `main.py`）**：
+  - **底模解耦同步**：向生图插件安全同步不写死服装的 `星澜_换装底模`（保留原 `星澜` 设定图参考与外貌特征，不动原预设）与 `穿搭·<名>` 预设；
+  - **新增 `wardrobe_action` 工具 + `/habitat wardrobe` 指令**：支持 `list_outfits` / `change_outfit` / `create_outfit` / `take_home_photo`（经 `image_generation.public_api` 遵守完整安全审核与额度，成图通过 `on_decorating_result` 自动附进同气泡发送）；
+  - **增强原生 `generate_image` 调用**：`on_using_llm_tool(priority=50)` 拦截指向星澜的自拍/立绘调用，自动替换为换装底模并补入此刻穿搭、所在小屋角落、窗外天气光影与手边摆件。
+- **WebUI 新增「衣柜与影像」子版块**：支持可视化换装、开关随节律换装、一键同步底模预设、添加新穿搭、触发拍一张居家留影与查看缩略图相册。
+- 全库纯单测扩充至 43 项 + 集成测试 6 项，总计 **49 / 49 通过**。
+
 ## 0.10.1 (2026-12-11)
 包 1 UI 整合优化与快速投喂修复（并落盘进阶四包设计方案 `docs/home_advanced_upgrade_design.md`）。
 

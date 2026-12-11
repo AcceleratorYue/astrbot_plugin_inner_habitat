@@ -22,7 +22,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.10.1"
+        self._version = "0.11.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -112,7 +112,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.10.1")
+            self.assertEqual(ov["version"], "0.11.0")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
@@ -121,6 +121,10 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             hm = self.api.build_home_payload()
             self.assertEqual(len(hm["corners"]), 5)
             self.assertEqual(len(hm["desk_items"]), 1)
+            self.assertIn("wardrobe", hm)
+            ok_wc, _, _ = await self.api.execute_action({"action": "wardrobe_change", "outfit_id": "cozy_sea_salt_pajamas"})
+            self.assertTrue(ok_wc)
+            self.assertEqual(self.api.build_home_payload()["wardrobe"]["current_outfit_id"], "cozy_sea_salt_pajamas")
 
             # Test smart inference for multi-portion dry/bottled goods ("一提矿泉水")
             ok_w, msg_w, data_w = await self.api.execute_action(

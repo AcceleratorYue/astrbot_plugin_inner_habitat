@@ -8,6 +8,7 @@ from .home_space import HomeSpaceEngine
 from .memory_field import MemoryFieldStore
 from .models import CommittedSnapshot, HomeState, ItemState
 from .space_gm import _age_label, _sanitize_untrusted
+from .wardrobe import WardrobeState
 
 INNER_HABITAT_MARKER = "<!--INNER_HABITAT_BLOCK-->"
 
@@ -119,6 +120,7 @@ class Projector:
         current_umo: str = "",
         biorhythm: BiorhythmState | None = None,
         home: HomeState | None = None,
+        wardrobe: WardrobeState | None = None,
         now: float | None = None,
     ) -> tuple[str, list[str]]:
         now = float(now if now is not None else time.time())
@@ -207,11 +209,13 @@ class Projector:
 
         home_lines: list[str] = []
         if home is not None:
+            outfit_name = wardrobe.current_outfit().name if wardrobe is not None else ""
             home_lines = HomeSpaceEngine.render_projector_lines(
                 home,
                 placed_items=placed_items,
                 pantry_items=pantry_items,
                 phys=phys,
+                outfit_name=outfit_name,
                 now=now,
             )
 
@@ -269,6 +273,7 @@ class Projector:
         current_umo: str = "",
         biorhythm: BiorhythmState | None = None,
         home: HomeState | None = None,
+        wardrobe: WardrobeState | None = None,
         now: float | None = None,
     ) -> list[str]:
         """Inject temp TextPart into req.extra_user_content_parts without touching system_prompt or contexts."""
@@ -280,6 +285,7 @@ class Projector:
             current_umo=current_umo,
             biorhythm=biorhythm,
             home=home,
+            wardrobe=wardrobe,
             now=now,
         )
         if not text:

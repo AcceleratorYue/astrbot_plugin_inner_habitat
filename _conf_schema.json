@@ -139,6 +139,11 @@
     "type": "bool",
     "default": true
   },
+  "wardrobe_image_sync": {
+    "description": "启用衣柜系统并与生图插件联动（同步换装底模/注入当前穿搭与房间场景）",
+    "type": "bool",
+    "default": true
+  },
   "visual_interaction_enabled": {
     "description": "启用图片、表情包与 QQ 商城表情的多模态空间互动识别",
     "type": "bool",

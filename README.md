@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.10.1-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.11.0-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-42%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-43%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 </div>
@@ -72,7 +72,7 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 - **开箱安全默认**：首次启动默认将账本建在 `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`，空间目录建在 `.../space/`，管理员鉴权默认跟随宿主 `event.is_admin()`；若需启用 M3 跨端自主唤醒或映射外部工作区，请在插件配置页填写自己的 `space_root`、`admin_umo` 与 `bot_names`。
 
 ### 2. 常用指令与交互
-- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat home`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
+- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
 - **日常互动指令**：`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%囤 [份数] <物品>`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
 - **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」（5 大主栏：总览与内景、生活空间与小屋、双轨评估与 CoT、人物物证档案、时间线流水）。
@@ -100,6 +100,7 @@ astrbot_plugin_inner_habitat/
 │   ├── home_space.py            # 五角落家感居家拓扑、动态天气光影、摆件溯源与整洁度引擎（v0.10.0）
 │   ├── multimodal_interaction.py # 图片/表情包/QQ商城表情多模态空间互动（Tier 0 + VLM）（v0.10.0）
 │   ├── supply_scheduler.py      # 多份茶水角补货、每日/周期/低生理兜底定时补给引擎（v0.10.0）
+│   ├── wardrobe.py              # 衣柜穿搭预设、生物钟换装与 astrbot_plugin_image_generation 联动（v0.11.0）
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析与冷却限流
 │   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、background_task 唤醒与防洪保护
 ├── tools/
@@ -137,7 +138,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 41 项）
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 43 项）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

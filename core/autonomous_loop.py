@@ -207,11 +207,13 @@ def build_autonomous_prompt(
         lines.append(f"- 客观身体体感：{'；'.join(cues)}")
 
     home = store.get_home_state()
+    wardrobe = store.get_wardrobe_state()
+    cur_outfit = wardrobe.current_outfit()
     placed_items = store.get_placed_items()
     pantry_items = [it for it in items if it.location == "pantry"]
     desk_items = [it for it in items if it.location != "pantry"]
     lines.append(
-        f"- 当前小屋状态：位置={home.current_corner}（{home.activity}）｜天气光影={home.weather}·{home.lighting}｜整洁度={home.tidiness}"
+        f"- 当前小屋状态：位置={home.current_corner}（{home.activity}）｜穿着={cur_outfit.name}｜天气光影={home.weather}·{home.lighting}｜整洁度={home.tidiness}"
     )
     if pantry_items:
         p_lines = [
@@ -394,6 +396,7 @@ class AutonomousController:
                     fired = self.supply_scheduler.tick(now=now)
                     for fm in fired:
                         logger.info(f"[InnerHabitat] 定时空间补给已送达 | {fm}")
+                self.store.advance_wardrobe_state(now=now)
                 self.space_gm.rebuild_projections(now=now)
                 if not cfg_bool(self.config, "autonomous_enabled", False):
                     continue

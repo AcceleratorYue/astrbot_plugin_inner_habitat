@@ -354,6 +354,10 @@
               <button class="btn small ${sw.supply_scheduler_enabled !== false ? "primary" : ""}" data-toggle="supply_scheduler_enabled" data-next="${!(sw.supply_scheduler_enabled !== false)}">${sw.supply_scheduler_enabled !== false ? "已开启" : "已关闭"}</button>
             </div>
             <div class="switch-row">
+              <div><strong>衣柜穿搭 × 生图联动</strong><div class="stat-sub">生图插件自动加载星澜换装底模、当前服饰与所在角落场景</div></div>
+              <button class="btn small ${sw.wardrobe_image_sync !== false ? "primary" : ""}" data-toggle="wardrobe_image_sync" data-next="${!(sw.wardrobe_image_sync !== false)}">${sw.wardrobe_image_sync !== false ? "已开启" : "已关闭"}</button>
+            </div>
+            <div class="switch-row">
               <div><strong>夜间睡眠响应模式</strong><div class="stat-sub">adaptive=先迷糊短回再静默 | deep_rest_gate=二次闲聊直接挂起</div></div>
               <select id="sleep-mode-select">
                 <option value="adaptive" ${sw.sleep_behavior_mode === "adaptive" ? "selected" : ""}>adaptive (自然适应)</option>
@@ -438,6 +442,10 @@
     const sub = state.spaceSubTab || "room";
 
     const h = hm.home || {};
+    const wd = hm.wardrobe || {};
+    const curOutfit = wd.current_outfit || {};
+    const outfits = wd.outfits || [];
+    const photos = wd.recent_photos || [];
     const phys = hm.physiology || {};
     const corners = hm.corners || [];
     const pantry = hm.pantry_items || [];
@@ -539,7 +547,7 @@
         <div class="home-atmosphere-banner">
           <div>
             <h2 style="margin:0 0 4px 0;">星澜此刻在家 · ${esc(h.weather || "微风晴朗")} · ${esc(h.lighting || "柔和日光")}</h2>
-            <div class="stat-sub">当前正在：<strong>${esc(h.activity || "发呆")}</strong> ｜ 整洁度：<strong>${esc(h.tidiness || "整洁清爽")}</strong>${clutter.length ? `（待收：${esc(clutter.join("、"))}）` : ""}</div>
+            <div class="stat-sub">当前正在：<strong>${esc(h.activity || "发呆")}</strong> ｜ 穿搭：<strong>${esc(curOutfit.name || "星海常服")}</strong> ｜ 整洁度：<strong>${esc(h.tidiness || "整洁清爽")}</strong>${clutter.length ? `（待收：${esc(clutter.join("、"))}）` : ""}</div>
             <div class="stat-sub" style="margin-top:4px;">饱腹=${Math.round((phys.stomach_load || 0) * 100)}% ｜ 水分=${Math.round((phys.hydration || 0) * 100)}%</div>
           </div>
           <div class="form-inline">
@@ -631,6 +639,89 @@
           </div>
         </div>
       `;
+    } else if (sub === "wardrobe") {
+      const outfitCards = outfits
+        .map((o) => {
+          const isCur = o.outfit_id === wd.current_outfit_id;
+          return `
+            <div class="corner-card ${isCur ? "current" : ""}">
+              <div class="corner-head">
+                <strong>${esc(o.name)}</strong>
+                ${
+                  isCur
+                    ? '<span class="tag cot">正在穿着</span>'
+                    : `<button class="btn small primary" data-wd-wear="${esc(o.outfit_id)}" type="button">换上这件</button>`
+                }
+              </div>
+              <div class="stat-sub">${esc(o.description_zh || "")}</div>
+              <div class="provenance-chip" style="font-size:11px;">Preset: ${esc(o.image_gen_preset || "自拍")} · ${esc(o.provenance || "")}</div>
+              ${
+                o.outfit_id !== "default_star_sea"
+                  ? `<div><button class="btn small" data-wd-del="${esc(o.outfit_id)}" type="button">移出衣柜</button></div>`
+                  : ""
+              }
+            </div>
+          `;
+        })
+        .join("");
+
+      const photoCards = photos
+        .map(
+          (ph) => `
+          <div class="corner-card">
+            ${
+              ph.thumb_data_url
+                ? `<img src="${ph.thumb_data_url}" alt="${esc(ph.outfit_name)}" style="width:100%;border-radius:8px;max-height:240px;object-fit:cover;" />`
+                : `<div class="provenance-chip">本地文件: ${esc(ph.path || "")}</div>`
+            }
+            <div><strong>${esc(ph.outfit_name || "")}</strong> · <span class="tag">${esc(ph.corner || "")}</span></div>
+            <div class="stat-sub">${esc(ph.weather || "")} · ${esc(ph.prompt_summary || "")}</div>
+          </div>
+        `
+        )
+        .join("");
+
+      bodyHtml = `
+        <div class="home-atmosphere-banner">
+          <div>
+            <h2 style="margin:0 0 4px 0;">衣柜与生图插件联动 · 当前穿搭：${esc(curOutfit.name || "星海常服")}</h2>
+            <div class="stat-sub">生图插件状态：<strong>${hm.image_plugin_ready ? "astrbot_plugin_image_generation 已就绪" : "未检测到生图插件"}</strong> ｜ 随生物钟自动换睡衣/常服：<strong>${wd.auto_switch_by_rhythm !== false ? "开启" : "关闭"}</strong></div>
+          </div>
+          <div class="form-inline">
+            <button class="btn small" id="btn-wd-auto" type="button">切换随节律换装</button>
+            <button class="btn small" id="btn-wd-sync" type="button">同步底模与穿搭到生图插件</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span>衣柜穿搭陈列 (${outfits.length} 套)</span><span class="tag">换装后原生 generate_image 也将自动同步服装与屋景</span></h2>
+          <div class="home-corners-grid">${outfitCards}</div>
+          <div class="form-inline" style="margin-top:12px;">
+            <input type="text" id="wd-new-name" placeholder="新穿搭中文名（如：海蓝围裙）" />
+            <input type="text" id="wd-new-prompt" placeholder="英文服饰描述 (如: cute pastel blue baking apron over white blouse)" style="min-width:280px;" />
+            <select id="wd-new-preset">
+              <option value="自拍">自拍</option>
+              <option value="立绘">立绘</option>
+              <option value="户外随手拍">户外随手拍</option>
+            </select>
+            <input type="text" id="wd-new-ref" placeholder="可选参考图URL/路径" />
+            <button class="btn small primary" id="btn-wd-add" type="button">存入衣柜</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>居家留影相册 (${photos.length} 张)</span>
+            <div class="form-inline">
+              <input type="text" id="wd-photo-extra" placeholder="可选补充神情或动作（如：端着热茶微笑看镜头）" style="min-width:250px;" />
+              <button class="btn small primary" id="btn-wd-photo" type="button">拍一张此刻居家留影</button>
+            </div>
+          </h2>
+          <div class="home-corners-grid">
+            ${photoCards || '<div class="stat-sub">暂无居家留影，点击右上角「拍一张此刻居家留影」或让星澜在对话中自拍一张。</div>'}
+          </div>
+        </div>
+      `;
     } else if (sub === "journal") {
       const diariesHtml = (sp.diaries || [])
         .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
@@ -669,6 +760,7 @@
       <div class="sub-tabs">
         <div class="sub-tab-group">
           <button class="sub-tab-btn ${sub === "room" ? "active" : ""}" data-space-sub="room" type="button">小屋与桌面 (${esc((pg.items || {}).total ?? (sp.items || []).length)}+${pantry.length})</button>
+          <button class="sub-tab-btn ${sub === "wardrobe" ? "active" : ""}" data-space-sub="wardrobe" type="button">衣柜与影像 (${outfits.length})</button>
           <button class="sub-tab-btn ${sub === "supply" ? "active" : ""}" data-space-sub="supply" type="button">定时补给排班 (${rules.length})</button>
           <button class="sub-tab-btn ${sub === "journal" ? "active" : ""}" data-space-sub="journal" type="button">日记与梦境 (${esc((pg.diaries || {}).total ?? 0)}+${esc((pg.dreams || {}).total ?? 0)})</button>
           <button class="sub-tab-btn ${sub === "scars" ? "active" : ""}" data-space-sub="scars" type="button">带源刻痕 (${esc((pg.scars || {}).total ?? 0)})</button>
@@ -730,6 +822,29 @@
     $("btn-home-tidy")?.addEventListener("click", () => runAction({ action: "tidy_home" }));
     $("btn-supply-tick")?.addEventListener("click", () => runAction({ action: "supply_run" }));
     $("btn-supply-preset")?.addEventListener("click", () => runAction({ action: "supply_preset" }));
+    panel.querySelectorAll("[data-wd-wear]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "wardrobe_change", outfit_id: b.getAttribute("data-wd-wear") }));
+    });
+    panel.querySelectorAll("[data-wd-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "wardrobe_delete", outfit_id: b.getAttribute("data-wd-del") }));
+    });
+    $("btn-wd-auto")?.addEventListener("click", () => runAction({ action: "wardrobe_auto_toggle" }));
+    $("btn-wd-sync")?.addEventListener("click", () => runAction({ action: "wardrobe_sync" }));
+    $("btn-wd-add")?.addEventListener("click", () =>
+      runAction({
+        action: "wardrobe_add",
+        name: ($("wd-new-name")?.value || "").trim(),
+        outfit_prompt: ($("wd-new-prompt")?.value || "").trim(),
+        image_gen_preset: $("wd-new-preset")?.value || "自拍",
+        reference_images: ($("wd-new-ref")?.value || "").trim(),
+      })
+    );
+    $("btn-wd-photo")?.addEventListener("click", () =>
+      runAction({
+        action: "wardrobe_photo",
+        extra_prompt: ($("wd-photo-extra")?.value || "").trim(),
+      })
+    );
     $("btn-pantry-add")?.addEventListener("click", () =>
       runAction({
         action: "send_test_feed",

@@ -235,12 +235,14 @@ class HomeSpaceEngine:
         placed_items: list[ItemState],
         pantry_items: list[ItemState],
         phys: PhysiologyState | None,
+        outfit_name: str = "",
         now: float,
     ) -> list[str]:
         """Build ultra-concise, zero-float home context lines for Projector."""
         c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
+        wear_txt = f"，穿着{outfit_name}" if outfit_name else ""
         lines = [
-            f"· 此刻空间：{home.weather}，{home.lighting}，你在{c_info['name']}（{home.activity}）"
+            f"· 此刻空间：{home.weather}，{home.lighting}，你在{c_info['name']}（{home.activity}{wear_txt}）"
         ]
         # Pantry items ONLY appear when thirsty/hungry so they never bloat normal prompts
         if pantry_items and phys is not None and (phys.hydration <= 0.30 or phys.stomach_load <= 0.20):

@@ -24,12 +24,14 @@ try:
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
     from ..core.supply_scheduler import SupplyScheduler, preset_supply_rules
+    from ..core.wardrobe import OutfitPreset, WardrobeEngine
 except ImportError:  # pragma: no cover
     from core.config_utils import cfg_bool, cfg_get  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
     from core.supply_scheduler import SupplyScheduler, preset_supply_rules  # type: ignore[no-redef]
+    from core.wardrobe import OutfitPreset, WardrobeEngine  # type: ignore[no-redef]
 
 
 def _read_jsonl_paginated(
@@ -272,6 +274,7 @@ class HabitatWebApi:
                 "biorhythm_enabled": cfg_bool(self.plugin._config, "biorhythm_enabled", True),
                 "sleep_behavior_mode": str(cfg_get(self.plugin._config, "sleep_behavior_mode", "adaptive") or "adaptive"),
                 "home_space_enabled": cfg_bool(self.plugin._config, "home_space_enabled", True),
+                "wardrobe_image_sync": cfg_bool(self.plugin._config, "wardrobe_image_sync", True),
                 "visual_interaction_enabled": cfg_bool(self.plugin._config, "visual_interaction_enabled", True),
                 "supply_scheduler_enabled": cfg_bool(self.plugin._config, "supply_scheduler_enabled", True),
                 "extraction_mode": str(cfg_get(self.plugin._config, "extraction_mode", "significant_only")),
@@ -664,7 +667,67 @@ class HabitatWebApi:
             if key == "supply_scheduler_enabled":
                 self.plugin._save_cfg_flag("supply_scheduler_enabled", val)
                 return True, f"已将定时空间补给切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "wardrobe_image_sync":
+                self.plugin._save_cfg_flag("wardrobe_image_sync", val)
+                return True, f"已将衣柜×生图联动切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
             return False, f"不支持的开关项：{key}", {}
+
+        if action == "wardrobe_change":
+            qid = str(payload.get("outfit_id") or payload.get("outfit_name") or "").strip()
+            ok, msg, _ = self.plugin._store.change_wardrobe_outfit(qid)
+            return ok, msg, {}
+
+        if action == "wardrobe_auto_toggle":
+            w = self.plugin._store.get_wardrobe_state()
+            w.auto_switch_by_rhythm = bool(payload.get("value", not w.auto_switch_by_rhythm))
+            self.plugin._store.save_wardrobe_state(w)
+            return True, f"随节律自动换装已设为 {'开启' if w.auto_switch_by_rhythm else '关闭'}", {"auto": w.auto_switch_by_rhythm}
+
+        if action == "wardrobe_add":
+            name = _sanitize_untrusted(str(payload.get("name") or ""), 20)
+            prompt_en = _sanitize_untrusted(str(payload.get("outfit_prompt") or ""), 240)
+            desc = _sanitize_untrusted(str(payload.get("description_zh") or name), 80)
+            preset = str(payload.get("image_gen_preset") or "自拍").strip() or "自拍"
+            refs_raw = str(payload.get("reference_images") or "").strip()
+            refs = [x.strip() for x in refs_raw.split(",") if x.strip()] if refs_raw else []
+            if not name or not prompt_en:
+                return False, "请填写穿搭中文名和英文服饰描述。", {}
+            outfit = OutfitPreset(
+                outfit_id=make_id("outfit"),
+                name=name,
+                description_zh=desc,
+                outfit_prompt=prompt_en,
+                image_gen_preset=preset,
+                reference_images=refs,
+                unlocked=True,
+                provenance="WebUI 自定义衣柜",
+                created_at=time.time(),
+            )
+            self.plugin._store.add_wardrobe_outfit(outfit)
+            return True, f"已在衣柜新增穿搭「{name}」。", outfit.to_dict()
+
+        if action == "wardrobe_delete":
+            oid = str(payload.get("outfit_id") or "").strip()
+            ok = self.plugin._store.remove_wardrobe_outfit(oid)
+            return ok, "已删除自定义穿搭。" if ok else "基础默认常服不可删除或未找到该穿搭。", {}
+
+        if action == "wardrobe_sync":
+            w = self.plugin._store.get_wardrobe_state()
+            ok, msg = WardrobeEngine.sync_to_image_generation(self.plugin.context, w)
+            return ok, msg, {}
+
+        if action == "wardrobe_photo":
+            tools = getattr(self.plugin, "_tools_svc", None)
+            if tools is None:
+                return False, "工具服务未初始化", {}
+            ok, msg, paths = await tools.take_home_photo(
+                context=self.plugin.context,
+                extra_prompt=str(payload.get("extra_prompt") or ""),
+                preset=str(payload.get("preset") or ""),
+                outfit_name=str(payload.get("outfit_name") or ""),
+                caller_type="system",
+            )
+            return ok, msg, {"paths": paths}
 
         if action == "move_corner":
             corner = str(payload.get("corner") or "windowsill").strip().lower()
@@ -894,9 +957,40 @@ class HabitatWebApi:
                 }
             )
 
+        wardrobe = store.advance_wardrobe_state(now=now)
+        cur_outfit = wardrobe.current_outfit()
+        photos_out: list[dict[str, Any]] = []
+        for ph in wardrobe.recent_photos[:6]:
+            ph_copy = dict(ph)
+            p_path = Path(str(ph.get("path") or ""))
+            if p_path.is_file() and p_path.stat().st_size <= 8 * 1024 * 1024:
+                try:
+                    import base64, io
+                    from PIL import Image as _PilImg
+
+                    with _PilImg.open(p_path) as im:
+                        im.thumbnail((320, 320))
+                        buf = io.BytesIO()
+                        im.save(buf, format="PNG")
+                        ph_copy["thumb_data_url"] = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                except Exception:
+                    pass
+            photos_out.append(ph_copy)
+
+        img_star_ready = False
+        ctx = getattr(self.plugin, "context", None)
+        if ctx is not None and callable(getattr(ctx, "get_registered_star", None)):
+            try:
+                m = ctx.get_registered_star("astrbot_plugin_image_generation")
+                img_star_ready = bool(m and getattr(m, "activated", False))
+            except Exception:
+                pass
+
         return {
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "home": home.to_dict(),
+            "wardrobe": {**wardrobe.to_dict(), "current_outfit": cur_outfit.to_dict(), "recent_photos": photos_out},
+            "image_plugin_ready": img_star_ready,
             "physiology": {
                 **phys.to_json_dict(),
                 "cues": phys.to_descriptive_cues(now),
