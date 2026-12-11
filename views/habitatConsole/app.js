@@ -5,8 +5,7 @@
 
   const TAB_META = {
     overview: ["总览与内景", "CoT 显著关切张力、异稳态节律、物理空间与实时控制"],
-    home: ["星澜的小屋", "五大居家角落、窗外光影天气、物品溯源摆件、茶水角储藏与定时补给"],
-    space: ["桌面与生活空间", "分版块浏览空间物件、日记本、夜间做梦重评与带源刻痕"],
+    space: ["生活空间与小屋", "五大居家角落、茶水角多份储物、桌面物件、定时补给与日记梦境刻痕"],
     evaluations: ["双轨评估与 CoT", "分页查看评估摘要、多群分寸隔离与 CAS 并发审计"],
     relations: ["人物物证档案", "人.json 客观交互次数与关系阶段（支持检索与分页）"],
     timeline: ["时间线流水", "按月与事件类型分页检索生活时间线账本"],
@@ -24,7 +23,7 @@
 
   const state = {
     activeTab: "overview",
-    spaceSubTab: "desk", // desk | diaries | dreams | scars
+    spaceSubTab: "room", // room | supply | journal | scars
     evalSubTab: "digests", // digests | peers | audits
     overview: null,
     home: null,
@@ -363,13 +362,22 @@
               </select>
             </div>
             <div style="margin-top:10px;" class="form-inline">
-              <input type="text" id="test-feed-name" value="热腾腾的白米饭" placeholder="输入测试投喂物件名" />
-              <select id="test-feed-temp">
-                <option value="hot">热着 (hot)</option>
-                <option value="warm">温温的 (warm)</option>
-                <option value="cold">凉的 (cold)</option>
+              <input type="text" id="test-feed-name" value="热腾腾的白米饭" placeholder="物件名（如：一提矿泉水 / 贝壳风铃）" style="min-width:155px;" />
+              <select id="test-feed-cat" title="品类">
+                <option value="auto">智能识别</option>
+                <option value="instant">即时餐食</option>
+                <option value="pantry">茶水角囤货</option>
+                <option value="keepsake">纪念摆件</option>
               </select>
-              <button class="btn small primary" id="btn-test-feed" type="button">投喂到空间测试</button>
+              <input type="number" id="test-feed-servings" value="0" min="0" max="30" style="width:62px;" title="份数（0=按名称自动推断）" />
+              <select id="test-feed-temp" title="温度">
+                <option value="auto">温度自动</option>
+                <option value="hot">热着 (hot)</option>
+                <option value="warm">微温 (warm)</option>
+                <option value="cold">冰凉 (cold)</option>
+                <option value="none">常温 (none)</option>
+              </select>
+              <button class="btn small primary" id="btn-test-feed" type="button">投放到空间</button>
             </div>
           </div>
         </div>
@@ -406,7 +414,9 @@
         runAction({
           action: "send_test_feed",
           item_name: ($("test-feed-name")?.value || "热白饭").trim(),
-          temp: $("test-feed-temp")?.value || "hot",
+          category: $("test-feed-cat")?.value || "auto",
+          servings: Number($("test-feed-servings")?.value || 0),
+          temp: $("test-feed-temp")?.value || "auto",
         });
       });
     }
@@ -419,169 +429,260 @@
     }
   }
 
-  function renderHome() {
+  function renderSpace() {
+    const sp = state.space;
     const hm = state.home;
-    const panel = $("tab-home");
-    if (!hm || !panel) return;
+    const panel = $("tab-space");
+    if (!sp || !hm || !panel) return;
+    const pg = sp.pagination || {};
+    const sub = state.spaceSubTab || "room";
+
     const h = hm.home || {};
     const phys = hm.physiology || {};
     const corners = hm.corners || [];
     const pantry = hm.pantry_items || [];
-    const desk = hm.desk_items || [];
     const rules = hm.supply_rules || [];
     const clutter = h.clutter_items || [];
 
-    const cornerCards = corners
-      .map((c) => {
-        const placedHtml = (c.placed_items || [])
-          .map(
-            (it) => `
-            <div class="provenance-chip">
-              <strong>${esc(it.display_name)}</strong>
-              <div>${esc(it.provenance || "")}</div>
-            </div>`
-          )
-          .join("");
-        return `
-          <div class="corner-card ${c.is_current ? "current" : ""}">
-            <div class="corner-head">
-              <strong>${esc(c.name)}</strong>
-              ${
-                c.is_current
-                  ? '<span class="tag cot">当前所在</span>'
-                  : `<button class="btn small" data-move-corner="${esc(c.id)}" type="button">走去这里</button>`
-              }
-            </div>
-            <div class="stat-sub">${esc(c.desc)}</div>
-            <div>${placedHtml || '<span class="stat-sub">（暂未摆放纪念摆件）</span>'}</div>
-          </div>
-        `;
-      })
-      .join("");
+    const TEMP_ZH = { hot: "热着", warm: "微温", cold: "冰凉", none: "常温" };
 
-    const pantryHtml = pantry
-      .map((it) => {
-        const tot = Math.max(1, Number(it.servings_total || 1));
-        const rem = Math.max(0, Number(it.servings_remaining ?? tot));
-        const pct = Math.min(100, Math.round((rem / tot) * 100));
-        return `
-          <div class="bar-wrap" style="border-bottom:1px solid var(--border); padding-bottom:8px;">
-            <div class="bar-head">
-              <span><strong>${esc(it.display_name)}</strong> · ${esc(it.provenance)}</span>
-              <span class="tag">${rem} / ${tot} 份</span>
+    let bodyHtml = "";
+    if (sub === "room") {
+      const cornerCards = corners
+        .map((c) => {
+          const placedHtml = (c.placed_items || [])
+            .map(
+              (it) => `
+              <div class="provenance-chip">
+                <strong>${esc(it.display_name)}</strong>
+                <div>${esc(it.provenance || "")}</div>
+              </div>`
+            )
+            .join("");
+          return `
+            <div class="corner-card ${c.is_current ? "current" : ""}">
+              <div class="corner-head">
+                <strong>${esc(c.name)}</strong>
+                ${
+                  c.is_current
+                    ? '<span class="tag cot">当前所在</span>'
+                    : `<button class="btn small" data-move-corner="${esc(c.id)}" type="button">走去这里</button>`
+                }
+              </div>
+              <div class="stat-sub">${esc(c.desc)}</div>
+              <div>${placedHtml || '<span class="stat-sub">（暂未摆放纪念摆件）</span>'}</div>
             </div>
-            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-            <div class="form-inline" style="margin-top:6px;">
-              <button class="btn small" data-portion-eid="${esc(it.event_id)}" data-portion-act="drink" type="button">喝一口 (-1份)</button>
-              <button class="btn small" data-portion-eid="${esc(it.event_id)}" data-portion-act="eat" type="button">吃一份 (-1份)</button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
+          `;
+        })
+        .join("");
 
-    const deskQuickHtml = desk
-      .map((it) => {
-        const tot = Math.max(1, Number(it.servings_total || 1));
-        const rem = Math.max(0, Number(it.servings_remaining ?? tot));
-        return `
-          <div class="list-item">
-            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <div><strong>${esc(it.display_name)}</strong> ${tot > 1 ? `(${rem}/${tot}份)` : ""} · 来自 ${esc(it.sender_name)}</div>
-              <div class="form-inline">
+      const pantryHtml = pantry
+        .map((it) => {
+          const tot = Math.max(1, Number(it.servings_total || 1));
+          const rem = Math.max(0, Number(it.servings_remaining ?? tot));
+          const pct = Math.min(100, Math.round((rem / tot) * 100));
+          const actType = it.is_liquid ? "drink" : "eat";
+          const actLabel = it.is_liquid ? "喝一口 (-1份)" : "吃一份 (-1份)";
+          return `
+            <div class="bar-wrap" style="border-bottom:1px solid var(--border); padding-bottom:8px;">
+              <div class="bar-head">
+                <span><strong>${esc(it.display_name)}</strong> · ${esc(it.provenance)}</span>
+                <span class="tag">${rem} / ${tot} 份</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+              <div class="form-inline" style="margin-top:6px;">
+                <button class="btn small" data-portion-eid="${esc(it.event_id)}" data-portion-act="${actType}" type="button">${actLabel}</button>
+                <button class="btn small" data-consume="${esc(it.event_id)}" data-act="discard" type="button">收走</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const deskItemsHtml = (sp.items || [])
+        .map((it) => {
+          const tot = Math.max(1, Number(it.servings_total || 1));
+          const rem = Math.max(0, Number(it.servings_remaining ?? tot));
+          const rawTemp = (it.physical_props || {}).temp || "none";
+          const tempLabel = TEMP_ZH[rawTemp] || rawTemp;
+          const actType = it.is_liquid ? "drink" : "eat";
+          const actLabel = it.is_liquid ? (tot > 1 ? "喝一口 (-1份)" : "喝掉") : (tot > 1 ? "吃一份 (-1份)" : "吃掉");
+          return `
+            <div class="list-item">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong>${esc(it.display_name)}</strong>
+                <div>
+                  ${tot > 1 ? `<span class="tag cot">余 ${rem}/${tot} 份</span>` : ""}
+                  <span class="tag">${esc(tempLabel)}</span>
+                  <span class="tag">${esc(it.status)} · seen=${esc(it.seen_count)}</span>
+                </div>
+              </div>
+              <div class="stat-sub">来自 ${esc(it.sender_name)} (${esc(it.sender_id)}) · ${esc(it.age)} · 可选：${esc((it.affordances || []).join(", "))}</div>
+              <div style="margin-top:8px;" class="form-inline">
+                <button class="btn small" data-portion-eid="${esc(it.event_id)}" data-portion-act="${actType}" type="button">${actLabel}</button>
                 <button class="btn small" data-pantry-eid="${esc(it.event_id)}" type="button">存茶水角</button>
                 <button class="btn small" data-place-eid="${esc(it.event_id)}" data-place-surf="windowsill" type="button">摆窗台</button>
                 <button class="btn small" data-place-eid="${esc(it.event_id)}" data-place-surf="shelf" type="button">摆书架</button>
+                <button class="btn small" data-consume="${esc(it.event_id)}" data-act="discard" type="button">清理</button>
               </div>
             </div>
-          </div>
-        `;
-      })
-      .join("");
+          `;
+        })
+        .join("");
 
-    const rulesHtml = rules
-      .map((r) => `
-        <div class="switch-row">
+      const thoughtsHtml = (sp.thoughts || [])
+        .map((t) => `<div class="list-item"><strong>${esc(t.content)}</strong><div class="stat-sub">${esc(t.urge_reason)} · ${esc(t.age)} · ${esc(t.thought_id)}</div></div>`)
+        .join("");
+      const skillTags = (sp.skills || []).map((s) => `<span class="tag">${esc(s)}</span>`).join("") || '<span class="stat-sub">暂未在 skills/ 自写技能</span>';
+
+      bodyHtml = `
+        <div class="home-atmosphere-banner">
           <div>
-            <strong>${esc(r.title)}</strong>
-            <span class="tag">${esc(r.trigger_type)}=${esc(r.trigger_value)}</span>
-            <div class="stat-sub">${esc(r.display_name)} × ${esc(r.servings)}份 → ${esc(r.location)} (上限 ${esc(r.max_stock)}份) · 上次:${esc(r.last_fired_date || "未触发")}</div>
+            <h2 style="margin:0 0 4px 0;">星澜此刻在家 · ${esc(h.weather || "微风晴朗")} · ${esc(h.lighting || "柔和日光")}</h2>
+            <div class="stat-sub">当前正在：<strong>${esc(h.activity || "发呆")}</strong> ｜ 整洁度：<strong>${esc(h.tidiness || "整洁清爽")}</strong>${clutter.length ? `（待收：${esc(clutter.join("、"))}）` : ""}</div>
+            <div class="stat-sub" style="margin-top:4px;">饱腹=${Math.round((phys.stomach_load || 0) * 100)}% ｜ 水分=${Math.round((phys.hydration || 0) * 100)}%</div>
           </div>
           <div class="form-inline">
-            <button class="btn small ${r.enabled ? "primary" : ""}" data-sup-toggle="${esc(r.rule_id)}" type="button">${r.enabled ? "启用中" : "已暂停"}</button>
-            <button class="btn small" data-sup-run="${esc(r.rule_id)}" type="button">立即补一份</button>
-            <button class="btn small" data-sup-del="${esc(r.rule_id)}" type="button">删除</button>
+            <button class="btn small" id="btn-home-tidy" type="button">顺手收拾屋子</button>
+            <button class="btn small primary" id="btn-supply-tick" type="button">执行补给巡检</button>
           </div>
         </div>
-      `)
-      .join("");
+
+        <div class="card">
+          <h2><span>五大居家角落与纪念品溯源</span><span class="tag">点击可切换当前位置</span></h2>
+          <div class="home-corners-grid">${cornerCards}</div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h2><span>桌面待处置物件 (手边)</span><span class="tag">${esc((pg.items || {}).total ?? (sp.items || []).length)} 件</span></h2>
+            <div class="scroll-pane-lg">
+              ${deskItemsHtml || '<div class="stat-sub">当前桌面上很干净，没有待处置的新物件。</div>'}
+            </div>
+            ${pagerHtml("items", pg.items, "件物件")}
+          </div>
+
+          <div class="card">
+            <h2><span>茶水角小冰箱长期储备 (Pantry)</span><span class="tag">${pantry.length} 种</span></h2>
+            <div class="scroll-pane">
+              ${pantryHtml || '<div class="stat-sub">小冰箱里空空的，可在下方或 QQ 用「%囤 6 矿泉水」补充，或到「定时补给排班」导入预设。</div>'}
+            </div>
+            <div class="form-inline" style="margin-top:10px;">
+              <input type="text" id="pantry-add-name" value="一提矿泉水" placeholder="物品名" />
+              <input type="number" id="pantry-add-servings" value="6" min="1" max="30" style="width:72px;" />
+              <button class="btn small primary" id="btn-pantry-add" type="button">直接囤进茶水角</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span>隐性念头池 & 自写技能</span><span class="tag">${(sp.thoughts || []).length} 条</span></h2>
+          <div style="margin-bottom:10px;">自写技能：${skillTags}</div>
+          <div class="scroll-pane">
+            ${thoughtsHtml || '<div class="stat-sub">念头池当前为空。</div>'}
+          </div>
+        </div>
+      `;
+    } else if (sub === "supply") {
+      const rulesHtml = rules
+        .map((r) => `
+          <div class="switch-row">
+            <div>
+              <strong>${esc(r.title)}</strong>
+              <span class="tag">${esc(r.trigger_type)}=${esc(r.trigger_value)}</span>
+              <div class="stat-sub">${esc(r.display_name)} × ${esc(r.servings)}份 → ${esc(r.location)} (上限 ${esc(r.max_stock)}份) · 上次:${esc(r.last_fired_date || "未触发")}</div>
+            </div>
+            <div class="form-inline">
+              <button class="btn small ${r.enabled ? "primary" : ""}" data-sup-toggle="${esc(r.rule_id)}" type="button">${r.enabled ? "启用中" : "已暂停"}</button>
+              <button class="btn small" data-sup-run="${esc(r.rule_id)}" type="button">立即补一份</button>
+              <button class="btn small" data-sup-del="${esc(r.rule_id)}" type="button">删除</button>
+            </div>
+          </div>
+        `)
+        .join("");
+
+      bodyHtml = `
+        <div class="card">
+          <h2>
+            <span>定时补给与缺水缺食兜底排班</span>
+            <div class="form-inline">
+              <button class="btn small" id="btn-supply-tick" type="button">立即巡检一次</button>
+              <button class="btn small primary" id="btn-supply-preset" type="button">一键导入推荐预设</button>
+            </div>
+          </h2>
+          <div class="scroll-pane-lg">
+            ${rulesHtml || '<div class="stat-sub">暂无补给规则。点击右上角「一键导入推荐预设」或下方表单新增。</div>'}
+          </div>
+          <div class="form-inline" style="margin-top:12px;">
+            <input type="text" id="sup-title" value="晚间补水茶" placeholder="规则名" />
+            <select id="sup-type">
+              <option value="daily_time">每日定时 (HH:MM)</option>
+              <option value="interval_hours">隔 N 小时</option>
+              <option value="low_vital_fallback">低水分/饱腹兜底</option>
+            </select>
+            <input type="text" id="sup-val" value="20:00" placeholder="08:00 或 12 或 hydration<=0.22" style="width:155px;" />
+            <input type="text" id="sup-item" value="一壶温乌龙茶" placeholder="投放物品名" />
+            <input type="number" id="sup-servings" value="4" min="1" max="30" style="width:68px;" title="份数" />
+            <select id="sup-loc">
+              <option value="pantry">存入茶水角 (长期)</option>
+              <option value="desk">放桌面 (即时)</option>
+            </select>
+            <button class="btn small primary" id="btn-sup-add" type="button">新增规则</button>
+          </div>
+        </div>
+      `;
+    } else if (sub === "journal") {
+      const diariesHtml = (sp.diaries || [])
+        .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
+        .join("");
+      const dreamsHtml = (sp.dreams || [])
+        .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
+        .join("");
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="card">
+            <h2><span>生活日记 (生活/日记/)</span><span class="tag">第 ${esc((pg.diaries || {}).page || 1)} / ${esc((pg.diaries || {}).pages || 1)} 页</span></h2>
+            <div class="scroll-pane-lg">${diariesHtml || '<div class="stat-sub">尚未写下自主日记。</div>'}</div>
+            ${pagerHtml("diaries", pg.diaries, "篇日记")}
+          </div>
+          <div class="card">
+            <h2><span>夜间做梦与重评记录 (生活/做梦/)</span><span class="tag">第 ${esc((pg.dreams || {}).page || 1)} / ${esc((pg.dreams || {}).pages || 1)} 页</span></h2>
+            <div class="scroll-pane-lg">${dreamsHtml || '<div class="stat-sub">暂无做梦整理记录。</div>'}</div>
+            ${pagerHtml("dreams", pg.dreams, "篇梦境")}
+          </div>
+        </div>
+      `;
+    } else {
+      const scarsHtml = (sp.scars || [])
+        .map((s) => `<div class="list-item"><span class="tag">${esc(s.scope || "#全局")}</span><span class="tag">${esc(s.level || "直接")}</span>${esc(s.text)}<div class="stat-sub">出处：${esc(s.src)} · ${esc(s.date || "")}</div></div>`)
+        .join("");
+      bodyHtml = `
+        <div class="card">
+          <h2><span>带源刻痕 (内景/刻痕.jsonl)</span><span class="tag">共 ${esc((pg.scars || {}).total || 0)} 条</span></h2>
+          <div class="scroll-pane-lg">${scarsHtml || '<div class="stat-sub">暂无刻痕记录。</div>'}</div>
+          ${pagerHtml("scars", pg.scars, "条刻痕")}
+        </div>
+      `;
+    }
 
     panel.innerHTML = `
-      <div class="home-atmosphere-banner">
-        <div>
-          <h2 style="margin:0 0 4px 0;">星澜此刻在家 · ${esc(h.weather || "微风晴朗")} · ${esc(h.lighting || "柔和日光")}</h2>
-          <div class="stat-sub">当前正在：<strong>${esc(h.activity || "发呆")}</strong> ｜ 整洁度：<strong>${esc(h.tidiness || "整洁清爽")}</strong>${clutter.length ? `（待收：${esc(clutter.join("、"))}）` : ""}</div>
-          <div class="stat-sub" style="margin-top:4px;">饱腹=${Math.round((phys.stomach_load || 0) * 100)}% ｜ 水分=${Math.round((phys.hydration || 0) * 100)}%</div>
-        </div>
-        <div class="form-inline">
-          <button class="btn small" id="btn-home-tidy" type="button">顺手收拾屋子</button>
-          <button class="btn small primary" id="btn-supply-tick" type="button">执行定时补给巡检</button>
+      <div class="sub-tabs">
+        <div class="sub-tab-group">
+          <button class="sub-tab-btn ${sub === "room" ? "active" : ""}" data-space-sub="room" type="button">小屋与桌面 (${esc((pg.items || {}).total ?? (sp.items || []).length)}+${pantry.length})</button>
+          <button class="sub-tab-btn ${sub === "supply" ? "active" : ""}" data-space-sub="supply" type="button">定时补给排班 (${rules.length})</button>
+          <button class="sub-tab-btn ${sub === "journal" ? "active" : ""}" data-space-sub="journal" type="button">日记与梦境 (${esc((pg.diaries || {}).total ?? 0)}+${esc((pg.dreams || {}).total ?? 0)})</button>
+          <button class="sub-tab-btn ${sub === "scars" ? "active" : ""}" data-space-sub="scars" type="button">带源刻痕 (${esc((pg.scars || {}).total ?? 0)})</button>
         </div>
       </div>
-
-      <div class="card">
-        <h2><span>五大居家角落与纪念品溯源</span><span class="tag">点击可切换当前位置</span></h2>
-        <div class="home-corners-grid">${cornerCards}</div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h2><span>茶水角小冰箱长期储备 (Pantry)</span><span class="tag">${pantry.length} 种</span></h2>
-          <div class="scroll-pane">
-            ${pantryHtml || '<div class="stat-sub">小冰箱里空空的，可在下方或 QQ 用「%囤 6 矿泉水」补充，或导入定时补给预设。</div>'}
-          </div>
-          <div class="form-inline" style="margin-top:10px;">
-            <input type="text" id="pantry-add-name" value="一提矿泉水" placeholder="物品名" />
-            <input type="number" id="pantry-add-servings" value="6" min="1" max="30" style="width:72px;" />
-            <button class="btn small primary" id="btn-pantry-add" type="button">直接囤进茶水角</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2><span>桌面待处置物件快捷整理</span><span class="tag">${desk.length} 件</span></h2>
-          <div class="scroll-pane">
-            ${deskQuickHtml || '<div class="stat-sub">当前桌面上很干净，没有待处置的新物件。</div>'}
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>
-          <span>定时补给与缺水缺食兜底排班</span>
-          <button class="btn small" id="btn-supply-preset" type="button">一键导入推荐预设</button>
-        </h2>
-        <div class="scroll-pane">
-          ${rulesHtml || '<div class="stat-sub">暂无补给规则。点击右上角「一键导入推荐预设」或下方表单新增。</div>'}
-        </div>
-        <div class="form-inline" style="margin-top:10px;">
-          <input type="text" id="sup-title" value="晚间补水茶" placeholder="规则名" />
-          <select id="sup-type">
-            <option value="daily_time">每日定时 (HH:MM)</option>
-            <option value="interval_hours">隔 N 小时</option>
-            <option value="low_vital_fallback">低水分/饱腹兜底</option>
-          </select>
-          <input type="text" id="sup-val" value="20:00" placeholder="08:00 或 12 或 hydration<=0.22" style="width:140px;" />
-          <input type="text" id="sup-item" value="一壶温乌龙茶" placeholder="投放物品名" />
-          <input type="number" id="sup-servings" value="4" min="1" max="30" style="width:68px;" title="份数" />
-          <select id="sup-loc">
-            <option value="pantry">存入茶水角 (长期)</option>
-            <option value="desk">放桌面 (即时)</option>
-          </select>
-          <button class="btn small primary" id="btn-sup-add" type="button">新增规则</button>
-        </div>
-      </div>
+      ${bodyHtml}
     `;
 
+    panel.querySelectorAll("[data-space-sub]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.spaceSubTab = btn.getAttribute("data-space-sub");
+        renderSpace();
+      });
+    });
     panel.querySelectorAll("[data-move-corner]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "move_corner", corner: b.getAttribute("data-move-corner") }));
     });
@@ -607,6 +708,15 @@
         })
       );
     });
+    panel.querySelectorAll("[data-consume]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runAction({
+          action: "consume_item",
+          event_id: btn.getAttribute("data-consume"),
+          consume_action: btn.getAttribute("data-act"),
+        });
+      });
+    });
     panel.querySelectorAll("[data-sup-toggle]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "supply_toggle", rule_id: b.getAttribute("data-sup-toggle") }));
     });
@@ -624,9 +734,9 @@
       runAction({
         action: "send_test_feed",
         item_name: ($("pantry-add-name")?.value || "矿泉水").trim(),
-        temp: "warm",
+        category: "pantry",
         servings: Number($("pantry-add-servings")?.value || 6),
-        storable: true,
+        temp: "auto",
       })
     );
     $("btn-sup-add")?.addEventListener("click", () =>
@@ -641,125 +751,6 @@
         location: $("sup-loc")?.value || "pantry",
       })
     );
-  }
-
-  function renderSpace() {
-    const sp = state.space;
-    const panel = $("tab-space");
-    if (!sp || !panel) return;
-    const pg = sp.pagination || {};
-    const sub = state.spaceSubTab;
-
-    let bodyHtml = "";
-    if (sub === "desk") {
-      const itemsHtml = (sp.items || [])
-        .map(
-          (it) => `
-          <div class="list-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong>${esc(it.display_name)}</strong>
-              <div>
-                <span class="tag">${esc((it.physical_props || {}).temp || "常温")}</span>
-                <span class="tag">${esc(it.status)} · seen=${esc(it.seen_count)}</span>
-              </div>
-            </div>
-            <div class="stat-sub">来自 ${esc(it.sender_name)} (${esc(it.sender_id)}) · ${esc(it.age)} · 可选：${esc((it.affordances || []).join(", "))}</div>
-            <div style="margin-top:8px;" class="form-inline">
-              <button class="btn small" data-consume="${esc(it.event_id)}" data-act="eat">模拟吃掉</button>
-              <button class="btn small" data-consume="${esc(it.event_id)}" data-act="store">收进收藏</button>
-              <button class="btn small" data-consume="${esc(it.event_id)}" data-act="discard">清理</button>
-            </div>
-          </div>
-        `
-        )
-        .join("");
-
-      const thoughtsHtml = (sp.thoughts || [])
-        .map((t) => `<div class="list-item"><strong>${esc(t.content)}</strong><div class="stat-sub">${esc(t.urge_reason)} · ${esc(t.age)} · ${esc(t.thought_id)}</div></div>`)
-        .join("");
-      const skillTags = (sp.skills || []).map((s) => `<span class="tag">${esc(s)}</span>`).join("") || '<span class="stat-sub">暂未在 skills/ 自写技能</span>';
-
-      bodyHtml = `
-        <div class="grid-2">
-          <div class="card">
-            <h2><span>桌面活跃物件</span><span class="tag">${esc((pg.items || {}).total ?? (sp.items || []).length)} 件</span></h2>
-            <div class="scroll-pane-lg">
-              ${itemsHtml || '<div class="stat-sub">桌面上当前空空的，还没有待处置物件。</div>'}
-            </div>
-            ${pagerHtml("items", pg.items, "件物件")}
-          </div>
-          <div class="card">
-            <h2><span>隐性念头池 & 自写技能</span><span class="tag">${(sp.thoughts || []).length} 条</span></h2>
-            <div style="margin-bottom:10px;">自写技能：${skillTags}</div>
-            <div class="scroll-pane-lg">
-              ${thoughtsHtml || '<div class="stat-sub">念头池当前为空。</div>'}
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (sub === "diaries") {
-      const diariesHtml = (sp.diaries || [])
-        .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
-        .join("");
-      bodyHtml = `
-        <div class="card">
-          <h2><span>生活日记 (生活/日记/)</span><span class="tag">第 ${esc((pg.diaries || {}).page || 1)} / ${esc((pg.diaries || {}).pages || 1)} 页</span></h2>
-          <div class="scroll-pane-lg">${diariesHtml || '<div class="stat-sub">尚未写下自主日记。</div>'}</div>
-          ${pagerHtml("diaries", pg.diaries, "篇日记")}
-        </div>
-      `;
-    } else if (sub === "dreams") {
-      const dreamsHtml = (sp.dreams || [])
-        .map((d) => `<div class="list-item"><strong>${esc(d.name)}</strong><pre class="pre-box" style="margin-top:6px;">${esc(d.content)}</pre></div>`)
-        .join("");
-      bodyHtml = `
-        <div class="card">
-          <h2><span>夜间做梦与重评记录 (生活/做梦/)</span><span class="tag">第 ${esc((pg.dreams || {}).page || 1)} / ${esc((pg.dreams || {}).pages || 1)} 页</span></h2>
-          <div class="scroll-pane-lg">${dreamsHtml || '<div class="stat-sub">暂无做梦整理记录（可在夜间宵禁期自动运行或点击右上角“做梦与记忆整理”触发）。</div>'}</div>
-          ${pagerHtml("dreams", pg.dreams, "篇梦境")}
-        </div>
-      `;
-    } else {
-      const scarsHtml = (sp.scars || [])
-        .map((s) => `<div class="list-item"><span class="tag">${esc(s.scope || "#全局")}</span><span class="tag">${esc(s.level || "直接")}</span>${esc(s.text)}<div class="stat-sub">出处：${esc(s.src)} · ${esc(s.date || "")}</div></div>`)
-        .join("");
-      bodyHtml = `
-        <div class="card">
-          <h2><span>带源刻痕 (内景/刻痕.jsonl)</span><span class="tag">共 ${esc((pg.scars || {}).total || 0)} 条</span></h2>
-          <div class="scroll-pane-lg">${scarsHtml || '<div class="stat-sub">暂无刻痕记录。</div>'}</div>
-          ${pagerHtml("scars", pg.scars, "条刻痕")}
-        </div>
-      `;
-    }
-
-    panel.innerHTML = `
-      <div class="sub-tabs">
-        <div class="sub-tab-group">
-          <button class="sub-tab-btn ${sub === "desk" ? "active" : ""}" data-space-sub="desk" type="button">桌面物件与念头 (${esc((pg.items || {}).total ?? (sp.items || []).length)})</button>
-          <button class="sub-tab-btn ${sub === "diaries" ? "active" : ""}" data-space-sub="diaries" type="button">生活日记 (${esc((pg.diaries || {}).total ?? (sp.diaries || []).length)})</button>
-          <button class="sub-tab-btn ${sub === "dreams" ? "active" : ""}" data-space-sub="dreams" type="button">夜间做梦 (${esc((pg.dreams || {}).total ?? (sp.dreams || []).length)})</button>
-          <button class="sub-tab-btn ${sub === "scars" ? "active" : ""}" data-space-sub="scars" type="button">带源刻痕 (${esc((pg.scars || {}).total ?? (sp.scars || []).length)})</button>
-        </div>
-      </div>
-      ${bodyHtml}
-    `;
-
-    panel.querySelectorAll("[data-space-sub]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.spaceSubTab = btn.getAttribute("data-space-sub");
-        renderSpace();
-      });
-    });
-
-    panel.querySelectorAll("[data-consume]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        runAction({
-          action: "consume_item",
-          event_id: btn.getAttribute("data-consume"),
-          consume_action: btn.getAttribute("data-act"),
-        });
-      });
-    });
 
     wirePagers(panel, async (key, target) => {
       if (key === "items") state.query.item_page = target;
@@ -1044,7 +1035,6 @@
 
   function renderActiveTab() {
     renderOverview();
-    renderHome();
     renderSpace();
     renderEvaluations();
     renderRelations();

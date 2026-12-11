@@ -22,7 +22,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.10.0"
+        self._version = "0.10.1"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -112,7 +112,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.10.0")
+            self.assertEqual(ov["version"], "0.10.1")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
@@ -121,6 +121,17 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             hm = self.api.build_home_payload()
             self.assertEqual(len(hm["corners"]), 5)
             self.assertEqual(len(hm["desk_items"]), 1)
+
+            # Test smart inference for multi-portion dry/bottled goods ("一提矿泉水")
+            ok_w, msg_w, data_w = await self.api.execute_action(
+                {"action": "send_test_feed", "item_name": "一提矿泉水", "category": "auto", "temp": "auto"}
+            )
+            self.assertTrue(ok_w)
+            self.assertIn("茶水角", msg_w)
+            self.assertEqual(data_w["spec"]["servings"], 6)
+            self.assertEqual(data_w["spec"]["temp"], "none")
+            self.assertTrue(data_w["spec"]["storable"])
+            self.assertEqual(len(self.api.build_home_payload()["pantry_items"]), 1)
 
             ok_sup, _, _ = await self.api.execute_action({"action": "supply_preset"})
             self.assertTrue(ok_sup)
@@ -152,7 +163,8 @@ class TestWebUIApiAndAssets(unittest.TestCase):
                 {"action": "consume_item", "event_id": eid, "consume_action": "eat"}
             )
             self.assertTrue(ok2)
-            self.assertEqual(self.api.build_overview_payload()["stats"]["items_active"], 0)
+            # Only the pantry water remains active (desk cake is consumed)
+            self.assertEqual(len(self.api.build_space_payload()["items"]), 0)
 
             ok3, _, _ = await self.api.execute_action(
                 {"action": "toggle_switch", "key": "autonomous_enabled", "value": True}

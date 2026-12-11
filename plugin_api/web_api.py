@@ -93,6 +93,88 @@ def _q_str(query: Any, key: str, default: str = "") -> str:
     return str(val).strip() if val is not None else default
 
 
+def _is_liquid_text(name: str) -> bool:
+    return any(w in name for w in ("水", "茶", "奶", "咖啡", "汤", "汁", "可乐", "饮"))
+
+
+def _infer_feed_specs(
+    name: str,
+    *,
+    category: str = "auto",
+    temp: str = "auto",
+    servings: int = 0,
+    storable_override: Any = None,
+) -> dict[str, Any]:
+    """Smartly infer servings, storability, temperature, location, and kind from item name & user options."""
+    cat = (category or "auto").strip().lower()
+    t = (temp or "auto").strip().lower()
+    is_liq = _is_liquid_text(name)
+
+    inferred_servings = 1
+    inferred_storable = False
+    if any(w in name for w in ("一箱", "箱装", "一提", "整箱", "整提")):
+        inferred_servings = 6
+        inferred_storable = True
+    elif any(w in name for w in ("一壶", "一罐", "一盒", "一袋", "一大瓶", "整盒")):
+        inferred_servings = 4
+        inferred_storable = True
+    elif any(w in name for w in ("矿泉水", "饼干", "曲奇", "茶叶", "糖果")):
+        inferred_storable = True
+
+    is_keepsake = cat == "keepsake" or (
+        cat == "auto" and any(w in name for w in ("发卡", "贝壳", "风铃", "挂件", "明信片", "手办", "玩偶", "摆件"))
+    )
+
+    if is_keepsake:
+        final_servings = 1
+        final_storable = True
+        final_kind = "mail"
+        final_loc = "desk"
+        final_temp = "none" if t == "auto" else t
+        affordances = ["place", "store", "inspect"]
+    else:
+        final_kind = "feed"
+        final_servings = max(1, min(30, servings)) if servings > 0 else inferred_servings
+        if cat == "pantry" or cat == "pantry_stock":
+            final_storable = True
+            if servings <= 0 and final_servings == 1:
+                final_servings = 4
+        elif cat == "instant" or cat == "instant_food":
+            final_storable = False
+        elif storable_override is not None:
+            final_storable = bool(storable_override)
+        else:
+            final_storable = inferred_storable
+
+        final_loc = "pantry" if final_storable else "desk"
+        if t == "auto":
+            if any(w in name for w in ("热", "煮", "烤", "炒", "面", "饭", "汤", "蛋挞", "鸡")):
+                final_temp = "hot" if "热" in name else "warm"
+            elif any(w in name for w in ("茶", "咖啡", "奶")):
+                final_temp = "warm"
+            elif any(w in name for w in ("冰", "可乐")):
+                final_temp = "cold"
+            else:
+                final_temp = "none"
+        else:
+            final_temp = t if t in {"hot", "warm", "cold", "none"} else "none"
+        affordances = (
+            ["drink", "store_pantry", "place"]
+            if is_liq
+            else ["eat", "store_pantry", "place"]
+        )
+
+    return {
+        "kind": final_kind,
+        "is_liquid": is_liq,
+        "servings": final_servings,
+        "storable": final_storable,
+        "location": final_loc,
+        "temp": final_temp,
+        "affordances": affordances,
+    }
+
+
 class HabitatWebApi:
     """Expose overview, space, evaluations, relations, and control actions via AstrBot register_web_api."""
 
@@ -296,13 +378,16 @@ class HabitatWebApi:
         gm = self.plugin._space_gm
         now = time.time()
 
+        active_raw = store.get_active_items()
         all_items = [
             {
                 **it.to_json_dict(),
                 "age": _age_label(it.received_at, now),
                 "seen_count": it.seen_count,
+                "is_liquid": _is_liquid_text(it.display_name),
             }
-            for it in store.get_active_items()
+            for it in active_raw
+            if it.location != "pantry"
         ]
         items, items_total, item_p, item_pages = _paginate_list(all_items, page=item_page, page_size=item_size)
 
@@ -720,47 +805,59 @@ class HabitatWebApi:
 
         if action == "send_test_feed":
             name = _sanitize_untrusted(str(payload.get("item_name") or "热腾腾的白米饭"), 24)
-            temp = str(payload.get("temp") or "hot")
-            if temp not in {"hot", "warm", "cold"}:
-                temp = "warm"
-            servings = max(1, min(30, int(payload.get("servings") or 1)))
-            storable = bool(payload.get("storable", False))
-            loc = "pantry" if storable else "desk"
-            is_liq = any(w in name for w in ("水", "茶", "奶", "咖啡", "汤", "汁", "可乐", "饮"))
+            category = str(payload.get("category") or "auto")
+            temp_in = str(payload.get("temp") or "auto")
+            try:
+                servings_in = int(payload.get("servings") or 0)
+            except (TypeError, ValueError):
+                servings_in = 0
+            storable_override = payload.get("storable") if "storable" in payload else None
+            spec = _infer_feed_specs(
+                name,
+                category=category,
+                temp=temp_in,
+                servings=servings_in,
+                storable_override=storable_override,
+            )
+
             admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
             admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
             eid = make_id("evt")
             ev = SpaceEvent(
                 event_id=eid,
                 ts=time.time(),
-                kind="feed",
+                kind=spec["kind"],
                 actor_id=admin_qq,
                 actor_name="WebUI控制台",
                 source_umo=admin_umo,
                 trust_tier="admin",
                 item_key="webui_feed",
                 display_name=name,
-                payload={"raw_text": f"[WebUI投喂] {name}×{servings}", "channel": "webui"},
+                payload={"raw_text": f"[WebUI投喂] {name}×{spec['servings']}", "channel": "webui"},
                 idempotency_key=f"webui:{eid}",
             )
+            props: dict[str, Any] = {
+                "portion": "multi" if spec["servings"] > 1 else "standard",
+                "servings_total": spec["servings"],
+                "servings_remaining": spec["servings"],
+                "storable": spec["storable"],
+                "sensory": "从控制台轻轻递到了空间里",
+                "freshness_half_life_sec": 14 * 86400 if spec["storable"] else 3600,
+            }
+            if spec["temp"] != "none":
+                props["temp"] = spec["temp"]
+
             created, real_eid = self.plugin._space_gm.record_external_event(
                 ev,
                 create_item={
-                    "physical_props": {
-                        "temp": temp,
-                        "portion": "multi" if servings > 1 else "standard",
-                        "servings_total": servings,
-                        "servings_remaining": servings,
-                        "storable": storable,
-                        "sensory": "从控制台轻轻递到了空间里",
-                        "freshness_half_life_sec": 14 * 86400 if storable else 3600,
-                    },
-                    "affordances": (["drink", "store_pantry", "place"] if is_liq else ["eat", "store_pantry", "place"]),
-                    "location": loc,
+                    "physical_props": props,
+                    "affordances": spec["affordances"],
+                    "location": spec["location"],
                 },
-                physiology_delta={"warmth_stimulus": f"桌边刚多了{name}"} if temp == "hot" else None,
+                physiology_delta={"warmth_stimulus": f"桌边刚多了{name}"} if spec["temp"] == "hot" else None,
             )
-            return created, f"已向空间投喂「{name}」×{servings} ({real_eid})", {"event_id": real_eid}
+            loc_zh = "茶水角" if spec["location"] == "pantry" else "桌面"
+            return created, f"已向{loc_zh}投放「{name}」×{spec['servings']}份 ({real_eid})", {"event_id": real_eid, "spec": spec}
 
         return False, f"未知操作：{action}", {}
 
@@ -805,8 +902,14 @@ class HabitatWebApi:
                 "cues": phys.to_descriptive_cues(now),
             },
             "corners": corners_out,
-            "pantry_items": [{**it.to_json_dict(), "age": _age_label(it.received_at, now)} for it in pantry_items],
-            "desk_items": [{**it.to_json_dict(), "age": _age_label(it.received_at, now)} for it in desk_items],
+            "pantry_items": [
+                {**it.to_json_dict(), "age": _age_label(it.received_at, now), "is_liquid": _is_liquid_text(it.display_name)}
+                for it in pantry_items
+            ],
+            "desk_items": [
+                {**it.to_json_dict(), "age": _age_label(it.received_at, now), "is_liquid": _is_liquid_text(it.display_name)}
+                for it in desk_items
+            ],
             "supply_rules": [r.to_dict() for r in rules],
         }
 

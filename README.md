@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.10.0-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.10.1-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-41%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-42%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 </div>
@@ -72,10 +72,10 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 - **开箱安全默认**：首次启动默认将账本建在 `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`，空间目录建在 `.../space/`，管理员鉴权默认跟随宿主 `event.is_admin()`；若需启用 M3 跨端自主唤醒或映射外部工作区，请在插件配置页填写自己的 `space_root`、`admin_umo` 与 `bot_names`。
 
 ### 2. 常用指令与交互
-- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
-- **日常互动指令**：`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
-- **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`）。
-- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」。
+- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat home`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
+- **日常互动指令**：`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%囤 [份数] <物品>`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
+- **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
+- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」（5 大主栏：总览与内景、生活空间与小屋、双轨评估与 CoT、人物物证档案、时间线流水）。
 
 ---
 
@@ -123,6 +123,7 @@ astrbot_plugin_inner_habitat/
 - **完整运行与运维手册**：[docs/operations_manual.md](docs/operations_manual.md)（部署、配置表、指令/工具速查、WebUI 使用、排障与回滚）
 - **仿生物钟与多维体感调研及设计方案**：[docs/biorhythm_survey_and_design.md](docs/biorhythm_survey_and_design.md)（Borbély 双过程/TPMA 理论基线、24h 实机作息采样与四插件耦合设计）
 - **家感虚拟生活空间升级方案（v0.10.0）**：[docs/home_living_space_survey_and_design.md](docs/home_living_space_survey_and_design.md)（MOOLLM/Sims/Unpacking/Spirit City 调研、5 角落居家拓扑、多份茶水角、定时补给与图片互动设计）
+- **进阶升级规划（衣柜生图 × 合成工坊 × Pillow 游戏角）**：[docs/home_advanced_upgrade_design.md](docs/home_advanced_upgrade_design.md)（WebUI 整合、衣柜换装联动、原料合成与效果图分享、实时棋盘渲染方案）
 - **参数标定、对照实验与消融评测报告**：[docs/calibration_and_ablation_report.md](docs/calibration_and_ablation_report.md)（81 组网格寻优、4 组消融实验、72 轮实测回放与理论去标签化声明）
 - **插件架构设计方案（v0.2 复核定稿）**：[docs/architecture_v0.2.md](docs/architecture_v0.2.md)
 - **开源项目、学术文献与实机运行时证据库**：[docs/evidence_and_literature_survey.md](docs/evidence_and_literature_survey.md)
