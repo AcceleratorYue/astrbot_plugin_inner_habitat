@@ -1,6 +1,8 @@
 # InnerHabitat GM 自维护与顾问子智能体系统：全四阶段架构与调研归档（v0.16.0+）
 
 > **剧场隔离铁律**：GM 属于系统架构观察员与管理员/开发者参谋，所有诊断账本、对话记录、观察日志（`plugin_data/.../GM运行观察.md`）均严禁放入星澜 Agent 工作区（`D:\XingLan_Space`），也绝不通过 `Projector` 或 `GLANCE.md` 泄露给星澜本人，彻底维持世界模型“幕后主持人”边界。
+>
+> **延伸策划文档**：关于 **GM 维护的真实物性字典与沙盒合成 2.0（仿饥荒/星露谷/MC）、WebUI 2.0 模块化重构、纯 SVG 数据图表与插件图标 `logo.png`** 的完整细节与 `Step 1 ~ Step 4` 分阶段推进路线，详见 [physical_crafting_and_webui_redesign_plan.md](./physical_crafting_and_webui_redesign_plan.md)。
 
 ---
 
