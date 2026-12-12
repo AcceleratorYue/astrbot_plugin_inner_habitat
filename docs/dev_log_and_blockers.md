@@ -417,3 +417,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：正式将验收通过的高精四时（清晨/白日/黄昏/夜间）海畔阁楼箱庭、双形态 Q 版星澜贴纸（跨区走位 + 后端持久化 `60s` 冷却 `webui_head_pat`）、《流浪地球2》550W MOSS 壁挂监控终端、鼠标滚轮/触控板缩放拖拽、亮/暗自适应液态玻璃与 9 处实物功能抽屉完整接入 `views/habitatConsole/` 与 `plugin_api/web_api.py`。
 - **验证**：全库纯单测（83 项）+ 集成测试（6 项）**89 / 89 全过**；热重载至 `v0.21.0` 后，在 AstrBot 真实 Dashboard iframe 内使用 Playwright 实测所有 7 张静态 PNG 资源均 200 加载（`naturalWidth > 0`）、滚轮缩放与贴纸防卡死拖拽、摸头入账、MOSS/厨房抽屉及明暗切换全部通过且 `PLAYWRIGHT_ERRORS: []`。
+
+---
+
+## 三十四、v0.21.1 前后端 51/51 动作全量对齐与缺失配置补全（2026-12-13 02:40）
+
+- **问题核查**：对比旧版前端与 `plugin_api/web_api.py` 发现：新版前端把 `game_play`/`supply_preset`/`supply_run` 误写为不存在的动作名，且遗漏了 `store_pantry`、`place_item`、`craft_recipe_add/delete`、`catalog_upsert`、`wardrobe_add/delete/sync/photo_delete`、`set_game_model`、`set_sleep_mode`、`presence_sim_sleep`、`presence_ack`、`reset_arc` 与 6 项系统总闸开关（其中 `gm_patrol_enabled` 在后端 `toggle_switch` 中也缺分支）。
+- **修复与加固**：补全后端 `gm_patrol_enabled` 开关分支，重构前端 9 大实体抽屉补全 100% 功能与全部分页控件，并在 `test_v21_diorama_webui_and_pat.py` 增加自动化正则契约测试 `test_03_frontend_has_100_percent_backend_action_parity` 杜绝再次掉映射；全库 **90 / 90 测试通过**。

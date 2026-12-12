@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1 (2026-12-13)
+全量比对旧版前端与后端接口后，完成 **51/51 全后端动作 100% 映射补全与零遗漏回归验证**：
+- 修复 `game_desk`（对齐为 `game_play` / `game_delete` / `set_game_model`）与 `supply`（对齐为 `supply_preset` / `supply_run` / `supply_add` / `supply_toggle` / `supply_delete`）动作名称偏差；
+- 为后端 `toggle_switch` 补全 `gm_patrol_enabled` 分支，并在「墙面电闸」抽屉完整暴露全部 **12 项总闸开关**、睡眠打扰模式 `set_sleep_mode`、黑名单 & `quiet_hours` 逐条拉黑，以及休眠探测/模拟/逐条确认；
+- 在「厨房灶台」「试衣衣柜」「书架」「拍立得墙」「MOSS 终端」补全 `store_pantry`、`place_item`、`craft_recipe_add/delete`、`catalog_upsert` 物性修订、`wardrobe_add/delete/sync/photo_delete`、`reset_arc`、全量分页控件及 CoT 三子视图。
+
 ## 0.21.0 (2026-12-13)
 上线 **WebUI 3.0：液态玻璃（Liquid Glass）高精海畔阁楼实景交互箱庭**，全功能无缝接入后端闭环！
 

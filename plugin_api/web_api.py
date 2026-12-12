@@ -378,6 +378,7 @@ class HabitatWebApi:
                 "game_use_light_model": cfg_bool(self.plugin._config, "game_use_light_model", True),
                 "presence_monitor_enabled": cfg_bool(self.plugin._config, "presence_monitor_enabled", True),
                 "napcat_offline_block_outbound": cfg_bool(self.plugin._config, "napcat_offline_block_outbound", True),
+                "gm_patrol_enabled": cfg_bool(self.plugin._config, "gm_patrol_enabled", True),
                 "extraction_mode": str(cfg_get(self.plugin._config, "extraction_mode", "significant_only")),
             },
             "extractor": {
@@ -826,6 +827,9 @@ class HabitatWebApi:
             if key == "napcat_offline_block_outbound":
                 self.plugin._save_cfg_flag("napcat_offline_block_outbound", val)
                 return True, f"已将断线拦截自主外发切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "gm_patrol_enabled":
+                self.plugin._save_cfg_flag("gm_patrol_enabled", val)
+                return True, f"已将每日 GM 自动巡检切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
             return False, f"不支持的开关项：{key}", {}
 
         if action == "wardrobe_change":

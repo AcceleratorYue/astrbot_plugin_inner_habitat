@@ -84,10 +84,21 @@ class TestV21DioramaWebUIAndHeadPat(unittest.TestCase):
                     self.assertIn("tod_node", ov)
                     self.assertIn(ov["tod_node"], {"dawn", "day", "dusk", "night"})
                     self.assertGreater(ov["head_pat"]["cooldown_remaining_sec"], 0)
+                    self.assertIn("gm_patrol_enabled", ov["switches"])
 
                 asyncio.run(run())
             finally:
                 plg._store.close()
+
+    def test_03_frontend_has_100_percent_backend_action_parity(self) -> None:
+        import re
+
+        web_py = (PLUGIN_ROOT / "plugin_api" / "web_api.py").read_text(encoding="utf-8")
+        app_js = (PLUGIN_ROOT / "views" / "habitatConsole" / "app.js").read_text(encoding="utf-8")
+        backend_actions = set(re.findall(r'if action == "([^"]+)"', web_py))
+        frontend_actions = set(re.findall(r'action:\s*"([^"]+)"', app_js))
+        missing = sorted(backend_actions - frontend_actions)
+        self.assertEqual(missing, [], f"Backend actions missing from frontend app.js: {missing}")
 
 
 if __name__ == "__main__":

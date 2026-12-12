@@ -1,7 +1,4 @@
 (() => {
-  const PLUGIN_NAME = "astrbot_plugin_inner_habitat";
-  const API_PREFIX = `/api/v1/plugins/extensions/${PLUGIN_NAME}`;
-
   const CORNER_POS = {
     windowsill: { left: "18%", top: "51%", name: "海天窗台" },
     tea_corner: { left: "35%", top: "48%", name: "厨房茶水角" },
@@ -10,6 +7,13 @@
     bed_nook: { left: "69%", top: "68%", name: "软垫小窝" },
   };
   const CORNER_ORDER = ["bed_nook", "tea_corner", "windowsill", "shelf", "desk"];
+  const PLACEABLE_SURFACES = [
+    ["windowsill", "窗台"],
+    ["tea_corner", "茶水角"],
+    ["shelf", "书架"],
+    ["desk", "画案桌"],
+    ["bed_nook", "小窝"],
+  ];
 
   const DIR_ZH = {
     approach: "想亲近",
@@ -18,6 +22,22 @@
     curious: "好奇",
     care: "关心在意",
     irritated: "有点烦躁",
+  };
+  const BIO_ZH = {
+    deep_sleep: "夜间深睡",
+    dark_phase_rest: "深夜歇息",
+    wake_inertia: "晨起迷糊",
+    morning_clear: "清晨清醒",
+    daytime_steady: "白日平稳",
+    afternoon_dip: "午后微倦",
+    evening_bright: "傍晚活跃",
+    wind_down: "睡前放松",
+  };
+  const ARC_ZH = {
+    steady: "自然稳定",
+    strained: "略显疏离紧绷",
+    repairing: "正在破冰修复",
+    estranged: "久未联系偏淡",
   };
 
   const state = {
@@ -28,11 +48,14 @@
     relations: null,
     gm: null,
     activeObj: "",
+    kitchenSub: "pantry", // pantry | craft | supply | catalog
     mossSub: "telemetry", // telemetry | sandbox | cot | issues
+    cotSub: "digests", // digests | peers | audits
     journalSub: "diaries", // diaries | dreams | scars | timeline
-    todOverride: "auto", // auto | dawn | day | dusk | night
-    seasonOverride: "auto", // auto | spring | summer | autumn | winter
+    todOverride: "auto",
+    seasonOverride: "auto",
     craftSlots: [],
+    editingCatalogKey: "",
     sandboxResult: null,
     gmBusy: false,
     gmExportBrief: "",
@@ -64,7 +87,8 @@
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
   }
 
   function getBridge() {
@@ -107,7 +131,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.hidden = true;
-    }, 3200);
+    }, 3400);
   }
 
   function closeLightbox() {
@@ -127,9 +151,26 @@
     if (rawPath) {
       try {
         const res = await apiGet("media", { path: rawPath });
-        if (res && res.data_url) img.src = res.data_url;
+        if (res && res.data_url && !lb.hidden) img.src = res.data_url;
       } catch (_e) {}
     }
+  }
+
+  function pagerHtml(key, pg, label = "条") {
+    const page = Number(pg?.page || 1);
+    const pages = Math.max(1, Number(pg?.pages || 1));
+    const total = Number(pg?.total || 0);
+    return `
+      <div class="form-row" style="justify-content:space-between;margin-top:8px;">
+        <span class="muted-txt">共 ${esc(total)} ${esc(label)} · 第 ${esc(page)}/${esc(pages)} 页</span>
+        <div class="form-row">
+          <button class="glass-btn small" data-pager="${esc(key)}" data-go="1" ${page <= 1 ? "disabled" : ""} type="button">首页</button>
+          <button class="glass-btn small" data-pager="${esc(key)}" data-go="${page - 1}" ${page <= 1 ? "disabled" : ""} type="button">上一页</button>
+          <button class="glass-btn small" data-pager="${esc(key)}" data-go="${page + 1}" ${page >= pages ? "disabled" : ""} type="button">下一页</button>
+          <button class="glass-btn small" data-pager="${esc(key)}" data-go="${pages}" ${page >= pages ? "disabled" : ""} type="button">末页</button>
+        </div>
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -139,7 +180,6 @@
   const ctx = canvas ? canvas.getContext("2d") : null;
   let particles = [];
   let activeSeasonVisual = "winter";
-  let activeTodVisual = "night";
 
   function resizeCanvas() {
     if (!canvas) return;
@@ -230,7 +270,6 @@
 
   function syncAtmosphereUI() {
     const { tod, season } = resolveEffectiveAtmo();
-    activeTodVisual = tod;
     if (season !== activeSeasonVisual || particles.length === 0) {
       activeSeasonVisual = season;
       initParticles(season);
@@ -469,7 +508,7 @@
   }
 
   // =========================================================================
-  // 4. All 9 Physical Furniture Object Drawers (100% Live Backend Wired)
+  // 4. All 9 Physical Object Drawers (100% Backend Parity: All 50+ Actions)
   // =========================================================================
   function renderDrawer() {
     const key = state.activeObj;
@@ -483,7 +522,8 @@
 
     const phys = ov.physiology || {};
     const aff = ov.affect || {};
-    const bio = (ov.circadian || {}).biorhythm || {};
+    const circ = ov.circadian || {};
+    const bio = circ.biorhythm || {};
     const pres = ov.presence || {};
     const w = ov.weather || {};
     const h = hm.home || {};
@@ -504,84 +544,189 @@
       const rules = hm.supply_rules || [];
       const cat = hm.item_catalog || [];
 
-      bodyEl.innerHTML = `
-        <div class="sub-glass">
-          <h4><span>🍽️ 桌面 & 🧊 小冰箱食物 (${desk.length + pantry.length})</span></h4>
-          ${[...desk, ...pantry].slice(0, 8).map((it) => `
-            <div class="item-row">
-              <div>
-                <strong>${esc(it.display_name)}</strong>
-                <div class="muted-txt">${esc(it.location)} · 余 ${esc(it.servings_remaining)}/${esc(it.servings_total)} 份 · ${esc(it.provenance || "")}</div>
+      let kBody = "";
+      if (state.kitchenSub === "pantry") {
+        kBody = `
+          <div class="sub-glass">
+            <h4><span>🍽️ 桌面 & 🧊 小冰箱食物 (${desk.length + pantry.length})</span></h4>
+            ${[...desk, ...pantry].map((it) => `
+              <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                <div style="display:flex;justify-content:space-between;gap:8px;">
+                  <strong>${esc(it.display_name)}</strong>
+                  <span class="muted-txt">${esc(it.location)} · 余 ${esc(it.servings_remaining)}/${esc(it.servings_total)} 份</span>
+                </div>
+                <div class="muted-txt">${esc(it.provenance || "")}</div>
+                <div class="form-row">
+                  ${it.affordances?.includes("drink") ? `<button class="glass-btn small cta" data-consume="${esc(it.event_id)}" data-cact="drink" type="button">喝一口</button>` : `<button class="glass-btn small cta" data-consume="${esc(it.event_id)}" data-cact="eat" type="button">吃一口</button>`}
+                  ${it.location !== "pantry" ? `<button class="glass-btn small" data-pantry-eid="${esc(it.event_id)}" type="button">存冰箱</button>` : ""}
+                  <select data-place-sel="${esc(it.event_id)}" style="padding:3px 6px;font-size:11px;">
+                    ${PLACEABLE_SURFACES.map(([sk, sl]) => `<option value="${sk}">摆到:${sl}</option>`).join("")}
+                  </select>
+                  <button class="glass-btn small" data-place-eid="${esc(it.event_id)}" type="button">摆放</button>
+                  <button class="glass-btn small" data-consume="${esc(it.event_id)}" data-cact="discard" type="button">收起</button>
+                </div>
               </div>
+            `).join("") || '<div class="muted-txt">桌面与茶水角暂无食物</div>'}
+          </div>
+          <div class="sub-glass">
+            <h4><span>🎁 快速投喂进小屋（含违禁拦截 & 物性解析）</span></h4>
+            <div class="form-row">
+              <input type="text" id="feed-name" value="冰镇青梅酒" placeholder="物品名" style="flex:1;min-width:120px;" />
+              <select id="feed-cat">
+                <option value="auto">自动归类</option>
+                <option value="pantry">存小冰箱</option>
+                <option value="ingredient">存原料箱</option>
+                <option value="instant">放桌面即时吃</option>
+                <option value="decor">摆件/纪念品</option>
+              </select>
+            </div>
+            <div class="form-row" style="margin-top:6px;">
+              <select id="feed-temp">
+                <option value="auto">温度自动</option>
+                <option value="hot">热</option>
+                <option value="warm">温</option>
+                <option value="cold">冰凉</option>
+                <option value="none">常温</option>
+              </select>
+              <input type="number" id="feed-serv" value="3" min="1" max="30" style="width:62px;" title="份数" />
+              <label class="muted-txt"><input type="checkbox" id="feed-storable" /> 可长期储藏</label>
+              <button class="glass-btn small cta" id="btn-send-feed" type="button">送进小屋</button>
+            </div>
+            <div style="margin-top:6px;">
+              ${["红茶茶叶", "鲜牛奶", "蜂蜜", "新鲜草莓", "低筋面粉", "黄油", "海盐", "漂流贝壳", "丝带", "星砂瓶"].map((q) => `<button class="chip-act" data-quick-ing="${esc(q)}" type="button">+囤 ${esc(q)}</button>`).join("")}
+            </div>
+          </div>
+        `;
+      } else if (state.kitchenSub === "craft") {
+        kBody = `
+          <div class="sub-glass">
+            <h4><span>🍲 2~4 槽位混搭合成台 (仿饥荒/星露谷)</span><span>已选 ${state.craftSlots.length}/4</span></h4>
+            <div>
+              ${ings.map((it) => {
+                const c = state.craftSlots.filter((x) => x === it.event_id).length;
+                return `<button class="chip-act ${c > 0 ? "on" : ""}" data-slot-toggle="${esc(it.event_id)}" type="button">${esc(it.display_name)} (${it.servings_remaining})${c > 0 ? ` ×${c}` : ""}</button>`;
+              }).join("") || '<span class="muted-txt">先去投喂区囤些原料吧</span>'}
+            </div>
+            <div class="form-row" style="margin-top:8px;">
+              <button class="glass-btn small" id="btn-slot-clear" type="button">清空槽位</button>
+              <button class="glass-btn small cta" id="btn-slot-craft" type="button">✨ 槽位开火合成</button>
+              <button class="glass-btn small" id="btn-craft-auto" type="button">自动合成</button>
+            </div>
+          </div>
+          <div class="sub-glass">
+            <h4><span>📜 配方图鉴 (${recipes.length})</span><label class="muted-txt"><input type="checkbox" id="craft-render-chk" /> 顺便生图</label></h4>
+            ${recipes.map((r) => `
+              <div class="item-row">
+                <div>
+                  <strong>${esc(r.name)}</strong> <span class="muted-txt">(${r.craftable ? "材料齐备" : "缺料"})</span>
+                  <div class="muted-txt">${esc(r.description_zh)}</div>
+                </div>
+                <div class="form-row">
+                  <button class="glass-btn small ${r.craftable ? "cta" : ""}" data-craft-run="${esc(r.recipe_id)}" type="button">制作</button>
+                  ${r.is_custom ? `<button class="glass-btn small" data-rec-del="${esc(r.recipe_id)}" type="button">删</button>` : ""}
+                </div>
+              </div>
+            `).join("")}
+            <div class="form-row" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--subglass-border);">
+              <input type="text" id="rec-name" placeholder="新配方名" style="width:96px;" />
+              <input type="text" id="rec-tags" placeholder="标签如 tea:1,fruit:1" style="flex:1;" />
+              <select id="rec-kind"><option value="food">食物</option><option value="drink">饮品</option><option value="decor">摆件</option><option value="outfit">服饰</option></select>
+              <input type="text" id="rec-out" placeholder="成品名" style="width:96px;" />
+              <input type="number" id="rec-serv" value="2" min="1" max="20" style="width:54px;" />
+              <button class="glass-btn small cta" id="btn-rec-add" type="button">新增配方</button>
+            </div>
+          </div>
+          ${gallery.length ? `
+          <div class="sub-glass">
+            <h4><span>🖼️ 手作成品图鉴</span></h4>
+            ${gallery.slice(0, 4).map((g) => `
+              <div style="margin-bottom:8px;">
+                <strong>${esc(g.display_name)}</strong> <span class="muted-txt">${esc(g.provenance)}</span>
+                ${g.thumb_data_url ? `<img class="media-thumb" src="${g.thumb_data_url}" data-zoom-src="${g.thumb_data_url}" data-zoom-path="${esc(g.image_path)}" data-zoom-title="${esc(g.display_name)}" draggable="false" />` : `<div style="margin-top:4px;"><button class="glass-btn small" data-craft-render="${esc(g.event_id)}" data-craft-name="${esc(g.display_name)}" type="button">渲染效果图</button></div>`}
+              </div>
+            `).join("")}
+          </div>` : ""}
+        `;
+      } else if (state.kitchenSub === "supply") {
+        kBody = `
+          <div class="sub-glass">
+            <h4>
+              <span>⏰ 定时补给排班 (${rules.length})</span>
               <div class="form-row">
-                ${it.affordances?.includes("drink") ? `<button class="glass-btn small cta" data-consume="${esc(it.event_id)}" data-cact="drink" type="button">喝一口</button>` : `<button class="glass-btn small cta" data-consume="${esc(it.event_id)}" data-cact="eat" type="button">吃一口</button>`}
-                <button class="glass-btn small" data-consume="${esc(it.event_id)}" data-cact="discard" type="button">收起</button>
+                <button class="glass-btn small" id="btn-sup-tick" type="button">巡检触发</button>
+                <button class="glass-btn small cta" id="btn-sup-preset" type="button">导入推荐预设</button>
               </div>
+            </h4>
+            ${rules.map((r) => `
+              <div class="item-row">
+                <div>
+                  <strong>${esc(r.title)}</strong> <span class="muted-txt">${esc(r.trigger_type)}=${esc(r.trigger_value)}</span>
+                  <div class="muted-txt">${esc(r.display_name)} ×${r.servings} → ${esc(r.location)}</div>
+                </div>
+                <div class="form-row">
+                  <button class="glass-btn small ${r.enabled ? "cta" : ""}" data-sup-toggle="${esc(r.rule_id)}" type="button">${r.enabled ? "启用" : "暂停"}</button>
+                  <button class="glass-btn small" data-sup-run="${esc(r.rule_id)}" type="button">补一份</button>
+                  <button class="glass-btn small" data-sup-del="${esc(r.rule_id)}" type="button">删</button>
+                </div>
+              </div>
+            `).join("") || '<div class="muted-txt">暂无补给规则</div>'}
+            <div class="form-row" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--subglass-border);">
+              <input type="text" id="sup-title" value="晚安热牛奶" placeholder="规则名" style="width:92px;" />
+              <select id="sup-type">
+                <option value="daily_time">每日(HH:MM)</option>
+                <option value="interval_hours">隔N小时</option>
+                <option value="low_vital_fallback">低水分/饱腹兜底</option>
+              </select>
+              <input type="text" id="sup-val" value="22:00" style="width:86px;" />
+              <input type="text" id="sup-item" value="热牛奶" style="width:88px;" />
+              <input type="number" id="sup-serv" value="2" min="1" max="30" style="width:52px;" />
+              <select id="sup-loc"><option value="pantry">冰箱</option><option value="ingredient_box">原料箱</option><option value="desk">桌面</option></select>
+              <button class="glass-btn small cta" id="btn-sup-add" type="button">新增规则</button>
             </div>
-          `).join("") || '<div class="muted-txt">桌面和冰箱空空的，去下方投喂一份吧！</div>'}
-        </div>
-
-        <div class="sub-glass">
-          <h4><span>🎁 快速投喂进小屋（带违禁拦截 & 物性解析）</span></h4>
-          <div class="form-row">
-            <input type="text" id="feed-name" value="冰镇青梅酒" placeholder="输入食物/饮品/原料" style="flex:1;min-width:130px;" />
-            <select id="feed-cat">
-              <option value="auto">自动归类</option>
-              <option value="pantry">存进小冰箱</option>
-              <option value="ingredient">存进原料箱</option>
-              <option value="instant">放桌面即时吃</option>
-            </select>
-            <input type="number" id="feed-serv" value="3" min="1" max="20" style="width:58px;" />
-            <button class="glass-btn small cta" id="btn-send-feed" type="button">送进小屋</button>
           </div>
-          <div style="margin-top:6px;">
-            ${["红茶茶叶", "鲜牛奶", "蜂蜜", "新鲜草莓", "漂流贝壳", "丝带"].map((q) => `<button class="chip-act" data-quick-ing="${esc(q)}" type="button">+囤 ${esc(q)}</button>`).join("")}
-          </div>
-        </div>
-
-        <div class="sub-glass">
-          <h4><span>🍲 2~4 槽位混搭合成台 (仿饥荒/星露谷)</span><span>已选 ${state.craftSlots.length}/4</span></h4>
-          <div>
-            ${ings.map((it) => {
-              const c = state.craftSlots.filter((x) => x === it.event_id).length;
-              return `<button class="chip-act ${c > 0 ? "on" : ""}" data-slot-toggle="${esc(it.event_id)}" type="button">${esc(it.display_name)} (${it.servings_remaining})${c > 0 ? ` ×${c}` : ""}</button>`;
-            }).join("") || '<span class="muted-txt">先囤几种原料吧</span>'}
-          </div>
-          <div class="form-row" style="margin-top:8px;">
-            <button class="glass-btn small" id="btn-slot-clear" type="button">清空槽位</button>
-            <button class="glass-btn small cta" id="btn-slot-craft" type="button">✨ 槽位开火合成</button>
-            <button class="glass-btn small" id="btn-craft-auto" type="button">按配方自动合成</button>
-          </div>
-          <div style="margin-top:8px;">
-            ${recipes.filter((r) => r.craftable).map((r) => `<button class="chip-act on" data-craft-run="${esc(r.recipe_id)}" type="button">做「${esc(r.name)}」</button>`).join("")}
-          </div>
-        </div>
-
-        ${gallery.length ? `
-        <div class="sub-glass">
-          <h4><span>🖼️ 近期手作成品图鉴</span></h4>
-          ${gallery.slice(0, 3).map((g) => `
-            <div style="margin-bottom:8px;">
-              <strong>${esc(g.display_name)}</strong> <span class="muted-txt">${esc(g.provenance)}</span>
-              ${g.thumb_data_url ? `<img class="media-thumb" src="${g.thumb_data_url}" data-zoom-src="${g.thumb_data_url}" data-zoom-path="${esc(g.image_path)}" data-zoom-title="${esc(g.display_name)}" draggable="false" />` : `<button class="glass-btn small" data-craft-render="${esc(g.event_id)}" data-craft-name="${esc(g.display_name)}" type="button">渲染效果图</button>`}
+        `;
+      } else {
+        const editItem = state.editingCatalogKey ? cat.find((x) => x.item_key === state.editingCatalogKey) : null;
+        const peEdit = (editItem && editItem.phys_effects) || {};
+        kBody = `
+          ${editItem ? `
+          <div class="sub-glass">
+            <h4><span>✏️ 编辑物性：${esc(editItem.item_key)}</span><button class="glass-btn small" id="btn-cat-cancel" type="button">取消</button></h4>
+            <div class="form-row">
+              <label class="muted-txt">咖啡因 <input type="number" id="cat-caf" value="${Number(peEdit.caffeine || 0)}" style="width:62px;" /></label>
+              <label class="muted-txt">茶氨酸 <input type="number" id="cat-thea" value="${Number(peEdit.theanine || 0)}" style="width:62px;" /></label>
+              <label class="muted-txt">酒精ml <input type="number" id="cat-alc" value="${Number(peEdit.alcohol || 0)}" style="width:62px;" /></label>
+              <label class="muted-txt">糖g <input type="number" id="cat-sug" value="${Number(peEdit.sugar || 0)}" style="width:62px;" /></label>
             </div>
-          `).join("")}
-        </div>` : ""}
-
-        <div class="sub-glass">
-          <h4><span>⏰ 定时补给排班 (${rules.length})</span><button class="glass-btn small" id="btn-sup-preset" type="button">一键预设</button></h4>
-          ${rules.slice(0, 4).map((r) => `
-            <div class="item-row">
-              <div><strong>${esc(r.title)}</strong> <span class="muted-txt">${esc(r.display_name)} ×${r.servings}</span></div>
-              <button class="glass-btn small" data-sup-run="${esc(r.rule_id)}" type="button">补一份</button>
+            <div class="form-row" style="margin-top:6px;">
+              <label class="muted-txt"><input type="checkbox" id="cat-ined" ${editItem.inedible ? "checked" : ""} /> 不可食用</label>
+              <input type="text" id="cat-reason" value="${esc(editItem.gm_reasoning || "")}" placeholder="物性说明" style="flex:1;" />
+              <button class="glass-btn small cta" id="btn-cat-save" type="button">保存词典</button>
             </div>
-          `).join("") || '<div class="muted-txt">暂无定时补给规则</div>'}
-        </div>
+          </div>` : ""}
+          <div class="sub-glass">
+            <h4><span>📖 GM 现实物性词典 (${cat.length} 条 · 点击可修订)</span></h4>
+            ${cat.slice(0, 20).map((c) => `
+              <div class="item-row">
+                <div>
+                  <strong>${esc((c.display_aliases || [])[0] || c.item_key)}</strong> <span class="muted-txt">[${esc(c.source)}]</span>
+                  <div class="muted-txt">${esc(c.gm_reasoning || "")}</div>
+                </div>
+                <button class="glass-btn small" data-cat-edit="${esc(c.item_key)}" type="button">编辑</button>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
 
-        <div class="sub-glass">
-          <h4><span>📖 GM 现实物性词典 (${cat.length} 项)</span></h4>
-          <div class="muted-txt">${cat.slice(0, 12).map((c) => `${esc((c.display_aliases || [])[0] || c.item_key)}`).join(" · ")} 等</div>
+      bodyEl.innerHTML = `
+        <div class="sub-tabs">
+          <button class="chip-act ${state.kitchenSub === "pantry" ? "on" : ""}" data-k-sub="pantry" type="button">投喂与冰箱</button>
+          <button class="chip-act ${state.kitchenSub === "craft" ? "on" : ""}" data-k-sub="craft" type="button">工坊与配方</button>
+          <button class="chip-act ${state.kitchenSub === "supply" ? "on" : ""}" data-k-sub="supply" type="button">定时补给</button>
+          <button class="chip-act ${state.kitchenSub === "catalog" ? "on" : ""}" data-k-sub="catalog" type="button">物性词典</button>
         </div>
+        ${kBody}
       `;
     } else if (key === "moss") {
       titleEl.textContent = "🔴 550W / MOSS · 空间观测与调度终端";
@@ -595,6 +740,7 @@
       const proposals = gm.proposals || [];
       const issues = gm.issues || [];
       const obs = gm.observations || [];
+      const obsPg = gm.obs_pagination || {};
       const dialog = gm.dialog || [];
 
       let tabBody = "";
@@ -614,12 +760,15 @@
                 <button class="glass-btn small" id="btn-gm-clear" type="button">清空</button>
               </div>
             </h4>
-            <div class="form-row" style="margin-bottom:8px;">
+            <div class="form-row" style="margin-bottom:6px;">
               <select id="gm-model-sel" style="flex:1;">
                 <option value="">跟随评估器 (${esc(gmm.active_provider_id || "未设")})</option>
                 ${(gmm.available_providers || []).map((p) => `<option value="${esc(p)}" ${p === gmm.configured_provider_id ? "selected" : ""}>${esc(p)}</option>`).join("")}
               </select>
               <button class="glass-btn small" id="btn-gm-model-save" type="button">设模型</button>
+            </div>
+            <div style="margin-bottom:6px;">
+              ${["排查近24小时的截断率和正负向情绪比例", "模拟此刻对管理员私聊会注入什么内景块", "查最近日志有没有报错或异常"].map((pr) => `<button class="chip-act" data-gm-preset="${esc(pr)}" type="button">${esc(pr.slice(0, 10))}…</button>`).join("")}
             </div>
             <div class="gm-chat-box" id="gm-chat-box">
               ${dialog.map((m) => `<div class="gm-msg"><strong>${m.role === "user" ? "维C" : "550W MOSS"}</strong> · ${esc(m.time_str || "")}\n${esc(m.content)}</div>`).join("") || '<div class="muted-txt">向 MOSS 提问：排查注入截断、CoT 评估或发起运维提案。</div>'}
@@ -633,11 +782,11 @@
           ${proposals.length ? `
           <div class="sub-glass">
             <h4><span>Phase 3 · 550W 受控提案确认卡</span></h4>
-            ${proposals.slice(0, 4).map((pr) => `
+            ${proposals.slice(0, 6).map((pr) => `
               <div class="item-row" style="flex-direction:column;align-items:stretch;">
                 <div><strong>${esc(pr.title)}</strong> <span class="muted-txt">[${esc(pr.status)}]</span></div>
                 <div class="muted-txt">${esc(pr.summary)}</div>
-                ${pr.status === "pending" ? `<div class="form-row"><button class="glass-btn small cta" data-gm-prop-ok="${esc(pr.proposal_id)}" type="button">确认应用</button><button class="glass-btn small" data-gm-prop-no="${esc(pr.proposal_id)}" type="button">忽略</button></div>` : ""}
+                ${pr.status === "pending" ? `<div class="form-row"><button class="glass-btn small cta" data-gm-prop-ok="${esc(pr.proposal_id)}" type="button">确认应用</button><button class="glass-btn small" data-gm-prop-no="${esc(pr.proposal_id)}" type="button">忽略</button></div>` : `<div class="muted-txt">${esc(pr.result_msg || "")}</div>`}
               </div>
             `).join("")}
           </div>` : ""}
@@ -650,6 +799,7 @@
             <div class="form-row" style="margin-bottom:8px;">
               <label class="muted-txt">轮数 <input type="number" id="sb-limit" value="50" min="10" max="150" style="width:62px;" /></label>
               <label class="muted-txt">快半衰期(h) <input type="number" id="sb-fast" value="1.5" step="0.5" style="width:64px;" /></label>
+              <label class="muted-txt">慢半衰期(h) <input type="number" id="sb-slow" value="36" step="4" style="width:64px;" /></label>
               <label class="muted-txt">滞回阈值 <input type="number" id="sb-hyst" value="0.55" step="0.05" style="width:64px;" /></label>
             </div>
             <button class="glass-btn cta" id="btn-gm-sandbox" type="button" style="width:100%;">🧪 运行纯内存沙盒回放对比</button>
@@ -657,38 +807,82 @@
               <div style="margin-top:10px;line-height:1.6;">
                 <div>正面表达：<strong>${Math.round(sb.baseline.positive_express_ratio * 100)}% → ${Math.round(sb.candidate.positive_express_ratio * 100)}%</strong></div>
                 <div>仅留分寸：<strong>${Math.round(sb.baseline.tone_only_ratio * 100)}% → ${Math.round(sb.candidate.tone_only_ratio * 100)}%</strong></div>
-                <div>峰值负载：<strong>${sb.baseline.peak_allostatic_load} → ${sb.candidate.peak_allostatic_load}</strong></div>
+                <div>峰值负载 / 连续负向：<strong>${sb.baseline.peak_allostatic_load} → ${sb.candidate.peak_allostatic_load} (${sb.candidate.max_neg_streak}轮)</strong></div>
               </div>` : '<div class="muted-txt" style="margin-top:8px;">绝不修改线上数据，可在真实历史记录上预演参数改动。</div>'}
           </div>
         `;
       } else if (state.mossSub === "cot") {
-        const digests = (ev.digests || {}).items || [];
-        tabBody = `
-          <div class="sub-glass">
-            <h4><span>双轨评估摘要 (${(ev.digests || {}).total || 0})</span></h4>
-            ${digests.slice(0, 6).map((d) => `
+        const digests = ev.digests || {};
+        const peers = ev.peers || {};
+        const audits = ev.audits || {};
+        let cList = "";
+        if (state.cotSub === "digests") {
+          cList = `
+            <div class="form-row" style="margin-bottom:6px;">
+              <select id="digest-mode-sel">
+                <option value="all" ${state.query.digest_mode === "all" ? "selected" : ""}>全部评估</option>
+                <option value="cot" ${state.query.digest_mode === "cot" ? "selected" : ""}>CoT 明文</option>
+                <option value="overt" ${state.query.digest_mode === "overt" ? "selected" : ""}>语境兜底</option>
+                <option value="reject" ${state.query.digest_mode === "reject" ? "selected" : ""}>CAS 拦截</option>
+              </select>
+            </div>
+            ${(digests.items || []).map((d) => `
               <div class="item-row" style="flex-direction:column;align-items:stretch;">
                 <div><strong>#${esc(d.turn_seq)} · ${esc(d.actor_name)}</strong> <span class="muted-txt">${esc(d.evidence_mode)} · ${esc(d.time_str)}</span></div>
-                <div class="muted-txt">${esc((d.stage1_observation || "").slice(0, 120))}</div>
+                <div class="muted-txt">${esc((d.stage1_observation || d.stance_hint || "").slice(0, 140))}</div>
               </div>
             `).join("") || '<div class="muted-txt">暂无评估摘要</div>'}
+            ${pagerHtml("digests", digests.pagination, "轮评估")}
+          `;
+        } else if (state.cotSub === "peers") {
+          cList = (peers.items || []).map((p) => `
+            <div class="item-row" style="flex-direction:column;align-items:stretch;">
+              <div><strong>${esc(p.umo)}</strong> <span class="muted-txt">${esc(p.last_actor)} · ${esc(p.time_str)}</span></div>
+              <div class="muted-txt">${esc(p.summary)}</div>
+            </div>
+          `).join("") + pagerHtml("peers", peers.pagination, "条会话");
+        } else {
+          cList = (audits.items || []).map((a) => `
+            <div class="item-row" style="flex-direction:column;align-items:stretch;">
+              <div><strong>#${esc(a.turn_seq)} ${a.accepted ? "✓接受" : "✕拒绝"}</strong> <span class="muted-txt">${esc(a.evidence_mode)} · ${esc(a.time_str)}</span></div>
+              <div class="muted-txt">${esc(a.reject_reason || a.umo || "")}</div>
+            </div>
+          `).join("") + pagerHtml("audits", audits.pagination, "条审计");
+        }
+        tabBody = `
+          <div class="sub-glass">
+            <div class="sub-tabs">
+              <button class="chip-act ${state.cotSub === "digests" ? "on" : ""}" data-cot-sub="digests" type="button">评估摘要 (${digests.pagination?.total || 0})</button>
+              <button class="chip-act ${state.cotSub === "peers" ? "on" : ""}" data-cot-sub="peers" type="button">多群隔离 (${peers.pagination?.total || 0})</button>
+              <button class="chip-act ${state.cotSub === "audits" ? "on" : ""}" data-cot-sub="audits" type="button">CAS 审计 (${audits.pagination?.total || 0})</button>
+            </div>
+            ${cList}
           </div>
         `;
       } else {
         tabBody = `
           <div class="sub-glass">
-            <h4><span>Issue 提案 (${gm.issues_total || 0})</span></h4>
-            ${issues.slice(0, 5).map((is) => `
+            <h4>
+              <span>Issue 提案 (${gm.issues_total || 0})</span>
+              <select id="gm-iss-filter">
+                <option value="all" ${state.query.gm_issue_status === "all" ? "selected" : ""}>全部</option>
+                <option value="active" ${state.query.gm_issue_status === "active" ? "selected" : ""}>待处理</option>
+                <option value="resolved" ${state.query.gm_issue_status === "resolved" ? "selected" : ""}>已解决</option>
+              </select>
+            </h4>
+            ${issues.map((is) => `
               <div class="item-row" style="flex-direction:column;align-items:stretch;">
                 <div><strong>${esc(is.title)}</strong> <span class="muted-txt">[${esc(is.status)}]</span></div>
-                <div class="muted-txt">${esc((is.diagnosis || "").slice(0, 120))}</div>
+                <div class="muted-txt">${esc((is.diagnosis || "").slice(0, 140))}</div>
                 <div class="form-row"><button class="glass-btn small" data-gm-iss="${esc(is.issue_id)}:resolved" type="button">标记已解决</button><button class="glass-btn small" data-gm-export="${esc(is.issue_id)}" type="button">导出简报</button></div>
               </div>
-            `).join("") || '<div class="muted-txt">暂无待处理 Issue</div>'}
+            `).join("") || '<div class="muted-txt">暂无 Issue 提案</div>'}
           </div>
           <div class="sub-glass">
-            <h4><span>GM 运行观察 (${obs.length})</span></h4>
-            ${obs.slice(0, 4).map((o) => `<div class="item-row"><div><strong>${esc(o.date_str)} · ${esc(o.mode)}</strong><div class="muted-txt">${esc((o.summary || "").slice(0, 140))}</div></div></div>`).join("")}
+            <h4><span>GM 运行观察 (${obsPg.total || obs.length})</span></h4>
+            ${obs.map((o) => `<div class="item-row"><div><strong>${esc(o.date_str)} · ${esc(o.mode)}</strong><div class="muted-txt">${esc((o.summary || "").slice(0, 160))}</div></div></div>`).join("")}
+            ${pagerHtml("gm_obs", obsPg, "条观察")}
+            <div class="muted-txt" style="margin-top:4px;">观察文件：${esc(gm.obs_md_path || "—")}</div>
           </div>
           ${state.gmExportBrief ? `<pre class="pre-box">${esc(state.gmExportBrief)}</pre>` : ""}
         `;
@@ -717,20 +911,39 @@
       const curO = wd.current_outfit || {};
       bodyEl.innerHTML = `
         <div class="sub-glass">
-          <h4><span>当前穿搭：${esc(curO.name || "默认")}</span><button class="glass-btn small" id="btn-wd-auto" type="button">${wd.auto_switch_by_rhythm ? "昼夜随换 ON" : "昼夜随换 OFF"}</button></h4>
-          <div>
-            ${outfits.filter((o) => o.unlocked).map((o) => `<button class="chip-act ${o.outfit_id === curO.outfit_id ? "on" : ""}" data-wd-wear="${esc(o.outfit_id)}" type="button">${esc(o.name)}</button>`).join("")}
+          <h4>
+            <span>当前穿搭：${esc(curO.name || "默认")}</span>
+            <div class="form-row">
+              <button class="glass-btn small" id="btn-wd-auto" type="button">${wd.auto_switch_by_rhythm ? "昼夜随换 ON" : "昼夜随换 OFF"}</button>
+              <button class="glass-btn small" id="btn-wd-sync" type="button">同步至生图</button>
+            </div>
+          </h4>
+          ${outfits.filter((o) => o.unlocked).map((o) => `
+            <span style="display:inline-flex;align-items:center;gap:2px;">
+              <button class="chip-act ${o.outfit_id === curO.outfit_id ? "on" : ""}" data-wd-wear="${esc(o.outfit_id)}" type="button">${esc(o.name)}</button>
+              ${o.provenance === "WebUI 自定义衣柜" ? `<button class="glass-btn small" data-wd-del="${esc(o.outfit_id)}" type="button">×</button>` : ""}
+            </span>
+          `).join("")}
+          <div class="form-row" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--subglass-border);">
+            <input type="text" id="wd-new-name" placeholder="新穿搭名" style="width:92px;" />
+            <input type="text" id="wd-new-prompt" placeholder="英文服饰描述" style="flex:1;" />
+            <select id="wd-new-preset"><option value="自拍">自拍</option><option value="立绘">立绘</option><option value="户外随手拍">户外随手拍</option></select>
+            <input type="text" id="wd-new-ref" placeholder="可选参考图路径" style="width:110px;" />
+            <button class="glass-btn small cta" id="btn-wd-add" type="button">存入衣柜</button>
           </div>
         </div>
         <div class="sub-glass">
-          <h4><span>📸 站到全身镜前拍居家留影</span></h4>
+          <h4><span>📸 站到全身镜前拍居家留影 (${photos.length})</span></h4>
           <div class="form-row">
             <input type="text" id="wd-photo-extra" placeholder="可选神情动作（如：端着暖拿铁微笑）" style="flex:1;" />
             <button class="glass-btn small cta" id="btn-wd-photo" type="button">拍一张留影</button>
           </div>
-          ${photos.slice(0, 4).map((ph) => `
+          ${photos.slice(0, 6).map((ph) => `
             <div style="margin-top:8px;">
-              <div class="muted-txt">${esc(ph.outfit_name)} · ${esc(ph.corner)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="muted-txt">${esc(ph.outfit_name)} · ${esc(ph.corner)}</span>
+                <button class="glass-btn small" data-ph-del="${esc(ph.path)}" type="button">删留影</button>
+              </div>
               ${ph.thumb_data_url ? `<img class="media-thumb" src="${ph.thumb_data_url}" data-zoom-src="${ph.thumb_data_url}" data-zoom-path="${esc(ph.path)}" data-zoom-title="${esc(ph.outfit_name)}" draggable="false" />` : ""}
             </div>
           `).join("")}
@@ -760,6 +973,7 @@
     } else if (key === "relations") {
       titleEl.textContent = "💛 拍立得羁绊相册墙";
       const list = rel.relations || [];
+      const pg = rel.pagination || {};
       const calTarget = state.calActorId ? list.find((x) => x.actor_id === state.calActorId) : null;
       bodyEl.innerHTML = `
         <div class="form-row">
@@ -778,56 +992,75 @@
             </div>
             <div class="form-row" style="margin-top:6px;">
               <input type="text" id="cal-note" value="${esc(calTarget.note || "")}" placeholder="印象笔记" style="flex:1;" />
+              <label class="muted-txt"><input type="checkbox" id="cal-reset-arc" /> 解除疏离/修补中</label>
               <button class="glass-btn small cta" data-cal-save="${esc(calTarget.actor_id)}" type="button">保存校准</button>
             </div>
           </div>` : ""}
-        ${list.slice(0, 8).map((r) => `
+        ${list.map((r) => `
           <div class="sub-glass">
-            <h4><span>${esc(r.display_name)} (${esc(r.stage)})</span><button class="glass-btn small" data-rel-cal="${esc(r.actor_id)}" type="button">主观校准</button></h4>
+            <h4><span>${esc(r.display_name)} (${esc(r.stage)}${r.pinned_min_stage ? ` · 保底:${r.pinned_min_stage}` : ""})</span><button class="glass-btn small" data-rel-cal="${esc(r.actor_id)}" type="button">主观校准</button></h4>
             <div style="display:flex;align-items:center;gap:10px;">
               ${C.renderRelationshipRadarSVG ? C.renderRelationshipRadarSVG(r.axes || {}) : ""}
-              <div class="muted-txt" style="line-height:1.55;">
-                交互 ${r.interact_count} · 投喂 ${r.feed_count} · ${esc(r.relationship_label || "自然演进")}<br/>
+              <div class="muted-txt" style="line-height:1.5;">
+                交互 ${r.interact_count} · 投喂 ${r.feed_count} · 评估 ${r.judged_count} · ${esc(ARC_ZH[r.bond_arc] || r.bond_arc)}<br/>
+                ${r.relationship_label ? `标签：${esc(r.relationship_label)} · ` : ""}${esc(r.last_seen_str || "")}<br/>
                 ${esc(r.note || "暂无备注")}
               </div>
             </div>
           </div>
         `).join("") || '<div class="muted-txt">暂无匹配联系人</div>'}
+        ${pagerHtml("relations", pg, "位联系人")}
       `;
     } else if (key === "journal") {
-      titleEl.textContent = "📚 原木书架 · 日记、做梦与时间线";
+      titleEl.textContent = "📚 原木书架 · 日记、做梦与时空账本";
+      const pg = sp.pagination || {};
       const diaries = sp.diaries || [];
       const dreams = sp.dreams || [];
       const scars = sp.scars || [];
-      const tl = (sp.timeline || {}).items || [];
+      const tl = sp.timeline || [];
       const shelfPlaced = (hm.placed_items || []).filter((p) => p.location === "shelf");
 
       let jHtml = "";
       if (state.journalSub === "diaries") {
-        jHtml = diaries.map((d) => `<div class="sub-glass"><h4><span>${esc(d.name)}</span></h4><pre class="pre-box">${esc(d.content)}</pre></div>`).join("") || '<div class="muted-txt">暂无自主日记</div>';
+        jHtml = (diaries.map((d) => `<div class="sub-glass"><h4><span>${esc(d.name)}</span></h4><pre class="pre-box">${esc(d.content)}</pre></div>`).join("") || '<div class="muted-txt">暂无自主日记</div>') + pagerHtml("diaries", pg.diaries, "篇日记");
       } else if (state.journalSub === "dreams") {
         jHtml = `<button class="glass-btn small cta" id="btn-run-dream" type="button" style="width:100%;">🌙 手动做梦与记忆整理</button>` +
-          (dreams.map((d) => `<div class="sub-glass"><h4><span>${esc(d.name)}</span></h4><pre class="pre-box">${esc(d.content)}</pre></div>`).join("") || '<div class="muted-txt">暂无夜间做梦记录</div>');
+          (dreams.map((d) => `<div class="sub-glass"><h4><span>${esc(d.name)}</span></h4><pre class="pre-box">${esc(d.content)}</pre></div>`).join("") || '<div class="muted-txt">暂无夜间做梦记录</div>') +
+          pagerHtml("dreams", pg.dreams, "篇梦境");
       } else if (state.journalSub === "scars") {
-        jHtml = scars.slice(0, 10).map((s) => `<div class="sub-glass"><div><strong>${esc(s.tag || s.title || "刻痕")}</strong></div><div class="muted-txt">${esc(s.summary || s.content || "")}</div></div>`).join("") || '<div class="muted-txt">暂无带源刻痕</div>';
+        jHtml = (scars.map((s) => `<div class="sub-glass"><div><strong>${esc(s.scope || s.tag || "刻痕")}</strong> <span class="muted-txt">${esc(s.date || "")}</span></div><div class="muted-txt">${esc(s.text || s.summary || "")}</div></div>`).join("") || '<div class="muted-txt">暂无带源刻痕</div>') + pagerHtml("scars", pg.scars, "条刻痕");
       } else {
-        jHtml = tl.slice(0, 15).map((t) => `<div class="item-row"><div><strong>${esc(t.display_name || t.kind)}</strong> <span class="muted-txt">${esc(t.time_str)} · ${esc(t.actor_name)}</span></div></div>`).join("") || '<div class="muted-txt">暂无账本记录</div>';
+        jHtml = `
+          <div class="form-row">
+            <select id="tl-month">
+              <option value="">全部月份</option>
+              ${(sp.timeline_months || []).map((m) => `<option value="${esc(m)}" ${state.query.timeline_month === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
+            </select>
+            <select id="tl-kind">
+              ${[["all", "全部类型"], ["feed", "投喂"], ["act", "触感/摸头"], ["mail", "信件"], ["self", "手作/自主"], ["sleep", "休眠/断线"]].map(([k, lb]) => `<option value="${k}" ${state.query.timeline_kind === k ? "selected" : ""}>${lb}</option>`).join("")}
+            </select>
+          </div>
+          ${tl.map((t) => `<div class="item-row"><div><strong>${esc(t.display_name || t.kind)}</strong> <span class="muted-txt">${esc(t.time_str)} · ${esc(t.actor_name)}</span></div></div>`).join("") || '<div class="muted-txt">暂无账本记录</div>'}
+          ${pagerHtml("timeline", pg.timeline, "条事件")}
+        `;
       }
 
       bodyEl.innerHTML = `
         <div class="sub-tabs">
-          <button class="chip-act ${state.journalSub === "diaries" ? "on" : ""}" data-j-sub="diaries" type="button">日记 (${diaries.length})</button>
-          <button class="chip-act ${state.journalSub === "dreams" ? "on" : ""}" data-j-sub="dreams" type="button">做梦 (${dreams.length})</button>
-          <button class="chip-act ${state.journalSub === "scars" ? "on" : ""}" data-j-sub="scars" type="button">刻痕</button>
-          <button class="chip-act ${state.journalSub === "timeline" ? "on" : ""}" data-j-sub="timeline" type="button">时空账本</button>
+          <button class="chip-act ${state.journalSub === "diaries" ? "on" : ""}" data-j-sub="diaries" type="button">日记 (${pg.diaries?.total || diaries.length})</button>
+          <button class="chip-act ${state.journalSub === "dreams" ? "on" : ""}" data-j-sub="dreams" type="button">做梦 (${pg.dreams?.total || dreams.length})</button>
+          <button class="chip-act ${state.journalSub === "scars" ? "on" : ""}" data-j-sub="scars" type="button">刻痕 (${pg.scars?.total || scars.length})</button>
+          <button class="chip-act ${state.journalSub === "timeline" ? "on" : ""}" data-j-sub="timeline" type="button">时空账本 (${pg.timeline?.total || tl.length})</button>
         </div>
         ${shelfPlaced.length ? `<div class="sub-glass"><h4><span>✨ 书架摆件</span></h4>${shelfPlaced.map((p) => `<div><strong>${esc(p.display_name)}</strong> · <span class="muted-txt">${esc(p.provenance)}</span></div>`).join("")}</div>` : ""}
         ${jHtml}
       `;
     } else if (key === "game_desk") {
-      titleEl.textContent = "🎲 客厅圆桌 · 棋牌对战";
+      titleEl.textContent = "🎲 客厅圆桌 · 棋牌对战与模型路由";
       const gc = hm.game_corner || {};
       const sessions = gc.sessions || [];
+      const gmc = gc.game_model || {};
+      const defDiff = gc.default_gomoku_difficulty || "hard";
       bodyEl.innerHTML = `
         <div class="sub-glass">
           <h4><span>⚫⚪ 开启新对局</span></h4>
@@ -837,11 +1070,19 @@
               <option value="reversi">黑白棋 (Reversi)</option>
               <option value="blackjack">21点 (Blackjack)</option>
             </select>
-            <input type="text" id="gm-first-mv" value="H8" placeholder="首步坐标 (如 H8)" style="width:96px;" />
-            <button class="glass-btn small cta" id="btn-game-start" type="button">开局/落子</button>
+            <select id="gm-mode-diff">
+              <option value="vs_xinglan:hard">和星澜对战</option>
+              <option value="vs_bot:normal">和脚本对战 · 普通</option>
+              <option value="vs_bot:hard" ${defDiff === "hard" ? "selected" : ""}>和脚本对战 · 进阶</option>
+              <option value="vs_bot:master" ${defDiff === "master" ? "selected" : ""}>和脚本对战 · 大师</option>
+              <option value="pvp:hard">群友PVP</option>
+            </select>
+            <input type="text" id="gm-first-mv" value="H8" placeholder="首步坐标 (如 H8)" style="width:88px;" />
+            <button class="glass-btn small cta" id="btn-game-play" type="button">开局/落子</button>
+            <button class="glass-btn small" id="btn-game-hint" type="button">提示</button>
           </div>
         </div>
-        ${sessions.slice(0, 3).map((gs) => `
+        ${sessions.map((gs) => `
           <div class="sub-glass">
             <h4><span>${esc(gs.game_type)} · ${esc(gs.opponent_name)}</span><span class="glass-pill mini">${esc(gs.status)}</span></h4>
             ${gs.board_thumb_data_url ? `<img class="media-thumb" src="${gs.board_thumb_data_url}" data-zoom-src="${gs.board_thumb_data_url}" data-zoom-path="${esc(gs.last_image_path || "")}" data-zoom-title="${esc(gs.game_type)}" draggable="false" />` : ""}
@@ -849,60 +1090,123 @@
               <input type="text" id="mv-${esc(gs.session_key)}" placeholder="落子坐标 / hit / stand" style="flex:1;" />
               <button class="glass-btn small cta" data-gmove-umo="${esc(gs.umo)}" data-gmove-type="${esc(gs.game_type)}" data-gmove-key="${esc(gs.session_key)}" type="button">执行</button>
               <button class="glass-btn small" data-greset-umo="${esc(gs.umo)}" data-greset-type="${esc(gs.game_type)}" type="button">重开</button>
+              <button class="glass-btn small" data-gdel="${esc(gs.session_key)}" type="button">清理</button>
             </div>
           </div>
-        `).join("") || '<div class="muted-txt">桌面还没铺开棋盘，在上方输入坐标立刻和星澜来一局！</div>'}
+        `).join("") || '<div class="muted-txt">桌面还没铺开棋盘，在上方输入坐标立刻开一局！</div>'}
+        <div class="sub-glass">
+          <h4><span>🤖 游戏轻量模型 & 难度配置</span></h4>
+          <div class="form-row">
+            <label class="muted-txt"><input type="checkbox" id="gm-light-chk" ${gmc.use_light_model ? "checked" : ""} /> 启用独立小模型</label>
+            <select id="gm-prov-sel" style="flex:1;">
+              <option value="">自动优选 (${esc(gmc.active_provider_id || "未设")})</option>
+              ${(gmc.available_providers || []).map((p) => `<option value="${esc(p)}" ${p === gmc.configured_provider_id ? "selected" : ""}>${esc(p)}</option>`).join("")}
+            </select>
+            <select id="gm-def-diff">
+              <option value="normal" ${defDiff === "normal" ? "selected" : ""}>普通</option>
+              <option value="hard" ${defDiff === "hard" ? "selected" : ""}>进阶</option>
+              <option value="master" ${defDiff === "master" ? "selected" : ""}>大师</option>
+            </select>
+            <button class="glass-btn small cta" id="btn-gmodel-save" type="button">保存</button>
+          </div>
+        </div>
       `;
     } else if (key === "switches") {
-      titleEl.textContent = "⚡ 墙面电闸 · 开关、黑名单与连续性";
+      titleEl.textContent = "⚡ 墙面电闸 · 全量开关、静默黑名单与连续性";
       const sws = ov.switches || {};
       const bl = ov.session_blacklist || [];
+      const quiet = ov.quiet_sessions || [];
       const proto = pres.protocol || {};
+      const blkHist = pres.history || [];
       const swItems = [
-        ["inject_enabled", "临时体感注入 (AB开关)"],
+        ["inject_enabled", "临时体感注入 (AB总闸)"],
         ["nl_interaction_enabled", "自然语言 L1/L2 投喂解析"],
         ["autonomous_enabled", "自由自主生活环 (M3)"],
         ["biorhythm_enabled", "仿生物钟与行为调制"],
         ["home_space_enabled", "居家五角落与衣柜系统"],
-        ["gm_patrol_enabled", "550W MOSS 每日体检"],
+        ["visual_interaction_enabled", "图片/表情包空间互动识别"],
+        ["supply_scheduler_enabled", "定时空间补给排班"],
+        ["wardrobe_image_sync", "衣柜×原生生图联动"],
+        ["game_use_light_model", "棋牌独立轻量模型路由"],
+        ["presence_monitor_enabled", "掉线与整机休眠连续性监测"],
+        ["napcat_offline_block_outbound", "断线拦截自主外发"],
+        ["gm_patrol_enabled", "550W MOSS 每日体检总结"],
       ];
       bodyEl.innerHTML = `
         <div class="sub-glass">
-          <h4><span>核心开关总闸</span><button class="glass-btn small" id="btn-rebuild" type="button">重建投影</button></h4>
+          <h4><span>核心开关总闸 (12项)</span><button class="glass-btn small" id="btn-rebuild" type="button">重建投影</button></h4>
           ${swItems.map(([sk, lb]) => `
             <div class="item-row">
               <span>${esc(lb)}</span>
               <button class="chip-act ${sws[sk] ? "on" : ""}" data-toggle="${sk}" data-next="${!sws[sk]}" type="button">${sws[sk] ? "ON" : "OFF"}</button>
             </div>
           `).join("")}
+          <div class="item-row">
+            <span>夜间睡眠打扰门控模式</span>
+            <select id="sleep-mode-sel">
+              <option value="adaptive" ${sws.sleep_behavior_mode === "adaptive" ? "selected" : ""}>自然适应 (adaptive)</option>
+              <option value="deep_rest_gate" ${sws.sleep_behavior_mode === "deep_rest_gate" ? "selected" : ""}>深睡静默拦截 (deep_rest_gate)</option>
+            </select>
+          </div>
         </div>
         <div class="sub-glass">
-          <h4><span>🔇 会话黑名单 (${bl.length})</span></h4>
+          <h4><span>🔇 会话黑名单 (${bl.length}) & quiet_hours 门控</span></h4>
           <div class="form-row" style="margin-bottom:6px;">
             <input type="text" id="bl-add-val" placeholder="输入 UMO 或纯群号/QQ号" style="flex:1;" />
             <button class="glass-btn small cta" id="btn-bl-add" type="button">拉黑隔离</button>
           </div>
-          ${bl.map((e) => `<div class="item-row"><span>${esc(e)}</span><button class="glass-btn small" data-bl-del="${esc(e)}" type="button">移除</button></div>`).join("") || '<div class="muted-txt">当前无隔离会话</div>'}
+          ${bl.map((e) => `<div class="item-row"><span>${esc(e)}</span><button class="glass-btn small" data-bl-del="${esc(e)}" type="button">移出</button></div>`).join("")}
+          ${quiet.slice(0, 6).map((q) => `
+            <div class="item-row">
+              <div><code style="font-size:11px;">${esc(q.umo)}</code><div class="muted-txt">${esc(q.reason)}</div></div>
+              ${q.blacklisted ? `<button class="glass-btn small" data-bl-del="${esc(q.umo)}" type="button">解黑</button>` : `<button class="glass-btn small" data-bl-add="${esc(q.umo)}" type="button">拉黑</button>`}
+            </div>
+          `).join("")}
         </div>
         <div class="sub-glass">
-          <h4><span>📡 NapCat 协议与休眠连续性</span><button class="glass-btn small" id="btn-pres-probe" type="button">立即探测</button></h4>
-          <div class="muted-txt">状态：${esc(proto.status || "unknown")} · ${esc(proto.detail || "正常")} · 本次运行 ${esc(pres.uptime_zh || "—")}</div>
+          <h4>
+            <span>📡 NapCat 与休眠连续性</span>
+            <div class="form-row">
+              <button class="glass-btn small" id="btn-pres-probe" type="button">探测</button>
+              <button class="glass-btn small" id="btn-pres-sim" type="button">模拟休眠2h</button>
+              <button class="glass-btn small" id="btn-pres-ack-all" type="button">全知晓</button>
+            </div>
+          </h4>
+          <div class="muted-txt" style="margin-bottom:6px;">状态：${esc(proto.status || "unknown")} · ${esc(proto.detail || "正常")} · 运行 ${esc(pres.uptime_zh || "—")}</div>
+          ${blkHist.slice(0, 4).map((wrow) => `
+            <div class="item-row">
+              <div><strong>${wrow.kind === "hibernation" ? "休眠" : "断线"}</strong> <span class="muted-txt">${esc(wrow.duration_zh)}</span></div>
+              ${wrow.ended_at && !wrow.acknowledged ? `<button class="glass-btn small" data-pres-ack="${esc(wrow.window_id)}" type="button">已知晓</button>` : '<span class="muted-txt">已处理</span>'}
+            </div>
+          `).join("")}
         </div>
       `;
     } else {
       titleEl.textContent = "🌙 软垫小窝 · 生物节律、PK/PD 代谢与内景";
       const fast = aff.fast_tensions || [];
+      const slow = aff.slow_mood || [];
+      const loops = aff.open_loops || [];
+      const debt = aff.emotional_debt || [];
       const cues = phys.cues || [];
       bodyEl.innerHTML = `
         <div class="sub-glass">
-          <h4><span>体内活性物质半衰期代谢 (PK/PD)</span><span class="glass-pill mini">${esc((ov.circadian || {}).bio_phase || "—")}</span></h4>
+          <h4><span>Borbély 节律与体征</span><span class="glass-pill mini">${esc(BIO_ZH[circ.bio_phase || bio.phase] || circ.bio_phase || "—")}</span></h4>
+          <div class="muted-txt" style="line-height:1.6;">
+            睡眠压 S=${Number(bio.sleep_pressure ?? 0).toFixed(2)} · 昼夜 C=${Number(bio.circadian_drive ?? 0).toFixed(2)} · 社交电量=${Math.round(Number(bio.social_energy ?? 0.85) * 100)}% · 回复欲=${Math.round(Number(bio.reply_desire ?? 0.75) * 100)}% · 篇幅=${Number(bio.budget_scale ?? 1).toFixed(2)}x
+          </div>
+        </div>
+        <div class="sub-glass">
+          <h4><span>体内活性物质半衰期代谢 (PK/PD)</span></h4>
           ${C.renderSubstanceMeters ? C.renderSubstanceMeters(phys.substance_load || {}) : ""}
           <div style="margin-top:6px;">${cues.map((c) => `<span class="chip-act">${esc(c)}</span>`).join("") || '<span class="muted-txt">当前躯体平稳</span>'}</div>
         </div>
         <div class="sub-glass">
-          <h4><span>✨ 此刻核心情感与心理余波</span></h4>
+          <h4><span>✨ 此刻情感、慢心境与未了挂念</span></h4>
           <div style="margin-bottom:6px;">${esc(aff.mood_summary_text || "平稳安静")}</div>
-          ${fast.map((t) => `<div class="item-row"><span>${esc(DIR_ZH[t.direction] || t.direction)} · ${esc(t.concern)}</span><strong>${Math.round(Number(t.level || 0) * 100)}%</strong></div>`).join("") || '<div class="muted-txt">当前无剧烈快变情感波动</div>'}
+          <div style="margin-bottom:6px;">${slow.map((s) => `<span class="chip-act">${esc(DIR_ZH[s.direction] || s.direction)}</span>`).join("")}</div>
+          ${fast.map((t) => `<div class="item-row"><span>${esc(DIR_ZH[t.direction] || t.direction)} · ${esc(t.concern)}</span><strong>${Math.round(Number(t.level || 0) * 100)}%</strong></div>`).join("")}
+          ${loops.map((lp) => `<div class="muted-txt">• 挂念：${esc(lp.summary)}</div>`).join("")}
+          ${debt.map((d) => `<div class="muted-txt">• 余波：${esc(d.summary)}</div>`).join("")}
         </div>
         <div class="sub-glass">
           <h4><span>📄 GLANCE.md 衍生投影预览</span></h4>
@@ -941,6 +1245,28 @@
     const bodyEl = $("drawer-scroll");
     if (!bodyEl) return;
 
+    // Pagination buttons
+    bodyEl.querySelectorAll("[data-pager]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const key = b.getAttribute("data-pager");
+        const go = Math.max(1, Number(b.getAttribute("data-go") || 1));
+        if (key === "diaries") state.query.diary_page = go;
+        else if (key === "dreams") state.query.dream_page = go;
+        else if (key === "scars") state.query.scar_page = go;
+        else if (key === "timeline") state.query.timeline_page = go;
+        else if (key === "digests") state.query.digest_page = go;
+        else if (key === "peers") state.query.peer_page = go;
+        else if (key === "audits") state.query.audit_page = go;
+        else if (key === "relations") state.query.rel_page = go;
+        else if (key === "gm_obs") state.query.gm_obs_page = go;
+        loadAll(true);
+      });
+    });
+
+    // Kitchen sub-tabs & events
+    bodyEl.querySelectorAll("[data-k-sub]").forEach((b) => {
+      b.addEventListener("click", () => { state.kitchenSub = b.getAttribute("data-k-sub"); renderDrawer(); });
+    });
     bodyEl.querySelectorAll("[data-consume]").forEach((b) => {
       b.addEventListener("click", () => {
         const eid = b.getAttribute("data-consume");
@@ -952,18 +1278,30 @@
         }
       });
     });
+    bodyEl.querySelectorAll("[data-pantry-eid]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "store_pantry", event_id: b.getAttribute("data-pantry-eid") }));
+    });
+    bodyEl.querySelectorAll("[data-place-eid]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const eid = b.getAttribute("data-place-eid");
+        const sel = bodyEl.querySelector(`[data-place-sel="${eid}"]`);
+        runAction({ action: "place_item", event_id: eid, surface: sel?.value || "shelf" });
+      });
+    });
 
     $("btn-send-feed")?.addEventListener("click", () => {
       runAction({
         action: "send_test_feed",
         item_name: ($("feed-name")?.value || "").trim(),
         category: $("feed-cat")?.value || "auto",
+        temp: $("feed-temp")?.value || "auto",
         servings: Number($("feed-serv")?.value || 1),
+        storable: Boolean($("feed-storable")?.checked),
       });
     });
     bodyEl.querySelectorAll("[data-quick-ing]").forEach((b) => {
       b.addEventListener("click", () => {
-        runAction({ action: "send_test_feed", item_name: b.getAttribute("data-quick-ing"), category: "ingredient", servings: 4 });
+        runAction({ action: "send_test_feed", item_name: b.getAttribute("data-quick-ing"), category: "ingredient", servings: 4, temp: "none" });
       });
     });
 
@@ -982,25 +1320,99 @@
       state.craftSlots = [];
       await runAction({ action: "craft_slots", slot_event_ids: slots });
     });
-    $("btn-craft-auto")?.addEventListener("click", () => runAction({ action: "craft_execute", recipe_id: "auto", render_image: false }));
+    $("btn-craft-auto")?.addEventListener("click", () => runAction({ action: "craft_execute", recipe_id: "auto", render_image: Boolean($("craft-render-chk")?.checked) }));
     bodyEl.querySelectorAll("[data-craft-run]").forEach((b) => {
-      b.addEventListener("click", () => runAction({ action: "craft_execute", recipe_id: b.getAttribute("data-craft-run"), render_image: false }));
+      b.addEventListener("click", () => runAction({ action: "craft_execute", recipe_id: b.getAttribute("data-craft-run"), render_image: Boolean($("craft-render-chk")?.checked) }));
+    });
+    bodyEl.querySelectorAll("[data-rec-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "craft_recipe_delete", recipe_id: b.getAttribute("data-rec-del") }));
+    });
+    $("btn-rec-add")?.addEventListener("click", () => {
+      runAction({
+        action: "craft_recipe_add",
+        name: ($("rec-name")?.value || "").trim(),
+        required_tags: ($("rec-tags")?.value || "").trim(),
+        craft_kind: $("rec-kind")?.value || "food",
+        output_item_name: ($("rec-out")?.value || "").trim(),
+        output_servings: Number($("rec-serv")?.value || 2),
+      });
     });
     bodyEl.querySelectorAll("[data-craft-render]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "craft_render_item", event_id: b.getAttribute("data-craft-render"), item_name: b.getAttribute("data-craft-name") }));
     });
-    $("btn-sup-preset")?.addEventListener("click", () => runAction({ action: "supply_presets" }));
+
+    // Fixed exact backend names: supply_preset, supply_run, supply_add, supply_toggle, supply_delete
+    $("btn-sup-preset")?.addEventListener("click", () => runAction({ action: "supply_preset" }));
+    $("btn-sup-tick")?.addEventListener("click", () => runAction({ action: "supply_run" }));
+    $("btn-sup-add")?.addEventListener("click", () => {
+      runAction({
+        action: "supply_add",
+        title: ($("sup-title")?.value || "").trim(),
+        trigger_type: $("sup-type")?.value || "daily_time",
+        trigger_value: ($("sup-val")?.value || "").trim(),
+        display_name: ($("sup-item")?.value || "").trim(),
+        servings: Number($("sup-serv")?.value || 2),
+        location: $("sup-loc")?.value || "pantry",
+      });
+    });
+    bodyEl.querySelectorAll("[data-sup-toggle]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "supply_toggle", rule_id: b.getAttribute("data-sup-toggle") }));
+    });
     bodyEl.querySelectorAll("[data-sup-run]").forEach((b) => {
-      b.addEventListener("click", () => runAction({ action: "supply_run_now", rule_id: b.getAttribute("data-sup-run") }));
+      b.addEventListener("click", () => runAction({ action: "supply_run", rule_id: b.getAttribute("data-sup-run") }));
+    });
+    bodyEl.querySelectorAll("[data-sup-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "supply_delete", rule_id: b.getAttribute("data-sup-del") }));
+    });
+
+    // Item Catalog editing (catalog_upsert)
+    bodyEl.querySelectorAll("[data-cat-edit]").forEach((b) => {
+      b.addEventListener("click", () => { state.editingCatalogKey = b.getAttribute("data-cat-edit"); renderDrawer(); });
+    });
+    $("btn-cat-cancel")?.addEventListener("click", () => { state.editingCatalogKey = ""; renderDrawer(); });
+    $("btn-cat-save")?.addEventListener("click", async () => {
+      const cat = state.home?.item_catalog || [];
+      const cur = cat.find((x) => x.item_key === state.editingCatalogKey);
+      if (!cur) return;
+      const pe = {
+        ...(cur.phys_effects || {}),
+        caffeine: Number($("cat-caf")?.value || 0),
+        theanine: Number($("cat-thea")?.value || 0),
+        alcohol: Number($("cat-alc")?.value || 0),
+        sugar: Number($("cat-sug")?.value || 0),
+      };
+      const ok = await runAction({
+        action: "catalog_upsert",
+        item_key: cur.item_key,
+        display_aliases: cur.display_aliases,
+        category: cur.category,
+        culinary_values: cur.culinary_values,
+        phys_effects: pe,
+        mood_effects: cur.mood_effects,
+        craft_role: cur.craft_role,
+        shelf_life_hours: cur.shelf_life_hours,
+        inedible: Boolean($("cat-ined")?.checked),
+        gm_reasoning: ($("cat-reason")?.value || "").trim(),
+      });
+      if (ok) state.editingCatalogKey = "";
     });
 
     // MOSS Sub-tabs & Actions
     bodyEl.querySelectorAll("[data-moss-sub]").forEach((b) => {
       b.addEventListener("click", () => { state.mossSub = b.getAttribute("data-moss-sub"); renderDrawer(); });
     });
+    bodyEl.querySelectorAll("[data-cot-sub]").forEach((b) => {
+      b.addEventListener("click", () => { state.cotSub = b.getAttribute("data-cot-sub"); renderDrawer(); });
+    });
+    $("digest-mode-sel")?.addEventListener("change", (e) => { state.query.digest_mode = e.target.value; state.query.digest_page = 1; loadAll(true); });
+    $("gm-iss-filter")?.addEventListener("change", (e) => { state.query.gm_issue_status = e.target.value; loadAll(true); });
+
     $("btn-gm-patrol")?.addEventListener("click", () => runAction({ action: "gm_patrol_now", force_llm: true }));
     $("btn-gm-clear")?.addEventListener("click", () => runAction({ action: "gm_chat_clear" }));
     $("btn-gm-model-save")?.addEventListener("click", () => runAction({ action: "gm_model_set", provider_id: $("gm-model-sel")?.value || "" }));
+    bodyEl.querySelectorAll("[data-gm-preset]").forEach((b) => {
+      b.addEventListener("click", () => { const i = $("gm-chat-input"); if (i) { i.value = b.getAttribute("data-gm-preset"); i.focus(); } });
+    });
     const sendGm = async () => {
       const inp = $("gm-chat-input");
       const msg = (inp?.value || "").trim();
@@ -1032,6 +1444,7 @@
           action: "gm_sandbox_replay",
           limit: Number($("sb-limit")?.value || 50),
           fast_half_life_hours: Number($("sb-fast")?.value || 1.5),
+          slow_half_life_hours: Number($("sb-slow")?.value || 36),
           hysteresis_threshold: Number($("sb-hyst")?.value || 0.55),
         });
         state.sandboxResult = res.data || null;
@@ -1055,15 +1468,31 @@
       });
     });
 
-    // Wardrobe
+    // Wardrobe (fixed value arg + sync + add + del + photo del)
     $("btn-wd-auto")?.addEventListener("click", () => {
       const cur = Boolean((state.home?.wardrobe || {}).auto_switch_by_rhythm);
-      runAction({ action: "wardrobe_auto_toggle", enabled: !cur });
+      runAction({ action: "wardrobe_auto_toggle", value: !cur });
     });
+    $("btn-wd-sync")?.addEventListener("click", () => runAction({ action: "wardrobe_sync" }));
     bodyEl.querySelectorAll("[data-wd-wear]").forEach((b) => {
-      b.addEventListener("click", () => runAction({ action: "wardrobe_change", outfit_id: b.getAttribute("data-wd-wear"), pin_hours: 6 }));
+      b.addEventListener("click", () => runAction({ action: "wardrobe_change", outfit_id: b.getAttribute("data-wd-wear") }));
+    });
+    bodyEl.querySelectorAll("[data-wd-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "wardrobe_delete", outfit_id: b.getAttribute("data-wd-del") }));
+    });
+    $("btn-wd-add")?.addEventListener("click", () => {
+      runAction({
+        action: "wardrobe_add",
+        name: ($("wd-new-name")?.value || "").trim(),
+        outfit_prompt: ($("wd-new-prompt")?.value || "").trim(),
+        image_gen_preset: $("wd-new-preset")?.value || "自拍",
+        reference_images: ($("wd-new-ref")?.value || "").trim(),
+      });
     });
     $("btn-wd-photo")?.addEventListener("click", () => runAction({ action: "wardrobe_photo", extra_prompt: ($("wd-photo-extra")?.value || "").trim() }));
+    bodyEl.querySelectorAll("[data-ph-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "wardrobe_photo_delete", path: b.getAttribute("data-ph-del") }));
+    });
 
     // Window Weather & Tidy
     $("btn-w-save")?.addEventListener("click", () => runAction({ action: "weather_set", weather_mode: $("w-mode")?.value || "auto", weather_city: ($("w-city")?.value || "").trim() }));
@@ -1072,6 +1501,7 @@
     // Relations & Calibration
     $("btn-rel-search")?.addEventListener("click", () => {
       state.query.rel_query = ($("rel-q")?.value || "").trim();
+      state.query.rel_page = 1;
       loadAll(true);
     });
     bodyEl.querySelectorAll("[data-rel-cal]").forEach((b) => {
@@ -1087,43 +1517,93 @@
           pinned_min_stage: $("cal-pin")?.value || "",
           relationship_label: ($("cal-lbl")?.value || "").trim(),
           note: ($("cal-note")?.value || "").trim(),
+          reset_arc: Boolean($("cal-reset-arc")?.checked),
         });
         if (ok) state.calActorId = "";
       });
     });
 
-    // Journal
+    // Journal & Timeline filters
     bodyEl.querySelectorAll("[data-j-sub]").forEach((b) => {
       b.addEventListener("click", () => { state.journalSub = b.getAttribute("data-j-sub"); renderDrawer(); });
     });
     $("btn-run-dream")?.addEventListener("click", () => runAction({ action: "run_dream" }));
+    $("tl-month")?.addEventListener("change", (e) => { state.query.timeline_month = e.target.value; state.query.timeline_page = 1; loadAll(true); });
+    $("tl-kind")?.addEventListener("change", (e) => { state.query.timeline_kind = e.target.value; state.query.timeline_page = 1; loadAll(true); });
 
-    // Game Desk
-    $("btn-game-start")?.addEventListener("click", () => runAction({ action: "game_start", game_type: $("gm-gtype")?.value || "gomoku", move: ($("gm-first-mv")?.value || "").trim(), mode: "vs_xinglan" }));
+    // Game Desk (fixed exact backend action: game_play, game_delete, set_game_model)
+    const gmParams = () => {
+      const md = ($("gm-mode-diff")?.value || "vs_xinglan:hard").split(":");
+      return {
+        mode: md[0] === "bj" ? "multi" : md[0],
+        difficulty: md[0] === "vs_bot" ? md[1] : "hard",
+        bj_mode: md[0] === "bj" ? md[1] : "solo_1v1",
+      };
+    };
+    $("btn-game-play")?.addEventListener("click", () => runAction({
+      action: "game_play",
+      game_action: "start_or_move",
+      game_type: $("gm-gtype")?.value || "gomoku",
+      move: ($("gm-first-mv")?.value || "").trim(),
+      ...gmParams(),
+    }));
+    $("btn-game-hint")?.addEventListener("click", () => runAction({
+      action: "game_play",
+      game_action: "hint",
+      game_type: $("gm-gtype")?.value || "gomoku",
+    }));
     bodyEl.querySelectorAll("[data-gmove-key]").forEach((b) => {
       b.addEventListener("click", () => {
         const key = b.getAttribute("data-gmove-key");
-        const mv = ($(`mv-${key}`)?.value || "").trim();
-        runAction({ action: "game_move", umo: b.getAttribute("data-gmove-umo"), game_type: b.getAttribute("data-gmove-type"), move: mv });
+        runAction({
+          action: "game_play",
+          game_action: "start_or_move",
+          umo: b.getAttribute("data-gmove-umo"),
+          game_type: b.getAttribute("data-gmove-type"),
+          move: ($(`mv-${key}`)?.value || "").trim(),
+        });
       });
     });
     bodyEl.querySelectorAll("[data-greset-umo]").forEach((b) => {
-      b.addEventListener("click", () => runAction({ action: "game_reset", umo: b.getAttribute("data-greset-umo"), game_type: b.getAttribute("data-greset-type") }));
+      b.addEventListener("click", () => runAction({
+        action: "game_play",
+        game_action: "restart",
+        umo: b.getAttribute("data-greset-umo"),
+        game_type: b.getAttribute("data-greset-type"),
+      }));
     });
+    bodyEl.querySelectorAll("[data-gdel]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "game_delete", session_key: b.getAttribute("data-gdel") }));
+    });
+    $("btn-gmodel-save")?.addEventListener("click", () => runAction({
+      action: "set_game_model",
+      game_use_light_model: Boolean($("gm-light-chk")?.checked),
+      game_provider_id: $("gm-prov-sel")?.value || "",
+      game_default_gomoku_difficulty: $("gm-def-diff")?.value || "hard",
+    }));
 
-    // Switches & Blacklist
+    // Switches, Blacklist, Sleep Mode & Presence Continuity
     $("btn-rebuild")?.addEventListener("click", () => runAction({ action: "rebuild_projections" }));
     bodyEl.querySelectorAll("[data-toggle]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "toggle_switch", key: b.getAttribute("data-toggle"), value: b.getAttribute("data-next") === "true" }));
     });
+    $("sleep-mode-sel")?.addEventListener("change", (e) => runAction({ action: "set_sleep_mode", mode: e.target.value }));
     $("btn-bl-add")?.addEventListener("click", () => {
       const val = ($("bl-add-val")?.value || "").trim();
       if (val) runAction({ action: "blacklist_add", entry: val });
+    });
+    bodyEl.querySelectorAll("[data-bl-add]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "blacklist_add", entry: b.getAttribute("data-bl-add") }));
     });
     bodyEl.querySelectorAll("[data-bl-del]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "blacklist_remove", entry: b.getAttribute("data-bl-del") }));
     });
     $("btn-pres-probe")?.addEventListener("click", () => runAction({ action: "presence_probe" }));
+    $("btn-pres-sim")?.addEventListener("click", () => runAction({ action: "presence_sim_sleep", minutes: 120 }));
+    $("btn-pres-ack-all")?.addEventListener("click", () => runAction({ action: "presence_ack", window_id: "" }));
+    bodyEl.querySelectorAll("[data-pres-ack]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "presence_ack", window_id: b.getAttribute("data-pres-ack") }));
+    });
 
     // Lightbox zoom on any media thumbnail
     bodyEl.querySelectorAll("[data-zoom-src]").forEach((im) => {
@@ -1143,9 +1623,30 @@
       const [ov, hm, sp, ev, rel, gmData] = await Promise.all([
         apiGet("overview"),
         apiGet("home"),
-        apiGet("space", { item_page: q.item_page, item_size: 8, diary_page: q.diary_page, diary_size: 3, dream_page: q.dream_page, dream_size: 3, scar_page: q.scar_page, scar_size: 8, timeline_page: q.timeline_page, timeline_size: 15 }),
-        apiGet("evaluations", { digest_page: q.digest_page, digest_size: 8, digest_mode: q.digest_mode, peer_page: q.peer_page, peer_size: 8, audit_page: q.audit_page, audit_size: 10 }),
-        apiGet("relations", { q: q.rel_query, page: q.rel_page, page_size: 12 }),
+        apiGet("space", {
+          item_page: q.item_page,
+          item_size: 8,
+          diary_page: q.diary_page,
+          diary_size: 3,
+          dream_page: q.dream_page,
+          dream_size: 3,
+          scar_page: q.scar_page,
+          scar_size: 8,
+          timeline_month: q.timeline_month,
+          timeline_kind: q.timeline_kind,
+          timeline_page: q.timeline_page,
+          timeline_size: 15,
+        }),
+        apiGet("evaluations", {
+          digest_page: q.digest_page,
+          digest_size: 8,
+          digest_mode: q.digest_mode,
+          peer_page: q.peer_page,
+          peer_size: 8,
+          audit_page: q.audit_page,
+          audit_size: 10,
+        }),
+        apiGet("relations", { q: q.rel_query, page: q.rel_page, page_size: 10 }),
         apiGet("gm", { issue_status: q.gm_issue_status, obs_page: q.gm_obs_page, obs_size: 6 }),
       ]);
       state.overview = ov;
