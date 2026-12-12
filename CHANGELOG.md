@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.3 (2026-12-12)
+修复 GM 子智能体 `AstrAgentContext` Pydantic 类型校验异常，并补充完善 Phase 3/4 规划归档。
+
+### 变更记录
+- **修复 GM 子智能体运行时校验异常（`core/gm_advisor.py`, `views/habitatConsole/styles.css`）**：
+  - 将 `_GMReadOnlyEvent` 改写为严格继承 `astrbot.api.event.AstrMessageEvent` 的真实隔离子类（含空实现 `async send()` 防外发与 `_api_key_allow_admin_role=True` 管理员权限），彻底修复 `AstrAgentContext` 对 `event` 字段 `is_instance_of AstrMessageEvent` 的 Pydantic 校验报错；
+  - 修复 `.gm-msg` 在容器内可能被纵向压缩的 CSS 细节（补上 `flex-shrink: 0`）。
+- **Phase 3 & Phase 4 演进规划落盘（`docs/gm_observability_and_copilot_design.md`）**：
+  - Phase 3 纳入 **食物/饮品/手工品的物理药代动力学剂量曲线（少量/适量/过量倒 U 形效应）与手作心情增益**；
+  - Phase 4 纳入 **季节/昼夜温差与 Open-Meteo 免 Key 真实天气 + 纯函数降级双模气候系统**。
+- 在宿主集成测试中补全真实 `AstrAgentContext(event=_GMReadOnlyEvent())` 校验，全库 **76 / 76** 测试通过。
+
 ## 0.16.2 (2026-12-12)
 采纳显式工具隔离原则：**彻底移除对通用 `generate_image` 的被动拦截改写，拆出专用工具 `take_wardrobe_photo`**。
 

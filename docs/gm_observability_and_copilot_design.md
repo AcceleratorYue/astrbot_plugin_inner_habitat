@@ -59,11 +59,37 @@
 - 在每个 `gm_issue` 卡片新增 **「复制开发者诊断包」**：自动拼装脱敏后的 `Issue 详情 + 24h 遥测指标 + 相关轮次 affect_audit / Projector 模拟输出 + 精确日志片段 + 当前插件版本号与非默配置差异`，生成固定 Markdown 模板，直接复制交给开发者即可零沟通成本定位代码问题。
 - 为每条 `resolved` 的 Issue 记录解决前后的对比遥测（例如 `trim_rate` 是否从 `35%` 降到 `0%`），形成闭环效果校验。
 
+### 3. 实物/饮食/手工品的多维物理与情绪效应（GM 物性推理 + 剂量曲线）
+- **调研依据**：
+  - [Caffeine and cognition: a cognitive architecture-based review (Taylor & Francis, 2024)](<https://www.tandfonline.com/doi/full/10.1080/1463922X.2024.2323547?scroll=top&needAccess=true#3>)
+  - [When to sleep and consume caffeine to boost alertness (Sleep / Borbély + PK/PD, 2024)](<https://academic.oup.com/sleep/advance-article-pdf/doi/10.1093/sleep/zsae195/59036237/zsae195.pdf?__cf_chl_tk=bLxqnv8GmqERpqcWED.8cnmEaBQY1Ei2U71YRjzqwrU-1778218447-1.0.1.1-DJIsSz_JDXISNc.rWheTRoBzz3W7i8fG4IO4PQSrtFc#1#1#1>)
+  - 经典 **倒 U 形剂量-效应曲线（Inverted-U Dose-Response）** 与 **一级药代动力学半衰期衰减（Pharmacokinetics）**：单次少量、适量与短期连续过量摄入同一种食物/饮品，会产生截然不同的生理与心理效果。
+- **架构落地规划**：
+  1. **GM 物性标签解析（入库时一次性标注，零反复消耗）**：
+     - 当投喂或合成产生新物件（食物/饮品/收藏品/手工艺品）时，GM 根据物理常识为其补齐结构化效应档案 `effect_profile_json`：
+       - **活性成分与半衰期**：如 `caffeine`（咖啡/浓茶，半衰期 `5h`）、`theanine_calm`（乌龙/洋甘菊，半衰期 `3h`）、`sugar_rush`（甜点奶茶，短效冲高后轻度回落）、`alcohol_relax`（微醺饮品）、`spicy_heat`（辣味刺激）、`comfort_warmth`（热粥/热汤）；
+       - **手作/收藏品情绪增益**：如手工曲奇、贝壳风铃、手织围巾不仅提升 `stomach`/`warmth`，制作完成或把玩时还直接按分量向 `AffectEngine` 注入温和的正向涟漪（`care` / `approach` / 安抚 `irritated`）。
+  2. **体征代谢账本（`state_physiology.substance_load_json`）与三档剂量区间**：
+     - 每次 `eat`/`drink` 后按分量累加当前体内负荷，并随时间按半衰期自然代谢清除，且直接与我们现有的 `BiorhythmEngine` 耦合：
+     - **少量（Low）**：轻微提神或微暖舒缓（略微压低 `sleep_pressure` 感知、`rhythm_line` 柔和描述 *“嘴里还留着一点清苦咖啡香，精神略醒了些”*）；
+     - **适量（Optimal）**：最佳专注与愉悦状态（稳步提高 `social_energy` 恢复、安抚轻度焦躁、延长清醒专注）；
+     - **过量（Overdose，如连喝 3–4 杯黑咖啡或暴食高糖/辣食）**：触发倒 U 形下行风险！产生心悸手抖、胃部发沉/胀气、入夜睡意被强行卡住（失眠/浅睡碎片化 `sleep_fragmentation` 上升）以及烦躁阈值变低等真实身体体感。
+
 ---
 
-## 四、Phase 4：离线沙盒回放与世界因果导演（远期规划定稿）
+## 四、Phase 4：真实气候天气引擎、离线沙盒回放与世界因果导演（远期规划定稿）
 
-### 1. 「What-If」历史回放模拟器（Counterfactual Affect & Relation Sandbox）
+### 1. 季节昼夜温差与真实/模拟双模天气系统（`core/weather_engine.py`）
+- **外部免费免 Key 气象接口调研结论**：
+  - **[Open-Meteo Weather API](<https://open-meteo.com/en>)**（完全开源免费、无需 API Key、全球 2–11km 分辨率）：支持经纬度直查实时气温 `temperature_2m`、体感温度 `apparent_temperature`、降水量 `precipitation`、风速 `wind_speed_10m`、标准 WMO 天气代码 `weather_code`（晴/多云/雾/小雨/雷雨/降雪）以及每日精确日出日落时间 `sunrise`/`sunset`；另可通过 Open-Meteo Geocoding API 自动将配置的城市名（如 `Tianjin` / `Beijing` / `Tokyo`）一次解析为经纬度缓存。
+- **双模无缝降级架构（`weather_mode`: `open_meteo` | `pure_sim`）**：
+  - **Mode A · 真实气候同步 (`open_meteo`)**：配置城市或经纬度，每 `45 分钟` 后台异步拉取一次并缓存于 `runtime_meta`，网络异常或离线时自动无缝退回 Mode B，绝不阻塞对话；
+  - **Mode B · 纯函数季节与昼夜模拟 (`pure_seasonal_sim`)**：不依赖任何外部网络，依据真实日历日期自动进入 **春 / 夏 / 秋 / 冬** 四季基准温带（冬寒夏暑春秋温和），叠加 **正弦昼夜温差曲线**（午后 14:00 升温至日高、凌晨 04:00 降至日谷）与 **马尔可夫季节天气状态机**（梅雨/春雨、夏雷阵雨、秋高气爽、冬日落雪）。
+- **深度世界耦合**：
+  - 取代当前 `HomeSpaceEngine` 仅按小时粗分 4 档静态天气的逻辑；
+  - 同步驱动：① **小屋氛围**（雨雪夜窗台起雾、冬夜冷风推高对热茶/热汤的渴望）；② **衣柜自动换装建议**（夏热换 `海风轻裙`、冬寒/骤降偏爱 `毛衣`/`睡衣` 与保暖提醒）；③ **生理与情绪耦合**（阴雨天略增慵懒困意、晴朗微风微增轻快愉悦）。
+
+### 2. 「What-If」历史回放模拟器（Counterfactual Affect & Relation Sandbox）
 - **背景**：每次修改 `DynamicsParams`（半衰期、动量系数、正向保护倍率）或关系跃迁门槛，直接上线盲测风险高且验证周期长。
 - **实现方案**：
   - 新增 `core/gm_sandbox.py` + `gm_simulate_replay` 工具；
@@ -72,12 +98,12 @@
     - 负向连击触发轮次变化、正面 `warm_express`/`explicit_share` 放行率变化、`allostatic_load` 峰值对比、典型 3 轮对话的 `Projector` 文本差异；
   - 让 GM 能用数据直接回答：*“把某参数调低后，过去两天对管理员的正面外显率会从 28% 提升到 64%，同时不会放过真实冲突。”*
 
-### 2. 世界因果导演（Narrative & Ritual Director）
+### 3. 世界因果导演（Narrative & Ritual Director）
 - **痛点**：目前空间活动（穿衣、做饼干、摆贝壳、下棋）与群聊社交之间主要靠随机念头或被动注入连接。
 - **GM 导演职责（不直接替星澜说话，只投放合法世界因果）**：
   - 当星澜在小屋里刚完成一件高匹配度手作（如给某位 `挚友`/`偏爱` 的人准备了热饮或拍了新穿搭照片），而对方恰在过去 24h 有活跃互动或处于 `estranged` 久未联系，GM 在夜间/空闲巡检时向 `thought_pool` 投递一条具象念头（例如 `“刚烤好的海盐曲奇还留着几块，下次遇到维C可以顺口提一句”`），让空间生活自然长进对话里；
   - **严格限频与去重**：每日最多由 GM 导演投递 1–2 条轻量因果引子，避免自主环和念头池被刷屏。
 
-### 3. 主权自省催化（激活 `EXTRA_PROMPT.md` 与 `skills/`）
+### 4. 主权自省催化（激活 `EXTRA_PROMPT.md` 与 `skills/`）
 - **边界尊重**：不越俎代庖替星澜写 `EXTRA_PROMPT.md` 或 `skills/`。
 - **实现方式**：在每周一次的 GM 巡检总结里，如果观测到连续出现 ≥ 3 次的可复用交互模式（例如 *“群友连续一周高频邀战五子棋且偏爱高难度”、“某位老友每次考完试必来讨放松”*），GM 只在 **星澜自主环 (`build_autonomous_prompt`) 的“本周生活规律观察”小框** 里递上一条中性事实素材，由星澜自己在自主思考后决定是否写进她的 `日记/`、`EXTRA_PROMPT.md` 或沉淀为一个 `skills/<名>/SKILL.md`。

@@ -175,11 +175,24 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.16.2")
+            self.assertEqual(mod.VERSION, "0.16.3")
 
             # Verify GM 7-tool FunctionTool + ToolSet exports cleanly under real AstrBot v4.30+ schemas
-            from astrbot_plugin_inner_habitat.core.gm_advisor import GMAdvisorTools
+            # AND _GMReadOnlyEvent passes real AstrMessageEvent + AstrAgentContext Pydantic validation!
+            from astrbot.api.event import AstrMessageEvent
+            from astrbot.core.astr_agent_runtime.context import AstrAgentContext
+            from astrbot.core.star.context import Context as _RealAstrContext
+            from astrbot_plugin_inner_habitat.core.gm_advisor import GMAdvisorTools, _GMReadOnlyEvent
             from astrbot_plugin_inner_habitat.core.memory_field import MemoryFieldStore
+
+            gm_ev = _GMReadOnlyEvent()
+            self.assertIsInstance(gm_ev, AstrMessageEvent)
+            # Validate Pydantic field validation on event without constructing full DB Context
+            ctx_stub = _RealAstrContext.__new__(_RealAstrContext)
+            agent_ctx = AstrAgentContext(context=ctx_stub, event=gm_ev, send_to_user=False)
+            self.assertEqual(agent_ctx.permissions.role.value, "admin")
+            self.assertFalse(agent_ctx.send_to_user)
+
             with tempfile.TemporaryDirectory() as td:
                 st = MemoryFieldStore(Path(td) / "gm.db")
                 svc = GMAdvisorTools(plugin_root=PLUGIN_ROOT, store=st, config={})
@@ -254,7 +267,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.16.2")
+            self.assertEqual(meta["version"], "0.16.3")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])

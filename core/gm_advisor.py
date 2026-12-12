@@ -13,9 +13,19 @@ from .models import ExtractorHealth
 from .projector import Projector
 
 try:
+    from astrbot.api.event import AstrMessageEvent as _AstrMessageEvent
+    from astrbot.api.platform import AstrBotMessage as _AstrBotMessage
+    from astrbot.api.platform import MessageMember as _MessageMember
+    from astrbot.api.platform import MessageType as _MessageType
+    from astrbot.api.platform import PlatformMetadata as _PlatformMetadata
     from astrbot.core.agent.tool import FunctionTool as _AstrFunctionTool, ToolSet as _AstrToolSet
     from astrbot.core.astr_agent_runtime.context import AstrAgentContext as _AstrAgentContext
 except Exception:  # pragma: no cover - pure stdlib unit-test fallback
+    _AstrMessageEvent = None
+    _AstrBotMessage = None
+    _MessageMember = None
+    _MessageType = None
+    _PlatformMetadata = None
     _AstrFunctionTool = None
     _AstrToolSet = None
     _AstrAgentContext = None
@@ -30,44 +40,73 @@ GM_ADVISOR_SYSTEM_PROMPT = """你是 InnerHabitat 插件内置的「世界管家
 4. 保护隐私隔离与结构清晰：回答直奔主题，可明确列出指标数值、命中分支、截断原因与时间线（你面对的是管理员，不需要隐瞒数值）。"""
 
 
-class _GMReadOnlyEvent:
-    """Minimal isolated event object satisfying AstrBot AgentPermissions.from_event() without QQ send."""
+if _AstrMessageEvent is not None:
 
-    def __init__(self, admin_id: str = "gm_console") -> None:
-        self.role = "admin"
-        self.unified_msg_origin = "gm:console"
-        self.session_id = "gm_console"
-        self.message_str = ""
-        self._sender_id = admin_id
-        self._extras: dict[str, Any] = {"_api_key_allow_admin_role": True}
-        self._result = None
+    class _GMReadOnlyEvent(_AstrMessageEvent):  # type: ignore[misc]
+        """Real AstrMessageEvent subclass for isolated GM tool_loop_agent execution (never sends to QQ)."""
 
-    def get_sender_id(self) -> str:
-        return self._sender_id
+        event_kind = "gm_console"
+        trace_name = "GMReadOnlyEvent"
 
-    def get_sender_name(self) -> str:
-        return "Admin"
+        def __init__(self, admin_id: str = "gm_console") -> None:
+            msg = _AstrBotMessage()
+            msg.type = _MessageType.FRIEND_MESSAGE
+            msg.self_id = "astrbot"
+            msg.session_id = "gm_console"
+            msg.message_id = f"gm_{int(time.time() * 1000)}"
+            msg.sender = _MessageMember(user_id=admin_id, nickname="Admin")
+            msg.message = []
+            msg.message_str = ""
+            msg.raw_message = ""
+            meta = _PlatformMetadata(name="webchat", description="GM Console", id="gm")
+            super().__init__("", msg, meta, "gm_console")
+            self.role = "admin"
+            self.set_extra("_api_key_allow_admin_role", True)
+            self.set_extra("enable_streaming", False)
 
-    def get_group_id(self) -> str:
-        return ""
+        async def send(self, message: Any) -> None:
+            return
 
-    def is_private_chat(self) -> bool:
-        return True
+else:  # pragma: no cover - pure stdlib fallback
 
-    def is_admin(self) -> bool:
-        return True
+    class _GMReadOnlyEvent:  # type: ignore[no-redef]
+        """Minimal isolated event stub when running bare stdlib unit tests."""
 
-    def get_extra(self, key: str, default: Any = None) -> Any:
-        return self._extras.get(key, default)
+        def __init__(self, admin_id: str = "gm_console") -> None:
+            self.role = "admin"
+            self.unified_msg_origin = "gm:console"
+            self.session_id = "gm_console"
+            self.message_str = ""
+            self._sender_id = admin_id
+            self._extras: dict[str, Any] = {"_api_key_allow_admin_role": True}
+            self._result = None
 
-    def set_extra(self, key: str, val: Any) -> None:
-        self._extras[key] = val
+        def get_sender_id(self) -> str:
+            return self._sender_id
 
-    def get_result(self) -> Any:
-        return self._result
+        def get_sender_name(self) -> str:
+            return "Admin"
 
-    def set_result(self, res: Any) -> None:
-        self._result = res
+        def get_group_id(self) -> str:
+            return ""
+
+        def is_private_chat(self) -> bool:
+            return True
+
+        def is_admin(self) -> bool:
+            return True
+
+        def get_extra(self, key: str, default: Any = None) -> Any:
+            return self._extras.get(key, default)
+
+        def set_extra(self, key: str, val: Any) -> None:
+            self._extras[key] = val
+
+        def get_result(self) -> Any:
+            return self._result
+
+        def set_result(self, res: Any) -> None:
+            self._result = res
 
 
 if _AstrFunctionTool is not None:

@@ -366,3 +366,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **架构修正**：被动关键词拦截仍存在漏判风险，故彻底删除 `on_using_llm_tool` 对通用 `generate_image` 的任何改写；新设独立专用工具 `take_wardrobe_photo`（显式参数 `include_home_scene` / `include_desk_props` / `aspect_ratio`），与通用 `generate_image` 职责完全正交。
 - **验证**：全库纯单测（70 项）+ 集成测试（6 项）**76 / 76 全过**；热重载至 `v0.16.2` 并确认 `take_wardrobe_photo` 成功注册到宿主工具箱。
+
+---
+
+## 二十七、v0.16.3 修复 GM 子智能体 Pydantic 事件校验并归档食物物理效应与气候规划（2026-12-12 23:32）
+
+- **问题根因**：`_GMReadOnlyEvent` 原先是鸭子类型桩对象，而 AstrBot `v4.30.2` 的 `AstrAgentContext` 使用 Pydantic dataclass 对 `event` 强校验 `isinstance(event, AstrMessageEvent)`，导致实机调用 `tool_loop_agent` 触发 `ValidationError`。
+- **修复与归档**：令 `_GMReadOnlyEvent` 真正继承 `AstrMessageEvent`（覆盖 `send()` 保持零外发），修正 `.gm-msg` CSS `flex-shrink: 0`；在 `docs/gm_observability_and_copilot_design.md` 中将「实物/饮品/手工品的倒 U 形剂量曲线物理与情绪效应」与「季节昼夜温差 + Open-Meteo 免 Key / 纯函数双模天气系统」并入 Phase 3 / Phase 4 正式归档。
+- **验证**：全库纯单测（70 项）+ 集成测试（6 项，含真实 `AstrAgentContext` Pydantic 校验）**76 / 76 全过**；清理上一条失败测试占位对话并热重载至 `v0.16.3`。
