@@ -33,6 +33,7 @@ from .core.cot_extractor import (
 )
 from .core.gm_advisor import GMAdvisor, GMAdvisorTools
 from .core.gm_observer import GMObserver, export_issue_developer_brief
+from .core.item_catalog import infer_item_profile_via_gm, match_catalog_profile
 from .core.memory_field import MemoryFieldStore
 from .core.models import ExtractorHealth, SpaceEvent, SupplyRule, TurnEvidence, make_id
 from .core.multimodal_interaction import (
@@ -66,7 +67,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.16.4"
+VERSION = "0.17.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -701,7 +702,42 @@ class InnerHabitatPlugin(Star):
                 f"{LOG} 自然语言空间互动入账 | eid={eid} kind={res.act_kind} "
                 f"item={res.display_name} actor={identity.actor_name}({identity.actor_id}) conf={res.confidence:.2f}"
             )
+        if created and res.act_kind in {"feed", "mail"}:
+            self._track_task(
+                self._ensure_item_catalog_profile(
+                    res.display_name, act_kind=res.act_kind, physical_props=res.physical_props
+                )
+            )
         return created
+
+    async def _ensure_item_catalog_profile(
+        self,
+        item_name: str,
+        *,
+        act_kind: str = "feed",
+        physical_props: dict[str, Any] | None = None,
+    ) -> None:
+        if self._shutting_down or self._store is None:
+            return
+        try:
+            catalog = self._store.list_item_catalog()
+            if match_catalog_profile(item_name, catalog) is not None:
+                return
+            gm_h = self._gm_health or self._refresh_gm_provider()
+            prof = await infer_item_profile_via_gm(
+                self.context,
+                gm_h,
+                item_name,
+                act_kind=act_kind,
+                physical_props=physical_props,
+            )
+            self._store.upsert_item_profile(prof)
+            if cfg_bool(self._config, "debug_log", True):
+                logger.info(
+                    f"{LOG} GM 物性字典已收录新物品 | name={item_name} key={prof.item_key} src={prof.source}"
+                )
+        except Exception:
+            logger.debug(f"{LOG} GM 物性推理入库跳过: {item_name}", exc_info=True)
 
     async def _run_visual_verification(
         self,
@@ -1066,7 +1102,11 @@ class InnerHabitatPlugin(Star):
                     limiter=self._rate_limiter,
                 )
                 if res is not None:
-                    _, reply_txt = res
+                    ok_pc, reply_txt = res
+                    if ok_pc and clean_text.split()[0].lower() in {"%喂", "%递", "%囤", "%囤原料"}:
+                        arg_part = clean_text.split(maxsplit=1)[1].strip() if len(clean_text.split(maxsplit=1)) > 1 else ""
+                        if arg_part:
+                            self._track_task(self._ensure_item_catalog_profile(arg_part, act_kind="feed"))
                     await event.send(event.plain_result(reply_txt))
                     event.stop_event()
                 return

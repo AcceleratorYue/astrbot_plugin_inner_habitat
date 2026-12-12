@@ -382,3 +382,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **问题根因**：用户在 GM 对话框询问「原料与合成工坊」新增配方方法时，因 `docs/operations_manual.md` 停留在旧版五视图说明且 `gm_read_config_and_docs` 未检索 `README.md`/`CHANGELOG.md` 与代码/WebUI 前端，导致 GM 误判“当前版本无合成工坊”。
 - **修复内容**：为 GM 顾问新增 `gm_inspect_space_modules` 与 `gm_search_plugin_source`（扩充至 9 个工具），在 `gm_get_system_snapshot` 附带 `subsystems_inventory` 目录并扩充 `gm_read_config_and_docs` 检索范围；同步更新 `docs/operations_manual.md` 补全「原料与合成工坊」新增配方字段与示例。
 - **验证**：全库 **76 / 76** 测试通过（9 工具 OpenAI/Gemini Schema 校验通过）；热重载至 `v0.16.4`。
+
+---
+
+## 二十九、v0.17.0 GM 物性容器、违禁品拦截与分物质药代代谢（Step 1 / Phase 3A）（2026-12-13 00:35）
+
+- **核心交付**：`core/item_catalog.py` + `SCHEMA_VERSION = 8`（`item_catalog` 表 + `state_physiology.substance_load_json`/`active_buffs_json`）、毒品/槟榔/香烟硬拦截、酒品微醺/醉意/宿醉特例、`inedible` 趣味恶搞物兼容、放宽 L1 与 L2 兜底，以及分物质半衰期代谢耦合 `BiorhythmEngine` 与 `AffectState`。
+- **验证**：全库纯单测（73 项）+ 集成测试（6 项）**79 / 79 全过**；热重载至 `v0.17.0` 并确认线上 `item_catalog` 自动建表初始化完毕。

@@ -12,6 +12,13 @@ from .continuity_monitor import BlackoutWindow
 from .crafting import CraftRecipe, default_recipes, infer_ingredient_tags
 from .game_corner import GameSession
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
+from .item_catalog import (
+    BUILTIN_ITEM_CATALOG,
+    ItemProfile,
+    SubstanceMetabolismEngine,
+    heuristic_fallback_profile,
+    match_catalog_profile,
+)
 from .models import (
     AppraisalResult,
     CommittedSnapshot,
@@ -27,7 +34,7 @@ from .models import (
 from .relationship_engine import RelationshipBond, RelationshipEngine
 from .wardrobe import OutfitPreset, WardrobeEngine, WardrobeState
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 
 class MemoryFieldStore:
@@ -309,6 +316,22 @@ class MemoryFieldStore:
                         provider_id TEXT NOT NULL DEFAULT '',
                         created_at REAL NOT NULL
                     );
+
+                    CREATE TABLE IF NOT EXISTS item_catalog (
+                        item_key TEXT PRIMARY KEY,
+                        display_aliases_json TEXT NOT NULL DEFAULT '[]',
+                        category TEXT NOT NULL DEFAULT 'food',
+                        culinary_values_json TEXT NOT NULL DEFAULT '{}',
+                        phys_effects_json TEXT NOT NULL DEFAULT '{}',
+                        mood_effects_json TEXT NOT NULL DEFAULT '{}',
+                        craft_role TEXT NOT NULL DEFAULT 'finished',
+                        shelf_life_hours REAL NOT NULL DEFAULT 48.0,
+                        inedible INTEGER NOT NULL DEFAULT 0,
+                        forbidden INTEGER NOT NULL DEFAULT 0,
+                        source TEXT NOT NULL DEFAULT 'builtin',
+                        gm_reasoning TEXT NOT NULL DEFAULT '',
+                        updated_at REAL NOT NULL
+                    );
                     """
             )
             # Safe schema migrations on existing DBs before transaction
@@ -337,9 +360,45 @@ class MemoryFieldStore:
             for col_name, col_ddl in rel_migrations:
                 if col_name not in rel_cols:
                     conn.execute(f"ALTER TABLE relation_evidence ADD COLUMN {col_name} {col_ddl}")
+            phys_cols = {
+                r[1] for r in conn.execute("PRAGMA table_info(state_physiology)").fetchall()
+            }
+            if "substance_load_json" not in phys_cols:
+                conn.execute(
+                    "ALTER TABLE state_physiology ADD COLUMN substance_load_json TEXT NOT NULL DEFAULT '{}'"
+                )
+            if "active_buffs_json" not in phys_cols:
+                conn.execute(
+                    "ALTER TABLE state_physiology ADD COLUMN active_buffs_json TEXT NOT NULL DEFAULT '{}'"
+                )
             conn.execute("BEGIN IMMEDIATE;")
             try:
                 now = time.time()
+                for bp in BUILTIN_ITEM_CATALOG:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO item_catalog
+                        (item_key, display_aliases_json, category, culinary_values_json,
+                         phys_effects_json, mood_effects_json, craft_role, shelf_life_hours,
+                         inedible, forbidden, source, gm_reasoning, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            bp.item_key,
+                            json.dumps(bp.display_aliases, ensure_ascii=False),
+                            bp.category,
+                            json.dumps(bp.culinary_values, ensure_ascii=False),
+                            json.dumps(bp.phys_effects, ensure_ascii=False),
+                            json.dumps(bp.mood_effects, ensure_ascii=False),
+                            bp.craft_role,
+                            bp.shelf_life_hours,
+                            1 if bp.inedible else 0,
+                            1 if bp.forbidden else 0,
+                            bp.source,
+                            bp.gm_reasoning,
+                            now,
+                        ),
+                    )
                 # Backfill multi-dimensional axes & recalculated stages for legacy rows cleanly
                 for rrow in conn.execute("SELECT * FROM relation_evidence WHERE axes_json = '{}'").fetchall():
                     axes = RelationshipEngine.backfill_axes_from_counts(
@@ -797,13 +856,32 @@ class MemoryFieldStore:
                     touch_exp = float(phys["touch_expires_at"])
                     if touch_trace and touch_exp <= now:
                         touch_trace = ""
+                    p_keys = set(phys.keys())
+                    loads_raw = json.loads(phys["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
+                    new_loads = SubstanceMetabolismEngine.decay_loads(loads_raw, dt_hours)
+                    eff = SubstanceMetabolismEngine.evaluate_effects(new_loads)
+                    if eff["extra_hydration_drain"] > 0 and dt_hours > 0:
+                        hydration = max(0.0, hydration - eff["extra_hydration_drain"] * min(1.0, dt_hours))
+                    buffs_raw = json.loads(phys["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
+                    new_buffs = {
+                        bk: bv for bk, bv in buffs_raw.items()
+                        if isinstance(bv, dict) and float(bv.get("expires_at", 0.0) or 0.0) > now
+                    }
                     conn.execute(
                         """
                         UPDATE state_physiology
-                        SET stomach_load=?, hydration=?, touch_trace=?, updated_at=?
+                        SET stomach_load=?, hydration=?, touch_trace=?, substance_load_json=?,
+                            active_buffs_json=?, updated_at=?
                         WHERE id = 1
                         """,
-                        (stomach, hydration, touch_trace, now),
+                        (
+                            stomach,
+                            hydration,
+                            touch_trace,
+                            json.dumps(new_loads, ensure_ascii=False),
+                            json.dumps(new_buffs, ensure_ascii=False),
+                            now,
+                        ),
                     )
 
                 rows = conn.execute(
@@ -1034,7 +1112,7 @@ class MemoryFieldStore:
                         (loc, now, event_id),
                     )
 
-                if physiology_delta:
+                if physiology_delta or (action in {"eat", "drink"} and irow is not None):
                     prow = conn.execute(
                         "SELECT * FROM state_physiology WHERE id = 1"
                     ).fetchone()
@@ -1043,28 +1121,58 @@ class MemoryFieldStore:
                     warmth = str(prow["warmth_stimulus"])
                     taste = str(prow["taste_trace"])
                     last_feed = float(prow["last_feed_at"])
-                    if "stomach_delta" in physiology_delta:
+                    p_keys = set(prow.keys())
+                    loads_raw = json.loads(prow["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
+                    buffs_raw = json.loads(prow["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
+                    p_delta = dict(physiology_delta or {})
+
+                    if action in {"eat", "drink"} and irow is not None:
+                        prof = self._lookup_item_profile_locked(conn, str(irow["display_name"] or ""), props)
+                        if not prof.inedible:
+                            loads_raw = SubstanceMetabolismEngine.ingest(loads_raw, prof.phys_effects, portions=portions)
+                            if "stomach_delta" not in p_delta and float(prof.phys_effects.get("satiety", 0.0) or 0.0) != 0.0:
+                                p_delta["stomach_delta"] = float(prof.phys_effects["satiety"]) * portions
+                            if "hydration_delta" not in p_delta and float(prof.phys_effects.get("hydration", 0.0) or 0.0) != 0.0:
+                                p_delta["hydration_delta"] = float(prof.phys_effects["hydration"]) * portions
+                            slot_k = "drink" if prof.category == "drink" else "food"
+                            buffs_raw[slot_k] = {
+                                "name": str(irow["display_name"]),
+                                "summary": prof.gm_reasoning[:40],
+                                "expires_at": now + 3 * 3600.0,
+                            }
+                            self._apply_item_mood_ripple_locked(conn, str(irow["display_name"]), prof, loads_raw, now)
+
+                    if "stomach_delta" in p_delta:
                         stomach = max(
-                            0.0, min(1.0, stomach + float(physiology_delta["stomach_delta"]))
+                            0.0, min(1.0, stomach + float(p_delta["stomach_delta"]))
                         )
                         last_feed = now
-                    if "hydration_delta" in physiology_delta:
+                    if "hydration_delta" in p_delta:
                         hydration = max(
-                            0.0, min(1.0, hydration + float(physiology_delta["hydration_delta"]))
+                            0.0, min(1.0, hydration + float(p_delta["hydration_delta"]))
                         )
                         last_feed = now
-                    if "warmth_stimulus" in physiology_delta:
-                        warmth = str(physiology_delta["warmth_stimulus"])
-                    if "taste_trace" in physiology_delta:
-                        taste = str(physiology_delta["taste_trace"])
+                    if "warmth_stimulus" in p_delta:
+                        warmth = str(p_delta["warmth_stimulus"])
+                    if "taste_trace" in p_delta:
+                        taste = str(p_delta["taste_trace"])
                     conn.execute(
                         """
                         UPDATE state_physiology
                         SET stomach_load=?, hydration=?, warmth_stimulus=?, taste_trace=?,
-                            last_feed_at=?, updated_at=?
+                            last_feed_at=?, substance_load_json=?, active_buffs_json=?, updated_at=?
                         WHERE id = 1
                         """,
-                        (stomach, hydration, warmth, taste, last_feed, now),
+                        (
+                            stomach,
+                            hydration,
+                            warmth,
+                            taste,
+                            last_feed,
+                            json.dumps(loads_raw, ensure_ascii=False),
+                            json.dumps(buffs_raw, ensure_ascii=False),
+                            now,
+                        ),
                     )
                 conn.execute("COMMIT;")
                 if physiology_delta and action in {"eat", "drink"}:
@@ -1097,6 +1205,7 @@ class MemoryFieldStore:
             row = conn.execute("SELECT * FROM state_physiology WHERE id = 1").fetchone()
             if row is None:
                 return PhysiologyState()
+            p_keys = set(row.keys())
             return PhysiologyState(
                 stomach_load=float(row["stomach_load"]),
                 hydration=float(row["hydration"]),
@@ -1107,7 +1216,181 @@ class MemoryFieldStore:
                 last_feed_at=float(row["last_feed_at"]),
                 last_rest_at=float(row["last_rest_at"]),
                 updated_at=float(row["updated_at"]),
+                substance_load=json.loads(row["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {},
+                active_buffs=json.loads(row["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {},
             )
+
+    def _lookup_item_profile_locked(
+        self, conn: sqlite3.Connection, item_name: str, props: dict[str, Any] | None = None
+    ) -> ItemProfile:
+        p_dict = props or {}
+        if isinstance(p_dict.get("item_profile"), dict):
+            raw_p = p_dict["item_profile"]
+            return ItemProfile(
+                item_key=str(raw_p.get("item_key") or "custom"),
+                display_aliases=[item_name],
+                category=str(raw_p.get("category") or "food"),
+                culinary_values=dict(raw_p.get("culinary_values") or {}),
+                phys_effects=dict(raw_p.get("phys_effects") or {}),
+                mood_effects=dict(raw_p.get("mood_effects") or {}),
+                craft_role=str(raw_p.get("craft_role") or "finished"),
+                shelf_life_hours=float(raw_p.get("shelf_life_hours") or 48.0),
+                inedible=bool(raw_p.get("inedible", False)),
+                forbidden=bool(raw_p.get("forbidden", False)),
+                source=str(raw_p.get("source") or "gm_inferred"),
+                gm_reasoning=str(raw_p.get("gm_reasoning") or ""),
+            )
+        rows = conn.execute("SELECT * FROM item_catalog").fetchall()
+        catalog = [ItemProfile.from_row(r) for r in rows]
+        hit = match_catalog_profile(item_name, catalog)
+        if hit is not None:
+            return hit
+        return heuristic_fallback_profile(item_name, physical_props=p_dict)
+
+    @staticmethod
+    def _apply_item_mood_ripple_locked(
+        conn: sqlite3.Connection,
+        item_name: str,
+        prof: ItemProfile,
+        loads_after: dict[str, Any],
+        now: float,
+    ) -> None:
+        """Apply bounded affective ripples from comforting food, crafted keepsakes, or alcohol tipsiness."""
+        eff = SubstanceMetabolismEngine.evaluate_effects(loads_after)
+        mood = prof.mood_effects or {}
+        app_delta = float(mood.get("approach_delta", 0.0) or 0.0)
+        care_delta = float(mood.get("care_delta", 0.0) or 0.0)
+        calm_v = float(mood.get("calm", 0.0) or 0.0)
+
+        if eff["alcohol_state"] == "tipsy":
+            app_delta += 0.08
+        elif eff["alcohol_state"] == "drunk":
+            app_delta += 0.05
+
+        if app_delta <= 0 and care_delta <= 0 and calm_v <= 0 and not eff["caffeine_overdose"]:
+            return
+
+        row = conn.execute("SELECT * FROM affect_state WHERE id = 1").fetchone()
+        if row is None:
+            return
+        snap = CommittedSnapshot.from_json(row["committed_snapshot_json"])
+        ft = dict(snap.fast_tensions or {})
+
+        if app_delta > 0:
+            cur = float((ft.get("approach") or {}).get("level", 0.0) or 0.0)
+            nxt = min(1.3, round(cur + app_delta, 4))
+            ft["approach"] = {
+                "level": nxt,
+                "concern": f"享用了{item_name}，心里泛起松快暖意",
+                "anchor": f"实物体验：{item_name}",
+                "updated_at": now,
+            }
+        if care_delta > 0:
+            cur = float((ft.get("care") or {}).get("level", 0.0) or 0.0)
+            nxt = min(1.3, round(cur + care_delta, 4))
+            ft["care"] = {
+                "level": nxt,
+                "concern": f"被{item_name}里裹着的心意暖到了",
+                "anchor": f"实物体验：{item_name}",
+                "updated_at": now,
+            }
+        if calm_v >= 0.20 or eff["alcohol_state"] in {"tipsy", "drunk"}:
+            # Soothe residual guard / irritation gently
+            for neg_d in ("irritated", "guard"):
+                if neg_d in ft and isinstance(ft[neg_d], dict):
+                    nl = float(ft[neg_d].get("level", 0.0) or 0.0) * (0.75 if eff["alcohol_state"] != "sober" else 0.85)
+                    if nl < 0.08:
+                        ft.pop(neg_d, None)
+                    else:
+                        ft[neg_d]["level"] = round(nl, 4)
+        if eff["caffeine_overdose"]:
+            cur_i = float((ft.get("irritated") or {}).get("level", 0.0) or 0.0)
+            ft["irritated"] = {
+                "level": min(1.0, round(cur_i + 0.08, 4)),
+                "concern": "咖啡喝太多心跳加快，神经有点绷得紧",
+                "anchor": f"过量摄入：{item_name}",
+                "updated_at": now,
+            }
+
+        snap.fast_tensions = ft
+        snap.updated_at = now
+        conn.execute(
+            "UPDATE affect_state SET fast_tensions_json=?, committed_snapshot_json=?, updated_at=? WHERE id=1",
+            (json.dumps(ft, ensure_ascii=False), snap.to_json(), now),
+        )
+
+    def list_item_catalog(self) -> list[ItemProfile]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute("SELECT * FROM item_catalog ORDER BY source DESC, updated_at DESC").fetchall()
+            return [ItemProfile.from_row(r) for r in rows]
+
+    def lookup_item_profile(self, item_name: str, props: dict[str, Any] | None = None) -> ItemProfile:
+        with self._lock:
+            conn = self._connect()
+            return self._lookup_item_profile_locked(conn, item_name, props)
+
+    def upsert_item_profile(self, prof: ItemProfile) -> None:
+        now = float(prof.updated_at or time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                existing = conn.execute(
+                    "SELECT source, display_aliases_json FROM item_catalog WHERE item_key = ?",
+                    (prof.item_key,),
+                ).fetchone()
+                if existing is not None and str(existing["source"]) == "admin_edited" and prof.source != "admin_edited":
+                    conn.execute("ROLLBACK;")
+                    return
+                aliases = list(prof.display_aliases)
+                if existing is not None:
+                    old_a = json.loads(existing["display_aliases_json"] or "[]")
+                    for a in old_a:
+                        if a not in aliases:
+                            aliases.append(a)
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO item_catalog
+                    (item_key, display_aliases_json, category, culinary_values_json,
+                     phys_effects_json, mood_effects_json, craft_role, shelf_life_hours,
+                     inedible, forbidden, source, gm_reasoning, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        prof.item_key,
+                        json.dumps(aliases[:16], ensure_ascii=False),
+                        prof.category,
+                        json.dumps(prof.culinary_values, ensure_ascii=False),
+                        json.dumps(prof.phys_effects, ensure_ascii=False),
+                        json.dumps(prof.mood_effects, ensure_ascii=False),
+                        prof.craft_role,
+                        float(prof.shelf_life_hours),
+                        1 if prof.inedible else 0,
+                        1 if prof.forbidden else 0,
+                        prof.source,
+                        prof.gm_reasoning,
+                        now,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def apply_crafted_mood_ripple(self, item_name: str, prof: ItemProfile, *, now: float | None = None) -> None:
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                self._apply_item_mood_ripple_locked(conn, item_name, prof, {}, now_ts)
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
 
     def get_active_items(self) -> list[ItemState]:
         with self._lock:

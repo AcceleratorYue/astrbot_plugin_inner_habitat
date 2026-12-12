@@ -592,6 +592,10 @@ class SpaceToolsService:
             pending.append(img_path)
             event.set_extra("_habitat_pending_images", pending)
 
+        if ok_rec:
+            prof = self.store.lookup_item_profile(chosen_recipe.output_item_name)
+            self.store.apply_crafted_mood_ripple(chosen_recipe.output_item_name, prof, now=now_ts)
+
         self.space_gm.rebuild_projections(now=now_ts)
         return (
             True,

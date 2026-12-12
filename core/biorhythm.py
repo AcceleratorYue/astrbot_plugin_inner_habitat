@@ -238,8 +238,18 @@ class BiorhythmEngine:
                     woken_turns = 0
 
         # 3. Phillips-Robinson Hysteresis Sleep/Wake State Transitions
+        # Coupled with per-substance PK/PD effects (e.g. caffeine delays sleep, alcohol overdose fragments sleep)
+        sub_eff: dict[str, Any] = {}
+        if phys is not None and getattr(phys, "substance_load", None):
+            from .item_catalog import SubstanceMetabolismEngine
+
+            sub_eff = SubstanceMetabolismEngine.evaluate_effects(phys.substance_load, hour_f=hour_f)
+            if sub_eff.get("frag_bump", 0.0) > 0:
+                dt_h = max(0.05, dt / 3600.0)
+                frag = _clamp(frag + float(sub_eff["frag_bump"]) * min(1.0, dt_h))
+
         since_last_chat = (now - last_chat) if last_chat > 0 else 9999.0
-        sleep_drive = s - 0.28 * c_val
+        sleep_drive = s - 0.28 * c_val + float(sub_eff.get("sleep_drive_offset", 0.0) or 0.0)
         if not sleeping:
             # Enter sleep when in sleep window AND either idle >= 8 min or high sleep drive (>= 0.68)
             can_drift_off = since_last_chat >= 480.0 or sleep_drive >= 0.68
@@ -303,6 +313,7 @@ class BiorhythmEngine:
             + 0.24 * (e_soc - 0.5)
             - postprandial_dip
             - hunger_thirst_drag
+            + float(sub_eff.get("desire_offset", 0.0) or 0.0)
         )
         if sleeping:
             # Uninterrupted sleep keeps faint (~0.18) reachability on first turn; repeated disruptions floor at 0.05

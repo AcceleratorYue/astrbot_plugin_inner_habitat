@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.16.4"
+        self._version = "0.17.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,7 +114,10 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.16.4")
+            self.assertEqual(ov["version"], "0.17.0")
+            hm_p = self.api.build_home_payload()
+            self.assertIn("item_catalog", hm_p)
+            self.assertGreaterEqual(len(hm_p["item_catalog"]), 20)
             gm_p = self.api.build_gm_payload()
             self.assertIn("telemetry", gm_p)
             self.assertIn("gm_model", gm_p)

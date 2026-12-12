@@ -215,6 +215,8 @@ class PhysiologyState:
     last_feed_at: float = 0.0
     last_rest_at: float = 0.0
     updated_at: float = 0.0
+    substance_load: dict[str, float] = field(default_factory=dict)
+    active_buffs: dict[str, Any] = field(default_factory=dict)
 
     def to_json_dict(self) -> dict[str, Any]:
         return {
@@ -227,10 +229,15 @@ class PhysiologyState:
             "last_feed_at": int(self.last_feed_at),
             "last_rest_at": int(self.last_rest_at),
             "updated_at": int(self.updated_at),
+            "substance_load": {k: round(float(v), 3) for k, v in (self.substance_load or {}).items()},
+            "active_buffs": dict(self.active_buffs or {}),
         }
 
     def to_descriptive_cues(self, now: float) -> list[str]:
         """Convert internal physical variables into non-numeric sensory descriptions."""
+        from datetime import datetime
+        from .item_catalog import SubstanceMetabolismEngine
+
         cues: list[str] = []
         if self.last_feed_at > 0 and (now - self.last_feed_at) < 5400 and self.stomach_load >= 0.55:
             cues.append("刚才吃过东西，肚子还有点饱")
@@ -242,7 +249,15 @@ class PhysiologyState:
             cues.append(self.taste_trace)
         if self.touch_trace and self.touch_expires_at > now:
             cues.append(self.touch_trace)
-        return cues
+        if self.substance_load:
+            dt = datetime.fromtimestamp(now)
+            eff = SubstanceMetabolismEngine.evaluate_effects(
+                self.substance_load, hour_f=dt.hour + dt.minute / 60.0
+            )
+            for sc in eff.get("cues") or []:
+                if sc not in cues:
+                    cues.append(sc)
+        return cues[:4]
 
 
 @dataclass(slots=True)

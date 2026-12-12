@@ -13,6 +13,7 @@ from .affect_engine import AffectEngine
 from .continuity_monitor import format_duration_zh
 from .game_corner import GAME_RULES_MARKDOWN
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
+from .item_catalog import SubstanceMetabolismEngine
 from .memory_field import MemoryFieldStore
 from .models import ItemState, SpaceEvent, make_id
 
@@ -274,19 +275,27 @@ class SpaceGM:
         phys_delta: dict[str, Any] | None = None
         clutter_label = ""
         new_loc = ""
-        if act == "eat":
-            phys_delta = {
-                "stomach_delta": min(0.60, 0.28 * portions),
-                "warmth_stimulus": f"刚吃下了{target_item.display_name}",
-                "taste_trace": f"嘴里还留着{target_item.display_name}的味道",
-            }
-            clutter_label = f"空餐盒({target_item.display_name[:8]})"
-        elif act == "drink":
-            phys_delta = {
-                "hydration_delta": min(0.55, 0.24 * portions),
-                "taste_trace": f"刚喝过{target_item.display_name}",
-            }
-            clutter_label = f"空杯子({target_item.display_name[:8]})"
+        if act in {"eat", "drink"}:
+            prof = self.store.lookup_item_profile(target_item.display_name, target_item.physical_props)
+            if prof.forbidden:
+                return False, f"「{target_item.display_name}」属于禁止进入空间的违禁物，无法食用。"
+            if prof.inedible:
+                return False, f"「{target_item.display_name}」不是能吃喝的东西哦，可以摆到窗台/书架或收进小收藏盒。"
+            if act == "eat":
+                sat = float((prof.phys_effects or {}).get("satiety", 0.25) or 0.25)
+                phys_delta = {
+                    "stomach_delta": min(0.60, max(0.02, sat * portions)),
+                    "warmth_stimulus": f"刚吃下了{target_item.display_name}",
+                    "taste_trace": f"嘴里还留着{target_item.display_name}的味道",
+                }
+                clutter_label = f"空餐盒({target_item.display_name[:8]})"
+            else:
+                hyd = float((prof.phys_effects or {}).get("hydration", 0.22) or 0.22)
+                phys_delta = {
+                    "hydration_delta": max(-0.20, min(0.55, hyd * portions)),
+                    "taste_trace": f"刚喝过{target_item.display_name}",
+                }
+                clutter_label = f"空杯子({target_item.display_name[:8]})"
         elif act == "place":
             surf = (target_surface or "shelf").strip().lower()
             new_loc = surf if surf in PLACEABLE_SURFACES else "shelf"
@@ -357,9 +366,12 @@ class SpaceGM:
         if act in {"eat", "drink"}:
             after_rem = max(0, before_rem - portions)
             verb = "吃了一口" if (act == "eat" and after_rem > 0) else ("喝了一份" if (act == "drink" and after_rem > 0) else ("吃掉了" if act == "eat" else "喝下了"))
+            phys_now = self.store.get_physiology()
+            eff = SubstanceMetabolismEngine.evaluate_effects(phys_now.substance_load)
+            cue_hint = f"（体感：{'；'.join(eff['cues'][:2])}）" if eff.get("cues") else ""
             if after_rem > 0:
-                return True, f"已{verb}「{target_item.display_name}」（还剩 {after_rem}/{before_tot} 份），身体体感已真实更新。"
-            return True, f"已{verb}「{target_item.display_name}」({target_item.event_id})，桌面与身体状态已真实更新。"
+                return True, f"已{verb}「{target_item.display_name}」（还剩 {after_rem}/{before_tot} 份）{cue_hint}。"
+            return True, f"已{verb}「{target_item.display_name}」({target_item.event_id}){cue_hint}。"
         if act == "place":
             surf_name = HOME_CORNERS.get(new_loc, {}).get("name", new_loc)
             return True, f"已把「{target_item.display_name}」小心摆在{surf_name}（铭牌：{target_item.provenance}）。"

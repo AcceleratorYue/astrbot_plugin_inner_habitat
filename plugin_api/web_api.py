@@ -39,6 +39,7 @@ try:
     from ..core.gm_advisor import GMAdvisor, GMAdvisorTools
     from ..core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
+    from ..core.item_catalog import ItemProfile, check_forbidden_contraband
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
     from ..core.supply_scheduler import SupplyScheduler, preset_supply_rules
@@ -64,6 +65,7 @@ except ImportError:  # pragma: no cover
     from core.gm_advisor import GMAdvisor, GMAdvisorTools  # type: ignore[no-redef]
     from core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
+    from core.item_catalog import ItemProfile, check_forbidden_contraband  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
     from core.supply_scheduler import SupplyScheduler, preset_supply_rules  # type: ignore[no-redef]
@@ -988,6 +990,9 @@ class HabitatWebApi:
 
         if action == "send_test_feed":
             name = _sanitize_untrusted(str(payload.get("item_name") or "热腾腾的白米饭"), 24)
+            is_bad, bad_term = check_forbidden_contraband(name)
+            if is_bad:
+                return False, f"空间禁止投递毒品、槟榔或烟草类物品（命中：{bad_term}）。", {}
             category = str(payload.get("category") or "auto")
             temp_in = str(payload.get("temp") or "auto")
             try:
@@ -1044,6 +1049,10 @@ class HabitatWebApi:
                 },
                 physiology_delta={"warmth_stimulus": f"桌边刚多了{name}"} if spec["temp"] == "hot" else None,
             )
+            if created and callable(getattr(self.plugin, "_ensure_item_catalog_profile", None)):
+                bg_fn = getattr(self.plugin, "_track_task", None)
+                if callable(bg_fn):
+                    bg_fn(self.plugin._ensure_item_catalog_profile(name, act_kind=spec["kind"], physical_props=props))
             loc_zh = (
                 "原料储物箱"
                 if spec["location"] == "ingredient_box"
@@ -1342,6 +1351,29 @@ class HabitatWebApi:
             cnt = self.plugin._store.clear_gm_dialog_history(session_id=sid)
             return True, f"已清空 GM 顾问会话历史（共 {cnt} 条）。", {"cleared": cnt}
 
+        if action == "catalog_upsert":
+            ikey = str(payload.get("item_key") or "").strip()
+            if not ikey:
+                return False, "缺少 item_key", {}
+            aliases = [str(a).strip() for a in (payload.get("display_aliases") or []) if str(a).strip()]
+            prof = ItemProfile(
+                item_key=ikey,
+                display_aliases=aliases or [ikey],
+                category=str(payload.get("category") or "food"),
+                culinary_values=dict(payload.get("culinary_values") or {}),
+                phys_effects=dict(payload.get("phys_effects") or {}),
+                mood_effects=dict(payload.get("mood_effects") or {}),
+                craft_role=str(payload.get("craft_role") or "finished"),
+                shelf_life_hours=float(payload.get("shelf_life_hours") or 48.0),
+                inedible=bool(payload.get("inedible", False)),
+                forbidden=bool(payload.get("forbidden", False)),
+                source="admin_edited",
+                gm_reasoning=str(payload.get("gm_reasoning") or "管理员手动修订")[:80],
+                updated_at=time.time(),
+            )
+            self.plugin._store.upsert_item_profile(prof)
+            return True, f"已更新物性词典条目 `{ikey}`。", prof.to_dict()
+
         return False, f"未知操作：{action}", {}
 
     def build_home_payload(self) -> dict[str, Any]:
@@ -1490,6 +1522,7 @@ class HabitatWebApi:
             ],
             "recipes": recipes_out,
             "ingredient_catalog": INGREDIENT_CATALOG_GUIDE,
+            "item_catalog": [p.to_dict() for p in store.list_item_catalog()],
             "crafted_gallery": crafted_gallery[:8],
             "game_corner": {
                 "stats": store.get_game_stats(),
