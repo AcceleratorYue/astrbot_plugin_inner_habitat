@@ -38,11 +38,15 @@ EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）�
 - Stage 2（二阶心智归因 ToM）：对方此刻的信念、意图或试探是什么，为什么与星澜当前的关切/边界发生交集。
 - Stage 3（显著评估与分寸）：只挑选真正被激活的 1–3 个显著切面（未激活则标 `is_emotionally_neutral: true` 并留空数组），标注每条依据来自 `explicit_cot`（CoT 明确流露）、`clear_utterance`（对话明确表露）还是 `behavioral_cue`（沉默/动作间接线索）。
 
-【严格禁令】
+【严格禁令与情感区分准则】
 1. 绝对禁止输出任何情绪打分、好感度或数值（如 0.8、80 分、+2 等）。
-2. 抑制默认“老好人/迎合”偏差：不要强行把尖锐、敷衍、反讽或别扭解读为“开心/友好”。
-3. 每一条 `salient_concerns` 必须附带 `anchor`（直接指向本轮原话或 CoT）；允许同时保留方向相反的关切（如既 `approach` 又 `guard`），绝不平均中和成平静。
-4. 两步去偏：先就事论事根据 Stage 1 与 Stage 2 判断张力，再参考来者与历史预期落差（`prev_check`）。
+2. **严禁把「正常旁观沉默 / 礼貌分寸」标成防备或退避**：
+   - 当本轮属于 `keep_silent`（“没叫我 / 话题与己无关 / 不硬插话”）、或仅仅是“群里不泄露私交 / 不乱猜硬件”等常规社交分寸时，属于中性自我克制，**绝不可标为 `guard`（防备）或 `withdraw`（退避）**！此类回合应设为 `is_emotionally_neutral: true`（若略感兴趣最多标 `curious`）。
+   - **只有在真正感受到冒犯、怀疑恶意、被欺骗、被冷落伤害或明显反感时**，才允许使用 `guard` / `withdraw` / `irritated`。
+3. **区分「撒娇娇嗔 / 熟人玩梗斗嘴」与「真生气」**：
+   - 面对熟人或亲密对象的嘴甜打趣、互损玩梗、假装嫌弃（如“少拿这话哄我”“光偷懒水群”），本质是亲近愉悦互动，**应标为 `approach` / `curious` / `care`**，绝不按字面意思误判成 `irritated`；真正被惹毛、不耐烦、想翻脸才标 `irritated`。
+4. 每一条 `salient_concerns` 必须附带 `anchor`（直接指向本轮原话或 CoT）；允许同时保留方向相反的关切，绝不平均中和成平静。
+5. 两步去偏：先就事论事根据 Stage 1 与 Stage 2 判断张力，再参考来者与历史预期落差（`prev_check`）。
 
 【唯一输出格式：严格 JSON 对象，不要附加任何解释或 Markdown】
 {
@@ -428,6 +432,45 @@ def build_extraction_prompt(
     return "\n\n".join(parts)
 
 
+_GENUINE_NEG_WORDS = ("冒犯", "讨厌", "恶心", "恶意", "欺骗", "伤人", "委屈", "冷漠", "翻脸", "怒", "反感", "厌恶")
+_NEUTRAL_BYSTANDER_WORDS = (
+    "没叫我", "没人在叫", "无人点名", "与自己无关", "与她无涉", "不插话", "不插嘴", "硬插", "刷存在",
+    "静默结束", "保持旁观", "不暴露私", "不泄私", "不泄露", "不乱猜", "公开场合",
+)
+_PLAYFUL_BANTER_WORDS = ("假恼", "佯嗔", "撒娇", "娇嗔", "嘴硬", "玩笑", "玩梗", "逗")
+
+
+def sanitize_bystander_appraisal(res: AppraisalResult, ev: TurnEvidence) -> AppraisalResult:
+    """Deterministically prevent polite spectating or affectionate teasing from polluting negative affect."""
+    if not res.valid or not res.salient_concerns:
+        return res
+    kept: list[SalientConcern] = []
+    for c in res.salient_concerns:
+        txt = f"{c.concern} {c.anchor}".lower()
+        has_genuine_hurt = any(w in txt for w in _GENUINE_NEG_WORDS)
+        if c.direction in {"guard", "withdraw"} and not has_genuine_hurt:
+            is_bystander = any(w in txt for w in _NEUTRAL_BYSTANDER_WORDS)
+            if ev.kept_silent and is_bystander:
+                continue
+            if not ev.kept_silent and any(w in txt for w in ("不暴露私", "不泄私", "不乱猜", "公开场合", "不刷存在")):
+                continue
+        if c.direction == "irritated" and c.persistence == "fleeting" and not has_genuine_hurt:
+            if any(w in txt for w in _PLAYFUL_BANTER_WORDS):
+                c = SalientConcern(
+                    target_ref=c.target_ref,
+                    concern=c.concern,
+                    direction="approach",
+                    persistence=c.persistence,
+                    anchor=c.anchor,
+                    evidence_type=c.evidence_type,
+                )
+        kept.append(c)
+    res.salient_concerns = kept
+    if not kept:
+        res.is_emotionally_neutral = True
+    return res
+
+
 async def run_appraisal_extraction(
     context: Any,
     health: ExtractorHealth,
@@ -467,7 +510,7 @@ async def run_appraisal_extraction(
             raw_txt = str(getattr(resp, "completion_text", "") or "")
             parsed = validate_and_normalize_appraisal(raw_txt)
             if parsed.valid:
-                return parsed
+                return sanitize_bystander_appraisal(parsed, ev)
             last_err = parsed.reject_reason
             cur_prompt = (
                 prompt

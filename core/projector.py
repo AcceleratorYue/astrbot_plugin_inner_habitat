@@ -153,6 +153,18 @@ class Projector:
         mood_line = snap.mood_summary_text.strip()
         if not mood_line and snap.allostatic_drive:
             mood_line = snap.allostatic_drive.strip()
+        # Surface genuine positive warmth if active in fast/slow mood and not already covered
+        if mood_line and ("亲近" not in mood_line and "挂念" not in mood_line):
+            pos_fast = [
+                (d, slot)
+                for d, slot in (snap.fast_tensions or {}).items()
+                if d in {"approach", "care"} and isinstance(slot, dict) and float(slot.get("level", 0.0) or 0.0) >= 0.26
+            ]
+            if pos_fast:
+                d_top, s_top = max(pos_fast, key=lambda x: float(x[1].get("level", 0.0) or 0.0))
+                p_lbl = "想亲近搭话" if d_top == "approach" else "有点挂念在意"
+                con = str(s_top.get("concern") or "").strip()
+                mood_line = f"{mood_line}；同时因「{con}」而{p_lbl}" if con else f"{mood_line}；同时心里{p_lbl}"
 
         # Prefer peer/session-scoped open loops before global self loops (prevent A-chat banter leaking into B-chat)
         loop_items: list[str] = [
@@ -197,7 +209,9 @@ class Projector:
         if snap.mention_policy == "tone_only" and mood_line:
             peer_bits.append("分寸：仅保留语气克制与边界感，暂不主动摊开细节")
         elif snap.mention_policy == "explicit_share" and mood_line:
-            peer_bits.append("分寸：若语境契合可自然提起这份在意")
+            peer_bits.append("分寸：心里正带着真切的欢喜与挂念，若语境契合可自然提起这份在意并流露亲近感，不必刻意端着")
+        elif snap.mention_policy == "warm_express":
+            peer_bits.append("分寸：心底留着温和愉悦的余韵，说话可带出轻快暖意与亲切，不必过度防备")
         peer_line = "；".join(peer_bits)
 
         rhythm_line = ""

@@ -175,7 +175,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.14.1")
+            self.assertEqual(mod.VERSION, "0.14.2")
             self.assertTrue(hasattr(mod.InnerHabitatPlugin, "tool_home_action"))
             self.assertTrue(hasattr(mod.InnerHabitatPlugin, "tool_wardrobe_action"))
             self.assertTrue(hasattr(mod.InnerHabitatPlugin, "tool_craft_item"))
@@ -242,7 +242,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.14.1")
+            self.assertEqual(meta["version"], "0.14.2")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])

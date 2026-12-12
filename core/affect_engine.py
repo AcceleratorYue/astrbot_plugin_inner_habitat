@@ -25,17 +25,21 @@ EVIDENCE_WEIGHT = {
     "behavioral_cue": 0.70,
 }
 
-RANK_DECAY = (1.0, 0.82, 0.68)
+RANK_DECAY = (1.0, 0.85, 0.72)
 
+# Decoupled opposition:
+# - Routine guard/withdraw NEVER erodes genuine approach/care;
+# - Only sustained irritation gently dampens approach, while warmth actively soothes residual strain.
 OPPOSITE_DIRECTIONS: dict[str, set[str]] = {
-    "approach": {"guard", "withdraw", "irritated"},
-    "care": {"irritated", "withdraw"},
-    "guard": {"approach", "care"},
-    "withdraw": {"approach", "care"},
-    "irritated": {"approach", "care"},
+    "approach": {"irritated"},
+    "care": {"irritated", "guard", "withdraw"},
+    "guard": set(),
+    "withdraw": set(),
+    "irritated": {"approach"},
     "curious": set(),
 }
 
+POSITIVE_DIRECTIONS = {"approach", "care"}
 NEGATIVE_DIRECTIONS = {"guard", "withdraw", "irritated"}
 
 STRAIN_DIRECTION_WEIGHT = {
@@ -213,6 +217,11 @@ def _render_mood_summary(
         base = DIRECTION_ZH.get(top_dir, top_dir)
         opposites = OPPOSITE_DIRECTIONS.get(top_dir, set())
         opp_hit = next((x for x in active_fast[1:] if x[0] in opposites and x[1] >= 0.28), None)
+        # Preserve classic mixed-tension phrasing when guard/withdraw co-occur alongside approach/care
+        if opp_hit is None and top_dir in POSITIVE_DIRECTIONS:
+            opp_hit = next((x for x in active_fast[1:] if x[0] in NEGATIVE_DIRECTIONS and x[1] >= 0.28), None)
+        elif opp_hit is None and top_dir in NEGATIVE_DIRECTIONS:
+            opp_hit = next((x for x in active_fast[1:] if x[0] in POSITIVE_DIRECTIONS and x[1] >= 0.28), None)
         if opp_hit is not None:
             opp_phrase = DIRECTION_ZH.get(opp_hit[0], opp_hit[0])
             phrases.append(f"心里同时在拉扯：一方面{base}，另一方面又{opp_phrase}")
@@ -220,6 +229,13 @@ def _render_mood_summary(
             phrases.append(f"因「{top_concern}」而{base}")
         else:
             phrases.append(base)
+        # If top tension is neutral curiosity, don't let it shadow active positive warmth!
+        if top_dir == "curious":
+            pos_hit = next((x for x in active_fast[1:] if x[0] in POSITIVE_DIRECTIONS and x[1] >= 0.28), None)
+            if pos_hit is not None:
+                p_zh = DIRECTION_ZH.get(pos_hit[0], pos_hit[0])
+                p_con = pos_hit[2]
+                phrases.append(f"同时心底因「{p_con}」而{p_zh}" if p_con else f"同时心底{p_zh}")
 
     slow_vals = slow_mood.get("levels") or {}
     if isinstance(slow_vals, dict) and slow_vals:
@@ -249,15 +265,24 @@ def _derive_arousal_tier(concerns: list[SalientConcern], prev_check: str) -> str
 
 def _derive_mention_policy(concerns: list[SalientConcern], arousal_tier: str, policy: str = "") -> str:
     """
-    Three distinct visibility policies consumed downstream by Projector:
-    - tone_only: restraint / guard / withdraw -> keep boundary & undertone only, do not volunteer details
-    - explicit_share: high positive/relational arousal without guard -> may naturally mention concern
-    - soft_echo: default gentle background nuance without forcing exposition
+    Four visibility policies consumed downstream by Projector:
+    - tone_only: genuine defensive restraint / retreat -> keep boundary & undertone only
+    - explicit_share: strong positive/relational arousal -> openly share warmth/affection
+    - warm_express: mild/moderate positive mood -> let warmth & friendliness surface naturally
+    - soft_echo: default gentle background nuance
     """
     dirs = {c.direction for c in concerns}
-    if policy in {"expression_modulation", "situation_retreat"} or bool(dirs & {"guard", "withdraw"}):
+    has_pos = bool(dirs & POSITIVE_DIRECTIONS)
+    has_hard_irr = any(c.direction == "irritated" and c.persistence != "fleeting" for c in concerns)
+    if policy == "situation_retreat":
         return "tone_only"
-    if arousal_tier == "high" and bool(dirs & {"approach", "care", "curious"}) and "irritated" not in dirs:
+    if has_pos and not has_hard_irr:
+        if arousal_tier == "high" or sum(1 for c in concerns if c.direction in POSITIVE_DIRECTIONS) >= 2:
+            return "explicit_share"
+        return "warm_express"
+    if policy == "expression_modulation" or (bool(dirs & NEGATIVE_DIRECTIONS) and not has_pos):
+        return "tone_only"
+    if arousal_tier == "high" and "curious" in dirs and "irritated" not in dirs:
         return "explicit_share"
     return "soft_echo"
 
@@ -281,16 +306,19 @@ class AffectEngine:
         params: DynamicsParams = DEFAULT_PARAMS,
     ) -> tuple[CommittedSnapshot, dict[str, Any]]:
         dt = max(0.0, now - (prev.updated_at or now))
-        fast_decay = _decay_factor(dt, params.fast_half_life_sec)
-        slow_decay = _decay_factor(dt, params.slow_half_life_sec)
+        fast_decay_neg = _decay_factor(dt, params.fast_half_life_sec)
+        fast_decay_pos = _decay_factor(dt, params.fast_half_life_sec * 1.50)
+        slow_decay_neg = _decay_factor(dt, params.slow_half_life_sec)
+        slow_decay_pos = _decay_factor(dt, params.slow_half_life_sec * 1.25)
         debt_decay = _decay_factor(dt, params.debt_half_life_sec)
 
-        # 1. Fast tension pool decay
+        # 1. Fast tension pool decay (positive lingers 1.5x gentler)
         fast_tensions: dict[str, Any] = {}
         for direction, slot in (prev.fast_tensions or {}).items():
             if not isinstance(slot, dict):
                 continue
-            lvl = float(slot.get("level", 0.0) or 0.0) * fast_decay
+            df = fast_decay_pos if direction in POSITIVE_DIRECTIONS else fast_decay_neg
+            lvl = float(slot.get("level", 0.0) or 0.0) * df
             if lvl >= 0.08:
                 fast_tensions[direction] = {
                     "level": round(lvl, 4),
@@ -299,16 +327,20 @@ class AffectEngine:
                     "updated_at": float(slot.get("updated_at", now)),
                 }
 
-        # 2. Evidence-weighted salient concern injection + FadeMem competition
+        # 2. Evidence-weighted salient concern injection + balanced cross-inhibition
         for idx, c in enumerate(appraisal.salient_concerns):
             base_imp = PERSISTENCE_IMPULSE.get(c.persistence, 0.35)
             ev_w = EVIDENCE_WEIGHT.get(getattr(c, "evidence_type", "clear_utterance"), 0.85)
             rank_w = RANK_DECAY[idx] if idx < len(RANK_DECAY) else 0.60
-            impulse = base_imp * ev_w * rank_w
+            pos_boost = 1.18 if c.direction in POSITIVE_DIRECTIONS else 1.0
+            impulse = base_imp * ev_w * rank_w * pos_boost
 
             for opp in OPPOSITE_DIRECTIONS.get(c.direction, set()):
                 if opp in fast_tensions:
-                    fast_tensions[opp]["level"] = round(fast_tensions[opp]["level"] * 0.72, 4)
+                    if c.direction == "irritated" and c.persistence == "fleeting":
+                        continue
+                    damp = 0.78 if c.direction in POSITIVE_DIRECTIONS else 0.86
+                    fast_tensions[opp]["level"] = round(fast_tensions[opp]["level"] * damp, 4)
 
             cur = fast_tensions.get(c.direction, {"level": 0.0})
             prev_lvl = float(cur.get("level", 0.0) or 0.0)
@@ -329,7 +361,8 @@ class AffectEngine:
 
         all_dirs = set(prev_levels.keys()) | set(fast_tensions.keys())
         for d in all_dirs:
-            s_old = float(prev_levels.get(d, 0.0) or 0.0) * slow_decay
+            sd = slow_decay_pos if d in POSITIVE_DIRECTIONS else slow_decay_neg
+            s_old = float(prev_levels.get(d, 0.0) or 0.0) * sd
             v_old = float(prev_vel.get(d, 0.0) or 0.0) * 0.6
             f_cur = float((fast_tensions.get(d) or {}).get("level", 0.0) or 0.0)
             delta = params.slow_alpha * (f_cur - s_old)
@@ -395,7 +428,10 @@ class AffectEngine:
             params=params,
         )
 
-        neg_slow_peak = max((new_levels.get(d, 0.0) for d in NEGATIVE_DIRECTIONS), default=0.0)
+        neg_slow_peak = max(
+            (new_levels.get(d, 0.0) * (0.70 if d == "guard" else 1.0) for d in NEGATIVE_DIRECTIONS),
+            default=0.0,
+        )
         if neg_slow_peak >= params.hysteresis_threshold:
             neg_streak_turns = prev.negative_streak_turns + 1
             neg_streak_since = prev.negative_streak_since or now
