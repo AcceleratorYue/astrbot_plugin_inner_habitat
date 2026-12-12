@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.3 (2026-12-12)
+修复关系档案「曾用别名」混入 `System`/`WebUI控制台`/纯数字 ID 及修正 WebUI 投喂物资来源标示。
+
+### 变更记录
+- **防别名污染与虚拟群号误建人（`core/memory_field.py`, `main.py`）**：
+  - `_touch_relation_locked` 过滤 `System`、`WebUI控制台`、`空间小补给`、`小空间补给站`、纯数字 `actor_id` 及 `主人（...）` 等非真实昵称，禁止写入 `display_name` 或 `aliases_json`；拦截 `space_supply`/`webui_admin`/`self` 及群号碰撞事件建档。
+- **WebUI 直接投喂来源统一标记为 `主人（维C）`（`plugin_api/web_api.py`）**：
+  - 区分定时补给（`空间小补给`）与管理员从控制台直接投喂（`主人（维C）`），同时不污染管理员自身人物档案昵称/别名；同步清理线上 `habitat.db` 历史脏别名与 4 条误建的 `System` 伪人物及 `space_supply` 伪人行。
+- 全库纯单测扩充至 63 项 + 集成测试 6 项，总计 **69 / 69 通过**。
+
 ## 0.14.2 (2026-12-12)
 **正负情绪动力学再平衡 + 线上伪防备存量清理**：解决群聊正常沉默被误判 `guard`、正面情绪被交叉打折及 `tone_only` 一刀切压制正面表达的问题。
 

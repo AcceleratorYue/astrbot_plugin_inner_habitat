@@ -489,6 +489,34 @@ class MemoryFieldStore:
                 conn.execute("ROLLBACK;")
                 raise
 
+    @staticmethod
+    def _is_blocked_relation_name(name: str, actor_id: str = "") -> bool:
+        n = (name or "").strip()
+        if not n:
+            return True
+        low = n.lower()
+        if low in {
+            "system",
+            "webui控制台",
+            "bot",
+            "assistant",
+            "none",
+            "null",
+            "unknown",
+            "未知",
+            "空间小补给",
+            "小空间补给站",
+            "空间补给站",
+            "控制台玩家",
+            "主人（维c）",
+        }:
+            return True
+        if n == actor_id or n.isdigit():
+            return True
+        if n.startswith("主人（") and n.endswith("）"):
+            return True
+        return False
+
     def _touch_relation_locked(
         self,
         conn: sqlite3.Connection,
@@ -498,10 +526,18 @@ class MemoryFieldStore:
         ts: float,
         is_feed: bool = False,
     ) -> None:
+        aid = (actor_id or "").strip()
+        aname = (actor_name or "").strip()
+        if not aid or aid in {"self", "space_supply", "webui_admin", "space_system"} or aid.startswith("group:"):
+            return
+        is_blocked_name = self._is_blocked_relation_name(aname, aid)
+
         row = conn.execute(
-            "SELECT * FROM relation_evidence WHERE actor_id = ?", (actor_id,)
+            "SELECT * FROM relation_evidence WHERE actor_id = ?", (aid,)
         ).fetchone()
         if row is None:
+            if is_blocked_name:
+                return
             conn.execute(
                 """
                 INSERT INTO relation_evidence
@@ -510,8 +546,8 @@ class MemoryFieldStore:
                 VALUES (?, ?, ?, ?, ?, ?, 0, '[]', '人', '他', ?, '')
                 """,
                 (
-                    actor_id,
-                    actor_name or actor_id,
+                    aid,
+                    aname,
                     "初见" if not is_feed else "相识",
                     1 if is_feed else 0,
                     1,
@@ -521,10 +557,26 @@ class MemoryFieldStore:
             )
             return
 
-        aliases = json.loads(row["aliases_json"] or "[]")
+        raw_aliases = json.loads(row["aliases_json"] or "[]")
         cur_name = str(row["display_name"] or "")
-        if actor_name and actor_name != cur_name and actor_name not in aliases:
-            aliases.append(actor_name)
+        if self._is_blocked_relation_name(cur_name, aid):
+            cur_name = ""
+        aliases = [
+            str(a).strip()
+            for a in raw_aliases
+            if str(a).strip() and not self._is_blocked_relation_name(str(a), aid)
+        ]
+        # Deduplicate preserving order
+        aliases = list(dict.fromkeys(aliases))
+        if aname and not is_blocked_name:
+            if cur_name and aname != cur_name and cur_name not in aliases:
+                aliases.append(cur_name)
+            if aname in aliases:
+                aliases = [a for a in aliases if a != aname]
+            new_disp = aname
+        else:
+            new_disp = cur_name or aid
+
         interact_cnt = int(row["interact_count"]) + 1
         feed_cnt = int(row["feed_count"]) + (1 if is_feed else 0)
         aff_ev = int(row["affection_evidence"]) + (1 if is_feed else 0)
@@ -541,14 +593,14 @@ class MemoryFieldStore:
             WHERE actor_id = ?
             """,
             (
-                actor_name or cur_name,
+                new_disp,
                 stage,
                 aff_ev,
                 interact_cnt,
                 feed_cnt,
                 json.dumps(aliases[-10:], ensure_ascii=False),
                 int(ts * 1000),
-                actor_id,
+                aid,
             ),
         )
 

@@ -987,13 +987,15 @@ class HabitatWebApi:
 
             admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
             admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
+            # Mark direct WebUI offerings cleanly as 主人（维C） instead of 'WebUI控制台'
+            admin_label = "主人（维C）"
             eid = make_id("evt")
             ev = SpaceEvent(
                 event_id=eid,
                 ts=time.time(),
                 kind=spec["kind"],
                 actor_id=admin_qq,
-                actor_name="WebUI控制台",
+                actor_name=admin_label,
                 source_umo=admin_umo,
                 trust_tier="admin",
                 item_key="webui_feed",
@@ -1006,7 +1008,7 @@ class HabitatWebApi:
                 "servings_total": spec["servings"],
                 "servings_remaining": spec["servings"],
                 "storable": spec["storable"],
-                "sensory": "从控制台轻轻递到了空间里",
+                "sensory": "主人亲手放进空间里的心意",
                 "freshness_half_life_sec": 14 * 86400 if spec["storable"] else 3600,
             }
             if spec["temp"] != "none":

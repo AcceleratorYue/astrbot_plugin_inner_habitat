@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.14.2"
+        self._version = "0.14.3"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,7 +114,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.14.2")
+            self.assertEqual(ov["version"], "0.14.3")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertIn("presence", ov)
             self.assertIn("session_blacklist", ov)
@@ -210,10 +210,13 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             ev_cot = self.api.build_evaluations_payload(digest_page=1, digest_size=5, digest_mode="cot")
             self.assertEqual(ev_cot["pagination"]["digests"]["total"], 2)
 
-            rel = self.api.build_relations_payload(query="WebUI", page=1, page_size=5)
+            self.plugin._store.touch_relation_on_chat(actor_id="10001", actor_name="维C", ts=1000.0)
+            rel = self.api.build_relations_payload(query="维C", page=1, page_size=5)
             self.assertEqual(rel["pagination"]["total"], 1)
             rel_empty = self.api.build_relations_payload(query="NOT_EXIST", page=1, page_size=5)
             self.assertEqual(rel_empty["pagination"]["total"], 0)
+            # WebUI feed provenance shows 主人（维C） instead of WebUI控制台
+            self.assertTrue(any("主人（维C）" in it["provenance"] for it in self.api.build_home_payload()["desk_items"]))
 
             ok2, _, _ = await self.api.execute_action(
                 {"action": "consume_item", "event_id": eid, "consume_action": "eat"}

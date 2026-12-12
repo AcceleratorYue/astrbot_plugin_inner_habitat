@@ -328,3 +328,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **根因诊断**：线上统计 `guard` 达 424 次（全库第一），大量源于群内 `keep_silent` 旁观沉默与礼貌分寸被标成 `guard`，叠加 `0.72` 交叉削减与 `tone_only` 门控锁死，导致 `approach`/`care` 跌破 `0.08` 阈值被抹除、负向连击滚雪球。
 - **落地修复**：更新 `core/cot_extractor.py` 规则与确定性过滤 `sanitize_bystander_appraisal`、重构 `core/affect_engine.py` 解耦与 `warm_express` 策略、`core/projector.py` 正向体感显化，并清理线上 `habitat.db` 中伪 `guard` / `withdraw` / `negative_streak_turns` 残留。
 - **验证**：全库纯单测（62 项）+ 集成测试（6 项）**68 / 68 全过**；实机注入模拟验证管理员私聊/群聊体感恢复清爽，无任何 JS 报错。
+
+---
+
+## 二十二、v0.14.3 关系档案别名去污与 WebUI 物资来源修正（2026-12-12 20:15）
+
+- **修复内容**：拦截 `System`、`WebUI控制台`、纯数字 ID 及合成群号碰撞事件污染 `relation_evidence.aliases_json` 或伪建人物行；修正 `send_test_feed` 物资来源为 `主人（维C）`；清理线上 `habitat.db` 存量 `System`/`WebUI控制台` 历史别名、4 条伪 `System` 行与旧物件溯源。
+- **验证**：全库纯单测（63 项）+ 集成测试（6 项）**69 / 69 全过**；Playwright 实机验证人物档案与空间来源显示清爽无误。

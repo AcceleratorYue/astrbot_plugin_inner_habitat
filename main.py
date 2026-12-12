@@ -63,7 +63,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.14.2"
+VERSION = "0.14.3"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -698,8 +698,13 @@ class InnerHabitatPlugin(Star):
             if self._shutting_down:
                 return
             try:
-                # Never inflate admin relation counters on autonomous background_task turns!
-                if ev.actor_id and not ev.is_autonomous:
+                # Never inflate admin relation counters on autonomous turns or synthetic System/group-id events!
+                if (
+                    ev.actor_id
+                    and not ev.is_autonomous
+                    and str(ev.actor_name or "").strip().lower() != "system"
+                    and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
+                ):
                     self._store.touch_relation_on_chat(
                         actor_id=ev.actor_id,
                         actor_name=ev.actor_name,
