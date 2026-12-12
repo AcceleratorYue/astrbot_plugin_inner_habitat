@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.1 (2026-12-12)
+修复生图联动（`wardrobe_image_sync`）在参考图/改图与显式服装场景下强行覆盖睡衣和卧室背景的问题。
+
+### 变更记录
+- **精细化生图增强守卫（`core/wardrobe.py`, `main.py`）**：
+  - 新增 `analyze_generate_image_enrichment()`：当 `generate_image` 携带 `use_context_images=True`、`reference_images`、参考图/改图关键词（如 `参考`/`引用图`/`去掉`）、或专用预设（`设定图`/`头像`/`Q版`）时，**完整保留原 `persona`（如 `星澜` 原设星空裙）与原 `prompt`，不做任何睡衣/卧室覆盖**；
+  - 将服装 (`include_outfit`)、居家场景 (`include_scene`) 与桌边物件 (`include_props`) 解耦：只有日常自拍/居家近照且未显式指定外部场景（如海边/雪地/画框背景）时才注入当前角落与桌边物件；若指定了外部场景仅按需同步穿搭，若指定了服装则保留原服装。
+- 全库纯单测扩充至 71 项 + 集成测试 6 项，总计 **77 / 77 通过**。
+
 ## 0.16.0 (2026-12-12)
 上线 **GM 自维护遥测系统（Phase 1）与独立 GM 顾问子智能体（Phase 2）**，并同步归档完整 Phase 1–4 规划设计文档（`docs/gm_observability_and_copilot_design.md`）。
 

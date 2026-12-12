@@ -60,13 +60,17 @@ from .core.projector import Projector, strip_habitat_parts
 from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
 from .core.supply_scheduler import SupplyScheduler, preset_supply_rules
-from .core.wardrobe import WARDROBE_BASE_PERSONA_NAME, WardrobeEngine
+from .core.wardrobe import (
+    WARDROBE_BASE_PERSONA_NAME,
+    WardrobeEngine,
+    analyze_generate_image_enrichment,
+)
 from .core.crafting import CraftingEngine
 from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.16.0"
+VERSION = "0.16.1"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1214,22 +1218,17 @@ class InnerHabitatPlugin(Star):
                 self._ensure_ready()
                 assert self._store is not None
                 persona_arg = str(tool_args.get("persona") or "")
-                preset_arg = str(tool_args.get("preset") or "")
                 prompt_arg = str(tool_args.get("prompt") or "")
-                looks_like_self = (
-                    "星澜" in persona_arg
-                    or any(k in preset_arg for k in ("自拍", "立绘", "设定图", "户外随手拍", "穿搭·"))
-                    or (not persona_arg.strip() and "星澜" in prompt_arg)
-                )
-                if looks_like_self:
+                enrich_outfit, enrich_scene, enrich_props = analyze_generate_image_enrichment(tool_args)
+                if enrich_outfit or enrich_scene or enrich_props:
                     now_ts = time.time()
                     wardrobe = self._store.advance_wardrobe_state(now=now_ts)
                     outfit = wardrobe.current_outfit()
                     home = self._store.advance_home_state(now=now_ts)
                     desk_items = [it for it in self._store.get_active_items() if it.location != "pantry"]
 
-                    # Swap hardcoded mini-dress persona -> dress-free base persona when wearing another outfit
-                    if "星澜" in persona_arg and outfit.outfit_id != "default_star_sea":
+                    # Swap hardcoded mini-dress persona -> dress-free base persona ONLY when injecting a non-default wardrobe outfit
+                    if enrich_outfit and "星澜" in persona_arg and outfit.outfit_id != "default_star_sea":
                         WardrobeEngine.sync_to_image_generation(self.context, wardrobe)
                         meta_ig = self.context.get_registered_star("astrbot_plugin_image_generation")
                         ig_cls = getattr(meta_ig, "star_cls", None) if meta_ig else None
@@ -1240,15 +1239,17 @@ class InnerHabitatPlugin(Star):
                                 WARDROBE_BASE_PERSONA_NAME if t == "星澜" else t for t in tokens
                             )
 
-                    if "Wearing:" not in prompt_arg and "穿着" not in prompt_arg:
-                        scene_addon = WardrobeEngine.build_scene_prompt(
-                            wardrobe=wardrobe,
-                            home=home,
-                            desk_items=desk_items,
-                        )
-                        if scene_addon:
-                            tool_args["prompt"] = f"{prompt_arg.strip()} {scene_addon}".strip()
-                    if outfit.reference_images:
+                    scene_addon = WardrobeEngine.build_scene_prompt(
+                        wardrobe=wardrobe,
+                        home=home,
+                        desk_items=desk_items,
+                        include_outfit=enrich_outfit,
+                        include_scene=enrich_scene,
+                        include_props=enrich_props,
+                    )
+                    if scene_addon:
+                        tool_args["prompt"] = f"{prompt_arg.strip()} {scene_addon}".strip()
+                    if enrich_outfit and outfit.reference_images:
                         existing_refs = list(tool_args.get("reference_images") or [])
                         for r in outfit.reference_images:
                             if r not in existing_refs:
@@ -1256,8 +1257,13 @@ class InnerHabitatPlugin(Star):
                         tool_args["reference_images"] = existing_refs
                     if cfg_bool(self._config, "debug_log", True):
                         logger.info(
-                            f"{LOG} 已为 generate_image 自动注入衣柜穿搭与居家场景 | outfit={outfit.name} corner={home.current_corner}"
+                            f"{LOG} 已为 generate_image 注入场景/穿搭 | outfit={outfit.name if enrich_outfit else '保留原服'} "
+                            f"scene={home.current_corner if enrich_scene else '保留原背景'}"
                         )
+                elif cfg_bool(self._config, "debug_log", True):
+                    logger.debug(
+                        f"{LOG} generate_image 检测到参考图或显式服装/场景指令，保留原提示词与人设不做覆盖"
+                    )
             except Exception:
                 logger.debug(f"{LOG} generate_image 衣柜增强跳过", exc_info=True)
             return

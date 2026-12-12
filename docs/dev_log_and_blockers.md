@@ -351,3 +351,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **归档**：新增全四阶段架构与调研归档文档 [gm_observability_and_copilot_design.md](<./gm_observability_and_copilot_design.md>)（含 Phase 3 受控确认执行与 Phase 4 沙盒回放/因果导演完整方案）。
 - **核心交付**：`core/gm_observer.py`（24h 遥测探针 + 指纹去重 `gm_issues` + `plugin_data/GM运行观察.md`）、`core/gm_advisor.py`（AstrBot 原生 `Context.tool_loop_agent()` 7 工具独立顾问 + 独立可选 `gm_provider_id`）、WebUI「GM 顾问与自检」页签与 `/habitat gm` 指令。
 - **验证**：全库纯单测（69 项）+ 集成测试（6 项）**75 / 75 全过**；AstrBot `v4.30.2` OpenAI & Gemini ToolSet 导出校验通过，Playwright 实机渲染 GM 控制台与零 Token 遥测闭环零报错。
+
+---
+
+## 二十五、v0.16.1 参考图生图提示词覆盖 Bug 修复（2026-12-12 23:05）
+
+- **问题根因**：`main.py` 在 `on_using_llm_tool("generate_image")` 中未检查 `use_context_images`/`reference_images` 与显式服装/背景词，导致带引用参考图并显式要求“深蓝紫星空裙装 + 白色珍珠画框”的生图也被强行切换为 `星澜_换装底模` 并追加 `软绵海盐睡衣` + `卧室角落 + 鲜果乌龙茶`。
+- **修复方案**：新增 `analyze_generate_image_enrichment()` 与三开关解耦版 `build_scene_prompt()`，参考图/改图直接跳过全量保留原人设与提示词，外部创意场景绝不强塞居家角落与桌边食物。
+- **验证**：全库纯单测（71 项）+ 集成测试（6 项）**77 / 77 全过**；热重载至 `v0.16.1`。

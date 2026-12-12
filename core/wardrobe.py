@@ -222,6 +222,69 @@ class WardrobeState:
         return self.outfits[0] if self.outfits else default_outfits()[0]
 
 
+_REFERENCE_IMG_CUES = (
+    "参考", "引用图", "原图", "这张图", "第一张", "第二张", "图一", "图1", "改图", "修图",
+    "去掉", "去除", "保留构图", "画风一致", "reference image", "based on the image", "img2img",
+)
+_EXPLICIT_OUTFIT_CUES = (
+    "wearing:", "穿着", "身穿", "身着", "换上", "裙装", "星空裙", "礼服", "睡衣", "校服", "制服",
+    "汉服", "水手服", "泳装", "和服", "西装", "旗袍", "卫衣", "连衣裙", "风衣", "斗篷",
+    "outfit", "dress", "costume", "uniform", "gown", "kimono", "suit", "pajama",
+)
+_EXPLICIT_SCENE_CUES = (
+    "scene:", "背景", "置身", "画框", "画面主体", "画面中", "站在", "坐在", "躺", "海边", "沙滩",
+    "街头", "咖啡", "森林", "雪地", "教室", "夜空", "户外", "舞台", "宫殿", "深海", "水中",
+    "background", "backdrop", "studio", "beach", "forest", "street", "outdoor",
+)
+_DAILY_HOME_PHOTO_CUES = (
+    "自拍", "近照", "居家", "现在在干嘛", "看看你", "在屋里", "房间里", "刚睡醒", "刚换好",
+)
+
+
+def analyze_generate_image_enrichment(tool_args: dict[str, Any]) -> tuple[bool, bool, bool]:
+    """
+    Decide whether InnerHabitat should enrich a native `generate_image` call:
+    Returns `(enrich_outfit, enrich_scene, enrich_props)`.
+    Strictly backs off when reference/context images, explicit costumes, or explicit scenes are specified.
+    """
+    persona_arg = str(tool_args.get("persona") or "").strip()
+    preset_arg = str(tool_args.get("preset") or "").strip()
+    prompt_arg = str(tool_args.get("prompt") or "").strip()
+    low = prompt_arg.lower()
+
+    # 1. Never inject wardrobe/home over reference-image / image-editing requests!
+    if bool(tool_args.get("use_context_images")) or bool(tool_args.get("reference_images")):
+        return False, False, False
+    if any(k in low for k in _REFERENCE_IMG_CUES):
+        return False, False, False
+
+    # 2. Check whether this call actually depicts XingLan herself
+    looks_like_self = (
+        "星澜" in persona_arg
+        or any(k in preset_arg for k in ("自拍", "立绘", "户外随手拍", "穿搭·"))
+        or (not persona_arg and "星澜" in prompt_arg)
+    )
+    if not looks_like_self:
+        return False, False, False
+
+    # Non-daily specialty presets (头像 / 设定图 / Q版) shouldn't be hijacked into bedroom pajamas
+    if any(k in preset_arg for k in ("设定图", "头像", "Q版", "表情包")) and "穿搭·" not in preset_arg:
+        return False, False, False
+
+    has_explicit_outfit = ("穿搭·" in preset_arg) or any(k in low for k in _EXPLICIT_OUTFIT_CUES)
+    has_explicit_scene = any(k in low for k in _EXPLICIT_SCENE_CUES)
+    is_daily_home = (
+        ("自拍" in preset_arg)
+        or ("穿搭·" in preset_arg)
+        or any(k in low for k in _DAILY_HOME_PHOTO_CUES)
+    )
+
+    enrich_outfit = not has_explicit_outfit
+    enrich_scene = is_daily_home and (not has_explicit_scene)
+    enrich_props = enrich_scene
+    return enrich_outfit, enrich_scene, enrich_props
+
+
 class WardrobeEngine:
     """Manages rhythmic outfit shifts, scene-aware generation prompts, and image_generation plugin sync."""
 
@@ -264,13 +327,16 @@ class WardrobeEngine:
         extra_prompt: str = "",
         desk_items: list[ItemState] | None = None,
         override_outfit: OutfitPreset | None = None,
+        include_outfit: bool = True,
+        include_scene: bool = True,
+        include_props: bool = True,
     ) -> str:
         outfit = override_outfit or wardrobe.current_outfit()
         parts: list[str] = []
-        if outfit.outfit_prompt:
+        if include_outfit and outfit.outfit_prompt:
             parts.append(f"Wearing: {outfit.outfit_prompt}.")
 
-        if home is not None:
+        if include_scene and home is not None:
             scene_desc = _CORNER_SCENE_EN.get(home.current_corner, _CORNER_SCENE_EN["windowsill"])
             w_desc = _WEATHER_EN.get(home.weather, "")
             l_desc = _LIGHTING_EN.get(home.lighting, "")
@@ -278,7 +344,7 @@ class WardrobeEngine:
             if env:
                 parts.append(f"Scene: {env}.")
 
-        if desk_items:
+        if include_props and desk_items:
             names = ", ".join(it.display_name for it in desk_items[:2])
             parts.append(f"Props nearby: {names}.")
 
