@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.0 (2026-12-12)
+上线 **多维关系动力学与主观校准系统**（完整调研与架构设计归档于 `docs/relationship_dynamics_survey_and_design.md`）。
+
+### 变更记录
+- **多维关系轴与五阶跃迁（`core/relationship_engine.py`, `core/memory_field.py`）**：
+  - 将原先停在「熟人」封顶的静态计次标签升级为 **五阶关系（`初见 → 相识 → 熟人 → 挚友 → 偏爱`）** + **四维连续关系轴（`familiarity` / `warmth` / `trust` / `playfulness`）** + **关系弧（`steady | strained | repairing | estranged`）**；
+  - 对 `relation_evidence` 表做非破坏性结构迁移并自动按历史交互/投喂/评估数据回填四维轴与阶段（线上老用户与管理员立即合理晋升）。
+- **四重显性认知与行为调制（`core/projector.py`, `core/affect_engine.py`, `core/autonomous_loop.py`, `main.py`）**：
+  - `Projector` 针对不同阶段及**群聊 vs 私聊**生成差异化话语权限与分寸引导（`偏爱` 在私聊放开依赖与撒娇，在群聊保留默契体面）；
+  - `AffectEngine` 与 `RelationshipEngine` 为高信任/高默契对象启用玩笑缓冲，防止熟人互损斗嘴误触发负向连击；深睡/暗面期对 `偏爱`/`挚友` 保留轻度回复偏心；自主生活环优先考虑高阶梯及久违/修复中对象；
+  - `judged_count` 每 10 轮自动提炼更新主客观印象 `note`。
+- **免休眠惩罚的时间衰减与主观校准**：
+  - 48 小时宽限期后随真实时间温和回落，并自动扣除 `blackout_windows` 整机休眠与 NapCat 掉线时长；
+  - 新增 WebUI **「主观校准」** 面板与 **`/habitat relation`** 指令（支持设置保底阶段 `pinned_min_stage`、主观标签、印象评语、四维轴微调与「抚平别扭裂痕」保险丝）。
+- **配置精度优化**：移除空转开关 `hibernation_notify_admin_on_resume`，将 `max_inject_chars` 默认提高至 `550` 并保留小屋核心行锚点。
+- 全库纯单测扩充至 66 项 + 集成测试 6 项，总计 **72 / 72 通过**。
+
 ## 0.14.3 (2026-12-12)
 修复关系档案「曾用别名」混入 `System`/`WebUI控制台`/纯数字 ID 及修正 WebUI 投喂物资来源标示。
 

@@ -684,10 +684,14 @@ class HabitatWebApi:
             disp = str(info.get("称呼", aid))
             stage = str(info.get("阶段", "初见"))
             aliases = list(info.get("别名") or [])
+            lbl = str(info.get("主观标签") or "")
+            note = str(info.get("印象笔记") or "")
             if q and not (
                 q in aid.lower()
                 or q in disp.lower()
                 or q in stage.lower()
+                or q in lbl.lower()
+                or q in note.lower()
                 or any(q in str(a).lower() for a in aliases)
             ):
                 continue
@@ -696,6 +700,13 @@ class HabitatWebApi:
                     "actor_id": aid,
                     "display_name": disp,
                     "stage": stage,
+                    "peak_stage": str(info.get("峰值阶段") or stage),
+                    "pinned_min_stage": str(info.get("保底阶段") or ""),
+                    "relationship_label": lbl,
+                    "bond_arc": str(info.get("关系弧") or "steady"),
+                    "arc_reason": str(info.get("关系弧说明") or ""),
+                    "axes": info.get("关系轴") or {"familiarity": 0.1, "warmth": 0.1, "trust": 0.1, "playfulness": 0.1},
+                    "note": note,
                     "interact_count": info.get("交互", 0),
                     "feed_count": info.get("投喂", 0),
                     "judged_count": info.get("判过", 0),
@@ -1216,6 +1227,36 @@ class HabitatWebApi:
             else:
                 self.plugin._config["session_blacklist"] = kept
             return True, f"已将「{entry}」移出会话黑名单。", {"session_blacklist": kept}
+
+        if action == "relation_calibrate":
+            aid = str(payload.get("actor_id") or "").strip()
+            if not aid:
+                return False, "缺少 actor_id", {}
+            axes_ov: dict[str, float] | None = None
+            raw_axes = payload.get("axes")
+            if isinstance(raw_axes, dict):
+                axes_ov = {
+                    k: float(raw_axes[k])
+                    for k in ("familiarity", "warmth", "trust", "playfulness")
+                    if k in raw_axes and raw_axes[k] is not None
+                }
+            ok, bond = self.plugin._store.calibrate_relation(
+                aid,
+                pinned_min_stage=payload.get("pinned_min_stage") if "pinned_min_stage" in payload else None,
+                relationship_label=payload.get("relationship_label") if "relationship_label" in payload else None,
+                note=payload.get("note") if "note" in payload else None,
+                axes_override=axes_ov,
+                reset_arc=bool(payload.get("reset_arc", False)),
+            )
+            if not ok or bond is None:
+                return False, f"未找到人物档案 {aid}", {}
+            self.plugin._space_gm.rebuild_projections()
+            return (
+                True,
+                f"已校准「{bond.display_name}」关系档案：阶段={bond.stage}"
+                + (f"（{bond.relationship_label}）" if bond.relationship_label else ""),
+                bond.to_legacy_dict(),
+            )
 
         return False, f"未知操作：{action}", {}
 

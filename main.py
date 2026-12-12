@@ -63,7 +63,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.14.3"
+VERSION = "0.15.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -305,7 +305,7 @@ class InnerHabitatPlugin(Star):
         self._space_gm.rebuild_projections()
         self._projector = Projector(
             self._store,
-            max_chars=cfg_int(self._config, "max_inject_chars", 380),
+            max_chars=cfg_int(self._config, "max_inject_chars", 550),
             inject_minimal_when_neutral=cfg_bool(
                 self._config, "inject_minimal_when_neutral", False
             ),
@@ -718,12 +718,16 @@ class InnerHabitatPlugin(Star):
                 )
                 prev_exp = str((peer_ctx or {}).get("last_expectation") or "")
 
-                rel = None if ev.is_autonomous else self._store.get_relation(ev.actor_id)
+                bond = None if ev.is_autonomous else self._store.get_relation_bond(ev.actor_id)
                 rel_summary = ""
-                if rel is not None:
+                if bond is not None:
+                    lbl_p = f"/{bond.relationship_label}" if bond.relationship_label else ""
+                    arc_p = f"，当前关系弧={bond.bond_arc}" if bond.bond_arc != "steady" else ""
+                    play_p = "，彼此熟稔爱互损逗乐" if bond.playfulness >= 0.55 else ""
+                    note_p = f"，主观印象：{bond.note}" if bond.note else ""
                     rel_summary = (
-                        f"关系阶段：{rel.get('stage', '初见')}"
-                        f"（交互{rel.get('interact_count', 1)}次，投喂{rel.get('feed_count', 0)}次）"
+                        f"关系阶段：{bond.stage}{lbl_p}"
+                        f"（交互{bond.interact_count}次，投喂{bond.feed_count}次{arc_p}{play_p}{note_p}）"
                     )
                 loop_texts = [
                     str(x.get("summary") or "")
@@ -775,6 +779,8 @@ class InnerHabitatPlugin(Star):
                         circ_stat and circ_stat.phase in {"wind_down", "sleeping_dream"}
                     ),
                     update_global_loops=is_global_loop,
+                    relation_stage=bond.stage if bond is not None else "",
+                    relation_playfulness=bond.playfulness if bond is not None else 0.0,
                 )
 
                 audit_payload = {
@@ -815,6 +821,27 @@ class InnerHabitatPlugin(Star):
                         open_loops=peer_loops,
                         updated_at=now,
                     )
+                    if (
+                        ev.actor_id
+                        and str(ev.actor_name or "").strip().lower() != "system"
+                        and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
+                    ):
+                        updated_bond = self._store.update_relation_after_appraisal(
+                            ev.actor_id, appraisal, ev, now=now
+                        )
+                        if (
+                            updated_bond is not None
+                            and not updated_bond.note
+                            and updated_bond.judged_count >= 10
+                            and updated_bond.judged_count % 10 == 0
+                            and appraisal.stage2_mental_state
+                            and not appraisal.is_emotionally_neutral
+                        ):
+                            self._store.calibrate_relation(
+                                ev.actor_id,
+                                note=appraisal.stage2_mental_state[:48],
+                                now=now,
+                            )
 
                 if not appraisal.is_emotionally_neutral or ep_meta["ape_level"] == "sharp_gap":
                     self._store.insert_affect_episode(
@@ -1289,8 +1316,10 @@ class InnerHabitatPlugin(Star):
 
                 sleep_mode = str(cfg_get(self._config, "sleep_behavior_mode", "adaptive") or "adaptive").lower()
                 if sleep_mode != "soft_only" and not is_urgent:
+                    req_bond = self._store.get_relation_bond(ident.actor_id)
+                    is_fav_peer = req_bond is not None and req_bond.stage in {"偏爱", "挚友"}
                     if bio.phase == "deep_sleep":
-                        if bio.woken_turns_during_sleep >= 1 or bio.reply_desire <= 0.16:
+                        if (bio.woken_turns_during_sleep >= 1 or bio.reply_desire <= 0.16) and not is_fav_peer:
                             event.set_extra("_habitat_sleep_silence_nudge", "strong")
                             event.set_extra(
                                 "_habitat_sleep_silence_reason",
@@ -1300,9 +1329,13 @@ class InnerHabitatPlugin(Star):
                             event.set_extra("_habitat_sleep_silence_nudge", "mild")
                             event.set_extra(
                                 "_habitat_sleep_silence_reason",
-                                "正值深睡刚迷糊睁眼，若懒得接话可调用 keep_silent 继续睡",
+                                (
+                                    "正值深睡迷糊犯困，但如果是偏爱/亲近的人来找，愿意迷糊回他一两句"
+                                    if is_fav_peer
+                                    else "正值深睡刚迷糊睁眼，若懒得接话可调用 keep_silent 继续睡"
+                                ),
                             )
-                    elif bio.phase == "dark_phase_rest":
+                    elif bio.phase == "dark_phase_rest" and not is_fav_peer:
                         event.set_extra("_habitat_sleep_silence_nudge", "mild")
                         event.set_extra(
                             "_habitat_sleep_silence_reason",
@@ -2026,6 +2059,55 @@ class InnerHabitatPlugin(Star):
             yield event.plain_result("当前会话黑名单为空。用法：/habitat blacklist add [UMO或群号] / remove [UMO或群号]")
             return
         yield event.plain_result("当前会话黑名单：\n" + "\n".join(f"- {e}" for e in entries))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("relation")
+    async def cmd_relation(self, event: AstrMessageEvent, sub: str = "view", target: str = "", val: str = ""):
+        """[Admin] 查看或主观校准人物关系：/habitat relation [view <QQ> | pin <QQ> <阶段> | label <QQ> <标签> | calm <QQ>]"""
+        self._ensure_ready()
+        assert self._store is not None and self._space_gm is not None
+        op = (sub or "view").strip().lower()
+        aid = (target or "").strip() or str(event.get_sender_id() or "")
+        if op == "pin":
+            ok, b = self._store.calibrate_relation(aid, pinned_min_stage=(val or "").strip())
+            self._space_gm.rebuild_projections()
+            yield event.plain_result(
+                f"已为 {b.display_name}({aid}) 设定保底阶段=「{b.pinned_min_stage or '不保底'}」，当前阶段=「{b.stage}」。"
+                if ok and b is not None
+                else f"未找到 {aid} 的人物档案。"
+            )
+            return
+        if op == "label":
+            ok, b = self._store.calibrate_relation(aid, relationship_label=(val or "").strip())
+            self._space_gm.rebuild_projections()
+            yield event.plain_result(
+                f"已为 {b.display_name}({aid}) 设定主观关系标签=「{b.relationship_label or '空'}」。"
+                if ok and b is not None
+                else f"未找到 {aid} 的人物档案。"
+            )
+            return
+        if op == "calm":
+            ok, b = self._store.calibrate_relation(aid, reset_arc=True)
+            self._space_gm.rebuild_projections()
+            yield event.plain_result(
+                f"已抚平 {b.display_name}({aid}) 的别扭/异常关系弧，恢复 steady 常态。"
+                if ok and b is not None
+                else f"未找到 {aid} 的人物档案。"
+            )
+            return
+        b = self._store.get_relation_bond(aid)
+        if b is None:
+            yield event.plain_result(f"未找到 {aid} 的关系档案。")
+            return
+        ax = b.axes_dict()
+        yield event.plain_result(
+            f"人物关系档案 · {b.display_name} ({b.actor_id})\n"
+            f"- 阶段：{b.stage}（峰值：{b.peak_stage}｜保底：{b.pinned_min_stage or '无'}｜标签：{b.relationship_label or '无'}）\n"
+            f"- 关系弧：{b.bond_arc}{f' ({b.arc_reason})' if b.arc_reason else ''}\n"
+            f"- 四维轴：熟稔={ax['familiarity']:.2f} ｜ 暖意={ax['warmth']:.2f} ｜ 信赖={ax['trust']:.2f} ｜ 默契={ax['playfulness']:.2f}\n"
+            f"- 客观物证：交互={b.interact_count} ｜ 投喂={b.feed_count} ｜ 评估={b.judged_count}\n"
+            f"- 印象笔记：{b.note or '暂无'}"
+        )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("bio")

@@ -8,6 +8,7 @@ from .continuity_monitor import ContinuityMonitor, ProtocolHealthSnapshot
 from .home_space import HomeSpaceEngine
 from .memory_field import MemoryFieldStore
 from .models import CommittedSnapshot, HomeState, ItemState
+from .relationship_engine import RelationshipEngine
 from .space_gm import _age_label, _sanitize_untrusted
 from .wardrobe import WardrobeState
 
@@ -141,7 +142,7 @@ class Projector:
         salient_items = self._select_salient_items(
             desk_items, current_umo=current_umo, is_group=is_group
         )
-        rel = self.store.get_relation(actor_id)
+        bond = self.store.get_relation_bond(actor_id)
         peer_ctx = self.store.get_peer_context(current_umo, actor_id, max_age_sec=1800.0, now=now)
         peer_loop_ctx = (
             peer_ctx
@@ -194,11 +195,15 @@ class Projector:
         body_line = "；".join(body_parts)
 
         peer_bits: list[str] = []
-        if rel is not None:
-            stage = str(rel.get("stage") or "").strip()
-            disp = _sanitize_untrusted(str(rel.get("display_name") or actor_name or ""), 20)
-            if disp and stage:
-                peer_bits.append(f"眼前是{disp}（{stage}）")
+        if bond is not None:
+            peer_bits.append(
+                RelationshipEngine.render_projector_cue(
+                    bond,
+                    is_group=is_group,
+                    actor_name_fallback=actor_name,
+                    now=now,
+                )
+            )
         p_tom = str((peer_ctx or {}).get("other_intent_tom") or "").strip()
         p_stance = str((peer_ctx or {}).get("stance_hint") or "").strip()
         if p_tom and p_stance:
@@ -206,11 +211,17 @@ class Projector:
         elif p_stance:
             peer_bits.append(p_stance)
 
-        if snap.mention_policy == "tone_only" and mood_line:
+        # For 偏爱/挚友 in private chat, never override warmth with dry 'tone_only' unless strained
+        eff_mention = snap.mention_policy
+        if bond is not None and bond.stage in {"偏爱", "挚友"} and not is_group and bond.bond_arc != "strained":
+            if eff_mention == "tone_only" and "irritated" not in (snap.fast_tensions or {}):
+                eff_mention = "warm_express"
+
+        if eff_mention == "tone_only" and mood_line:
             peer_bits.append("分寸：仅保留语气克制与边界感，暂不主动摊开细节")
-        elif snap.mention_policy == "explicit_share" and mood_line:
+        elif eff_mention == "explicit_share" and mood_line:
             peer_bits.append("分寸：心里正带着真切的欢喜与挂念，若语境契合可自然提起这份在意并流露亲近感，不必刻意端着")
-        elif snap.mention_policy == "warm_express":
+        elif eff_mention == "warm_express":
             peer_bits.append("分寸：心底留着温和愉悦的余韵，说话可带出轻快暖意与亲切，不必过度防备")
         peer_line = "；".join(peer_bits)
 
@@ -252,7 +263,7 @@ class Projector:
         )
         self._last_surfaced_blackout_ids = surfaced_blk_ids
 
-        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance or rhythm_line or home_lines or blackout_lines)
+        has_signal = bool(mood_line or open_loops_txt or body_line or peer_line or rhythm_line or home_lines or blackout_lines)
         if not has_signal:
             if not self.inject_minimal_when_neutral:
                 return "", []
@@ -283,7 +294,7 @@ class Projector:
         if body_line:
             optional_lines.append(("trim", f"· 身体与身边：{body_line}"))
         for hl in home_lines:
-            tier = "core" if ("茶水角备着" in hl or "屋里杂物" in hl) else "trim"
+            tier = "core" if ("此刻空间：" in hl or "茶水角备着" in hl or "屋里杂物" in hl) else "trim"
             optional_lines.append((tier, hl))
 
         def _assemble(entries: list[tuple[str, str]]) -> str:

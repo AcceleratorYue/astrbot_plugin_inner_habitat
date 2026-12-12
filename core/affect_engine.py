@@ -303,6 +303,8 @@ class AffectEngine:
         thoughts_active_count: int = 0,
         is_wind_down_or_sleep: bool = False,
         update_global_loops: bool = True,
+        relation_stage: str = "",
+        relation_playfulness: float = 0.0,
         params: DynamicsParams = DEFAULT_PARAMS,
     ) -> tuple[CommittedSnapshot, dict[str, Any]]:
         dt = max(0.0, now - (prev.updated_at or now))
@@ -328,11 +330,15 @@ class AffectEngine:
                 }
 
         # 2. Evidence-weighted salient concern injection + balanced cross-inhibition
+        high_trust_peer = relation_stage in {"挚友", "偏爱"} or relation_playfulness >= 0.55
         for idx, c in enumerate(appraisal.salient_concerns):
             base_imp = PERSISTENCE_IMPULSE.get(c.persistence, 0.35)
             ev_w = EVIDENCE_WEIGHT.get(getattr(c, "evidence_type", "clear_utterance"), 0.85)
             rank_w = RANK_DECAY[idx] if idx < len(RANK_DECAY) else 0.60
             pos_boost = 1.18 if c.direction in POSITIVE_DIRECTIONS else 1.0
+            # High-trust peers enjoy a playful banter buffer against fleeting irritation
+            if high_trust_peer and c.direction == "irritated" and c.persistence == "fleeting":
+                pos_boost = 0.45
             impulse = base_imp * ev_w * rank_w * pos_boost
 
             for opp in OPPOSITE_DIRECTIONS.get(c.direction, set()):

@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.14.3"
+        self._version = "0.15.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,7 +114,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.14.3")
+            self.assertEqual(ov["version"], "0.15.0")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertIn("presence", ov)
             self.assertIn("session_blacklist", ov)
@@ -213,6 +213,18 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             self.plugin._store.touch_relation_on_chat(actor_id="10001", actor_name="维C", ts=1000.0)
             rel = self.api.build_relations_payload(query="维C", page=1, page_size=5)
             self.assertEqual(rel["pagination"]["total"], 1)
+            ok_cal, _, cal_d = await self.api.execute_action(
+                {
+                    "action": "relation_calibrate",
+                    "actor_id": "10001",
+                    "pinned_min_stage": "偏爱",
+                    "relationship_label": "偏爱主人",
+                    "note": "非常照顾星澜",
+                }
+            )
+            self.assertTrue(ok_cal, cal_d)
+            self.assertEqual(cal_d["stage"], "偏爱")
+            self.assertEqual(cal_d["relationship_label"], "偏爱主人")
             rel_empty = self.api.build_relations_payload(query="NOT_EXIST", page=1, page_size=5)
             self.assertEqual(rel_empty["pagination"]["total"], 0)
             # WebUI feed provenance shows 主人（维C） instead of WebUI控制台

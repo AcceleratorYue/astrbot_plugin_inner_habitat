@@ -335,3 +335,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **修复内容**：拦截 `System`、`WebUI控制台`、纯数字 ID 及合成群号碰撞事件污染 `relation_evidence.aliases_json` 或伪建人物行；修正 `send_test_feed` 物资来源为 `主人（维C）`；清理线上 `habitat.db` 存量 `System`/`WebUI控制台` 历史别名、4 条伪 `System` 行与旧物件溯源。
 - **验证**：全库纯单测（63 项）+ 集成测试（6 项）**69 / 69 全过**；Playwright 实机验证人物档案与空间来源显示清爽无误。
+
+---
+
+## 二十三、v0.15.0 多维关系动力学、免休眠衰减与主观校准（2026-12-12 20:45）
+
+- **归档**：新增调研与架构设计文档 [relationship_dynamics_survey_and_design.md](<./relationship_dynamics_survey_and_design.md>)；清理空转配置项 `hibernation_notify_admin_on_resume`，将 `max_inject_chars` 默认由 `380` 调优至 `550`。
+- **核心交付**：新增 `core/relationship_engine.py`（5 阶关系 + 4 维连续轴 + 48h 后免休眠/断网惩罚衰减 + 冲突修复弧 + 公私域差异化投影引导），完成 `relation_evidence` 非破坏迁移与回填、高信任玩笑缓冲、睡眠偏好调制、`/habitat relation` 及 WebUI「主观校准」面板。
+- **验证**：全库纯单测（66 项）+ 集成测试（6 项）**72 / 72 全过**；线上库平滑迁移后管理员 `2394211873` 自动晋升至 `偏爱` 阶段，Playwright 实机渲染关系轴与主观校准面板零报错。

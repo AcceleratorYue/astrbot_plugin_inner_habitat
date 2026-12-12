@@ -11,7 +11,7 @@ DEFAULTS: dict[str, Any] = {
     "space_root": "",
     "admin_qq": "",
     "admin_umo": "",
-    "max_inject_chars": 380,
+    "max_inject_chars": 550,
     "extraction_mode": "significant_only",
     "extraction_every_n": 1,
     "extractor_provider_id": "",
@@ -45,7 +45,6 @@ DEFAULTS: dict[str, Any] = {
     "blackout_surface_hours": 2,
     "blackout_surface_min_turns": 3,
     "napcat_offline_block_outbound": True,
-    "hibernation_notify_admin_on_resume": False,
     "session_blacklist": [],
     "debug_log": True,
 }

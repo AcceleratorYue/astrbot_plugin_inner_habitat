@@ -738,6 +738,8 @@ class SpaceToolsService:
         )
         self.store.save_game_session(updated)
         self._attach_game_img(event, updated.last_image_path)
+        if ok_mv and actor_id and actor_id not in {"webui_player", "guest", "self"}:
+            self.store.record_relation_game_or_craft(actor_id, kind="game_play")
 
         if ok_mv and updated.status in {"player_win", "bot_win", "draw", "finished"}:
             stats = self.store.record_game_outcome(updated.status)

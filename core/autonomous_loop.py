@@ -293,11 +293,26 @@ def build_autonomous_prompt(
             lines.append("- 最近联系过的会话及实时静默门控：\n  · " + "\n  · ".join(sess_parts[:6]))
 
     if relations:
-        top_rels = list(relations.items())[:6]
-        rel_txt = "；".join(
-            f"{info.get('称呼')}({aid}, {info.get('阶段')})" for aid, info in top_rels
-        )
-        lines.append(f"- 客观熟人印象：{rel_txt}")
+        from .relationship_engine import STAGE_INDEX
+
+        sorted_rels = sorted(
+            relations.items(),
+            key=lambda kv: (
+                STAGE_INDEX.get(str(kv[1].get("阶段") or "初见"), 0),
+                int(kv[1].get("交互", 0) or 0),
+            ),
+            reverse=True,
+        )[:6]
+        rel_bits = []
+        for aid, info in sorted_rels:
+            st = str(info.get("阶段") or "初见")
+            lbl = str(info.get("主观标签") or "")
+            arc = str(info.get("关系弧") or "steady")
+            note = str(info.get("印象笔记") or "")
+            st_show = f"{st}·{lbl}" if lbl else st
+            arc_tag = f"[{arc}]" if arc != "steady" else ""
+            rel_bits.append(f"{info.get('称呼')}({aid}, {st_show}{arc_tag}{', 印象:' + note[:20] if note else ''})")
+        lines.append(f"- 重要关系与近况（优先惦记高阶梯或久未联系/修复中对象）：{'；'.join(rel_bits)}")
 
     if glance_txt:
         lines.append("\n[当前空间总览 GLANCE]\n" + glance_txt.strip())
@@ -499,6 +514,7 @@ class AutonomousController:
                     for fm in fired:
                         logger.info(f"[InnerHabitat] 定时空间补给已送达 | {fm}")
                 self.store.advance_wardrobe_state(now=now)
+                self.store.apply_relation_decay_all(now=now)
                 self.space_gm.rebuild_projections(now=now)
                 if not cfg_bool(self.config, "autonomous_enabled", False):
                     continue

@@ -33,9 +33,9 @@
     "default": ""
   },
   "max_inject_chars": {
-    "description": "单轮临时体感注入最大字符数",
+    "description": "单轮临时体感注入最大字符数（建议 550，保证关系氛围与小屋状态同时可见）",
     "type": "int",
-    "default": 380
+    "default": 550
   },
   "extraction_mode": {
     "description": "M1 情绪评估抽取频率",
@@ -212,11 +212,6 @@
     "description": "NapCat 离线期间拦截自主环向 QQ 发送外发消息，改为记入念头池",
     "type": "bool",
     "default": true
-  },
-  "hibernation_notify_admin_on_resume": {
-    "description": "整机休眠重新开机后是否主动给管理员发私聊苏醒报平安（默认关闭）",
-    "type": "bool",
-    "default": false
   },
   "session_blacklist": {
     "description": "会话黑名单（填完整 UMO 如 napcat:GroupMessage:123456，或直接填群号/QQ号；命中后插件对该会话完全静默透明：不注入体感、不评估情绪、不记录档案也不自主外发）",

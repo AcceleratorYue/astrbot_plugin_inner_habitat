@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.14.3`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.15.0`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -103,6 +103,7 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 - `/habitat game [rules|gomoku|reversi|blackjack] [坐标]`：查看空间明文游戏规则或直接开局/落子试玩。
 - `/habitat presence [status|probe|ack|sim_sleep <分钟>]`：查看 NapCat 在线状态与休眠记录、手动探测一次、清除盲区提醒或注入模拟休眠做测试。
 - `/habitat blacklist [list|add|remove] [UMO或群号]`：管理会话黑名单（不填目标时默认作用于当前所在会话）。
+- `/habitat relation [view <QQ>|pin <QQ> <阶段>|label <QQ> <标签>|calm <QQ>]`：查看人物多维关系轴或进行主观校准/抚平裂痕。
 - `%囤原料 [份数] <物品>`：快速把茶叶、鲜奶、面粉、贝壳、丝带等原料存进原料储物箱。
 - `%下棋 H8` / `%黑白棋 D3` / `%21点 要牌` / `%游戏规则`：零延迟直接在群内或私聊游玩并接收 Pillow 渲染图。
 - `/habitat supply [list|preset|run|toggle|remove]`：管理定时补给排班规则（`/habitat supply preset` 可一键导入四条常用早晚补水/点心/低水位兜底预设）。

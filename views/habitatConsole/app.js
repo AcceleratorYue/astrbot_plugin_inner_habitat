@@ -1545,41 +1545,127 @@
     const panel = $("tab-relations");
     if (!rel || !panel) return;
     const pg = rel.pagination || { page: 1, pages: 1, total: (rel.relations || []).length };
+    const calTarget = state.relCalibrateTarget || null;
+
+    const STAGE_CLS = { "偏爱": "cot", "挚友": "cot", "熟人": "overt", "相识": "", "初见": "" };
+    const ARC_ZH = { steady: "平稳", strained: "别扭中", repairing: "修复中", estranged: "久未联系" };
+
+    const calBoxHtml = calTarget
+      ? `
+        <div class="card" style="border-color:var(--primary);margin-bottom:14px;">
+          <h2>
+            <span>主观关系校准 · ${esc(calTarget.display_name)} (${esc(calTarget.actor_id)})</span>
+            <button class="btn small" id="btn-rel-cal-close" type="button">收起</button>
+          </h2>
+          <div class="form-inline" style="margin-bottom:8px;">
+            <label style="font-size:12.5px;">保底阶段：
+              <select id="rel-cal-pin">
+                <option value="" ${!calTarget.pinned_min_stage ? "selected" : ""}>不设保底（随自然衰减）</option>
+                <option value="相识" ${calTarget.pinned_min_stage === "相识" ? "selected" : ""}>相识</option>
+                <option value="熟人" ${calTarget.pinned_min_stage === "熟人" ? "selected" : ""}>熟人</option>
+                <option value="挚友" ${calTarget.pinned_min_stage === "挚友" ? "selected" : ""}>挚友</option>
+                <option value="偏爱" ${calTarget.pinned_min_stage === "偏爱" ? "selected" : ""}>偏爱</option>
+              </select>
+            </label>
+            <input type="text" id="rel-cal-label" value="${esc(calTarget.relationship_label || "")}" placeholder="主观标签（如：最偏爱的主人 / 爱斗嘴损友）" style="min-width:220px;" />
+            <input type="text" id="rel-cal-note" value="${esc(calTarget.note || "")}" placeholder="印象评语（注入感知与 Stage2 ToM）" style="flex:1;min-width:240px;" />
+          </div>
+          <div class="form-inline">
+            <label style="font-size:12.5px;">暖意 % <input type="number" id="rel-cal-warm" value="${Math.round(((calTarget.axes || {}).warmth || 0) * 100)}" min="0" max="100" style="width:62px;" /></label>
+            <label style="font-size:12.5px;">信赖 % <input type="number" id="rel-cal-trust" value="${Math.round(((calTarget.axes || {}).trust || 0) * 100)}" min="0" max="100" style="width:62px;" /></label>
+            <label style="font-size:12.5px;">默契 % <input type="number" id="rel-cal-play" value="${Math.round(((calTarget.axes || {}).playfulness || 0) * 100)}" min="0" max="100" style="width:62px;" /></label>
+            <button class="btn small primary" id="btn-rel-cal-save" type="button">保存校准</button>
+            <button class="btn small" id="btn-rel-cal-calm" type="button">抚平别扭裂痕</button>
+          </div>
+        </div>
+      `
+      : "";
 
     const rows = (rel.relations || [])
-      .map(
-        (r) => `
+      .map((r) => {
+        const ax = r.axes || {};
+        const arc = r.bond_arc || "steady";
+        const arcTag = arc !== "steady" ? `<span class="tag ${arc === "strained" ? "reject" : "overt"}">${esc(ARC_ZH[arc] || arc)}</span>` : "";
+        const pinTag = r.pinned_min_stage ? `<span class="tag">保底:${esc(r.pinned_min_stage)}</span>` : "";
+        const lblTag = r.relationship_label ? `<span class="tag cot">${esc(r.relationship_label)}</span>` : "";
+        return `
         <tr>
-          <td><strong>${esc(r.display_name)}</strong><div class="stat-sub">${esc(r.actor_id)}</div></td>
-          <td><span class="tag">${esc(r.stage)}</span></td>
+          <td><strong>${esc(r.display_name)}</strong><div class="stat-sub">${esc(r.actor_id)}</div>${r.note ? `<div class="stat-sub" style="color:var(--primary);">${esc(r.note)}</div>` : ""}</td>
+          <td>
+            <span class="tag ${STAGE_CLS[r.stage] || ""}">${esc(r.stage)}</span>
+            ${lblTag}${pinTag}${arcTag}
+            <div class="stat-sub" style="margin-top:3px;">熟稔 ${Math.round((ax.familiarity || 0) * 100)}% · 暖 ${Math.round((ax.warmth || 0) * 100)}% · 信 ${Math.round((ax.trust || 0) * 100)}% · 梗 ${Math.round((ax.playfulness || 0) * 100)}%</div>
+          </td>
           <td>${esc(r.interact_count)}</td>
           <td>${esc(r.feed_count)}</td>
           <td>${esc(r.judged_count)}</td>
           <td>${esc((r.aliases || []).join(" / ") || "—")}</td>
-          <td>${esc(r.last_seen_str)}</td>
+          <td>
+            <div>${esc(r.last_seen_str)}</div>
+            <button class="btn small" data-rel-cal="${esc(r.actor_id)}" type="button" style="margin-top:4px;">主观校准</button>
+          </td>
         </tr>
-      `
-      )
+      `;
+      })
       .join("");
 
     panel.innerHTML = `
+      ${calBoxHtml}
       <div class="card">
         <h2>
-          <span>人物客观物证档案 (内景/人.json · 不作行为硬阈值)</span>
+          <span>多维人物关系档案与主观校准 (内景/人.json · 驱动语气、容错与私聊亲密权限)</span>
           <div class="form-inline">
-            <input type="text" id="rel-search-input" value="${esc(state.query.rel_query)}" placeholder="搜索称呼 / QQ / 阶段" />
+            <input type="text" id="rel-search-input" value="${esc(state.query.rel_query)}" placeholder="搜索称呼 / QQ / 阶段 / 标签" />
             <button class="btn small" id="btn-rel-search" type="button">搜索</button>
           </div>
         </h2>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>成员</th><th>阶段</th><th>交互次数</th><th>投喂次数</th><th>已评估轮次</th><th>曾用别名</th><th>最近接触</th></tr></thead>
+            <thead><tr><th>成员</th><th>阶段与四维关系轴</th><th>交互次数</th><th>投喂次数</th><th>评估轮次</th><th>曾用别名</th><th>最近接触与操作</th></tr></thead>
             <tbody>${rows || '<tr><td colspan="7" class="stat-sub">暂无匹配的人物交互记录</td></tr>'}</tbody>
           </table>
         </div>
         ${pagerHtml("relations", pg, "位联系人")}
       </div>
     `;
+
+    panel.querySelectorAll("[data-rel-cal]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const aid = btn.getAttribute("data-rel-cal");
+        state.relCalibrateTarget = (rel.relations || []).find((x) => x.actor_id === aid) || null;
+        renderRelations();
+      });
+    });
+    $("btn-rel-cal-close")?.addEventListener("click", () => {
+      state.relCalibrateTarget = null;
+      renderRelations();
+    });
+    $("btn-rel-cal-save")?.addEventListener("click", async () => {
+      if (!state.relCalibrateTarget) return;
+      const aid = state.relCalibrateTarget.actor_id;
+      await runAction({
+        action: "relation_calibrate",
+        actor_id: aid,
+        pinned_min_stage: $("rel-cal-pin")?.value ?? "",
+        relationship_label: ($("rel-cal-label")?.value || "").trim(),
+        note: ($("rel-cal-note")?.value || "").trim(),
+        axes: {
+          warmth: Math.max(0, Math.min(1, Number($("rel-cal-warm")?.value || 0) / 100)),
+          trust: Math.max(0, Math.min(1, Number($("rel-cal-trust")?.value || 0) / 100)),
+          playfulness: Math.max(0, Math.min(1, Number($("rel-cal-play")?.value || 0) / 100)),
+        },
+      });
+      state.relCalibrateTarget = null;
+    });
+    $("btn-rel-cal-calm")?.addEventListener("click", async () => {
+      if (!state.relCalibrateTarget) return;
+      await runAction({
+        action: "relation_calibrate",
+        actor_id: state.relCalibrateTarget.actor_id,
+        reset_arc: true,
+      });
+      state.relCalibrateTarget = null;
+    });
 
     const searchBtn = $("btn-rel-search");
     const searchInput = $("rel-search-input");

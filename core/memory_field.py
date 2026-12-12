@@ -13,17 +13,21 @@ from .crafting import CraftRecipe, default_recipes, infer_ingredient_tags
 from .game_corner import GameSession
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
 from .models import (
+    AppraisalResult,
     CommittedSnapshot,
+    DynamicsParams,
     HomeState,
     ItemState,
     PhysiologyState,
     SpaceEvent,
     SupplyRule,
+    TurnEvidence,
     make_id,
 )
+from .relationship_engine import RelationshipBond, RelationshipEngine
 from .wardrobe import OutfitPreset, WardrobeEngine, WardrobeState
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 6
 
 
 class MemoryFieldStore:
@@ -277,9 +281,55 @@ class MemoryFieldStore:
                 conn.execute(
                     "ALTER TABLE session_peer_context ADD COLUMN open_loops_json TEXT NOT NULL DEFAULT '[]'"
                 )
+            rel_cols = {
+                r[1] for r in conn.execute("PRAGMA table_info(relation_evidence)").fetchall()
+            }
+            rel_migrations = [
+                ("peak_stage", "TEXT NOT NULL DEFAULT '初见'"),
+                ("axes_json", "TEXT NOT NULL DEFAULT '{}'"),
+                ("bond_arc", "TEXT NOT NULL DEFAULT 'steady'"),
+                ("arc_reason", "TEXT NOT NULL DEFAULT ''"),
+                ("arc_updated_at", "REAL NOT NULL DEFAULT 0.0"),
+                ("repair_progress", "INTEGER NOT NULL DEFAULT 0"),
+                ("pinned_min_stage", "TEXT NOT NULL DEFAULT ''"),
+                ("relationship_label", "TEXT NOT NULL DEFAULT ''"),
+                ("last_decay_at", "REAL NOT NULL DEFAULT 0.0"),
+            ]
+            for col_name, col_ddl in rel_migrations:
+                if col_name not in rel_cols:
+                    conn.execute(f"ALTER TABLE relation_evidence ADD COLUMN {col_name} {col_ddl}")
             conn.execute("BEGIN IMMEDIATE;")
             try:
                 now = time.time()
+                # Backfill multi-dimensional axes & recalculated stages for legacy rows cleanly
+                for rrow in conn.execute("SELECT * FROM relation_evidence WHERE axes_json = '{}'").fetchall():
+                    axes = RelationshipEngine.backfill_axes_from_counts(
+                        interact_count=int(rrow["interact_count"] or 0),
+                        feed_count=int(rrow["feed_count"] or 0),
+                        judged_count=int(rrow["judged_count"] or 0),
+                        affection_evidence=int(rrow["affection_evidence"] or 0),
+                        stage=str(rrow["stage"] or "初见"),
+                    )
+                    tmp_bond = RelationshipBond(
+                        actor_id=str(rrow["actor_id"]),
+                        display_name=str(rrow["display_name"] or ""),
+                        stage=str(rrow["stage"] or "初见"),
+                        peak_stage=str(rrow["peak_stage"] or rrow["stage"] or "初见"),
+                        interact_count=int(rrow["interact_count"] or 1),
+                        feed_count=int(rrow["feed_count"] or 0),
+                        judged_count=int(rrow["judged_count"] or 0),
+                        affection_evidence=int(rrow["affection_evidence"] or 0),
+                        familiarity=axes["familiarity"],
+                        warmth=axes["warmth"],
+                        trust=axes["trust"],
+                        playfulness=axes["playfulness"],
+                        pinned_min_stage=str(rrow["pinned_min_stage"] or ""),
+                    )
+                    new_st, new_pk = RelationshipEngine.compute_stage(tmp_bond)
+                    conn.execute(
+                        "UPDATE relation_evidence SET stage=?, peak_stage=?, axes_json=?, last_decay_at=? WHERE actor_id=?",
+                        (new_st, new_pk, json.dumps(axes), now, tmp_bond.actor_id),
+                    )
                 # Settle legacy instant-touch ('act') rows so they don't clog 信箱/ as unseen items
                 conn.execute(
                     """
@@ -538,27 +588,47 @@ class MemoryFieldStore:
         if row is None:
             if is_blocked_name:
                 return
+            b_new = RelationshipBond(
+                actor_id=aid,
+                display_name=aname,
+                interact_count=1,
+                feed_count=1 if is_feed else 0,
+                affection_evidence=1 if is_feed else 0,
+                last_seen_ms=int(ts * 1000),
+                last_decay_at=ts,
+            )
+            RelationshipEngine.apply_interaction_event(
+                b_new, kind="feed" if is_feed else "chat", now=ts, same_day_recent=False
+            )
             conn.execute(
                 """
                 INSERT INTO relation_evidence
-                (actor_id, display_name, stage, affection_evidence, interact_count,
-                 feed_count, judged_count, aliases_json, category, attribution, last_seen_at, note)
-                VALUES (?, ?, ?, ?, ?, ?, 0, '[]', '人', '他', ?, '')
+                (actor_id, display_name, stage, peak_stage, affection_evidence, interact_count,
+                 feed_count, judged_count, aliases_json, category, attribution, last_seen_at, note,
+                 axes_json, bond_arc, arc_reason, arc_updated_at, repair_progress, pinned_min_stage,
+                 relationship_label, last_decay_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, '[]', '人', '他', ?, '', ?, ?, '', ?, 0, '', '', ?)
                 """,
                 (
                     aid,
-                    aname,
-                    "初见" if not is_feed else "相识",
-                    1 if is_feed else 0,
-                    1,
-                    1 if is_feed else 0,
-                    int(ts * 1000),
+                    b_new.display_name,
+                    b_new.stage,
+                    b_new.peak_stage,
+                    b_new.affection_evidence,
+                    b_new.interact_count,
+                    b_new.feed_count,
+                    b_new.last_seen_ms,
+                    json.dumps(b_new.axes_dict()),
+                    b_new.bond_arc,
+                    ts,
+                    ts,
                 ),
             )
             return
 
-        raw_aliases = json.loads(row["aliases_json"] or "[]")
-        cur_name = str(row["display_name"] or "")
+        bond = self._row_to_bond(row)
+        raw_aliases = list(bond.aliases)
+        cur_name = bond.display_name
         if self._is_blocked_relation_name(cur_name, aid):
             cur_name = ""
         aliases = [
@@ -566,41 +636,106 @@ class MemoryFieldStore:
             for a in raw_aliases
             if str(a).strip() and not self._is_blocked_relation_name(str(a), aid)
         ]
-        # Deduplicate preserving order
         aliases = list(dict.fromkeys(aliases))
         if aname and not is_blocked_name:
             if cur_name and aname != cur_name and cur_name not in aliases:
                 aliases.append(cur_name)
             if aname in aliases:
                 aliases = [a for a in aliases if a != aname]
-            new_disp = aname
+            bond.display_name = aname
         else:
-            new_disp = cur_name or aid
+            bond.display_name = cur_name or aid
 
-        interact_cnt = int(row["interact_count"]) + 1
-        feed_cnt = int(row["feed_count"]) + (1 if is_feed else 0)
-        aff_ev = int(row["affection_evidence"]) + (1 if is_feed else 0)
-        stage = str(row["stage"])
-        if stage == "初见" and interact_cnt >= 3:
-            stage = "相识"
-        elif stage == "相识" and interact_cnt >= 10:
-            stage = "熟人"
+        prev_seen_sec = bond.last_seen_sec
+        same_day_recent = prev_seen_sec > 0 and (ts - prev_seen_sec) < 300.0
+        bond.interact_count += 1
+        if is_feed:
+            bond.feed_count += 1
+            bond.affection_evidence += 1
+        bond.last_seen_ms = int(ts * 1000)
+        bond.aliases = aliases[-10:]
+        RelationshipEngine.apply_interaction_event(
+            bond,
+            kind="feed" if is_feed else "chat",
+            now=ts,
+            same_day_recent=same_day_recent,
+        )
+        self._save_bond_locked(conn, bond)
+
+    @staticmethod
+    def _row_to_bond(row: sqlite3.Row) -> RelationshipBond:
+        keys = set(row.keys())
+        axes_raw = row["axes_json"] if "axes_json" in keys else "{}"
+        try:
+            axes = json.loads(axes_raw or "{}")
+        except Exception:
+            axes = {}
+        if not isinstance(axes, dict) or not axes:
+            axes = RelationshipEngine.backfill_axes_from_counts(
+                interact_count=int(row["interact_count"] or 0),
+                feed_count=int(row["feed_count"] or 0),
+                judged_count=int(row["judged_count"] or 0),
+                affection_evidence=int(row["affection_evidence"] or 0),
+                stage=str(row["stage"] or "初见"),
+            )
+        return RelationshipBond(
+            actor_id=str(row["actor_id"]),
+            display_name=str(row["display_name"]),
+            stage=str(row["stage"]),
+            peak_stage=str(row["peak_stage"] or row["stage"]) if "peak_stage" in keys else str(row["stage"]),
+            interact_count=int(row["interact_count"] or 1),
+            feed_count=int(row["feed_count"] or 0),
+            judged_count=int(row["judged_count"] or 0),
+            affection_evidence=int(row["affection_evidence"] or 0),
+            aliases=json.loads(row["aliases_json"] or "[]"),
+            category=str(row["category"] or "人"),
+            attribution=str(row["attribution"] or "他"),
+            last_seen_ms=int(row["last_seen_at"] or 0),
+            note=str(row["note"] or ""),
+            familiarity=float(axes.get("familiarity", 0.08)),
+            warmth=float(axes.get("warmth", 0.08)),
+            trust=float(axes.get("trust", 0.12)),
+            playfulness=float(axes.get("playfulness", 0.06)),
+            bond_arc=str(row["bond_arc"] or "steady") if "bond_arc" in keys else "steady",
+            arc_reason=str(row["arc_reason"] or "") if "arc_reason" in keys else "",
+            arc_updated_at=float(row["arc_updated_at"] or 0.0) if "arc_updated_at" in keys else 0.0,
+            repair_progress=int(row["repair_progress"] or 0) if "repair_progress" in keys else 0,
+            pinned_min_stage=str(row["pinned_min_stage"] or "") if "pinned_min_stage" in keys else "",
+            relationship_label=str(row["relationship_label"] or "") if "relationship_label" in keys else "",
+            last_decay_at=float(row["last_decay_at"] or 0.0) if "last_decay_at" in keys else 0.0,
+        )
+
+    @staticmethod
+    def _save_bond_locked(conn: sqlite3.Connection, bond: RelationshipBond) -> None:
         conn.execute(
             """
             UPDATE relation_evidence
-            SET display_name=?, stage=?, affection_evidence=?, interact_count=?,
-                feed_count=?, aliases_json=?, last_seen_at=?
+            SET display_name=?, stage=?, peak_stage=?, affection_evidence=?, interact_count=?,
+                feed_count=?, judged_count=?, aliases_json=?, last_seen_at=?, note=?,
+                axes_json=?, bond_arc=?, arc_reason=?, arc_updated_at=?, repair_progress=?,
+                pinned_min_stage=?, relationship_label=?, last_decay_at=?
             WHERE actor_id = ?
             """,
             (
-                new_disp,
-                stage,
-                aff_ev,
-                interact_cnt,
-                feed_cnt,
-                json.dumps(aliases[-10:], ensure_ascii=False),
-                int(ts * 1000),
-                aid,
+                bond.display_name,
+                bond.stage,
+                bond.peak_stage,
+                bond.affection_evidence,
+                bond.interact_count,
+                bond.feed_count,
+                bond.judged_count,
+                json.dumps(bond.aliases[-10:], ensure_ascii=False),
+                bond.last_seen_ms,
+                bond.note,
+                json.dumps(bond.axes_dict()),
+                bond.bond_arc,
+                bond.arc_reason,
+                bond.arc_updated_at,
+                bond.repair_progress,
+                bond.pinned_min_stage,
+                bond.relationship_label,
+                bond.last_decay_at,
+                bond.actor_id,
             ),
         )
 
@@ -1539,7 +1674,7 @@ class MemoryFieldStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def get_relation(self, actor_id: str) -> dict[str, Any] | None:
+    def get_relation_bond(self, actor_id: str) -> RelationshipBond | None:
         if not actor_id:
             return None
         with self._lock:
@@ -1547,22 +1682,11 @@ class MemoryFieldStore:
             row = conn.execute(
                 "SELECT * FROM relation_evidence WHERE actor_id = ?", (actor_id,)
             ).fetchone()
-            if row is None:
-                return None
-            return {
-                "actor_id": str(row["actor_id"]),
-                "display_name": str(row["display_name"]),
-                "stage": str(row["stage"]),
-                "affection_evidence": int(row["affection_evidence"]),
-                "interact_count": int(row["interact_count"]),
-                "feed_count": int(row["feed_count"]),
-                "judged_count": int(row["judged_count"]),
-                "aliases": json.loads(row["aliases_json"] or "[]"),
-                "category": str(row["category"]),
-                "attribution": str(row["attribution"]),
-                "last_seen_at": int(row["last_seen_at"]),
-                "note": str(row["note"]),
-            }
+            return self._row_to_bond(row) if row is not None else None
+
+    def get_relation(self, actor_id: str) -> dict[str, Any] | None:
+        bond = self.get_relation_bond(actor_id)
+        return bond.to_legacy_dict() if bond is not None else None
 
     def get_all_relations(self) -> dict[str, dict[str, Any]]:
         with self._lock:
@@ -1572,19 +1696,164 @@ class MemoryFieldStore:
             ).fetchall()
             out: dict[str, dict[str, Any]] = {}
             for row in rows:
-                out[str(row["actor_id"])] = {
-                    "阶段": str(row["stage"]),
-                    "好感": int(row["affection_evidence"]),
-                    "交互": int(row["interact_count"]),
-                    "投喂": int(row["feed_count"]),
-                    "判过": int(row["judged_count"]),
-                    "称呼": str(row["display_name"]),
-                    "别名": json.loads(row["aliases_json"] or "[]"),
-                    "类别": str(row["category"]),
-                    "归属": str(row["attribution"]),
-                    "上次": int(row["last_seen_at"]),
+                b = self._row_to_bond(row)
+                out[b.actor_id] = {
+                    "阶段": b.stage,
+                    "峰值阶段": b.peak_stage,
+                    "好感": b.affection_evidence,
+                    "交互": b.interact_count,
+                    "投喂": b.feed_count,
+                    "判过": b.judged_count,
+                    "称呼": b.display_name,
+                    "别名": b.aliases,
+                    "类别": b.category,
+                    "归属": b.attribution,
+                    "上次": b.last_seen_ms,
+                    "关系轴": b.axes_dict(),
+                    "关系弧": b.bond_arc,
+                    "关系弧说明": b.arc_reason,
+                    "保底阶段": b.pinned_min_stage,
+                    "主观标签": b.relationship_label,
+                    "印象笔记": b.note,
                 }
             return out
+
+    def update_relation_after_appraisal(
+        self,
+        actor_id: str,
+        appraisal: AppraisalResult,
+        ev: TurnEvidence,
+        *,
+        now: float | None = None,
+    ) -> RelationshipBond | None:
+        if not actor_id:
+            return None
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT * FROM relation_evidence WHERE actor_id = ?", (actor_id,)
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK;")
+                    return None
+                bond = self._row_to_bond(row)
+                RelationshipEngine.apply_turn_appraisal(bond, appraisal=appraisal, ev=ev, now=now_ts)
+                self._save_bond_locked(conn, bond)
+                conn.execute("COMMIT;")
+                return bond
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def record_relation_game_or_craft(
+        self,
+        actor_id: str,
+        *,
+        kind: str = "game_play",
+        now: float | None = None,
+    ) -> None:
+        if not actor_id:
+            return
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT * FROM relation_evidence WHERE actor_id = ?", (actor_id,)
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK;")
+                    return
+                bond = self._row_to_bond(row)
+                RelationshipEngine.apply_interaction_event(bond, kind=kind, now=now_ts)
+                self._save_bond_locked(conn, bond)
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def calibrate_relation(
+        self,
+        actor_id: str,
+        *,
+        pinned_min_stage: str | None = None,
+        relationship_label: str | None = None,
+        note: str | None = None,
+        axes_override: dict[str, float] | None = None,
+        reset_arc: bool = False,
+        now: float | None = None,
+    ) -> tuple[bool, RelationshipBond | None]:
+        if not actor_id:
+            return False, None
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT * FROM relation_evidence WHERE actor_id = ?", (actor_id,)
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK;")
+                    return False, None
+                bond = self._row_to_bond(row)
+                if pinned_min_stage is not None:
+                    ps = pinned_min_stage.strip()
+                    if ps == "" or ps in {"初见", "相识", "熟人", "挚友", "偏爱"}:
+                        bond.pinned_min_stage = ps
+                if relationship_label is not None:
+                    bond.relationship_label = relationship_label.strip()[:30]
+                if note is not None:
+                    bond.note = note.strip()[:120]
+                if isinstance(axes_override, dict):
+                    if "familiarity" in axes_override:
+                        bond.familiarity = max(0.0, min(1.0, float(axes_override["familiarity"])))
+                    if "warmth" in axes_override:
+                        bond.warmth = max(0.0, min(1.0, float(axes_override["warmth"])))
+                    if "trust" in axes_override:
+                        bond.trust = max(0.0, min(1.0, float(axes_override["trust"])))
+                    if "playfulness" in axes_override:
+                        bond.playfulness = max(0.0, min(1.0, float(axes_override["playfulness"])))
+                if reset_arc:
+                    bond.bond_arc = "steady"
+                    bond.arc_reason = ""
+                    bond.repair_progress = 0
+                    bond.arc_updated_at = now_ts
+                bond.stage, bond.peak_stage = RelationshipEngine.compute_stage(bond)
+                self._save_bond_locked(conn, bond)
+                conn.execute("COMMIT;")
+                return True, bond
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def apply_relation_decay_all(self, *, now: float | None = None) -> int:
+        now_ts = float(now if now is not None else time.time())
+        blackouts = self.list_blackout_windows(limit=30, since_ts=now_ts - 35 * 86400.0)
+        changed = 0
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                rows = conn.execute("SELECT * FROM relation_evidence").fetchall()
+                for row in rows:
+                    bond = self._row_to_bond(row)
+                    if RelationshipEngine.advance_decay(bond, now=now_ts, blackout_windows=blackouts):
+                        self._save_bond_locked(conn, bond)
+                        changed += 1
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+        return changed
 
     # ------------------------------------------------------------------
     # CAS State Commit & Runtime Meta
