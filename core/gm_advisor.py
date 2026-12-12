@@ -9,7 +9,7 @@ from typing import Any
 from .config_utils import cfg_get, normalize_blacklist_entries
 from .gm_observer import collect_telemetry_snapshot, tail_inner_habitat_logs
 from .memory_field import MemoryFieldStore
-from .models import ExtractorHealth
+from .models import ExtractorHealth, make_id
 from .projector import Projector
 
 try:
@@ -38,7 +38,8 @@ GM_ADVISOR_SYSTEM_PROMPT = """你是 InnerHabitat 插件内置的「世界管家
    - 当管理员询问某个界面、玩法、配方、工具或配置怎么用时，必须先后调用 `gm_inspect_space_modules`、`gm_read_config_and_docs` 与 `gm_search_plugin_source`（可查后端代码、WebUI 前端与 README/CHANGELOG），**绝不可仅因某一篇文档未命中关键词就断言“当前版本不存在该功能”**。
    - 询问“为什么刚才星澜回得奇怪 / 某功能没触发”时，先调用 `gm_inspect_recent_turns`、`gm_simulate_injection` 或 `gm_tail_error_logs` 取证。
 2. 配置与规则不瞎编：解释参数、配方格式或操作步骤时，严格依据工具查到的真实字段名、标签名与代码逻辑，不脑补不存在的参数。
-3. 安全边界：在当前阶段，你仅具备只读诊断与 Issue 留档权，不擅自修改线上源代码或覆盖未授权配置；如需改参数，清楚列出具体操作位置或参数对比供管理员操作。
+3. 安全边界（两阶段确认执行）：
+   - 你可以只读诊断与 Issue 留档；若管理员明确想改配置、校准某人关系、清理异常残留或重建投影，可调用 `gm_propose_action` 生成一张**受控提案确认卡片**（仅限安全白名单参数，严禁触碰 `admin_qq`/`admin_umo`/`space_root`/`enable`），等管理员在 WebUI 点击「确认应用」后才会真正落地！
 4. 保护隐私隔离与结构清晰：回答直奔主题，可明确列出指标数值、代码模块与实操示例（你面对的是管理员，不需要隐瞒数值）。"""
 
 
@@ -324,6 +325,28 @@ class GMAdvisorTools:
                     "required": ["action"],
                 },
                 self.gm_manage_issue,
+            ),
+            (
+                "gm_propose_action",
+                "【Phase 3 两阶段受控操作】提出一项待管理员点击确认的安全运维提案（白名单配置调整、关系校准、清理误判情绪残留、维护操作），绝不直接静默修改，会生成供前端渲染的确认卡片。",
+                {
+                    "type": "object",
+                    "properties": {
+                        "action_type": {
+                            "type": "string",
+                            "enum": ["config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op"],
+                            "description": "受控操作类别",
+                        },
+                        "title": {"type": "string", "description": "简明提案标题"},
+                        "summary": {"type": "string", "description": "变更影响与理由说明"},
+                        "params_json": {
+                            "type": "string",
+                            "description": "JSON 字符串参数：config_patch 传 {\"key\":\"max_inject_chars\",\"value\":650}；relation_calibrate 传 {\"actor_id\":\"...\",\"pinned_min_stage\":\"偏爱\",\"reset_arc\":true}；cleanup_affect_residue 传 {\"directions\":[\"guard\",\"withdraw\"]}；maintenance_op 传 {\"op\":\"rebuild_projections\"}",
+                        },
+                    },
+                    "required": ["action_type", "title", "summary", "params_json"],
+                },
+                self.gm_propose_action,
             ),
         ]
         for name, desc, params, fn in specs:
@@ -685,6 +708,64 @@ class GMAdvisorTools:
             ok = self.store.update_gm_issue_status(issue_id.strip(), status)
             return f"已更新 {issue_id} -> {status}" if ok else f"未找到或非法状态：{issue_id}"
         return f"不支持的操作：{action}"
+
+    SAFE_CONFIG_PATCH_KEYS = {
+        "max_inject_chars",
+        "extraction_mode",
+        "extraction_every_n",
+        "nl_cooldown_seconds",
+        "nl_group_hourly_limit",
+        "autonomous_enabled",
+        "autonomous_poll_minutes",
+        "autonomous_min_interval_minutes",
+        "sleep_behavior_mode",
+        "visual_group_policy",
+        "gm_patrol_enabled",
+        "gm_patrol_hour",
+        "session_blacklist",
+    }
+
+    def gm_propose_action(
+        self,
+        action_type: str,
+        title: str,
+        summary: str,
+        params_json: str,
+    ) -> str:
+        at = (action_type or "").strip()
+        if at not in {"config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op"}:
+            return f"不支持的提案操作类型：{action_type}"
+        try:
+            params = json.loads(params_json or "{}")
+            if not isinstance(params, dict):
+                return "params_json 必须是 JSON 对象"
+        except Exception as exc:
+            return f"params_json 解析失败：{exc}"
+
+        if at == "config_patch":
+            k = str(params.get("key") or "").strip()
+            if k not in self.SAFE_CONFIG_PATCH_KEYS:
+                return f"安全拒绝：配置键 `{k}` 不在受控白名单中（禁止自动提案改动高危锚点）。"
+
+        pid = make_id("prop")
+        prop = {
+            "proposal_id": pid,
+            "action_type": at,
+            "title": str(title or "受控调整提案")[:60],
+            "summary": str(summary or "")[:240],
+            "params": params,
+            "status": "pending",
+            "created_at": int(time.time()),
+        }
+        self.store.save_gm_proposal(prop)
+        return json.dumps(
+            {
+                "proposal_created": True,
+                "proposal": prop,
+                "notice": "已生成待确认提案卡片，等待管理员在 WebUI 点击「确认应用」后才会真正执行。",
+            },
+            ensure_ascii=False,
+        )
 
 
 class GMAdvisor:

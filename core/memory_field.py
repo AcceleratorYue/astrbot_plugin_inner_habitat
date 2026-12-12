@@ -1539,16 +1539,22 @@ class MemoryFieldStore:
                 raise
 
     def get_craft_recipes(self) -> list[CraftRecipe]:
+        defaults = default_recipes()
         raw = self.get_runtime_meta("craft_recipes_json", "")
         if not raw:
-            return default_recipes()
+            return defaults
         try:
             arr = json.loads(raw)
             if isinstance(arr, list) and arr:
-                return [CraftRecipe.from_dict(x) for x in arr if isinstance(x, dict)]
+                saved = [CraftRecipe.from_dict(x) for x in arr if isinstance(x, dict)]
+                saved_ids = {r.recipe_id for r in saved}
+                for dr in defaults:
+                    if dr.recipe_id not in saved_ids:
+                        saved.append(dr)
+                return saved
         except Exception:
             pass
-        return default_recipes()
+        return defaults
 
     def save_craft_recipes(self, recipes: list[CraftRecipe]) -> None:
         self.set_runtime_meta(
@@ -1588,6 +1594,7 @@ class MemoryFieldStore:
         provenance: str,
         tags: list[str] | None = None,
         craft_image_path: str = "",
+        item_profile: ItemProfile | None = None,
         now: float | None = None,
     ) -> tuple[bool, str]:
         now_ts = float(now if now is not None else time.time())
@@ -1620,12 +1627,14 @@ class MemoryFieldStore:
             props["tags"] = tags
         if craft_image_path:
             props["craft_image_path"] = craft_image_path
+        if item_profile is not None:
+            props["item_profile"] = item_profile.to_dict()
         if craft_kind in {"food", "drink"}:
             props["temp"] = "warm" if not storable else "none"
 
         aff = (
             ["place", "inspect"]
-            if is_decor
+            if (is_decor or (item_profile is not None and item_profile.inedible))
             else (["drink", "store_pantry"] if craft_kind == "drink" else ["eat", "store_pantry"])
         )
         ok, real_eid = self.record_space_event(
@@ -3304,3 +3313,42 @@ class MemoryFieldStore:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
                 raise
+
+    # ------------------------------------------------------------------
+    # GM Phase 3 Controlled Proposals (runtime_meta persistence)
+    # ------------------------------------------------------------------
+
+    def list_gm_proposals(self) -> list[dict[str, Any]]:
+        raw = self.get_runtime_meta("gm_proposals_json", "[]")
+        try:
+            arr = json.loads(raw or "[]")
+            return [x for x in arr if isinstance(x, dict)]
+        except Exception:
+            return []
+
+    def get_gm_proposal(self, proposal_id: str) -> dict[str, Any] | None:
+        for p in self.list_gm_proposals():
+            if str(p.get("proposal_id") or "") == proposal_id:
+                return p
+        return None
+
+    def save_gm_proposal(self, prop: dict[str, Any]) -> None:
+        arr = self.list_gm_proposals()
+        pid = str(prop.get("proposal_id") or "")
+        arr = [x for x in arr if str(x.get("proposal_id") or "") != pid]
+        arr.append(prop)
+        self.set_runtime_meta("gm_proposals_json", json.dumps(arr[-40:], ensure_ascii=False))
+
+    def mark_gm_proposal(self, proposal_id: str, status: str, *, result_msg: str = "") -> bool:
+        arr = self.list_gm_proposals()
+        changed = False
+        for p in arr:
+            if str(p.get("proposal_id") or "") == proposal_id:
+                p["status"] = status
+                p["result_msg"] = result_msg
+                p["resolved_at"] = int(time.time())
+                changed = True
+                break
+        if changed:
+            self.set_runtime_meta("gm_proposals_json", json.dumps(arr[-40:], ensure_ascii=False))
+        return changed

@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .item_catalog import ItemProfile, match_catalog_profile
 from .models import ItemState, make_id
 
 try:
@@ -77,6 +78,9 @@ class CraftRecipe:
     unlock_outfit_prompt: str = ""
     enabled: bool = True
     is_custom: bool = False
+    priority: int = 10
+    min_values: dict[str, float] = field(default_factory=dict)
+    forbidden_values: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CraftRecipe":
@@ -101,6 +105,9 @@ class CraftRecipe:
             unlock_outfit_prompt=str(data.get("unlock_outfit_prompt") or ""),
             enabled=bool(data.get("enabled", True)),
             is_custom=bool(data.get("is_custom", False)),
+            priority=int(data.get("priority", 10) or 10),
+            min_values={str(k): float(v) for k, v in (data.get("min_values") or {}).items()},
+            forbidden_values=[str(x) for x in (data.get("forbidden_values") or [])],
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -118,6 +125,9 @@ class CraftRecipe:
             "unlock_outfit_prompt": self.unlock_outfit_prompt,
             "enabled": self.enabled,
             "is_custom": self.is_custom,
+            "priority": self.priority,
+            "min_values": dict(self.min_values),
+            "forbidden_values": list(self.forbidden_values),
         }
 
 
@@ -196,59 +206,284 @@ def default_recipes() -> list[CraftRecipe]:
             unlock_outfit_prompt="delicate sky-blue and white handmade seaside blouse with pale blue silk ribbons and tiny pearl seashell brooch accessories, pleated navy skirt",
             image_prompt_en="2D anime cozy illustration, a neatly folded handmade sky-blue dress decorated with pale blue silk ribbons and a tiny seashell brooch laid on a cushion beside a glowing lamp, clean crisp lineart, no text",
         ),
+        CraftRecipe(
+            recipe_id="honey_warm_milk",
+            name="安神蜂蜜热牛奶",
+            description_zh="温热鲜奶调入蜂蜜，不含咖啡因，微甜暖胃助安眠（2份）。",
+            craft_kind="drink",
+            required_tags={"dairy": 1, "sweet": 1},
+            output_item_name="安神蜂蜜热牛奶",
+            output_servings=2,
+            output_storable=False,
+            output_location="desk",
+            priority=15,
+            min_values={"dairy": 0.8, "sweetener": 0.5},
+            forbidden_values=["inedible", "tea_coffee"],
+            image_prompt_en="2D anime cozy still-life illustration, a warm ceramic mug of steamed honey milk with golden drizzle beside a soft bedside lamp, clean crisp lineart, no text, no people",
+        ),
+        CraftRecipe(
+            recipe_id="fruit_plum_fizz",
+            name="果香微醺蜜桃酒饮",
+            description_zh="低度果酒融入鲜果果肉，清甜微醺易惹脸颊发烫（2份）。",
+            craft_kind="drink",
+            required_tags={},
+            output_item_name="果香微醺蜜桃饮",
+            output_servings=2,
+            output_storable=False,
+            output_location="desk",
+            priority=22,
+            min_values={"alcohol": 0.8, "fruit": 0.5},
+            forbidden_values=["inedible"],
+            image_prompt_en="2D anime cozy still-life illustration, a crystal glass of sparkling peach plum wine with fruit slices and starry ice cubes, clean crisp lineart, no text, no people",
+        ),
+        CraftRecipe(
+            recipe_id="honey_milk_latte",
+            name="手冲蜂蜜暖拿铁",
+            description_zh="咖啡遇上鲜奶与蜂蜜，温和提神又带奶甜醇香（2份）。",
+            craft_kind="drink",
+            required_tags={},
+            output_item_name="手冲蜂蜜暖拿铁",
+            output_servings=2,
+            output_storable=False,
+            output_location="desk",
+            priority=25,
+            min_values={"tea_coffee": 0.7, "dairy": 0.5, "sweetener": 0.4},
+            forbidden_values=["inedible"],
+            image_prompt_en="2D anime cozy still-life illustration, a latte art ceramic cup with honey drizzle on a cozy seaside desk, clean crisp lineart, no text, no people",
+        ),
     ]
 
 
 class CraftingEngine:
-    """Two-layer crafting engine: exact named recipes + tag-based flexible crafting."""
+    """Sandbox Crafting 2.0: named tags + Don't Starve culinary attribute vectors + physical inheritance."""
+
+    @staticmethod
+    def _effective_tags(it: ItemState, catalog: list[ItemProfile] | None = None) -> tuple[list[str], dict[str, float]]:
+        tags = infer_ingredient_tags(it.display_name, (it.physical_props or {}).get("tags"))
+        c_vals: dict[str, float] = {}
+        if catalog:
+            prof = match_catalog_profile(it.display_name, catalog)
+            if prof is not None:
+                c_vals = dict(prof.culinary_values or {})
+                if prof.inedible and "inedible" not in c_vals:
+                    c_vals["inedible"] = 1.0
+                for tk in c_vals:
+                    if tk not in tags:
+                        tags.append(tk)
+        return tags, c_vals
 
     @staticmethod
     def match_ingredients_for_recipe(
         recipe: CraftRecipe,
         available: list[ItemState],
+        catalog: list[ItemProfile] | None = None,
     ) -> tuple[bool, list[tuple[ItemState, int]]]:
-        """Greedy allocation of ingredient servings matching recipe.required_tags."""
-        if not recipe.required_tags:
-            return False, []
+        """Match either tag quantities (required_tags) or attribute value thresholds (min_values)."""
         remaining_map = {it.event_id: it.servings_remaining for it in available if it.servings_remaining > 0}
         item_by_id = {it.event_id: it for it in available}
-        tag_cache = {
-            it.event_id: infer_ingredient_tags(it.display_name, (it.physical_props or {}).get("tags"))
-            for it in available
-        }
+        meta_cache = {it.event_id: CraftingEngine._effective_tags(it, catalog) for it in available}
         allocations: dict[str, int] = {}
 
-        for req_tag, req_qty in recipe.required_tags.items():
-            need = max(1, int(req_qty))
-            for it in available:
-                eid = it.event_id
-                if need <= 0:
-                    break
-                if remaining_map.get(eid, 0) <= 0:
-                    continue
-                if req_tag in tag_cache[eid]:
-                    take = min(need, remaining_map[eid])
-                    remaining_map[eid] -= take
-                    allocations[eid] = allocations.get(eid, 0) + take
-                    need -= take
-            if need > 0:
-                return False, []
+        if recipe.required_tags:
+            for req_tag, req_qty in recipe.required_tags.items():
+                need = max(1, int(req_qty))
+                for it in available:
+                    eid = it.event_id
+                    if need <= 0:
+                        break
+                    if remaining_map.get(eid, 0) <= 0:
+                        continue
+                    tags, c_vals = meta_cache[eid]
+                    if recipe.forbidden_values and any(c_vals.get(fv, 0.0) > 0 for fv in recipe.forbidden_values):
+                        continue
+                    if req_tag in tags:
+                        take = min(need, remaining_map[eid])
+                        remaining_map[eid] -= take
+                        allocations[eid] = allocations.get(eid, 0) + take
+                        need -= take
+                if need > 0:
+                    return False, []
+            return True, [(item_by_id[eid], qty) for eid, qty in allocations.items()]
 
-        return True, [(item_by_id[eid], qty) for eid, qty in allocations.items()]
+        if recipe.min_values:
+            accum: dict[str, float] = {}
+            for req_attr, req_min in recipe.min_values.items():
+                while accum.get(req_attr, 0.0) < req_min - 1e-6:
+                    picked = None
+                    for it in available:
+                        eid = it.event_id
+                        if remaining_map.get(eid, 0) <= 0:
+                            continue
+                        _, c_vals = meta_cache[eid]
+                        if recipe.forbidden_values and any(c_vals.get(fv, 0.0) > 0 for fv in recipe.forbidden_values):
+                            continue
+                        if float(c_vals.get(req_attr, 0.0) or 0.0) > 0:
+                            picked = (it, c_vals)
+                            break
+                    if picked is None:
+                        return False, []
+                    p_it, p_vals = picked
+                    remaining_map[p_it.event_id] -= 1
+                    allocations[p_it.event_id] = allocations.get(p_it.event_id, 0) + 1
+                    for ak, av in p_vals.items():
+                        accum[ak] = accum.get(ak, 0.0) + float(av or 0.0)
+            return True, [(item_by_id[eid], qty) for eid, qty in allocations.items()]
+
+        return False, []
 
     @staticmethod
     def find_craftable_recipes(
         recipes: list[CraftRecipe],
         available: list[ItemState],
+        catalog: list[ItemProfile] | None = None,
     ) -> list[tuple[CraftRecipe, list[tuple[ItemState, int]]]]:
         out: list[tuple[CraftRecipe, list[tuple[ItemState, int]]]] = []
-        for r in recipes:
+        for r in sorted(recipes, key=lambda x: -x.priority):
             if not r.enabled:
                 continue
-            ok, alloc = CraftingEngine.match_ingredients_for_recipe(r, available)
+            ok, alloc = CraftingEngine.match_ingredients_for_recipe(r, available, catalog=catalog)
             if ok:
                 out.append((r, alloc))
         return out
+
+    @staticmethod
+    def compute_inherited_profile(
+        recipe: CraftRecipe,
+        allocations: list[tuple[ItemState, int]],
+        catalog: list[ItemProfile],
+    ) -> ItemProfile:
+        """
+        Compute real physical/chemical & affective properties inherited by the crafted output
+        from its input ingredients (e.g. coffee + milk + honey inherits caffeine, sugar, warmth + craft care).
+        """
+        serv = max(1, int(recipe.output_servings))
+        sum_phys: dict[str, float] = {}
+        sum_cvals: dict[str, float] = {}
+        has_hot = recipe.craft_kind == "drink"
+        for it, qty in allocations:
+            prof = match_catalog_profile(it.display_name, catalog)
+            if prof is None:
+                continue
+            for k, v in (prof.phys_effects or {}).items():
+                if isinstance(v, (int, float)):
+                    sum_phys[k] = sum_phys.get(k, 0.0) + float(v) * qty
+                elif k == "thermal" and str(v) == "hot":
+                    has_hot = True
+            for ck, cv in (prof.culinary_values or {}).items():
+                if isinstance(cv, (int, float)):
+                    sum_cvals[ck] = sum_cvals.get(ck, 0.0) + float(cv) * qty
+
+        # Per-serving chemical inheritance (85% retention across cooking/mixing)
+        per_phys: dict[str, Any] = {}
+        for k in ("caffeine", "theanine", "alcohol", "sugar", "spice", "warm_comfort", "cold_shock"):
+            val = (sum_phys.get(k, 0.0) * 0.85) / serv
+            if val > 0.05:
+                per_phys[k] = round(val, 2)
+        if recipe.craft_kind in {"food", "drink"}:
+            per_phys["satiety"] = round(max(0.18 if recipe.craft_kind == "food" else 0.08, sum_phys.get("satiety", 0.25) / serv), 3)
+            per_phys["hydration"] = round(max(0.22 if recipe.craft_kind == "drink" else 0.02, sum_phys.get("hydration", 0.15) / serv), 3)
+            if has_hot:
+                per_phys["warm_comfort"] = round(max(0.60, float(per_phys.get("warm_comfort", 0.0) or 0.0)), 2)
+                per_phys["thermal"] = "hot"
+
+        is_inedible = recipe.craft_kind in {"decor", "outfit"}
+        mood_eff = {
+            "comfort": 0.45 if is_inedible else 0.35,
+            "calm": 0.25,
+            "approach_delta": 0.05,
+            "care_delta": 0.04,
+        }
+        return ItemProfile(
+            item_key=f"craft_{recipe.recipe_id}",
+            display_aliases=[recipe.output_item_name, recipe.name],
+            category=recipe.craft_kind if recipe.craft_kind in {"food", "drink", "decor", "outfit"} else "food",
+            culinary_values=sum_cvals,
+            phys_effects=per_phys,
+            mood_effects=mood_eff,
+            craft_role="finished",
+            shelf_life_hours=87600.0 if is_inedible else (168.0 if recipe.output_storable else 12.0),
+            inedible=is_inedible,
+            source="builtin",
+            gm_reasoning=f"继承原料属性（{'、'.join(it.display_name for it, _ in allocations)}）并附带手作暖意",
+        )
+
+    @staticmethod
+    def craft_from_slot_items(
+        slot_allocs: list[tuple[ItemState, int]],
+        recipes: list[CraftRecipe],
+        catalog: list[ItemProfile],
+    ) -> tuple[CraftRecipe, ItemProfile, bool]:
+        """
+        Don't Starve Crock-Pot style explicit 2~4 slot synthesis:
+        1) Check high-priority recipes matching summed culinary values;
+        2) If inedible mixed with edible -> humorous experimental mishap (黑暗料理);
+        3) Otherwise synthesize a custom blended treat inheriting all physical properties!
+        Returns `(recipe, inherited_profile, is_mishap)`.
+        """
+        total_vals: dict[str, float] = {}
+        has_inedible = False
+        has_edible = False
+        for it, qty in slot_allocs:
+            _, c_vals = CraftingEngine._effective_tags(it, catalog)
+            if c_vals.get("inedible", 0.0) > 0:
+                has_inedible = True
+            else:
+                has_edible = True
+            for k, v in c_vals.items():
+                total_vals[k] = total_vals.get(k, 0.0) + float(v) * qty
+
+        # Try matching named priority recipes on summed slot values
+        for r in sorted(recipes, key=lambda x: -x.priority):
+            if not r.enabled or not r.min_values:
+                continue
+            if r.forbidden_values and any(total_vals.get(fv, 0.0) > 0 for fv in r.forbidden_values):
+                continue
+            if all(total_vals.get(ak, 0.0) >= amin - 1e-6 for ak, amin in r.min_values.items()):
+                prof = CraftingEngine.compute_inherited_profile(r, slot_allocs, catalog)
+                return r, prof, False
+
+        names_short = "".join(
+            re.sub(r"^(?:一[袋盒罐瓶提箱份颗把]|新鲜|优质)", "", it.display_name)[:4]
+            for it, _ in slot_allocs[:2]
+        )
+        if has_inedible and has_edible:
+            mishap_rec = CraftRecipe(
+                recipe_id=f"mishap_{int(time.time())}",
+                name=f"奇妙实验混搭·{names_short}",
+                description_zh="不可食材料混进了食物里，煮出了一锅冒着诡异微光的实验产物……",
+                craft_kind="food",
+                required_tags={},
+                output_item_name=f"微妙实验糊糊({names_short})",
+                output_servings=1,
+                output_storable=False,
+                output_location="desk",
+            )
+            mishap_prof = ItemProfile(
+                item_key=mishap_rec.recipe_id,
+                display_aliases=[mishap_rec.output_item_name],
+                category="keepsake",
+                phys_effects={"satiety": 0.05},
+                mood_effects={"comfort": 0.05},
+                inedible=True,
+                source="builtin",
+                gm_reasoning="非食物与食材混合导致的趣味实验翻车产物（建议摆着看或丢掉）",
+            )
+            return mishap_rec, mishap_prof, True
+
+        is_drink = bool(total_vals.get("tea_coffee", 0) > 0 or total_vals.get("dairy", 0) > 0 or total_vals.get("alcohol", 0) > 0 or total_vals.get("water", 0) > 0)
+        dyn = CraftRecipe(
+            recipe_id="slot_blend_dynamic",
+            name=f"星澜手调{names_short}",
+            description_zh="自由组合手边材料诞生的专属特调。",
+            craft_kind="drink" if is_drink else "food",
+            required_tags={},
+            output_item_name=f"星澜手调{names_short}",
+            output_servings=2,
+            output_storable=False,
+            output_location="desk",
+        )
+        prof = CraftingEngine.compute_inherited_profile(dyn, slot_allocs, catalog)
+        return dyn, prof, False
 
     @staticmethod
     def try_tag_free_craft(

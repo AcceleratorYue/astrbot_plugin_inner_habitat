@@ -504,13 +504,14 @@ class SpaceToolsService:
         now_ts = time.time()
         ingredients = self.store.get_ingredient_items()
         recipes = self.store.get_craft_recipes()
+        catalog = self.store.list_item_catalog()
         rid = (recipe_id or "auto").strip()
 
         chosen_recipe: CraftRecipe | None = None
         alloc: list[tuple[Any, int]] = []
 
         if rid.lower() == "auto":
-            craftable = CraftingEngine.find_craftable_recipes(recipes, ingredients)
+            craftable = CraftingEngine.find_craftable_recipes(recipes, ingredients, catalog=catalog)
             if craftable:
                 chosen_recipe, alloc = craftable[0]
             else:
@@ -525,14 +526,17 @@ class SpaceToolsService:
             )
             if target_r is None:
                 return False, f"未找到配方 `{recipe_id}`，可用 list_recipes 查看全部配方。", {}
-            ok_m, alloc = CraftingEngine.match_ingredients_for_recipe(target_r, ingredients)
+            ok_m, alloc = CraftingEngine.match_ingredients_for_recipe(target_r, ingredients, catalog=catalog)
             if not ok_m:
-                req_s = " + ".join(f"{k}×{v}" for k, v in target_r.required_tags.items())
+                req_d = target_r.required_tags or target_r.min_values
+                req_s = " + ".join(f"{k}×{v}" for k, v in req_d.items())
                 return False, f"制作「{target_r.name}」的材料不足（需要：{req_s}）。", {}
             chosen_recipe = target_r
 
         if chosen_recipe is None or not alloc:
             return False, "当前原料不足以合成任何物品，先往原料储物箱补充些食材或小材料吧。", {}
+
+        inherited_prof = CraftingEngine.compute_inherited_profile(chosen_recipe, alloc, catalog)
 
         deduct_pairs = [(it.event_id, qty) for it, qty in alloc]
         used_desc = "、".join(
@@ -570,6 +574,7 @@ class SpaceToolsService:
             location=chosen_recipe.output_location,
             provenance=provenance,
             craft_image_path=img_path,
+            item_profile=inherited_prof,
             now=now_ts,
         )
 
@@ -593,14 +598,65 @@ class SpaceToolsService:
             event.set_extra("_habitat_pending_images", pending)
 
         if ok_rec:
-            prof = self.store.lookup_item_profile(chosen_recipe.output_item_name)
-            self.store.apply_crafted_mood_ripple(chosen_recipe.output_item_name, prof, now=now_ts)
+            self.store.apply_crafted_mood_ripple(chosen_recipe.output_item_name, inherited_prof, now=now_ts)
 
         self.space_gm.rebuild_projections(now=now_ts)
         return (
             True,
             f"亲手做好了「{chosen_recipe.output_item_name}」（×{chosen_recipe.output_servings}份 → {chosen_recipe.output_location}，id={eid}），消耗原料：{used_desc}{img_note}。",
-            {"event_id": eid, "recipe_id": chosen_recipe.recipe_id, "craft_image_path": img_path},
+            {"event_id": eid, "recipe_id": chosen_recipe.recipe_id, "craft_image_path": img_path, "inherited_profile": inherited_prof.to_dict()},
+        )
+
+    def craft_from_slots(
+        self,
+        *,
+        slot_event_ids: list[str],
+        now: float | None = None,
+    ) -> tuple[bool, str, dict[str, Any]]:
+        """Explicit 2~4 slot Don't-Starve style synthesis with physical inheritance."""
+        now_ts = float(now if now is not None else time.time())
+        if not slot_event_ids or len(slot_event_ids) < 2:
+            return False, "请至少投入 2 件材料进行槽位合成。", {}
+        ingredients = self.store.get_ingredient_items()
+        by_id = {it.event_id: it for it in ingredients if it.servings_remaining > 0}
+        counts: dict[str, int] = {}
+        for eid in slot_event_ids[:4]:
+            counts[eid] = counts.get(eid, 0) + 1
+        alloc: list[tuple[Any, int]] = []
+        for eid, q in counts.items():
+            it = by_id.get(eid)
+            if it is None or it.servings_remaining < q:
+                return False, f"材料 `{eid}` 数量不足或已耗尽。", {}
+            alloc.append((it, q))
+
+        recipes = self.store.get_craft_recipes()
+        catalog = self.store.list_item_catalog()
+        chosen_recipe, inherited_prof, is_mishap = CraftingEngine.craft_from_slot_items(alloc, recipes, catalog)
+        used_desc = "、".join(f"{it.display_name}×{q}" for it, q in alloc)
+        ok_ded = self.store.deduct_ingredient_allocations(
+            [(it.event_id, q) for it, q in alloc],
+            craft_note=f"槽位合成 {chosen_recipe.output_item_name}",
+            now=now_ts,
+        )
+        if not ok_ded:
+            return False, "扣减槽位材料失败。", {}
+        ok_rec, eid = self.store.record_crafted_artifact(
+            display_name=chosen_recipe.output_item_name,
+            craft_kind=chosen_recipe.craft_kind,
+            servings=chosen_recipe.output_servings,
+            storable=chosen_recipe.output_storable,
+            location=chosen_recipe.output_location,
+            provenance=f"星澜槽位手调（{used_desc}）",
+            item_profile=inherited_prof,
+            now=now_ts,
+        )
+        if ok_rec and not is_mishap:
+            self.store.apply_crafted_mood_ripple(chosen_recipe.output_item_name, inherited_prof, now=now_ts)
+        self.space_gm.rebuild_projections(now=now_ts)
+        return (
+            True,
+            f"{'糟了，实验翻车做出了' if is_mishap else '成功调制出'}「{chosen_recipe.output_item_name}」（{inherited_prof.gm_reasoning}）",
+            {"event_id": eid, "is_mishap": is_mishap, "inherited_profile": inherited_prof.to_dict()},
         )
 
     def play_board_game(

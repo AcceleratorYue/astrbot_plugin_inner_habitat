@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0 (2026-12-13)
+上线 **Step 2 (Phase 3B)：沙盒物理合成 2.0 + GM 两阶段受控确认操作**。
+
+### 变更记录
+- **沙盒物理合成 2.0（`core/crafting.py`, `core/memory_field.py`, `tools/habitat_tools.py`）**：
+  - 引入仿饥荒烹饪锅属性向量匹配（`min_values` / `forbidden_values` / `priority`）与新增高优先特色配方（`安神蜂蜜热牛奶`、`果香微醺蜜桃酒饮`、`手冲蜂蜜暖拿铁`），并自动向存量配方合并；
+  - 合成成品自动继承输入原料的物理/活性成分（`compute_inherited_profile`，如黑咖啡+鲜奶+蜂蜜做出暖拿铁后饮用真会产生咖啡因与甜暖代谢）；
+  - 新增 2~4 槽位自由合成入口 `craft_from_slots`（含 `craft_slots` WebUI 动作）与非食/冲突混搭趣味翻车产物。
+- **GM Phase 3 受控协同运维（`core/gm_advisor.py`, `plugin_api/web_api.py`, `views/habitatConsole/app.js`）**：
+  - 新增第 10 个 GM 工具 `gm_propose_action`：支持对安全白名单配置、`relation_calibrate`、`cleanup_affect_residue` 与 `maintenance_op` 生成「待确认提案卡片」，严禁触碰高危锚点；
+  - WebUI「GM 顾问与自检」新增「GM 受控操作提案确认区」，必须经管理员点击「确认应用」才执行并留痕。
+- 全库纯单测扩充至 75 项 + 集成测试 6 项，总计 **81 / 81 通过**。
+
 ## 0.17.0 (2026-12-13)
 上线 **Step 1 (Phase 3A)：GM 现实物性字典容器与多物质差异化药代代谢系统**。
 

@@ -389,3 +389,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：`core/item_catalog.py` + `SCHEMA_VERSION = 8`（`item_catalog` 表 + `state_physiology.substance_load_json`/`active_buffs_json`）、毒品/槟榔/香烟硬拦截、酒品微醺/醉意/宿醉特例、`inedible` 趣味恶搞物兼容、放宽 L1 与 L2 兜底，以及分物质半衰期代谢耦合 `BiorhythmEngine` 与 `AffectState`。
 - **验证**：全库纯单测（73 项）+ 集成测试（6 项）**79 / 79 全过**；热重载至 `v0.17.0` 并确认线上 `item_catalog` 自动建表初始化完毕。
+
+---
+
+## 三十、v0.18.0 沙盒物理合成 2.0 与 GM 两阶段确认操作（Step 2 / Phase 3B）（2026-12-13 00:45）
+
+- **核心交付**：`core/crafting.py` 升级为属性向量匹配 + 物理属性动态继承 + 槽位混搭/趣味翻车产物（`craft_from_slots`），补齐 `gm_propose_action` 第 10 工具、白名单强护栏与 WebUI「确认应用 / 暂不执行」卡片闭环。
+- **验证**：全库纯单测（75 项）+ 集成测试（6 项）**81 / 81 全过**；热重载至 `v0.18.0` 且 Playwright 控制台无任何报错。

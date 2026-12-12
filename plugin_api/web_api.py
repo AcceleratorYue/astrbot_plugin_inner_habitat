@@ -1132,6 +1132,14 @@ class HabitatWebApi:
             ok = self.plugin._store.delete_craft_recipe(rid)
             return ok, "已删除自定义配方。" if ok else "内置基础配方不可删除或未找到。", {}
 
+        if action == "craft_slots":
+            tools = getattr(self.plugin, "_tools_svc", None)
+            if tools is None:
+                return False, "工具服务未初始化", {}
+            slot_ids = [str(x).strip() for x in (payload.get("slot_event_ids") or []) if str(x).strip()]
+            ok, msg, data = tools.craft_from_slots(slot_event_ids=slot_ids)
+            return ok, msg, data
+
         if action == "game_play":
             tools = getattr(self.plugin, "_tools_svc", None)
             if tools is None:
@@ -1373,6 +1381,75 @@ class HabitatWebApi:
             )
             self.plugin._store.upsert_item_profile(prof)
             return True, f"已更新物性词典条目 `{ikey}`。", prof.to_dict()
+
+        if action == "gm_proposal_apply":
+            pid = str(payload.get("proposal_id") or "").strip()
+            prop = self.plugin._store.get_gm_proposal(pid)
+            if prop is None:
+                return False, f"未找到提案 {pid}", {}
+            if prop.get("status") != "pending":
+                return False, f"提案 {pid} 当前状态为 {prop.get('status')}，不可重复应用。", {}
+            at = str(prop.get("action_type") or "")
+            pr = dict(prop.get("params") or {})
+            result_msg = ""
+            if at == "config_patch":
+                k = str(pr.get("key") or "").strip()
+                if k not in GMAdvisorTools.SAFE_CONFIG_PATCH_KEYS:
+                    return False, f"拒绝执行非白名单配置键 `{k}`", {}
+                saver = getattr(self.plugin, "_save_cfg_value", None)
+                if callable(saver):
+                    saver(k, pr.get("value"))
+                else:
+                    self.plugin._config[k] = pr.get("value")
+                result_msg = f"已将配置 `{k}` 更新为 `{pr.get('value')}`"
+            elif at == "relation_calibrate":
+                aid = str(pr.get("actor_id") or "").strip()
+                ok_c, bond = self.plugin._store.calibrate_relation(
+                    aid,
+                    pinned_min_stage=pr.get("pinned_min_stage") if "pinned_min_stage" in pr else None,
+                    relationship_label=pr.get("relationship_label") if "relationship_label" in pr else None,
+                    note=pr.get("note") if "note" in pr else None,
+                    reset_arc=bool(pr.get("reset_arc", False)),
+                )
+                if not ok_c or bond is None:
+                    return False, f"未找到人物 {aid}", {}
+                self.plugin._space_gm.rebuild_projections()
+                result_msg = f"已校准 {bond.display_name}({aid}) 关系"
+            elif at == "cleanup_affect_residue":
+                dirs = [str(x) for x in (pr.get("directions") or ["guard", "withdraw"])]
+                snap = self.plugin._store.get_committed_snapshot()
+                for d in dirs:
+                    snap.fast_tensions.pop(d, None)
+                    (snap.slow_mood.get("levels") or {}).pop(d, None)
+                snap.negative_streak_turns = 0
+                snap.allostatic_load = 0.0
+                self.plugin._store.commit_affect_cas(
+                    run_id=make_id("gmclean"),
+                    umo="gm:console",
+                    turn_seq=self.plugin._store.next_turn_seq(),
+                    base_state_version=snap.state_version,
+                    evidence_mode="gm_cleanup",
+                    new_snapshot=snap,
+                    audit_payload={"cleaned_directions": dirs},
+                )
+                self.plugin._space_gm.rebuild_projections()
+                result_msg = f"已清理残留方向 {dirs}"
+            elif at == "maintenance_op":
+                op_name = str(pr.get("op") or "rebuild_projections")
+                if op_name == "rebuild_projections":
+                    self.plugin._space_gm.rebuild_projections()
+                    result_msg = "已重建全部衍生投影文件"
+                else:
+                    return False, f"未知维护动作 `{op_name}`", {}
+            else:
+                return False, f"不支持的提案动作 `{at}`", {}
+            self.plugin._store.mark_gm_proposal(pid, "applied", result_msg=result_msg)
+            return True, f"提案已确认应用：{result_msg}", {"proposal_id": pid, "result": result_msg}
+
+        if action == "gm_proposal_dismiss":
+            pid = str(payload.get("proposal_id") or "").strip()
+            ok = self.plugin._store.mark_gm_proposal(pid, "dismissed", result_msg="管理员暂不执行")
+            return ok, f"已忽略提案 {pid}" if ok else f"未找到提案 {pid}", {}
 
         return False, f"未知操作：{action}", {}
 
@@ -1646,6 +1723,7 @@ class HabitatWebApi:
             },
             "issues": issues_rows,
             "issues_total": issues_total,
+            "proposals": list(reversed(store.list_gm_proposals()))[:12],
             "dialog": dialog,
         }
 

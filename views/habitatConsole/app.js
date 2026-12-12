@@ -1866,6 +1866,28 @@
       })
       .join("");
 
+    const proposals = gm.proposals || [];
+    const propHtml = proposals
+      .map((pr) => {
+        const stCls = pr.status === "applied" ? "cot" : pr.status === "dismissed" ? "" : "overt";
+        return `
+          <div class="switch-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong>${esc(pr.title)}</strong>
+              <div><span class="tag">${esc(pr.action_type)}</span> <span class="tag ${stCls}">${esc(pr.status)}</span></div>
+            </div>
+            <div style="font-size:12.5px;">${esc(pr.summary)}</div>
+            <div class="stat-sub">参数：<code>${esc(JSON.stringify(pr.params || {}))}</code></div>
+            ${
+              pr.status === "pending"
+                ? `<div class="form-inline"><button class="btn small primary" data-gm-prop-ok="${esc(pr.proposal_id)}" type="button">确认应用</button><button class="btn small" data-gm-prop-no="${esc(pr.proposal_id)}" type="button">暂不执行</button></div>`
+                : `<div class="stat-sub">${esc(pr.result_msg || "")}</div>`
+            }
+          </div>
+        `;
+      })
+      .join("");
+
     panel.innerHTML = `
       <div class="card">
         <h2>
@@ -1913,6 +1935,15 @@
         </div>
       </div>
 
+      ${
+        proposals.length > 0
+          ? `<div class="card">
+              <h2><span>GM 受控操作提案确认区 (${proposals.filter((p) => p.status === "pending").length} 待确认)</span></h2>
+              <div class="scroll-pane">${propHtml}</div>
+            </div>`
+          : ""
+      }
+
       <div class="grid-2">
         <div class="card">
           <h2>
@@ -1957,6 +1988,17 @@
         const [iid, st] = (b.getAttribute("data-gm-st") || "").split(":");
         runAction({ action: "gm_issue_status", issue_id: iid, status: st });
       });
+    });
+
+    panel.querySelectorAll("[data-gm-prop-ok]").forEach((b) => {
+      b.addEventListener("click", () =>
+        runAction({ action: "gm_proposal_apply", proposal_id: b.getAttribute("data-gm-prop-ok") })
+      );
+    });
+    panel.querySelectorAll("[data-gm-prop-no]").forEach((b) => {
+      b.addEventListener("click", () =>
+        runAction({ action: "gm_proposal_dismiss", proposal_id: b.getAttribute("data-gm-prop-no") })
+      );
     });
 
     panel.querySelectorAll("[data-gm-export]").forEach((b) => {
