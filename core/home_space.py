@@ -118,17 +118,22 @@ class HomeSpaceEngine:
         now: float,
         bio: BiorhythmState | None = None,
         phys: PhysiologyState | None = None,
+        weather_snap: Any = None,
     ) -> HomeState:
         dt = datetime.fromtimestamp(now)
         hour = dt.hour
 
-        weather = prev.weather
-        atmo_ts = prev.atmosphere_updated_at
-        if atmo_ts <= 0 or (now - atmo_ts) >= 4 * 3600:
-            weather = _pick_weather(now, prev.weather, hour)
-            atmo_ts = now
-
-        lighting = _pick_lighting(hour, bio, weather)
+        if weather_snap is not None:
+            weather = str(getattr(weather_snap, "weather_label", prev.weather) or prev.weather)
+            lighting = str(getattr(weather_snap, "lighting_label", "") or _pick_lighting(hour, bio, weather))
+            atmo_ts = float(getattr(weather_snap, "updated_at", now) or now)
+        else:
+            weather = prev.weather
+            atmo_ts = prev.atmosphere_updated_at
+            if atmo_ts <= 0 or (now - atmo_ts) >= 4 * 3600:
+                weather = _pick_weather(now, prev.weather, hour)
+                atmo_ts = now
+            lighting = _pick_lighting(hour, bio, weather)
         corner = prev.current_corner if prev.current_corner in HOME_CORNERS else "windowsill"
         activity = prev.activity
         corner_ts = prev.corner_entered_at or now
@@ -236,13 +241,20 @@ class HomeSpaceEngine:
         pantry_items: list[ItemState],
         phys: PhysiologyState | None,
         outfit_name: str = "",
+        weather_snap: Any = None,
         now: float,
     ) -> list[str]:
         """Build ultra-concise, zero-float home context lines for Projector."""
         c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
         wear_txt = f"，穿着{outfit_name}" if outfit_name else ""
+        season_band = ""
+        if weather_snap is not None:
+            s_zh = str(getattr(weather_snap, "season_zh", "") or "")
+            tb_zh = weather_snap.temp_band_zh() if callable(getattr(weather_snap, "temp_band_zh", None)) else ""
+            if s_zh and tb_zh:
+                season_band = f"{s_zh}季·{tb_zh}，"
         lines = [
-            f"· 此刻空间：{home.weather}，{home.lighting}，你在{c_info['name']}（{home.activity}{wear_txt}）"
+            f"· 此刻空间：{season_band}{home.weather}，{home.lighting}，你在{c_info['name']}（{home.activity}{wear_txt}）"
         ]
         # Pantry items ONLY appear when thirsty/hungry so they never bloat normal prompts
         if pantry_items and phys is not None and (phys.hydration <= 0.30 or phys.stomach_load <= 0.20):

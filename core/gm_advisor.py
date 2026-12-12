@@ -722,6 +722,8 @@ class GMAdvisorTools:
         "visual_group_policy",
         "gm_patrol_enabled",
         "gm_patrol_hour",
+        "weather_mode",
+        "weather_city",
         "session_blacklist",
     }
 

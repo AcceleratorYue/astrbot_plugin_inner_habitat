@@ -175,7 +175,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.18.0")
+            self.assertEqual(mod.VERSION, "0.19.0")
 
             # Verify GM 7-tool FunctionTool + ToolSet exports cleanly under real AstrBot v4.30+ schemas
             # AND _GMReadOnlyEvent passes real AstrMessageEvent + AstrAgentContext Pydantic validation!
@@ -267,7 +267,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.18.0")
+            self.assertEqual(meta["version"], "0.19.0")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])

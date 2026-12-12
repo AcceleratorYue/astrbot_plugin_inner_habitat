@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.0 (2026-12-13)
+上线 **Step 3 (Phase 4A)：真实气候 / 四季昼夜纯函数双模天气系统**。
+
+### 变更记录
+- **双模气候引擎（`core/weather_engine.py`, `_conf_schema.json`）**：
+  - 默认 `weather_city` 留空，运行零联网依赖的 **四季 × 昼夜正弦温差 × 4小时节律气象** 纯函数模型（春夏秋冬、凌晨谷值/午后峰值、春雨/夏雷阵雨/秋爽/冬雪）；
+  - 当填入 `weather_city`（或 `weather_lat`/`weather_lon`）且 `weather_mode="auto"` 时，后台每 45 分钟静默同步一次 **Open-Meteo 免 API Key 真实气象**（含自动城市解析与日出日落时间，断网秒级自动降级至纯模拟）。
+- **空间/衣柜/体感深度耦合（`core/home_space.py`, `core/wardrobe.py`, `core/projector.py`, `core/memory_field.py`）**：
+  - 小屋环境光影与天气随季节与日落实时切换；寒凉天气自动避开夏日海风轻裙穿搭；`Projector` 自然融入季节与非数值冷暖体感（不泄露裸数字温度）；WebUI 支持 `weather_set` 切换城市与模式。
+- 全库纯单测扩充至 78 项 + 集成测试 6 项，总计 **84 / 84 通过**。
+
 ## 0.18.0 (2026-12-13)
 上线 **Step 2 (Phase 3B)：沙盒物理合成 2.0 + GM 两阶段受控确认操作**。
 

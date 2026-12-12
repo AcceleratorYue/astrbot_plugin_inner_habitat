@@ -228,6 +228,27 @@
     "type": "int",
     "default": 23
   },
+  "weather_mode": {
+    "description": "气候天气系统模式（auto=填写城市/经纬度后同步 Open-Meteo 实时天气，否则运行纯函数四季昼夜温差模拟；pure_sim=强制纯模拟）",
+    "type": "string",
+    "options": ["auto", "pure_sim"],
+    "default": "auto"
+  },
+  "weather_city": {
+    "description": "实时天气城市名（默认留空跑纯函数四季模拟；填入如 Beijing / Tokyo / Shanghai 即同步 Open-Meteo 免 Key 实时天气）",
+    "type": "string",
+    "default": ""
+  },
+  "weather_lat": {
+    "description": "可选精确纬度（留 0 则根据 weather_city 自动解析）",
+    "type": "float",
+    "default": 0.0
+  },
+  "weather_lon": {
+    "description": "可选精确经度（留 0 则根据 weather_city 自动解析）",
+    "type": "float",
+    "default": 0.0
+  },
   "session_blacklist": {
     "description": "会话黑名单（填完整 UMO 如 napcat:GroupMessage:123456，或直接填群号/QQ号；命中后插件对该会话完全静默透明：不注入体感、不评估情绪、不记录档案也不自主外发）",
     "type": "list",

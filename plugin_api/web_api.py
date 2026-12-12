@@ -42,6 +42,7 @@ try:
     from ..core.item_catalog import ItemProfile, check_forbidden_contraband
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
+    from ..core.weather_engine import fetch_open_meteo_weather
     from ..core.supply_scheduler import SupplyScheduler, preset_supply_rules
     from ..core.wardrobe import OutfitPreset, WardrobeEngine
 except ImportError:  # pragma: no cover
@@ -68,6 +69,7 @@ except ImportError:  # pragma: no cover
     from core.item_catalog import ItemProfile, check_forbidden_contraband  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
+    from core.weather_engine import fetch_open_meteo_weather  # type: ignore[no-redef]
     from core.supply_scheduler import SupplyScheduler, preset_supply_rules  # type: ignore[no-redef]
     from core.wardrobe import OutfitPreset, WardrobeEngine  # type: ignore[no-redef]
 
@@ -288,6 +290,7 @@ class HabitatWebApi:
         stats = store.get_stats()
         snap = store.get_committed_snapshot()
         phys = store.get_physiology()
+        weather_snap = store.get_effective_weather(self.plugin._config, now=now)
         h = self.plugin._extractor_health
         brk = self.plugin._breaker.status_dict(now=now)
         glance_txt = gm.glance_file.read_text(encoding="utf-8") if gm.glance_file.is_file() else ""
@@ -362,6 +365,7 @@ class HabitatWebApi:
                 "emotional_debt": snap.emotional_debt,
             },
             "circadian": self._build_circadian_summary(now),
+            "weather": weather_snap.to_dict(),
             "quiet_sessions": self._build_quiet_summary(now),
             "session_blacklist": normalize_blacklist_entries(cfg_get(self.plugin._config, "session_blacklist", [])),
             "physiology": {
@@ -1451,13 +1455,39 @@ class HabitatWebApi:
             ok = self.plugin._store.mark_gm_proposal(pid, "dismissed", result_msg="管理员暂不执行")
             return ok, f"已忽略提案 {pid}" if ok else f"未找到提案 {pid}", {}
 
+        if action == "weather_set":
+            w_mode = str(payload.get("weather_mode") or "auto").strip()
+            w_city = str(payload.get("weather_city") or "").strip()
+            saver = getattr(self.plugin, "_save_cfg_value", None)
+            for k, v in (("weather_mode", w_mode), ("weather_city", w_city)):
+                if callable(saver):
+                    saver(k, v)
+                else:
+                    self.plugin._config[k] = v
+            now_ts = time.time()
+            msg_w = "已切回四季昼夜纯函数气候模拟"
+            if w_mode != "pure_sim" and w_city:
+                ws, new_geo, msg_w = await fetch_open_meteo_weather(
+                    city=w_city,
+                    geo_cache=self.plugin._store.get_weather_geo_cache(),
+                    now=now_ts,
+                )
+                if ws is not None:
+                    self.plugin._store.save_weather_cache(ws, new_geo)
+                    self.plugin._store.set_runtime_meta("last_open_meteo_ts", str(int(now_ts)))
+            ws_now = self.plugin._store.get_effective_weather(self.plugin._config, now=now_ts)
+            self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now)
+            self.plugin._space_gm.rebuild_projections(now=now_ts)
+            return True, msg_w, ws_now.to_dict()
+
         return False, f"未知操作：{action}", {}
 
     def build_home_payload(self) -> dict[str, Any]:
         self.plugin._ensure_ready()
         now = time.time()
         store = self.plugin._store
-        home = store.advance_home_state(now=now)
+        weather_snap = store.get_effective_weather(self.plugin._config, now=now)
+        home = store.advance_home_state(now=now, weather_snap=weather_snap)
         phys = store.get_physiology()
         active_items = store.get_active_items()
         placed_items = store.get_placed_items()
@@ -1578,6 +1608,7 @@ class HabitatWebApi:
         return {
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "home": home.to_dict(),
+            "weather": weather_snap.to_dict(),
             "wardrobe": {**wardrobe.to_dict(), "current_outfit": cur_outfit.to_dict(), "recent_photos": photos_out},
             "image_plugin_ready": img_star_ready,
             "physiology": {

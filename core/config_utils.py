@@ -48,6 +48,10 @@ DEFAULTS: dict[str, Any] = {
     "gm_provider_id": "",
     "gm_patrol_enabled": True,
     "gm_patrol_hour": 23,
+    "weather_mode": "auto",
+    "weather_city": "",
+    "weather_lat": 0.0,
+    "weather_lon": 0.0,
     "session_blacklist": [],
     "debug_log": True,
 }

@@ -126,6 +126,7 @@ class Projector:
         biorhythm: BiorhythmState | None = None,
         home: HomeState | None = None,
         wardrobe: WardrobeState | None = None,
+        weather_snap: Any = None,
         protocol_snap: ProtocolHealthSnapshot | None = None,
         blackout_min_turns: int = 3,
         now: float | None = None,
@@ -247,6 +248,7 @@ class Projector:
                 pantry_items=pantry_items,
                 phys=phys,
                 outfit_name=outfit_name,
+                weather_snap=weather_snap,
                 now=now,
             )
         if current_umo:
@@ -329,6 +331,7 @@ class Projector:
         biorhythm: BiorhythmState | None = None,
         home: HomeState | None = None,
         wardrobe: WardrobeState | None = None,
+        weather_snap: Any = None,
         protocol_snap: ProtocolHealthSnapshot | None = None,
         blackout_min_turns: int = 3,
         now: float | None = None,
@@ -345,6 +348,7 @@ class Projector:
             biorhythm=biorhythm,
             home=home,
             wardrobe=wardrobe,
+            weather_snap=weather_snap,
             protocol_snap=protocol_snap,
             blackout_min_turns=blackout_min_turns,
             now=now,

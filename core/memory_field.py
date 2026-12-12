@@ -33,6 +33,7 @@ from .models import (
 )
 from .relationship_engine import RelationshipBond, RelationshipEngine
 from .wardrobe import OutfitPreset, WardrobeEngine, WardrobeState
+from .weather_engine import WeatherSnapshot, simulate_seasonal_weather
 
 SCHEMA_VERSION = 8
 
@@ -1714,12 +1715,49 @@ class MemoryFieldStore:
     def save_home_state(self, home: HomeState) -> None:
         self.set_runtime_meta("home_state_json", home.to_json())
 
-    def advance_home_state(self, *, now: float | None = None) -> HomeState:
+    def get_effective_weather(self, config: Any = None, *, now: float | None = None) -> WeatherSnapshot:
+        """
+        Return cached Open-Meteo weather when configured & fresh (<= 60 min),
+        otherwise run deterministic seasonal/diurnal climate simulation.
+        """
+        now_ts = float(now if now is not None else time.time())
+        mode = str((config or {}).get("weather_mode", "auto") or "auto") if isinstance(config, dict) else "auto"
+        city = str((config or {}).get("weather_city", "") or "").strip() if isinstance(config, dict) else ""
+        lat = float((config or {}).get("weather_lat", 0.0) or 0.0) if isinstance(config, dict) else 0.0
+        lon = float((config or {}).get("weather_lon", 0.0) or 0.0) if isinstance(config, dict) else 0.0
+        if mode != "pure_sim" and (city or (lat != 0.0 and lon != 0.0)):
+            raw = self.get_runtime_meta("weather_cache_json", "")
+            if raw:
+                try:
+                    snap = WeatherSnapshot.from_dict(json.loads(raw))
+                    if snap.source == "open_meteo" and (now_ts - snap.updated_at) <= 3600.0:
+                        return snap
+                except Exception:
+                    pass
+        return simulate_seasonal_weather(now=now_ts)
+
+    def save_weather_cache(self, snap: WeatherSnapshot, geo_cache: dict[str, Any] | None = None) -> None:
+        self.set_runtime_meta("weather_cache_json", json.dumps(snap.to_dict(), ensure_ascii=False))
+        if geo_cache is not None:
+            self.set_runtime_meta("weather_geo_cache_json", json.dumps(geo_cache, ensure_ascii=False))
+
+    def get_weather_geo_cache(self) -> dict[str, Any]:
+        raw = self.get_runtime_meta("weather_geo_cache_json", "{}")
+        try:
+            d = json.loads(raw or "{}")
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    def advance_home_state(
+        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None
+    ) -> HomeState:
         now_ts = float(now if now is not None else time.time())
         prev = self.get_home_state()
         bio = self.get_biorhythm_state()
         phys = self.get_physiology()
-        nxt = HomeSpaceEngine.advance(prev, now=now_ts, bio=bio, phys=phys)
+        ws = weather_snap or self.get_effective_weather(now=now_ts)
+        nxt = HomeSpaceEngine.advance(prev, now=now_ts, bio=bio, phys=phys, weather_snap=ws)
         self.save_home_state(nxt)
         return nxt
 
@@ -1748,11 +1786,14 @@ class MemoryFieldStore:
     def save_wardrobe_state(self, wardrobe: WardrobeState) -> None:
         self.set_runtime_meta("wardrobe_state_json", wardrobe.to_json())
 
-    def advance_wardrobe_state(self, *, now: float | None = None) -> WardrobeState:
+    def advance_wardrobe_state(
+        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None
+    ) -> WardrobeState:
         now_ts = float(now if now is not None else time.time())
         prev = self.get_wardrobe_state()
         bio = self.get_biorhythm_state()
-        nxt = WardrobeEngine.advance(prev, now=now_ts, bio=bio)
+        ws = weather_snap or self.get_effective_weather(now=now_ts)
+        nxt = WardrobeEngine.advance(prev, now=now_ts, bio=bio, weather_snap=ws)
         if nxt is not prev or not self.get_runtime_meta("wardrobe_state_json", ""):
             self.save_wardrobe_state(nxt)
         return nxt

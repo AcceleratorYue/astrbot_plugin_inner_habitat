@@ -231,6 +231,7 @@ class WardrobeEngine:
         *,
         now: float,
         bio: BiorhythmState | None = None,
+        weather_snap: Any = None,
     ) -> WardrobeState:
         if not prev.auto_switch_by_rhythm or bio is None or now < prev.manual_pin_until:
             return prev
@@ -238,16 +239,22 @@ class WardrobeEngine:
         # Avoid flapping too fast (< 30 min) unless transitioning into sleep/pajamas
         cur = prev.current_outfit()
         phase = bio.phase
-        if phase in cur.suitable_phases:
+        temp_c = float(getattr(weather_snap, "temp_c", 18.0)) if weather_snap is not None else 18.0
+        # Climate-aware override: avoid thin summer shell dress in chilly weather (< 14C)
+        cur_too_cold = cur.outfit_id == "summer_shell_dress" and temp_c < 14.0
+        if phase in cur.suitable_phases and not cur_too_cold:
             return prev
-        if prev.last_changed_at > 0 and (now - prev.last_changed_at) < 1800.0 and phase not in {"deep_sleep", "wind_down"}:
+        if prev.last_changed_at > 0 and (now - prev.last_changed_at) < 1800.0 and phase not in {"deep_sleep", "wind_down"} and not cur_too_cold:
             return prev
 
         chosen: OutfitPreset | None = None
         for o in prev.outfits:
-            if o.unlocked and phase in o.suitable_phases:
-                chosen = o
-                break
+            if not o.unlocked or phase not in o.suitable_phases:
+                continue
+            if o.outfit_id == "summer_shell_dress" and temp_c < 14.0:
+                continue
+            chosen = o
+            break
         if chosen is None or chosen.outfit_id == prev.current_outfit_id:
             return prev
 

@@ -67,7 +67,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.18.0"
+VERSION = "0.19.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1402,13 +1402,14 @@ class InnerHabitatPlugin(Star):
             if not self._is_inject_enabled():
                 return
 
+            weather_snap = self._store.get_effective_weather(self._config, now=now_ts)
             home_state = (
-                self._store.advance_home_state(now=now_ts)
+                self._store.advance_home_state(now=now_ts, weather_snap=weather_snap)
                 if cfg_bool(self._config, "home_space_enabled", True)
                 else None
             )
             wardrobe_state = (
-                self._store.advance_wardrobe_state(now=now_ts)
+                self._store.advance_wardrobe_state(now=now_ts, weather_snap=weather_snap)
                 if cfg_bool(self._config, "home_space_enabled", True)
                 else None
             )
@@ -1423,6 +1424,7 @@ class InnerHabitatPlugin(Star):
                 biorhythm=bio,
                 home=home_state,
                 wardrobe=wardrobe_state,
+                weather_snap=weather_snap,
                 protocol_snap=self._continuity.protocol_snap,
                 blackout_min_turns=cfg_int(self._config, "blackout_surface_min_turns", 3),
                 now=now_ts,

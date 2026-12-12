@@ -517,6 +517,26 @@ class AutonomousController:
                         logger.info(f"[InnerHabitat] 定时空间补给已送达 | {fm}")
                 self.store.advance_wardrobe_state(now=now)
                 self.store.apply_relation_decay_all(now=now)
+                w_mode = str(cfg_get(self.config, "weather_mode", "auto") or "auto")
+                w_city = str(cfg_get(self.config, "weather_city", "") or "").strip()
+                w_lat = float(cfg_get(self.config, "weather_lat", 0.0) or 0.0)
+                w_lon = float(cfg_get(self.config, "weather_lon", 0.0) or 0.0)
+                if w_mode != "pure_sim" and (w_city or (w_lat != 0.0 and w_lon != 0.0)):
+                    last_w_ts = float(self.store.get_runtime_meta("last_open_meteo_ts", "0") or 0)
+                    if (now - last_w_ts) >= 2700.0:
+                        from .weather_engine import fetch_open_meteo_weather
+
+                        ws, new_geo, _ = await fetch_open_meteo_weather(
+                            city=w_city,
+                            lat=w_lat,
+                            lon=w_lon,
+                            geo_cache=self.store.get_weather_geo_cache(),
+                            now=now,
+                        )
+                        if ws is not None:
+                            self.store.save_weather_cache(ws, new_geo)
+                            self.store.set_runtime_meta("last_open_meteo_ts", str(int(now)))
+                self.store.advance_home_state(now=now, weather_snap=self.store.get_effective_weather(self.config, now=now))
                 self.space_gm.rebuild_projections(now=now)
                 if callable(self.gm_patrol_cb) and cfg_bool(self.config, "gm_patrol_enabled", True):
                     try:
