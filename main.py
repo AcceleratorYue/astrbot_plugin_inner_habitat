@@ -60,17 +60,13 @@ from .core.projector import Projector, strip_habitat_parts
 from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
 from .core.supply_scheduler import SupplyScheduler, preset_supply_rules
-from .core.wardrobe import (
-    WARDROBE_BASE_PERSONA_NAME,
-    WardrobeEngine,
-    analyze_generate_image_enrichment,
-)
+from .core.wardrobe import WARDROBE_BASE_PERSONA_NAME, WardrobeEngine
 from .core.crafting import CraftingEngine
 from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.16.1"
+VERSION = "0.16.2"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1204,70 +1200,12 @@ class InnerHabitatPlugin(Star):
         tool_args: dict | None,
     ) -> None:
         """
-        1) Technical flood/duplicate guard + exact per-group quiet_hours enforcement
-           for autonomous wakeup send_message_to_user.
-        2) Wardrobe + Home scene enrichment for native image_generation `generate_image` calls.
+        Technical flood/duplicate guard + blacklist + exact per-group quiet_hours enforcement
+        for autonomous wakeup send_message_to_user.
+        (Note: native `generate_image` is NEVER passively rewritten; explicit wardrobe/home
+        photos go through the dedicated `take_wardrobe_photo` / `wardrobe_action` tools.)
         """
         tool_name = getattr(tool, "name", "")
-
-        # Native generate_image wardrobe/scene coupling
-        if tool_name == "generate_image" and isinstance(tool_args, dict) and cfg_bool(self._config, "wardrobe_image_sync", True):
-            if event.get_extra("_habitat_skip_turn") or self._is_blacklisted_event(event):
-                return
-            try:
-                self._ensure_ready()
-                assert self._store is not None
-                persona_arg = str(tool_args.get("persona") or "")
-                prompt_arg = str(tool_args.get("prompt") or "")
-                enrich_outfit, enrich_scene, enrich_props = analyze_generate_image_enrichment(tool_args)
-                if enrich_outfit or enrich_scene or enrich_props:
-                    now_ts = time.time()
-                    wardrobe = self._store.advance_wardrobe_state(now=now_ts)
-                    outfit = wardrobe.current_outfit()
-                    home = self._store.advance_home_state(now=now_ts)
-                    desk_items = [it for it in self._store.get_active_items() if it.location != "pantry"]
-
-                    # Swap hardcoded mini-dress persona -> dress-free base persona ONLY when injecting a non-default wardrobe outfit
-                    if enrich_outfit and "星澜" in persona_arg and outfit.outfit_id != "default_star_sea":
-                        WardrobeEngine.sync_to_image_generation(self.context, wardrobe)
-                        meta_ig = self.context.get_registered_star("astrbot_plugin_image_generation")
-                        ig_cls = getattr(meta_ig, "star_cls", None) if meta_ig else None
-                        ig_personas = getattr(getattr(ig_cls, "config_manager", None), "personas", {}) or {}
-                        if WARDROBE_BASE_PERSONA_NAME in ig_personas:
-                            tokens = [t for t in persona_arg.split() if t]
-                            tool_args["persona"] = " ".join(
-                                WARDROBE_BASE_PERSONA_NAME if t == "星澜" else t for t in tokens
-                            )
-
-                    scene_addon = WardrobeEngine.build_scene_prompt(
-                        wardrobe=wardrobe,
-                        home=home,
-                        desk_items=desk_items,
-                        include_outfit=enrich_outfit,
-                        include_scene=enrich_scene,
-                        include_props=enrich_props,
-                    )
-                    if scene_addon:
-                        tool_args["prompt"] = f"{prompt_arg.strip()} {scene_addon}".strip()
-                    if enrich_outfit and outfit.reference_images:
-                        existing_refs = list(tool_args.get("reference_images") or [])
-                        for r in outfit.reference_images:
-                            if r not in existing_refs:
-                                existing_refs.append(r)
-                        tool_args["reference_images"] = existing_refs
-                    if cfg_bool(self._config, "debug_log", True):
-                        logger.info(
-                            f"{LOG} 已为 generate_image 注入场景/穿搭 | outfit={outfit.name if enrich_outfit else '保留原服'} "
-                            f"scene={home.current_corner if enrich_scene else '保留原背景'}"
-                        )
-                elif cfg_bool(self._config, "debug_log", True):
-                    logger.debug(
-                        f"{LOG} generate_image 检测到参考图或显式服装/场景指令，保留原提示词与人设不做覆盖"
-                    )
-            except Exception:
-                logger.debug(f"{LOG} generate_image 衣柜增强跳过", exc_info=True)
-            return
-
         if getattr(event, "source_id", "") != AUTONOMOUS_SOURCE_ID:
             return
         if tool_name != "send_message_to_user":
@@ -1699,6 +1637,52 @@ class InnerHabitatPlugin(Star):
             outfit_prompt=outfit_prompt,
             preset=preset,
         )
+
+    @filter.llm_tool(name="take_wardrobe_photo")
+    async def tool_take_wardrobe_photo(
+        self,
+        event: AstrMessageEvent,
+        extra_prompt: str = "",
+        include_home_scene: bool = True,
+        include_desk_props: bool = True,
+        outfit_name: str = "",
+        preset: str = "",
+        aspect_ratio: str = "3:4",
+    ) -> str:
+        """【星澜当前穿搭自拍 / 小屋近照专用】当用户想看你现在穿着什么、此刻在小屋里干嘛、或要求用当前衣柜穿搭拍生活照/随手拍时，请显式调用本工具。
+        若用户提供了参考图/引用图改图、指定其他特定服装（如星空裙/汉服）、或一般自由创意画图，请直接调用通用 `generate_image`，不要使用本工具。
+
+        Args:
+            extra_prompt(string): 可选，神情、动作、镜头或户外背景补充描述
+            include_home_scene(boolean): 是否带入此刻所在小屋角落与天气光影，默认为 true；若要户外外景可设为 false
+            include_desk_props(boolean): 是否顺便把桌边手头正放着的物件当成小道具（仅当 include_home_scene 为 true 时生效）
+            outfit_name(string): 可选，指定衣柜里已解锁的穿搭名称，留空则自动穿当前衣服
+            preset(string): 可选，生图预设名（如 自拍 / 立绘 / 户外随手拍），留空用当前穿搭关联预设
+            aspect_ratio(string): 可选图片比例（如 3:4 / 1:1 / 16:9），默认 3:4
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
+        ident = extract_platform_identity(
+            event, admin_qq=str(cfg_get(self._config, "admin_qq", "") or "").strip()
+        )
+        _, msg, _ = await self._tools_svc.take_home_photo(
+            context=self.context,
+            event=event,
+            extra_prompt=extra_prompt,
+            preset=preset,
+            outfit_name=outfit_name,
+            include_home_scene=include_home_scene,
+            include_desk_props=include_desk_props,
+            aspect_ratio=aspect_ratio,
+            unified_msg_origin=ident.source_umo or None,
+            sender_id=ident.actor_id if ident.source_umo else None,
+            group_id=ident.group_id or None,
+            is_admin=ident.is_admin,
+            caller_type="user" if ident.source_umo else "system",
+        )
+        return msg
 
     @filter.llm_tool(name="craft_item")
     async def tool_craft_item(

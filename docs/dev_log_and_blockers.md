@@ -359,3 +359,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **问题根因**：`main.py` 在 `on_using_llm_tool("generate_image")` 中未检查 `use_context_images`/`reference_images` 与显式服装/背景词，导致带引用参考图并显式要求“深蓝紫星空裙装 + 白色珍珠画框”的生图也被强行切换为 `星澜_换装底模` 并追加 `软绵海盐睡衣` + `卧室角落 + 鲜果乌龙茶`。
 - **修复方案**：新增 `analyze_generate_image_enrichment()` 与三开关解耦版 `build_scene_prompt()`，参考图/改图直接跳过全量保留原人设与提示词，外部创意场景绝不强塞居家角落与桌边食物。
 - **验证**：全库纯单测（71 项）+ 集成测试（6 项）**77 / 77 全过**；热重载至 `v0.16.1`。
+
+---
+
+## 二十六、v0.16.2 移除被动拦截，独立显式工具 `take_wardrobe_photo`（2026-12-12 23:20）
+
+- **架构修正**：被动关键词拦截仍存在漏判风险，故彻底删除 `on_using_llm_tool` 对通用 `generate_image` 的任何改写；新设独立专用工具 `take_wardrobe_photo`（显式参数 `include_home_scene` / `include_desk_props` / `aspect_ratio`），与通用 `generate_image` 职责完全正交。
+- **验证**：全库纯单测（70 项）+ 集成测试（6 项）**76 / 76 全过**；热重载至 `v0.16.2` 并确认 `take_wardrobe_photo` 成功注册到宿主工具箱。

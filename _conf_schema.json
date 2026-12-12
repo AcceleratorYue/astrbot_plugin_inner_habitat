@@ -140,7 +140,7 @@
     "default": true
   },
   "wardrobe_image_sync": {
-    "description": "启用衣柜系统并与生图插件联动（同步换装底模/注入当前穿搭与房间场景）",
+    "description": "启用衣柜与生图插件同步（同步星澜_换装底模与穿搭预设，供 take_wardrobe_photo / wardrobe_action 显式拍照使用，不再被动拦截改写通用 generate_image）",
     "type": "bool",
     "default": true
   },

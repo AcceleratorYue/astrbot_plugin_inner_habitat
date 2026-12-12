@@ -312,6 +312,9 @@ class SpaceToolsService:
         extra_prompt: str = "",
         preset: str = "",
         outfit_name: str = "",
+        include_home_scene: bool = True,
+        include_desk_props: bool = True,
+        aspect_ratio: str = "3:4",
         unified_msg_origin: str | None = None,
         sender_id: str | None = None,
         group_id: str | None = None,
@@ -357,26 +360,33 @@ class SpaceToolsService:
 
         scene_prompt = WardrobeEngine.build_scene_prompt(
             wardrobe=wardrobe,
-            home=home,
-            extra_prompt=_sanitize_untrusted(extra_prompt, 200),
-            desk_items=desk_items,
+            home=home if include_home_scene else None,
+            extra_prompt=_sanitize_untrusted(extra_prompt, 240),
+            desk_items=desk_items if (include_home_scene and include_desk_props) else None,
             override_outfit=outfit,
+            include_outfit=True,
+            include_scene=bool(include_home_scene),
+            include_props=bool(include_home_scene and include_desk_props),
         )
+        gen_kw: dict[str, Any] = {
+            "prompt": scene_prompt,
+            "unified_msg_origin": unified_msg_origin,
+            "source": "inner_habitat_wardrobe",
+            "image_count": 1,
+            "presets": chosen_preset or None,
+            "personas": persona_name or None,
+            "reference_image_sources": list(outfit.reference_images) if outfit.reference_images else None,
+            "is_admin": is_admin,
+            "sender_id": sender_id,
+            "group_id": group_id,
+            "caller_type": caller_type,
+            "timeout_seconds": 120.0,
+        }
+        ar = (aspect_ratio or "").strip()
+        if ar and ar != "不指定":
+            gen_kw["aspect_ratio"] = ar
         try:
-            gen_res = await api.generate_image_files(
-                prompt=scene_prompt,
-                unified_msg_origin=unified_msg_origin,
-                source="inner_habitat_wardrobe",
-                image_count=1,
-                presets=chosen_preset or None,
-                personas=persona_name or None,
-                reference_image_sources=list(outfit.reference_images) if outfit.reference_images else None,
-                is_admin=is_admin,
-                sender_id=sender_id,
-                group_id=group_id,
-                caller_type=caller_type,
-                timeout_seconds=120.0,
-            )
+            gen_res = await api.generate_image_files(**gen_kw)
         except Exception as exc:
             return False, f"居家留影生成异常：{exc}", []
 

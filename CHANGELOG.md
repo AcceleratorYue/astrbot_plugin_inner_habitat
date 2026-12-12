@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.2 (2026-12-12)
+采纳显式工具隔离原则：**彻底移除对通用 `generate_image` 的被动拦截改写，拆出专用工具 `take_wardrobe_photo`**。
+
+### 变更记录
+- **彻底取消对 `generate_image` 的被动拦截改写（`main.py`, `core/wardrobe.py`）**：
+  - 移除 `on_using_llm_tool` 对 `generate_image` 参数的任何自动篡改与关键词启发式猜测，让参考图、改图、指定服装与自由创意绘图 100% 原封不动直通执行；
+- **新增独立显式自拍/生活近照专用工具 `take_wardrobe_photo`（`main.py`, `tools/habitat_tools.py`）**：
+  - 明确分工：日常当前穿搭自拍或小屋生活照由 LLM 显式调用 `take_wardrobe_photo`（支持 `include_home_scene`、`include_desk_props`、`outfit_name`、`preset`、`aspect_ratio`），与通用 `generate_image` 职责完全正交；原有 `wardrobe_action(action="take_home_photo")` 亦继续兼容。
+- 全库纯单测 70 项 + 集成测试 6 项，总计 **76 / 76 通过**。
+
 ## 0.16.1 (2026-12-12)
 修复生图联动（`wardrobe_image_sync`）在参考图/改图与显式服装场景下强行覆盖睡衣和卧室背景的问题。
 
