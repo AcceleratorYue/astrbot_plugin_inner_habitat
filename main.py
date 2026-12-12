@@ -19,6 +19,8 @@ from .core.config_utils import (
     cfg_bool,
     cfg_get,
     cfg_int,
+    is_session_blacklisted,
+    normalize_blacklist_entries,
     resolve_extractor_provider,
     resolve_game_provider,
 )
@@ -51,7 +53,7 @@ from .core.nl_interaction import (
     record_parsed_interaction,
     verify_nl_spatial_action,
 )
-from .core.projector import Projector
+from .core.projector import Projector, strip_habitat_parts
 from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
 from .core.supply_scheduler import SupplyScheduler, preset_supply_rules
@@ -61,7 +63,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.14.0"
+VERSION = "0.14.1"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -389,6 +391,19 @@ class InnerHabitatPlugin(Star):
 
     def _save_cfg_flag(self, key: str, value: bool) -> None:
         self._save_cfg_value(key, value)
+
+    def _is_blacklisted(self, *, umo: str = "", group_id: str = "", actor_id: str = "") -> bool:
+        return is_session_blacklisted(
+            self._config, umo=umo, group_id=group_id, actor_id=actor_id
+        )
+
+    def _is_blacklisted_event(self, event: AstrMessageEvent) -> bool:
+        if getattr(event, "source_id", "") == AUTONOMOUS_SOURCE_ID:
+            return False
+        ident = extract_platform_identity(event)
+        return self._is_blacklisted(
+            umo=ident.source_umo, group_id=ident.group_id, actor_id=ident.actor_id
+        )
 
     def _refresh_game_provider(self) -> ExtractorHealth:
         self._game_health = resolve_game_provider(self.context, self._config)
@@ -877,6 +892,14 @@ class InnerHabitatPlugin(Star):
                     )
                     self._space_gm.rebuild_projections()
 
+            if self._is_blacklisted(
+                umo=identity.source_umo,
+                group_id=identity.group_id,
+                actor_id=identity.actor_id,
+            ):
+                event.set_extra("_habitat_skip_turn", True)
+                return
+
             if admin_umo and identity.source_umo == admin_umo and self._autonomous is not None:
                 self._autonomous.notify_admin_activity()
 
@@ -1080,6 +1103,8 @@ class InnerHabitatPlugin(Star):
 
         # Native generate_image wardrobe/scene coupling
         if tool_name == "generate_image" and isinstance(tool_args, dict) and cfg_bool(self._config, "wardrobe_image_sync", True):
+            if event.get_extra("_habitat_skip_turn") or self._is_blacklisted_event(event):
+                return
             try:
                 self._ensure_ready()
                 assert self._store is not None
@@ -1139,6 +1164,12 @@ class InnerHabitatPlugin(Star):
         if not isinstance(tool_args, dict) or self._autonomous is None:
             return
         target_session = str(tool_args.get("session") or "")
+        if target_session and self._is_blacklisted(umo=target_session):
+            logger.warning(
+                f"{LOG} 自主外发命中会话黑名单拦截 | session={target_session}"
+            )
+            tool_args["messages"] = []
+            return
         # Block QQ outbound attempts cleanly when NapCat protocol link is offline, and park intent in thought_pool
         if (
             cfg_bool(self._config, "napcat_offline_block_outbound", True)
@@ -1203,6 +1234,15 @@ class InnerHabitatPlugin(Star):
             admin_qq = str(cfg_get(self._config, "admin_qq", "") or "").strip()
             ident = extract_platform_identity(event, admin_qq=admin_qq)
             umo = ident.source_umo
+            if not is_auto and (
+                event.get_extra("_habitat_skip_turn")
+                or self._is_blacklisted(
+                    umo=umo, group_id=ident.group_id, actor_id=ident.actor_id
+                )
+            ):
+                strip_habitat_parts(req)
+                event.set_extra("_habitat_skip_turn", True)
+                return
             user_text = str(getattr(req, "prompt", None) or getattr(event, "message_str", "") or "")
 
             base_ver = self._store.get_committed_snapshot().state_version
@@ -1305,6 +1345,9 @@ class InnerHabitatPlugin(Star):
     async def on_agent_begin(self, event: AstrMessageEvent, run_context: Any) -> None:
         if not cfg_bool(self._config, "enable", True):
             return
+        if event.get_extra("_habitat_skip_turn") or self._is_blacklisted_event(event):
+            event.set_extra("_habitat_skip_turn", True)
+            return
         try:
             msgs = getattr(run_context, "messages", None)
             if isinstance(msgs, list):
@@ -1362,6 +1405,8 @@ class InnerHabitatPlugin(Star):
             self._autonomous._active_stop_signal = None
 
         if self._shutting_down or not cfg_bool(self._config, "enable", True):
+            return
+        if event.get_extra("_habitat_skip_turn") or self._is_blacklisted_event(event):
             return
         try:
             self._ensure_ready()
@@ -1455,6 +1500,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         return self._tools_svc.space_interact(
             action=action,
             target_event_id=target_event_id,
@@ -1480,6 +1527,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         return self._tools_svc.home_action(
             action=action,
             corner=corner,
@@ -1507,6 +1556,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         act = (action or "").strip().lower()
         if act == "take_home_photo":
             ident = extract_platform_identity(
@@ -1551,6 +1602,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         act = (action or "").strip().lower()
         if act in {"list_recipes", "check_ingredients"}:
             return self._tools_svc.craft_list_or_check(action=act)
@@ -1596,6 +1649,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         ident = extract_platform_identity(event)
         def_diff = difficulty or str(cfg_get(self._config, "game_default_gomoku_difficulty", "hard") or "hard")
         umo_s = ident.source_umo or "space:chat"
@@ -1636,6 +1691,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         ident = extract_platform_identity(event)
         default_scope = f"#群:{ident.group_id}" if ident.is_group and ident.group_id else f"#私聊:{ident.actor_id}"
         return self._tools_svc.space_write_trace(
@@ -1665,6 +1722,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         return self._tools_svc.inner_thought_manage(
             op=op, content=content, urge_reason=urge_reason, thought_id=thought_id
         )
@@ -1684,6 +1743,8 @@ class InnerHabitatPlugin(Star):
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        if self._is_blacklisted_event(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
         admin_qq = str(cfg_get(self._config, "admin_qq", "") or "").strip()
         ident = extract_platform_identity(event, admin_qq=admin_qq)
         is_admin_priv = ident.is_admin and (not ident.is_group)
@@ -1928,6 +1989,38 @@ class InnerHabitatPlugin(Star):
                 f"  · [{lbl}] {w.to_dict()['started_str']} ~ {w.to_dict()['ended_str']} ({format_duration_zh(w.duration_sec)})"
             )
         yield event.plain_result("\n".join(lines))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("blacklist")
+    async def cmd_blacklist(self, event: AstrMessageEvent, sub: str = "list", target: str = ""):
+        """[Admin] 管理会话黑名单：/habitat blacklist [list | add [UMO或群号] | remove [UMO或群号]]"""
+        self._ensure_ready()
+        op = (sub or "list").strip().lower()
+        entries = normalize_blacklist_entries(cfg_get(self._config, "session_blacklist", []))
+        cur_umo = str(getattr(event, "unified_msg_origin", "") or "").strip()
+        val = (target or "").strip() or cur_umo
+
+        if op in {"add", "添加", "拉黑"}:
+            if not val:
+                yield event.plain_result("请提供要拉黑的会话 UMO 或群号。")
+                return
+            if val not in entries:
+                entries.append(val)
+                self._save_cfg_value("session_blacklist", entries)
+            yield event.plain_result(f"已将「{val}」加入 InnerHabitat 会话黑名单（现共 {len(entries)} 项）。")
+            return
+        if op in {"remove", "del", "rm", "移出", "解除"}:
+            if val in entries:
+                entries = [x for x in entries if x != val]
+                self._save_cfg_value("session_blacklist", entries)
+                yield event.plain_result(f"已将「{val}」移出 InnerHabitat 会话黑名单。")
+                return
+            yield event.plain_result(f"黑名单中未找到精确匹配项「{val}」；当前共有 {len(entries)} 项。")
+            return
+        if not entries:
+            yield event.plain_result("当前会话黑名单为空。用法：/habitat blacklist add [UMO或群号] / remove [UMO或群号]")
+            return
+        yield event.plain_result("当前会话黑名单：\n" + "\n".join(f"- {e}" for e in entries))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("bio")

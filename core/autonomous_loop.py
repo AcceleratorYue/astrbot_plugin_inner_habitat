@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover - bare Python unit test fallback
     logger = logging.getLogger("inner_habitat")
 
 from .circadian import CircadianStatus, compute_circadian_status, run_dream_consolidation_cycle
-from .config_utils import cfg_bool, cfg_get, cfg_int
+from .config_utils import cfg_bool, cfg_get, cfg_int, is_session_blacklisted, normalize_blacklist_entries
 from .continuity_monitor import ContinuityMonitor, ProtocolHealthSnapshot, format_duration_zh
 from .memory_field import MemoryFieldStore
 from .models import ExtractorHealth
@@ -179,6 +179,7 @@ def build_autonomous_prompt(
     quiet_resolver: QuietHoursResolver | None = None,
     circadian: CircadianStatus | None = None,
     protocol_snap: ProtocolHealthSnapshot | None = None,
+    session_blacklist: list[str] | None = None,
     reason: str = "",
     now: float | None = None,
 ) -> str:
@@ -270,9 +271,12 @@ def build_autonomous_prompt(
         lines.append("- 念头池：" + "；".join(th_lines))
 
     if recent_sessions:
+        bl_cfg = {"session_blacklist": session_blacklist or []}
         sess_parts = []
-        for s in recent_sessions[:6]:
+        for s in recent_sessions[:8]:
             u = str(s["umo"])
+            if session_blacklist and is_session_blacklisted(bl_cfg, umo=u):
+                continue
             age_s = _age_label(s["last_ts"], now)
             if quiet_resolver is not None:
                 qs: QuietTargetStatus = quiet_resolver.resolve_target(target_umo=u, now=now)
@@ -285,7 +289,8 @@ def build_autonomous_prompt(
                 sess_parts.append(f"{u}（{age_s}｜{q_tag}）")
             else:
                 sess_parts.append(f"{u}（{age_s}）")
-        lines.append("- 最近联系过的会话及实时静默门控：\n  · " + "\n  · ".join(sess_parts))
+        if sess_parts:
+            lines.append("- 最近联系过的会话及实时静默门控：\n  · " + "\n  · ".join(sess_parts[:6]))
 
     if relations:
         top_rels = list(relations.items())[:6]
@@ -583,6 +588,7 @@ class AutonomousController:
                     quiet_resolver=self.quiet_resolver,
                     circadian=circ,
                     protocol_snap=self.continuity.protocol_snap,
+                    session_blacklist=normalize_blacklist_entries(cfg_get(self.config, "session_blacklist", [])),
                     reason=reason,
                     now=now,
                 )

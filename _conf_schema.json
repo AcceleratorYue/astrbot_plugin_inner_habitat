@@ -218,6 +218,14 @@
     "type": "bool",
     "default": false
   },
+  "session_blacklist": {
+    "description": "会话黑名单（填完整 UMO 如 napcat:GroupMessage:123456，或直接填群号/QQ号；命中后插件对该会话完全静默透明：不注入体感、不评估情绪、不记录档案也不自主外发）",
+    "type": "list",
+    "items": {
+      "type": "string"
+    },
+    "default": []
+  },
   "debug_log": {
     "description": "输出详细调试日志",
     "type": "bool",

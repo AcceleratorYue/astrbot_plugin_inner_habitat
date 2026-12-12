@@ -313,3 +313,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：新增 `core/continuity_monitor.py`（NapCat WS 断连 + OneBot `get_status()` QQ 离线双层防抖探测、30s 存活心跳 + 停机双锚点休眠判定、`blackout_windows` 账本、工作区 `生活/离线与休眠记录.md` 投影、自主环断线拦发转念头池、`Projector` 认知盲区围栏及 7 天回溯追问唤醒）、`/habitat presence` 指令与 WebUI「掉线与休眠连续性监测」面板。
 - **验证**：全库纯单测（58 项）+ 集成测试（6 项）**64 / 64 全过**；实机热重载至 `v0.14.0` 并执行实时 NapCat 探测与 Playwright 面板渲染（`PLAYWRIGHT_ERRORS: []`）。
+
+---
+
+## 二十、v0.14.1 会话黑名单全链路隔离（2026-12-12 19:15）
+
+- **核心交付**：新增 `session_blacklist` 配置与多模式匹配（精确 UMO、`group:`、`user:`、前缀通配与纯 ID），全面屏蔽 `on_message` / `on_llm_request` / `on_agent_done` / 全部 8 个插件工具 / `autonomous_loop` 提示词及自主外发；新增 `/habitat blacklist` 管理指令与 WebUI 一键拉黑/解除面板。
+- **验证**：全库纯单测（60 项）+ 集成测试（6 项）**66 / 66 全过**；实机热重载至 `v0.14.1` 并通过 Playwright 验证 WebUI 黑名单卡片渲染及增删闭环（`PLAYWRIGHT_ERRORS: []`）。

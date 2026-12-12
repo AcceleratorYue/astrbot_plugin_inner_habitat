@@ -22,7 +22,9 @@ try:
     from ..core.config_utils import (
         cfg_bool,
         cfg_get,
+        is_session_blacklisted,
         list_host_chat_provider_ids,
+        normalize_blacklist_entries,
         resolve_game_provider,
     )
     from ..core.continuity_monitor import ContinuityMonitor, format_duration_zh
@@ -42,7 +44,9 @@ except ImportError:  # pragma: no cover
     from core.config_utils import (  # type: ignore[no-redef]
         cfg_bool,
         cfg_get,
+        is_session_blacklisted,
         list_host_chat_provider_ids,
+        normalize_blacklist_entries,
         resolve_game_provider,
     )
     from core.continuity_monitor import ContinuityMonitor, format_duration_zh  # type: ignore[no-redef]
@@ -350,6 +354,7 @@ class HabitatWebApi:
             },
             "circadian": self._build_circadian_summary(now),
             "quiet_sessions": self._build_quiet_summary(now),
+            "session_blacklist": normalize_blacklist_entries(cfg_get(self.plugin._config, "session_blacklist", [])),
             "physiology": {
                 **phys.to_json_dict(),
                 "cues": phys.to_descriptive_cues(now),
@@ -421,6 +426,7 @@ class HabitatWebApi:
                     "umo": u,
                     "active": qs.active_for_target,
                     "admin_exempt": qs.admin_exempt,
+                    "blacklisted": is_session_blacklisted(self.plugin._config, umo=u),
                     "matched_schemes": qs.matched_schemes,
                     "next_open": qs.next_open_str,
                     "reason": qs.reason,
@@ -1181,6 +1187,33 @@ class HabitatWebApi:
             )
             self.plugin._space_gm.rebuild_projections()
             return bool(hib), f"已注入模拟休眠记录：{hib.note if hib else '失败'}", hib.to_dict() if hib else {}
+
+        if action == "blacklist_add":
+            entry = str(payload.get("entry") or "").strip()
+            if not entry:
+                return False, "请输入要屏蔽的 UMO、群号或 QQ 号。", {}
+            entries = normalize_blacklist_entries(cfg_get(self.plugin._config, "session_blacklist", []))
+            if entry not in entries:
+                entries.append(entry)
+                saver = getattr(self.plugin, "_save_cfg_value", None)
+                if callable(saver):
+                    saver("session_blacklist", entries)
+                else:
+                    self.plugin._config["session_blacklist"] = entries
+            return True, f"已将「{entry}」加入会话黑名单。", {"session_blacklist": entries}
+
+        if action == "blacklist_remove":
+            entry = str(payload.get("entry") or "").strip()
+            entries = normalize_blacklist_entries(cfg_get(self.plugin._config, "session_blacklist", []))
+            if entry not in entries:
+                return False, f"黑名单中未找到「{entry}」。", {}
+            kept = [x for x in entries if x != entry]
+            saver = getattr(self.plugin, "_save_cfg_value", None)
+            if callable(saver):
+                saver("session_blacklist", kept)
+            else:
+                self.plugin._config["session_blacklist"] = kept
+            return True, f"已将「{entry}」移出会话黑名单。", {"session_blacklist": kept}
 
         return False, f"未知操作：{action}", {}
 

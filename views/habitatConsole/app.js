@@ -288,14 +288,30 @@
       })
       .join("");
 
+    const blacklist = ov.session_blacklist || [];
+    const blRowsHtml = blacklist
+      .map(
+        (b) => `
+          <div class="switch-row">
+            <code>${esc(b)}</code>
+            <button class="btn small" data-bl-del="${esc(b)}" type="button">移出黑名单</button>
+          </div>
+        `
+      )
+      .join("");
+
     const quietList = (ov.quiet_sessions || [])
       .map((q) => {
+        const blBadge = q.blacklisted ? '<span class="tag reject">已拉黑屏蔽</span>' : "";
         const badge = q.admin_exempt
           ? '<span class="tag cot">管理员豁免</span>'
           : q.active
             ? `<span class="tag reject">静默中(${esc((q.matched_schemes || []).join(",") || "定时")})</span>`
             : '<span class="tag overt">可正常交流</span>';
-        return `<div class="switch-row"><div><code>${esc(q.umo)}</code><div class="stat-sub">${esc(q.reason)}</div></div>${badge}</div>`;
+        const blBtn = q.blacklisted
+          ? `<button class="btn small" data-bl-del="${esc(q.umo)}" type="button">解除拉黑</button>`
+          : `<button class="btn small" data-bl-add="${esc(q.umo)}" type="button">拉黑此会话</button>`;
+        return `<div class="switch-row"><div><code>${esc(q.umo)}</code><div class="stat-sub">${esc(q.reason)}</div></div><div class="form-inline">${blBadge}${badge}${blBtn}</div></div>`;
       })
       .join("");
 
@@ -475,6 +491,21 @@
       </div>
 
       <div class="card">
+        <h2>
+          <span>会话黑名单 (彻底静默隔离：不注入、不评估、不外发)</span>
+          <span class="tag">${blacklist.length} 项</span>
+        </h2>
+        <div class="form-inline" style="margin-bottom:10px;">
+          <input type="text" id="bl-new-entry" placeholder="输入完整 UMO（如 napcat:GroupMessage:123456）或纯群号/QQ号" style="flex:1;min-width:260px;" />
+          <button class="btn small primary" id="btn-bl-add" type="button">加入黑名单</button>
+        </div>
+        <div class="stat-sub" style="margin-bottom:8px;">支持格式：完整 UMO、<code>group:群号</code>、<code>user:QQ号</code> 或纯数字群号；命中后插件对该会话完全透明。</div>
+        <div class="scroll-pane">
+          ${blRowsHtml || '<div class="stat-sub">当前会话黑名单为空。可在上方输入或在下方活跃会话列表中一键拉黑。</div>'}
+        </div>
+      </div>
+
+      <div class="card">
         <h2><span>分群/分用户精准静默门控实时判定 (quiet_hours 耦合)</span><span class="tag">上次做梦：${esc(circ.last_dream_date || "尚未记录")}</span></h2>
         <div class="scroll-pane">
           ${quietList || '<div class="stat-sub">暂无会话判定数据</div>'}
@@ -516,6 +547,15 @@
     $("btn-pres-ack-all")?.addEventListener("click", () => runAction({ action: "presence_ack", window_id: "" }));
     panel.querySelectorAll("[data-pres-ack]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "presence_ack", window_id: b.getAttribute("data-pres-ack") }));
+    });
+    $("btn-bl-add")?.addEventListener("click", () =>
+      runAction({ action: "blacklist_add", entry: ($("bl-new-entry")?.value || "").trim() })
+    );
+    panel.querySelectorAll("[data-bl-add]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "blacklist_add", entry: b.getAttribute("data-bl-add") }));
+    });
+    panel.querySelectorAll("[data-bl-del]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "blacklist_remove", entry: b.getAttribute("data-bl-del") }));
     });
   }
 

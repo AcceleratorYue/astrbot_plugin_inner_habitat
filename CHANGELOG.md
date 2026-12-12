@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.1 (2026-12-12)
+新增 **会话黑名单（`session_blacklist`）** 全链路隔离机制。
+
+### 变更记录
+- **多格式黑名单匹配（`core/config_utils.py`, `_conf_schema.json`）**：
+  - 支持完整 UMO（如 `napcat:GroupMessage:123456` / `napcat:FriendMessage:789`）、前缀通配（`webchat:*`）、`group:群号`、`user:QQ号` 及纯数字群号/私聊 ID。
+- **全钩子透明零污染隔离（`main.py`, `core/autonomous_loop.py`）**：
+  - 命中黑名单的会话在 `on_message`、`on_llm_request`、`on_agent_begin`/`on_agent_done`、`on_using_llm_tool` 及 8 个插件工具中全面跳过——**不注入内景体感、不覆盖轻量模型、不解析图片/自然语言/快捷指令、不提交情绪评估与关系档案、不触发自主外发**，同时保持 AstrBot 本体对话和管理员 `/habitat blacklist` 命令照常响应。
+- **指令与 WebUI 管理面板（`plugin_api/web_api.py`, `views/habitatConsole/app.js`）**：
+  - 新增 `/habitat blacklist [list | add [UMO或群号] | remove [UMO或群号]]`（留空默认操作当前会话）；
+  - WebUI「总览与内景」新增「会话黑名单」卡片，支持手动添加/移出，并在活跃会话列表中提供一键「拉黑此会话 / 解除拉黑」。
+- 全库纯单测扩充至 60 项 + 集成测试 6 项，总计 **66 / 66 通过**。
+
 ## 0.14.0 (2026-12-12)
 上线 **掉线 / 离线检测与时间连续性（休眠机制 & 防幻觉认知盲区围栏）**。
 

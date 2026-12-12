@@ -46,6 +46,7 @@ DEFAULTS: dict[str, Any] = {
     "blackout_surface_min_turns": 3,
     "napcat_offline_block_outbound": True,
     "hibernation_notify_admin_on_resume": False,
+    "session_blacklist": [],
     "debug_log": True,
 }
 
@@ -265,3 +266,72 @@ def resolve_game_provider(context: Any, plugin_config: Any) -> ExtractorHealth:
         provider_id=chosen,
         fallback_ids=[c for c in ranked[1:4] if c != chosen],
     )
+
+
+def normalize_blacklist_entries(raw: Any) -> list[str]:
+    if not raw:
+        return []
+    if isinstance(raw, str):
+        items = [x.strip() for x in raw.replace("，", ",").replace("\n", ",").split(",")]
+    elif isinstance(raw, (list, tuple, set)):
+        items = [str(x).strip() for x in raw]
+    else:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for it in items:
+        if it and it not in seen:
+            seen.add(it)
+            out.append(it)
+    return out
+
+
+def is_session_blacklisted(
+    plugin_config: Any,
+    *,
+    umo: str = "",
+    group_id: str = "",
+    actor_id: str = "",
+) -> bool:
+    """
+    Check whether a session matches `session_blacklist`:
+    - Exact UMO: `napcat:GroupMessage:123456` or `napcat:FriendMessage:789`
+    - Explicit prefix: `group:123456` or `user:789`
+    - Bare id: `123456` (matches group_id==id, or private chat actor_id==id, or umo ending with `:{id}`)
+    """
+    entries = normalize_blacklist_entries(cfg_get(plugin_config, "session_blacklist", []))
+    if not entries:
+        return False
+
+    u = (umo or "").strip()
+    gid = (group_id or "").strip()
+    aid = (actor_id or "").strip()
+    if not gid and ":GroupMessage:" in u:
+        gid = u.split(":GroupMessage:", 1)[1].strip()
+    if not aid and ":FriendMessage:" in u:
+        aid = u.split(":FriendMessage:", 1)[1].strip()
+
+    for raw_ent in entries:
+        ent = raw_ent.strip()
+        if not ent:
+            continue
+        low = ent.lower()
+        if low.startswith("group:"):
+            target = ent.split(":", 1)[1].strip()
+            if target and (gid == target or u.endswith(f":GroupMessage:{target}")):
+                return True
+        elif low.startswith("user:"):
+            target = ent.split(":", 1)[1].strip()
+            if target and (aid == target or u.endswith(f":FriendMessage:{target}")):
+                return True
+        elif ":" in ent:
+            if u == ent or (ent.endswith("*") and u.startswith(ent[:-1])):
+                return True
+        else:
+            if gid and gid == ent:
+                return True
+            if not gid and aid and aid == ent:
+                return True
+            if u and u.endswith(f":{ent}"):
+                return True
+    return False

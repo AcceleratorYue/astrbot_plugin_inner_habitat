@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.14.0"
+        self._version = "0.14.1"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,9 +114,16 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.14.0")
+            self.assertEqual(ov["version"], "0.14.1")
             self.assertIn("biorhythm", ov["circadian"])
             self.assertIn("presence", ov)
+            self.assertIn("session_blacklist", ov)
+            ok_ba, _, res_ba = await self.api.execute_action({"action": "blacklist_add", "entry": "napcat:GroupMessage:999000"})
+            self.assertTrue(ok_ba)
+            self.assertIn("napcat:GroupMessage:999000", res_ba["session_blacklist"])
+            ok_br, _, res_br = await self.api.execute_action({"action": "blacklist_remove", "entry": "napcat:GroupMessage:999000"})
+            self.assertTrue(ok_br)
+            self.assertNotIn("napcat:GroupMessage:999000", res_br["session_blacklist"])
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
             self.assertIn("quiet_sessions", ov)
