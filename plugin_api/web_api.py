@@ -26,6 +26,7 @@ try:
         list_host_chat_provider_ids,
         normalize_blacklist_entries,
         resolve_game_provider,
+        resolve_gm_provider,
     )
     from ..core.continuity_monitor import ContinuityMonitor, format_duration_zh
     from ..core.crafting import (
@@ -35,6 +36,8 @@ try:
         infer_ingredient_tags,
     )
     from ..core.game_corner import GAME_RULES_MARKDOWN
+    from ..core.gm_advisor import GMAdvisor, GMAdvisorTools
+    from ..core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
@@ -48,6 +51,7 @@ except ImportError:  # pragma: no cover
         list_host_chat_provider_ids,
         normalize_blacklist_entries,
         resolve_game_provider,
+        resolve_gm_provider,
     )
     from core.continuity_monitor import ContinuityMonitor, format_duration_zh  # type: ignore[no-redef]
     from core.crafting import (  # type: ignore[no-redef]
@@ -57,6 +61,8 @@ except ImportError:  # pragma: no cover
         infer_ingredient_tags,
     )
     from core.game_corner import GAME_RULES_MARKDOWN  # type: ignore[no-redef]
+    from core.gm_advisor import GMAdvisor, GMAdvisorTools  # type: ignore[no-redef]
+    from core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
@@ -243,6 +249,7 @@ class HabitatWebApi:
             ("space", self.get_space, ["GET"], "InnerHabitat 生活空间、桌面物件、日记与刻痕"),
             ("evaluations", self.get_evaluations, ["GET"], "InnerHabitat 双轨评估摘要、CAS审计与会话隔离"),
             ("relations", self.get_relations, ["GET"], "InnerHabitat 客观人物关系物证"),
+            ("gm", self.get_gm, ["GET"], "InnerHabitat GM遥测、观察日志、Issue提案与顾问对话"),
             ("media", self.get_media, ["GET"], "InnerHabitat 安全受控图片原图预览"),
             ("action", self.post_action, ["POST"], "InnerHabitat 控制台操作与开关"),
         )
@@ -1258,6 +1265,83 @@ class HabitatWebApi:
                 bond.to_legacy_dict(),
             )
 
+        if action == "gm_patrol_now":
+            runner = getattr(self.plugin, "run_gm_patrol_now", None)
+            if not callable(runner):
+                return False, "GM 巡检器未就绪", {}
+            res = await runner(trigger_kind="manual", force_llm=bool(payload.get("force_llm", True)))
+            return (
+                True,
+                f"GM 体检完成（{res['health_level']}），新建/更新 {len(res['new_issue_ids'])} 条提案。",
+                res,
+            )
+
+        if action == "gm_issue_status":
+            iid = str(payload.get("issue_id") or "").strip()
+            st_val = str(payload.get("status") or "").strip()
+            ok = self.plugin._store.update_gm_issue_status(iid, st_val)
+            return ok, f"已将 {iid} 标记为 {st_val}" if ok else f"更新失败：{iid}", {"issue_id": iid, "status": st_val}
+
+        if action == "gm_issue_export":
+            iid = str(payload.get("issue_id") or "").strip()
+            log_p = self.plugin._gm_log_path() if callable(getattr(self.plugin, "_gm_log_path", None)) else None
+            brief = export_issue_developer_brief(
+                self.plugin._store,
+                iid,
+                config=self.plugin._config,
+                log_path=log_p,
+                version=str(getattr(self.plugin, "_version", "0.16.0")),
+            )
+            return True, "已生成标准开发者诊断简报。", {"brief": brief}
+
+        if action == "gm_model_set":
+            pid = str(payload.get("provider_id") or "").strip()
+            saver = getattr(self.plugin, "_save_cfg_value", None)
+            if callable(saver):
+                saver("gm_provider_id", pid)
+            else:
+                self.plugin._config["gm_provider_id"] = pid
+            gm_h = (
+                self.plugin._refresh_gm_provider()
+                if callable(getattr(self.plugin, "_refresh_gm_provider", None))
+                else resolve_gm_provider(getattr(self.plugin, "context", None), self.plugin._config, getattr(self.plugin, "_extractor_health", None))
+            )
+            return True, f"已更新 GM 模型为：{gm_h.provider_id or '(未可用)'}（{gm_h.source}）", {"provider_id": gm_h.provider_id, "source": gm_h.source}
+
+        if action == "gm_chat":
+            msg = str(payload.get("message") or "").strip()
+            sid = str(payload.get("session_id") or "default").strip() or "default"
+            ctx = getattr(self.plugin, "context", None)
+            gm_h = (
+                self.plugin._refresh_gm_provider()
+                if callable(getattr(self.plugin, "_refresh_gm_provider", None))
+                else resolve_gm_provider(ctx, self.plugin._config, getattr(self.plugin, "_extractor_health", None))
+            )
+            svc_fn = getattr(self.plugin, "_build_gm_tools_svc", None)
+            tools_svc = svc_fn() if callable(svc_fn) else GMAdvisorTools(
+                plugin_root=Path(__file__).resolve().parents[1],
+                store=self.plugin._store,
+                config=self.plugin._config,
+                space_gm=getattr(self.plugin, "_space_gm", None),
+                extractor_health=getattr(self.plugin, "_extractor_health", None),
+                gm_health=gm_h,
+                version=str(getattr(self.plugin, "_version", "0.16.0")),
+            )
+            res = await GMAdvisor.chat(
+                context=ctx,
+                gm_health=gm_h,
+                tools_svc=tools_svc,
+                store=self.plugin._store,
+                user_message=msg,
+                session_id=sid,
+            )
+            return bool(res.get("ok")), "GM 已回复" if res.get("ok") else str(res.get("reply") or "GM 回复失败"), res
+
+        if action == "gm_chat_clear":
+            sid = str(payload.get("session_id") or "default").strip() or "default"
+            cnt = self.plugin._store.clear_gm_dialog_history(session_id=sid)
+            return True, f"已清空 GM 顾问会话历史（共 {cnt} 条）。", {"cleared": cnt}
+
         return False, f"未知操作：{action}", {}
 
     def build_home_payload(self) -> dict[str, Any]:
@@ -1467,6 +1551,78 @@ class HabitatWebApi:
             audit_size=_q_int(q, "audit_size", 12, 1, 100),
             peer_page=_q_int(q, "peer_page", 1),
             peer_size=_q_int(q, "peer_size", 10, 1, 100),
+        )
+        return astrbot_web.json_response({"status": "ok", "data": data})
+
+    def build_gm_payload(
+        self,
+        *,
+        issue_status: str = "all",
+        issue_severity: str = "all",
+        obs_page: int = 1,
+        obs_size: int = 6,
+    ) -> dict[str, Any]:
+        self.plugin._ensure_ready()
+        store = self.plugin._store
+        ctx = getattr(self.plugin, "context", None)
+        gm_h = (
+            self.plugin._refresh_gm_provider()
+            if callable(getattr(self.plugin, "_refresh_gm_provider", None))
+            else resolve_gm_provider(ctx, self.plugin._config, getattr(self.plugin, "_extractor_health", None))
+        )
+        log_p = self.plugin._gm_log_path() if callable(getattr(self.plugin, "_gm_log_path", None)) else None
+        cont = getattr(self.plugin, "_continuity", None)
+        proto = cont.protocol_snap.to_dict() if cont is not None else {}
+        brk = self.plugin._breaker.status_dict() if getattr(self.plugin, "_breaker", None) else {}
+        tele = collect_telemetry_snapshot(
+            store,
+            self.plugin._config,
+            extractor_health=getattr(self.plugin, "_extractor_health", None),
+            breaker_status=brk,
+            protocol_status=proto,
+            log_path=log_p,
+        )
+        obs_rows, obs_total = store.list_gm_observations(limit=obs_size, offset=(max(1, obs_page) - 1) * obs_size)
+        for ob in obs_rows:
+            ob["ts_str"] = datetime.fromtimestamp(ob["ts"]).strftime("%Y-%m-%d %H:%M:%S")
+        issues_rows, issues_total = store.list_gm_issues(status=issue_status, severity=issue_severity, limit=30, offset=0)
+        for iss in issues_rows:
+            iss["last_seen_str"] = datetime.fromtimestamp(iss["last_seen_at"]).strftime("%Y-%m-%d %H:%M:%S")
+        dialog = store.get_gm_dialog_history(session_id="default", limit=30)
+        for d in dialog:
+            d["time_str"] = datetime.fromtimestamp(d["created_at"]).strftime("%H:%M:%S")
+        obs_md_p = self.plugin._gm_obs_md_path() if callable(getattr(self.plugin, "_gm_obs_md_path", None)) else None
+        return {
+            "telemetry": tele,
+            "gm_model": {
+                "configured_provider_id": str(cfg_get(self.plugin._config, "gm_provider_id", "") or ""),
+                "active_provider_id": gm_h.provider_id,
+                "source": gm_h.source,
+                "available": gm_h.available,
+                "warning": gm_h.warning,
+                "available_providers": list_host_chat_provider_ids(ctx),
+            },
+            "patrol_enabled": cfg_bool(self.plugin._config, "gm_patrol_enabled", True),
+            "patrol_hour": int(cfg_get(self.plugin._config, "gm_patrol_hour", 23) or 23),
+            "obs_md_path": str(obs_md_p) if obs_md_p else "",
+            "observations": obs_rows,
+            "obs_pagination": {
+                "page": obs_page,
+                "pages": max(1, (obs_total + obs_size - 1) // obs_size),
+                "total": obs_total,
+            },
+            "issues": issues_rows,
+            "issues_total": issues_total,
+            "dialog": dialog,
+        }
+
+    async def get_gm(self):
+        q = astrbot_web.request.query
+        data = self.build_gm_payload(
+            issue_status=_q_str(q, "issue_status", "all"),
+            issue_severity=_q_str(q, "issue_severity", "all"),
+            obs_page=_q_int(q, "obs_page", 1),
+            obs_size=_q_int(q, "obs_size", 6, 1, 20),
         )
         return astrbot_web.json_response({"status": "ok", "data": data})
 

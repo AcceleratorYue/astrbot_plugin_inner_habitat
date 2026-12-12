@@ -27,7 +27,7 @@ from .models import (
 from .relationship_engine import RelationshipBond, RelationshipEngine
 from .wardrobe import OutfitPreset, WardrobeEngine, WardrobeState
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 class MemoryFieldStore:
@@ -269,6 +269,45 @@ class MemoryFieldStore:
                         turns_surfaced INTEGER NOT NULL DEFAULT 0,
                         acknowledged INTEGER NOT NULL DEFAULT 0,
                         note TEXT NOT NULL DEFAULT ''
+                    );
+
+                    CREATE TABLE IF NOT EXISTS gm_observations (
+                        obs_id TEXT PRIMARY KEY,
+                        ts REAL NOT NULL,
+                        trigger_kind TEXT NOT NULL,
+                        health_level TEXT NOT NULL,
+                        llm_analyzed INTEGER NOT NULL DEFAULT 0,
+                        metrics_json TEXT NOT NULL,
+                        summary_md TEXT NOT NULL DEFAULT '',
+                        highlights_json TEXT NOT NULL DEFAULT '[]',
+                        new_issue_ids_json TEXT NOT NULL DEFAULT '[]'
+                    );
+
+                    CREATE TABLE IF NOT EXISTS gm_issues (
+                        issue_id TEXT PRIMARY KEY,
+                        fingerprint TEXT UNIQUE NOT NULL,
+                        severity TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        diagnosis TEXT NOT NULL,
+                        evidence_json TEXT NOT NULL DEFAULT '{}',
+                        suggested_action_json TEXT NOT NULL DEFAULT '{}',
+                        status TEXT NOT NULL DEFAULT 'open',
+                        source TEXT NOT NULL DEFAULT 'auto_patrol',
+                        occurrences INTEGER NOT NULL DEFAULT 1,
+                        created_at REAL NOT NULL,
+                        last_seen_at REAL NOT NULL,
+                        resolved_at REAL NOT NULL DEFAULT 0.0
+                    );
+
+                    CREATE TABLE IF NOT EXISTS gm_dialog_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL DEFAULT 'default',
+                        role TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        tool_traces_json TEXT NOT NULL DEFAULT '[]',
+                        provider_id TEXT NOT NULL DEFAULT '',
+                        created_at REAL NOT NULL
                     );
                     """
             )
@@ -2629,6 +2668,353 @@ class MemoryFieldStore:
                     cur = conn.execute(
                         "UPDATE blackout_windows SET acknowledged = 1 WHERE ended_at IS NOT NULL"
                     )
+                conn.execute("COMMIT;")
+                return int(cur.rowcount or 0)
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    # ------------------------------------------------------------------
+    # GM Telemetry, Observations, Issues & Isolated Dialog (v0.16.0)
+    # ------------------------------------------------------------------
+
+    def record_inject_telemetry(
+        self,
+        *,
+        chars: int,
+        trimmed: bool,
+        hard_cut: bool,
+        now: float | None = None,
+    ) -> None:
+        now_ts = float(now if now is not None else time.time())
+        cutoff = now_ts - 86400.0
+        raw = self.get_runtime_meta("inject_telemetry_24h", "[]")
+        try:
+            arr = json.loads(raw or "[]")
+            if not isinstance(arr, list):
+                arr = []
+        except Exception:
+            arr = []
+        arr = [x for x in arr if isinstance(x, list) and len(x) == 4 and float(x[0]) >= cutoff]
+        arr.append([int(now_ts), int(chars), 1 if trimmed else 0, 1 if hard_cut else 0])
+        self.set_runtime_meta("inject_telemetry_24h", json.dumps(arr[-400:]))
+
+    def get_inject_telemetry_24h(self, *, now: float | None = None) -> dict[str, Any]:
+        now_ts = float(now if now is not None else time.time())
+        cutoff = now_ts - 86400.0
+        try:
+            arr = json.loads(self.get_runtime_meta("inject_telemetry_24h", "[]") or "[]")
+        except Exception:
+            arr = []
+        valid = [x for x in arr if isinstance(x, list) and len(x) == 4 and float(x[0]) >= cutoff]
+        total = len(valid)
+        trimmed = sum(int(x[2]) for x in valid)
+        hard_cut = sum(int(x[3]) for x in valid)
+        avg_chars = round(sum(int(x[1]) for x in valid) / total, 1) if total else 0.0
+        return {
+            "inject_total_24h": total,
+            "inject_trimmed_24h": trimmed,
+            "inject_hard_cut_24h": hard_cut,
+            "trim_rate": round(trimmed / total, 4) if total else 0.0,
+            "avg_inject_chars": avg_chars,
+        }
+
+    def insert_gm_observation(
+        self,
+        *,
+        obs_id: str,
+        ts: float,
+        trigger_kind: str,
+        health_level: str,
+        llm_analyzed: bool,
+        metrics: dict[str, Any],
+        summary_md: str,
+        highlights: list[str],
+        new_issue_ids: list[str],
+    ) -> None:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO gm_observations
+                    (obs_id, ts, trigger_kind, health_level, llm_analyzed, metrics_json,
+                     summary_md, highlights_json, new_issue_ids_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        obs_id,
+                        ts,
+                        trigger_kind,
+                        health_level,
+                        1 if llm_analyzed else 0,
+                        json.dumps(metrics, ensure_ascii=False),
+                        summary_md,
+                        json.dumps(highlights, ensure_ascii=False),
+                        json.dumps(new_issue_ids, ensure_ascii=False),
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def list_gm_observations(self, *, limit: int = 20, offset: int = 0) -> tuple[list[dict[str, Any]], int]:
+        with self._lock:
+            conn = self._connect()
+            total = int(conn.execute("SELECT COUNT(*) FROM gm_observations").fetchone()[0])
+            rows = conn.execute(
+                "SELECT * FROM gm_observations ORDER BY ts DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+            out = []
+            for r in rows:
+                out.append(
+                    {
+                        "obs_id": str(r["obs_id"]),
+                        "ts": float(r["ts"]),
+                        "trigger_kind": str(r["trigger_kind"]),
+                        "health_level": str(r["health_level"]),
+                        "llm_analyzed": bool(r["llm_analyzed"]),
+                        "metrics": json.loads(r["metrics_json"] or "{}"),
+                        "summary_md": str(r["summary_md"]),
+                        "highlights": json.loads(r["highlights_json"] or "[]"),
+                        "new_issue_ids": json.loads(r["new_issue_ids_json"] or "[]"),
+                    }
+                )
+            return out, total
+
+    def upsert_gm_issue(
+        self,
+        *,
+        fingerprint: str,
+        severity: str,
+        category: str,
+        title: str,
+        diagnosis: str,
+        evidence: dict[str, Any] | None = None,
+        suggested_action: dict[str, Any] | None = None,
+        source: str = "auto_patrol",
+        now: float | None = None,
+    ) -> tuple[str, bool]:
+        """Insert new issue or bump occurrences on existing fingerprint."""
+        fp = (fingerprint or "").strip()[:120] or make_id("fp")
+        now_ts = float(now if now is not None else time.time())
+        sev = severity if severity in {"info", "warn", "bug"} else "info"
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute(
+                    "SELECT * FROM gm_issues WHERE fingerprint = ?", (fp,)
+                ).fetchone()
+                if row is not None:
+                    cur_status = str(row["status"])
+                    new_occ = int(row["occurrences"] or 1) + 1
+                    new_status = "open" if cur_status == "resolved" else cur_status
+                    conn.execute(
+                        """
+                        UPDATE gm_issues
+                        SET severity=?, title=?, diagnosis=?, evidence_json=?,
+                            suggested_action_json=?, status=?, occurrences=?, last_seen_at=?
+                        WHERE fingerprint = ?
+                        """,
+                        (
+                            sev,
+                            title[:80],
+                            diagnosis[:600],
+                            json.dumps(evidence or {}, ensure_ascii=False),
+                            json.dumps(suggested_action or {}, ensure_ascii=False),
+                            new_status,
+                            new_occ,
+                            now_ts,
+                            fp,
+                        ),
+                    )
+                    conn.execute("COMMIT;")
+                    return str(row["issue_id"]), False
+                iid = make_id("iss")
+                conn.execute(
+                    """
+                    INSERT INTO gm_issues
+                    (issue_id, fingerprint, severity, category, title, diagnosis, evidence_json,
+                     suggested_action_json, status, source, occurrences, created_at, last_seen_at, resolved_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 1, ?, ?, 0.0)
+                    """,
+                    (
+                        iid,
+                        fp,
+                        sev,
+                        category[:40],
+                        title[:80],
+                        diagnosis[:600],
+                        json.dumps(evidence or {}, ensure_ascii=False),
+                        json.dumps(suggested_action or {}, ensure_ascii=False),
+                        source,
+                        now_ts,
+                        now_ts,
+                    ),
+                )
+                conn.execute("COMMIT;")
+                return iid, True
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def list_gm_issues(
+        self,
+        *,
+        status: str = "all",
+        severity: str = "all",
+        limit: int = 30,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        where: list[str] = []
+        params: list[Any] = []
+        if status and status != "all":
+            if status == "active":
+                where.append("status IN ('open', 'acknowledged')")
+            else:
+                where.append("status = ?")
+                params.append(status)
+        if severity and severity != "all":
+            where.append("severity = ?")
+            params.append(severity)
+        sql_w = ("WHERE " + " AND ".join(where)) if where else ""
+        with self._lock:
+            conn = self._connect()
+            total = int(conn.execute(f"SELECT COUNT(*) FROM gm_issues {sql_w}", tuple(params)).fetchone()[0])
+            rows = conn.execute(
+                f"""
+                SELECT * FROM gm_issues {sql_w}
+                ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END,
+                         last_seen_at DESC
+                LIMIT ? OFFSET ?
+                """,
+                tuple(params) + (limit, offset),
+            ).fetchall()
+            return [self._row_to_gm_issue(r) for r in rows], total
+
+    def get_gm_issue(self, issue_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute("SELECT * FROM gm_issues WHERE issue_id = ?", (issue_id,)).fetchone()
+            return self._row_to_gm_issue(row) if row is not None else None
+
+    @staticmethod
+    def _row_to_gm_issue(r: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "issue_id": str(r["issue_id"]),
+            "fingerprint": str(r["fingerprint"]),
+            "severity": str(r["severity"]),
+            "category": str(r["category"]),
+            "title": str(r["title"]),
+            "diagnosis": str(r["diagnosis"]),
+            "evidence": json.loads(r["evidence_json"] or "{}"),
+            "suggested_action": json.loads(r["suggested_action_json"] or "{}"),
+            "status": str(r["status"]),
+            "source": str(r["source"]),
+            "occurrences": int(r["occurrences"] or 1),
+            "created_at": float(r["created_at"]),
+            "last_seen_at": float(r["last_seen_at"]),
+            "resolved_at": float(r["resolved_at"] or 0.0),
+        }
+
+    def update_gm_issue_status(self, issue_id: str, status: str, *, now: float | None = None) -> bool:
+        if status not in {"open", "acknowledged", "resolved", "ignored"}:
+            return False
+        now_ts = float(now if now is not None else time.time())
+        res_ts = now_ts if status == "resolved" else 0.0
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    "UPDATE gm_issues SET status = ?, resolved_at = ? WHERE issue_id = ?",
+                    (status, res_ts, issue_id),
+                )
+                conn.execute("COMMIT;")
+                return int(cur.rowcount or 0) > 0
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def append_gm_dialog(
+        self,
+        *,
+        role: str,
+        content: str,
+        session_id: str = "default",
+        tool_traces: list[dict[str, Any]] | None = None,
+        provider_id: str = "",
+        now: float | None = None,
+    ) -> int:
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO gm_dialog_history
+                    (session_id, role, content, tool_traces_json, provider_id, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        session_id,
+                        role,
+                        content,
+                        json.dumps(tool_traces or [], ensure_ascii=False),
+                        provider_id,
+                        now_ts,
+                    ),
+                )
+                conn.execute("COMMIT;")
+                return int(cur.lastrowid or 0)
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def get_gm_dialog_history(self, *, session_id: str = "default", limit: int = 30) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT * FROM (
+                    SELECT * FROM gm_dialog_history
+                    WHERE session_id = ?
+                    ORDER BY id DESC LIMIT ?
+                ) ORDER BY id ASC
+                """,
+                (session_id, limit),
+            ).fetchall()
+            return [
+                {
+                    "id": int(r["id"]),
+                    "session_id": str(r["session_id"]),
+                    "role": str(r["role"]),
+                    "content": str(r["content"]),
+                    "tool_traces": json.loads(r["tool_traces_json"] or "[]"),
+                    "provider_id": str(r["provider_id"]),
+                    "created_at": float(r["created_at"]),
+                }
+                for r in rows
+            ]
+
+    def clear_gm_dialog_history(self, *, session_id: str = "default") -> int:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    "DELETE FROM gm_dialog_history WHERE session_id = ?", (session_id,)
+                )
                 conn.execute("COMMIT;")
                 return int(cur.rowcount or 0)
             except Exception:

@@ -375,6 +375,7 @@ class AutonomousController:
         livingmemory_db_path: Path | None = None,
         extractor_health: ExtractorHealth | None = None,
         continuity: ContinuityMonitor | None = None,
+        gm_patrol_cb: Any = None,
     ) -> None:
         self.context = context
         self.config = config
@@ -384,6 +385,7 @@ class AutonomousController:
         self.livingmemory_db_path = livingmemory_db_path
         self.extractor_health = extractor_health or ExtractorHealth(available=False, source="unavailable")
         self.continuity = continuity or ContinuityMonitor()
+        self.gm_patrol_cb = gm_patrol_cb
         self.flood_guard = OutboundFloodGuard()
         self.supply_scheduler: Any = None
         self._running_lock = asyncio.Lock()
@@ -516,6 +518,11 @@ class AutonomousController:
                 self.store.advance_wardrobe_state(now=now)
                 self.store.apply_relation_decay_all(now=now)
                 self.space_gm.rebuild_projections(now=now)
+                if callable(self.gm_patrol_cb) and cfg_bool(self.config, "gm_patrol_enabled", True):
+                    try:
+                        await self.gm_patrol_cb(now=now)
+                    except Exception:
+                        logger.debug("[InnerHabitat] 定时 GM 巡检跳过", exc_info=True)
                 if not cfg_bool(self.config, "autonomous_enabled", False):
                     continue
                 if self._consecutive_errors >= 3:

@@ -9,6 +9,7 @@
     evaluations: ["双轨评估与 CoT", "分页查看评估摘要、多群分寸隔离与 CAS 并发审计"],
     relations: ["人物物证档案", "人.json 客观交互次数与关系阶段（支持检索与分页）"],
     timeline: ["时间线流水", "按月与事件类型分页检索生活时间线账本"],
+    gm: ["GM 顾问与自检", "独立运维子智能体对话框、24h 系统遥测体检、Issue 提案箱与运行观察日志"],
   };
 
   const DIR_ZH = {
@@ -30,6 +31,9 @@
     space: null,
     evaluations: null,
     relations: null,
+    gm: null,
+    gmBusy: false,
+    gmExportBrief: "",
     query: {
       item_page: 1,
       diary_page: 1,
@@ -44,6 +48,8 @@
       audit_page: 1,
       rel_query: "",
       rel_page: 1,
+      gm_issue_status: "all",
+      gm_obs_page: 1,
     },
   };
 
@@ -1759,12 +1765,264 @@
     });
   }
 
+  async function fetchGM() {
+    try {
+      state.gm = await apiGet("gm", {
+        issue_status: state.query.gm_issue_status,
+        obs_page: state.query.gm_obs_page,
+        obs_size: 6,
+      });
+      renderGM();
+    } catch (err) {
+      showToast(err.message || String(err), true);
+    }
+  }
+
+  function renderGM() {
+    const gm = state.gm;
+    const panel = $("tab-gm");
+    if (!gm || !panel) return;
+
+    const tele = gm.telemetry || {};
+    const inj = tele.inject || {};
+    const aff = tele.affect_24h || {};
+    const logs = tele.logs || {};
+    const gmm = gm.gm_model || {};
+    const obsList = gm.observations || [];
+    const obsPg = gm.obs_pagination || { page: 1, pages: 1, total: obsList.length };
+    const issues = gm.issues || [];
+    const dialog = gm.dialog || [];
+
+    const hlMap = { healthy: ["健康运行", "cot"], attention: ["需留意", "overt"], degraded: ["异常告警", "reject"] };
+    const [hlLabel, hlCls] = hlMap[tele.health_level] || ["运行中", ""];
+    const availList = gmm.available_providers || [];
+    const modelOpts = [
+      `<option value="" ${!gmm.configured_provider_id ? "selected" : ""}>复用评估模型（${esc(gmm.active_provider_id || "自动")}）</option>`,
+      ...availList.map(
+        (pid) => `<option value="${esc(pid)}" ${gmm.configured_provider_id === pid ? "selected" : ""}>${esc(pid)}</option>`
+      ),
+    ].join("");
+
+    const issueHtml = issues
+      .map((iss) => {
+        const sevCls = iss.severity === "bug" ? "reject" : iss.severity === "warn" ? "overt" : "cot";
+        const sa = iss.suggested_action || {};
+        return `
+          <div class="switch-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <span class="tag ${sevCls}">${esc(iss.severity.toUpperCase())}</span>
+                <span class="tag">${esc(iss.category)}</span>
+                <span class="tag">${esc(iss.status)}</span>
+                <strong style="margin-left:4px;">${esc(iss.title)}</strong>
+              </div>
+              <div class="stat-sub">命中 ${esc(iss.occurrences)} 次 · ${esc(iss.last_seen_str || "")}</div>
+            </div>
+            <div style="font-size:12.5px;">${esc(iss.diagnosis)}</div>
+            ${sa.key ? `<div class="stat-sub">建议：<code>${esc(sa.key)}</code> → ${esc(sa.recommended_value || "")}（${esc(sa.reason || "")}）</div>` : ""}
+            <div class="form-inline">
+              <button class="btn small" data-gm-ask-iss="${esc(iss.issue_id)}" type="button">让 GM 深查</button>
+              <button class="btn small" data-gm-export="${esc(iss.issue_id)}" type="button">导出诊断简报</button>
+              ${iss.status !== "acknowledged" ? `<button class="btn small" data-gm-st="${esc(iss.issue_id)}:acknowledged" type="button">已知晓</button>` : ""}
+              ${iss.status !== "resolved" ? `<button class="btn small" data-gm-st="${esc(iss.issue_id)}:resolved" type="button">标为已解决</button>` : ""}
+              ${iss.status !== "ignored" ? `<button class="btn small" data-gm-st="${esc(iss.issue_id)}:ignored" type="button">忽略</button>` : ""}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const obsHtml = obsList
+      .map(
+        (ob) => `
+          <div class="switch-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong>${esc(ob.ts_str || "")} · ${esc(ob.trigger_kind)}</strong>
+              <div>
+                <span class="tag">${ob.llm_analyzed ? "GM归纳" : "零Token探针"}</span>
+                <span class="tag">${esc(ob.health_level)}</span>
+              </div>
+            </div>
+            <div style="font-size:12.5px;white-space:pre-wrap;">${esc(ob.summary_md)}</div>
+          </div>
+        `
+      )
+      .join("");
+
+    const dialogHtml = dialog
+      .map((m) => {
+        const tr = m.tool_traces || [];
+        const trHtml =
+          tr.length > 0
+            ? `<details class="gm-trace"><summary>本轮调用了 ${tr.length} 次诊断工具 (${esc(tr.map((t) => t.tool).join(", "))})</summary><pre class="pre-box" style="margin-top:6px;">${esc(JSON.stringify(tr, null, 2))}</pre></details>`
+            : "";
+        return `
+          <div class="gm-msg ${m.role === "user" ? "user" : "assistant"}">
+            <div class="stat-sub" style="margin-bottom:3px;">${m.role === "user" ? "管理员" : `GM 顾问 (${esc(m.provider_id || gmm.active_provider_id || "")})`} · ${esc(m.time_str || "")}</div>
+            <div>${esc(m.content)}</div>
+            ${trHtml}
+          </div>
+        `;
+      })
+      .join("");
+
+    panel.innerHTML = `
+      <div class="card">
+        <h2>
+          <span>24h 系统遥测探针与 GM 巡检</span>
+          <div class="form-inline">
+            <span class="tag ${hlCls}">${esc(hlLabel)}</span>
+            <select id="gm-model-sel" title="GM 专用模型">${modelOpts}</select>
+            <button class="btn small" id="btn-gm-model-save" type="button">应用 GM 模型</button>
+            <button class="btn small primary" id="btn-gm-patrol" type="button">立即让 GM 体检</button>
+          </div>
+        </h2>
+        <div class="grid-4">
+          <div class="stat"><div class="stat-label">24h 注入截断率</div><div class="stat-val">${Math.round((inj.trim_rate || 0) * 100)}%</div><div class="stat-sub">共 ${esc(inj.inject_total_24h || 0)} 轮 · 均长 ${esc(inj.avg_inject_chars || 0)} 字</div></div>
+          <div class="stat"><div class="stat-label">24h 评估与 CAS 丢弃</div><div class="stat-val">${esc(aff.eval_total || 0)} / ${esc(aff.cas_rejected || 0)}</div><div class="stat-sub">负向比 ${Math.round((aff.neg_ratio || 0) * 100)}% · 正向比 ${Math.round((aff.pos_ratio || 0) * 100)}%</div></div>
+          <div class="stat"><div class="stat-label">日志 ERROR / WARN</div><div class="stat-val">${esc(logs.error_count || 0)} / ${esc(logs.warning_count || 0)}</div><div class="stat-sub">黑名单 ${esc(tele.blacklist_count || 0)} 项</div></div>
+          <div class="stat"><div class="stat-label">观察文件 (plugin_data隔离)</div><div class="stat-val" style="font-size:13px;">GM运行观察.md</div><div class="stat-sub">${esc(gm.obs_md_path || "—")}</div></div>
+        </div>
+      </div>
+
+      ${
+        state.gmExportBrief
+          ? `<div class="card" style="border-color:var(--primary);">
+              <h2><span>开发者诊断简报（可直接复制提交排查）</span><button class="btn small" id="btn-gm-brief-close" type="button">关闭</button></h2>
+              <pre class="pre-box">${esc(state.gmExportBrief)}</pre>
+            </div>`
+          : ""
+      }
+
+      <div class="card">
+        <h2>
+          <span>GM 顾问与调试对话框（独立子智能体 · 与星澜完全隔离）</span>
+          <div class="form-inline">
+            <button class="btn small" data-gm-preset="排查近24小时的内景截断率和负向情绪比例是否健康" type="button">查截断与情绪</button>
+            <button class="btn small" data-gm-preset="模拟此刻对管理员私聊会注入什么内景块" type="button">模拟注入块</button>
+            <button class="btn small" data-gm-preset="帮我检查最近 logs 里有没有 InnerHabitat 报错或异常" type="button">查运行日志</button>
+            <button class="btn small" id="btn-gm-chat-clear" type="button">清空会话</button>
+          </div>
+        </h2>
+        <div class="gm-chat-box" id="gm-chat-box">
+          ${dialogHtml || '<div class="stat-sub">你可以随时询问 GM 任何设置用法、排查刚才为什么回复异常、让它实时模拟注入内容或登记 Issue。</div>'}
+        </div>
+        <div class="form-inline" style="margin-top:10px;">
+          <input type="text" id="gm-chat-input" placeholder="向 GM 顾问提问（例：为什么刚才 910 群里星澜没回话？检查下最近5轮评估）" style="flex:1;min-width:260px;" ${state.gmBusy ? "disabled" : ""} />
+          <button class="btn primary" id="btn-gm-chat-send" type="button" ${state.gmBusy ? "disabled" : ""}>${state.gmBusy ? "GM 取证思考中…" : "发送给 GM"}</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>GM Issue 提案箱 (${esc(gm.issues_total || 0)})</span>
+            <select id="gm-iss-status">
+              <option value="all" ${state.query.gm_issue_status === "all" ? "selected" : ""}>全部状态</option>
+              <option value="active" ${state.query.gm_issue_status === "active" ? "selected" : ""}>待处理 (open/ack)</option>
+              <option value="resolved" ${state.query.gm_issue_status === "resolved" ? "selected" : ""}>已解决</option>
+            </select>
+          </h2>
+          <div class="scroll-pane">${issueHtml || '<div class="stat-sub">当前暂无 Issue 提案。</div>'}</div>
+        </div>
+
+        <div class="card">
+          <h2><span>GM 运行观察记录 (${esc(obsPg.total || 0)})</span></h2>
+          <div class="scroll-pane">${obsHtml || '<div class="stat-sub">暂无体检记录，点击右上角「立即让 GM 体检」即可生成首份观察报告。</div>'}</div>
+          ${pagerHtml("gm_obs", obsPg, "条观察")}
+        </div>
+      </div>
+    `;
+
+    const box = $("gm-chat-box");
+    if (box) box.scrollTop = box.scrollHeight;
+
+    $("btn-gm-patrol")?.addEventListener("click", () => runAction({ action: "gm_patrol_now", force_llm: true }));
+    $("btn-gm-model-save")?.addEventListener("click", () =>
+      runAction({ action: "gm_model_set", provider_id: $("gm-model-sel")?.value || "" })
+    );
+    $("btn-gm-brief-close")?.addEventListener("click", () => {
+      state.gmExportBrief = "";
+      renderGM();
+    });
+    $("btn-gm-chat-clear")?.addEventListener("click", () => runAction({ action: "gm_chat_clear" }));
+
+    $("gm-iss-status")?.addEventListener("change", () => {
+      state.query.gm_issue_status = $("gm-iss-status")?.value || "all";
+      fetchGM();
+    });
+
+    panel.querySelectorAll("[data-gm-st]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [iid, st] = (b.getAttribute("data-gm-st") || "").split(":");
+        runAction({ action: "gm_issue_status", issue_id: iid, status: st });
+      });
+    });
+
+    panel.querySelectorAll("[data-gm-export]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const iid = b.getAttribute("data-gm-export");
+        const res = await apiPost("action", { action: "gm_issue_export", issue_id: iid });
+        state.gmExportBrief = res?.data?.brief || "";
+        renderGM();
+      });
+    });
+
+    panel.querySelectorAll("[data-gm-ask-iss]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const iid = b.getAttribute("data-gm-ask-iss");
+        const inp = $("gm-chat-input");
+        if (inp) {
+          inp.value = `请深查一下 Issue ${iid} 的具体原因和相关上下文，并告诉我建议怎么调整。`;
+          inp.focus();
+        }
+      });
+    });
+
+    panel.querySelectorAll("[data-gm-preset]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const inp = $("gm-chat-input");
+        if (inp) {
+          inp.value = b.getAttribute("data-gm-preset") || "";
+          inp.focus();
+        }
+      });
+    });
+
+    const sendChat = async () => {
+      const inp = $("gm-chat-input");
+      const msg = (inp?.value || "").trim();
+      if (!msg || state.gmBusy) return;
+      state.gmBusy = true;
+      renderGM();
+      try {
+        await apiPost("action", { action: "gm_chat", message: msg });
+        await fetchGM();
+      } catch (err) {
+        showToast(err.message || String(err), true);
+      } finally {
+        state.gmBusy = false;
+        renderGM();
+      }
+    };
+    $("btn-gm-chat-send")?.addEventListener("click", sendChat);
+    $("gm-chat-input")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendChat();
+    });
+
+    wirePagers(panel, async (_key, target) => {
+      state.query.gm_obs_page = target;
+      await fetchGM();
+    });
+  }
+
   function renderActiveTab() {
     renderOverview();
     renderSpace();
     renderEvaluations();
     renderRelations();
     renderTimeline();
+    renderGM();
   }
 
   function switchTab(tab) {
@@ -1783,7 +2041,7 @@
   async function loadAll() {
     try {
       const q = state.query;
-      const [ov, hm, sp, ev, rel] = await Promise.all([
+      const [ov, hm, sp, ev, rel, gmData] = await Promise.all([
         apiGet("overview"),
         apiGet("home"),
         apiGet("space", {
@@ -1814,12 +2072,18 @@
           page: q.rel_page,
           page_size: 12,
         }),
+        apiGet("gm", {
+          issue_status: q.gm_issue_status,
+          obs_page: q.gm_obs_page,
+          obs_size: 6,
+        }),
       ]);
       state.overview = ov;
       state.home = hm;
       state.space = sp;
       state.evaluations = ev;
       state.relations = rel;
+      state.gm = gmData;
 
       $("version-badge").textContent = `v${ov.version || "—"}`;
       $("space-root-label").textContent = ov.space_root || "—";

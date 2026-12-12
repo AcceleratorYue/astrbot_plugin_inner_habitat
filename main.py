@@ -23,6 +23,7 @@ from .core.config_utils import (
     normalize_blacklist_entries,
     resolve_extractor_provider,
     resolve_game_provider,
+    resolve_gm_provider,
 )
 from .core.continuity_monitor import ContinuityMonitor, format_duration_zh
 from .core.cot_extractor import (
@@ -30,6 +31,8 @@ from .core.cot_extractor import (
     collect_turn_evidence,
     run_appraisal_extraction,
 )
+from .core.gm_advisor import GMAdvisor, GMAdvisorTools
+from .core.gm_observer import GMObserver, export_issue_developer_brief
 from .core.memory_field import MemoryFieldStore
 from .core.models import ExtractorHealth, SpaceEvent, SupplyRule, TurnEvidence, make_id
 from .core.multimodal_interaction import (
@@ -63,7 +66,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.15.0"
+VERSION = "0.16.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -162,6 +165,7 @@ class InnerHabitatPlugin(Star):
         self._version = VERSION
         self._extractor_health: ExtractorHealth | None = None
         self._game_health: ExtractorHealth | None = None
+        self._gm_health: ExtractorHealth | None = None
         self._continuity = ContinuityMonitor()
         self._hooked_napcat_bots: set[int] = set()
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
@@ -321,6 +325,7 @@ class InnerHabitatPlugin(Star):
         )
         self._extractor_health = resolve_extractor_provider(self.context, self._config)
         self._game_health = resolve_game_provider(self.context, self._config)
+        self._gm_health = resolve_gm_provider(self.context, self._config, self._extractor_health)
         self._quiet_resolver = QuietHoursResolver(
             context=self.context,
             astrbot_data_dir=self._resolve_astrbot_data_dir(),
@@ -334,6 +339,7 @@ class InnerHabitatPlugin(Star):
             livingmemory_db_path=self._resolve_livingmemory_db(),
             extractor_health=self._extractor_health,
             continuity=self._continuity,
+            gm_patrol_cb=self._scheduled_gm_patrol,
         )
         if self._eval_sem is None:
             self._eval_sem = asyncio.Semaphore(2)
@@ -408,6 +414,73 @@ class InnerHabitatPlugin(Star):
     def _refresh_game_provider(self) -> ExtractorHealth:
         self._game_health = resolve_game_provider(self.context, self._config)
         return self._game_health
+
+    def _refresh_gm_provider(self) -> ExtractorHealth:
+        self._gm_health = resolve_gm_provider(self.context, self._config, self._extractor_health)
+        return self._gm_health
+
+    def _gm_log_path(self) -> Path | None:
+        dd = self._resolve_astrbot_data_dir()
+        if dd is None:
+            return None
+        cand = dd / "logs" / "astrbot.log"
+        return cand if cand.is_file() else None
+
+    def _gm_obs_md_path(self) -> Path | None:
+        if self._data_dir is None:
+            return None
+        return self._data_dir / "GM运行观察.md"
+
+    def _build_gm_tools_svc(self) -> GMAdvisorTools:
+        assert self._store is not None
+        return GMAdvisorTools(
+            plugin_root=Path(__file__).resolve().parent,
+            store=self._store,
+            config=self._config,
+            space_gm=self._space_gm,
+            extractor_health=self._extractor_health,
+            gm_health=self._gm_health or self._refresh_gm_provider(),
+            breaker_status=self._breaker.status_dict(),
+            protocol_status=self._continuity.protocol_snap.to_dict(),
+            log_path=self._gm_log_path(),
+            version=VERSION,
+        )
+
+    async def run_gm_patrol_now(self, *, trigger_kind: str = "manual", force_llm: bool = False, now: float | None = None) -> dict[str, Any]:
+        self._ensure_ready()
+        assert self._store is not None
+        gm_h = self._refresh_gm_provider()
+        return await GMObserver.run_patrol(
+            self._store,
+            self._config,
+            context=self.context,
+            gm_health=gm_h,
+            extractor_health=self._extractor_health,
+            breaker_status=self._breaker.status_dict(),
+            protocol_status=self._continuity.protocol_snap.to_dict(),
+            log_path=self._gm_log_path(),
+            obs_md_path=self._gm_obs_md_path(),
+            trigger_kind=trigger_kind,
+            force_llm=force_llm,
+            now=now,
+        )
+
+    async def _scheduled_gm_patrol(self, *, now: float | None = None) -> None:
+        if self._store is None or not cfg_bool(self._config, "gm_patrol_enabled", True):
+            return
+        now_ts = float(now if now is not None else time.time())
+        from datetime import datetime as _dt
+        cur_dt = _dt.fromtimestamp(now_ts)
+        patrol_hr = cfg_int(self._config, "gm_patrol_hour", 23) % 24
+        today_str = cur_dt.strftime("%Y-%m-%d")
+        last_daily = self._store.get_runtime_meta("last_gm_daily_date", "")
+        last_patrol_ts = float(self._store.get_runtime_meta("last_gm_patrol_ts", "0") or 0)
+
+        if last_daily != today_str and cur_dt.hour >= patrol_hr:
+            await self.run_gm_patrol_now(trigger_kind="daily", force_llm=False, now=now_ts)
+            return
+        if (now_ts - last_patrol_ts) >= 3600.0:
+            await self.run_gm_patrol_now(trigger_kind="anomaly", force_llm=False, now=now_ts)
 
     async def _pick_xinglan_gomoku_move(
         self,
@@ -2108,6 +2181,40 @@ class InnerHabitatPlugin(Star):
             f"- 客观物证：交互={b.interact_count} ｜ 投喂={b.feed_count} ｜ 评估={b.judged_count}\n"
             f"- 印象笔记：{b.note or '暂无'}"
         )
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("gm")
+    async def cmd_gm(self, event: AstrMessageEvent, sub: str = "issues", arg: str = ""):
+        """[Admin] GM 运行观察与自维护系统：/habitat gm [patrol | issues | report <issue_id>]"""
+        self._ensure_ready()
+        assert self._store is not None
+        op = (sub or "issues").strip().lower()
+        if op == "patrol":
+            res = await self.run_gm_patrol_now(trigger_kind="manual", force_llm=True)
+            yield event.plain_result(
+                f"GM 体检完成 [{res['health_level']}]（LLM归纳={'是' if res['llm_analyzed'] else '否'}）：\n"
+                f"{res['summary_md']}\n"
+                f"- 观察文件：{self._gm_obs_md_path()}"
+            )
+            return
+        if op == "report" and arg.strip():
+            brief = export_issue_developer_brief(
+                self._store,
+                arg.strip(),
+                config=self._config,
+                log_path=self._gm_log_path(),
+                version=VERSION,
+            )
+            yield event.plain_result(brief[:1800])
+            return
+        issues, total = self._store.list_gm_issues(status="active", limit=8)
+        if not issues:
+            yield event.plain_result("GM Issue 提案箱当前无未处理隐患（使用 `/habitat gm patrol` 可立即让 GM 体检一次）。")
+            return
+        lines = [f"GM 活跃 Issue 提案箱（共 {total} 条）："]
+        for iss in issues:
+            lines.append(f"- [{iss['severity']}] {iss['issue_id']} | {iss['title']}（命中 {iss['occurrences']} 次）")
+        yield event.plain_result("\n".join(lines))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("bio")

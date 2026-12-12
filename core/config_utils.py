@@ -45,6 +45,9 @@ DEFAULTS: dict[str, Any] = {
     "blackout_surface_hours": 2,
     "blackout_surface_min_turns": 3,
     "napcat_offline_block_outbound": True,
+    "gm_provider_id": "",
+    "gm_patrol_enabled": True,
+    "gm_patrol_hour": 23,
     "session_blacklist": [],
     "debug_log": True,
 }
@@ -264,6 +267,51 @@ def resolve_game_provider(context: Any, plugin_config: Any) -> ExtractorHealth:
         source="auto_lightweight",
         provider_id=chosen,
         fallback_ids=[c for c in ranked[1:4] if c != chosen],
+    )
+
+
+def resolve_gm_provider(
+    context: Any,
+    plugin_config: Any,
+    extractor_health: ExtractorHealth | None = None,
+) -> ExtractorHealth:
+    """
+    Resolve LLM provider for GM Patrol & Copilot Subagent:
+    1. Explicit `gm_provider_id` in plugin config if non-empty.
+    2. Reuse `extractor_provider_id` / `extractor_health` if available.
+    3. Fallback to `resolve_extractor_provider(...)`.
+    """
+    explicit = str(cfg_get(plugin_config, "gm_provider_id", "") or "").strip()
+    if explicit:
+        available_ids = list_host_chat_provider_ids(context)
+        if available_ids and explicit not in available_ids:
+            return ExtractorHealth(
+                available=False,
+                source="gm_config_missing",
+                provider_id="",
+                warning=f"gm_provider_id={explicit} 未在当前启用模型列表中",
+            )
+        fallbacks = [p for p in available_ids if p != explicit][:3]
+        return ExtractorHealth(
+            available=True,
+            source="gm_config",
+            provider_id=explicit,
+            fallback_ids=fallbacks,
+        )
+    if extractor_health is not None and extractor_health.available and extractor_health.provider_id:
+        return ExtractorHealth(
+            available=True,
+            source=f"reuse_extractor({extractor_health.source})",
+            provider_id=extractor_health.provider_id,
+            fallback_ids=list(extractor_health.fallback_ids),
+        )
+    base = resolve_extractor_provider(context, plugin_config)
+    return ExtractorHealth(
+        available=base.available,
+        source=f"reuse_extractor({base.source})" if base.available else base.source,
+        provider_id=base.provider_id,
+        fallback_ids=list(base.fallback_ids),
+        warning=base.warning,
     )
 
 

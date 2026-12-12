@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.15.0-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.16.0-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-66%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-69%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 </div>
@@ -76,7 +76,8 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
   - **NapCat 协议端断连/QQ掉线检测**：每 30 秒结合 `aiocqhttp` 反向 WS 连接池、OneBot `get_status()` 与被动心跳/生命周期事件探测，带防抖确认；离线期间拦截自主环向 QQ 的无效发信并转存念头池，重连或收到入站消息瞬时解除；
   - **整机休眠连续性与认知盲区围栏**：通过 30s 存活心跳与停机双锚点识别 >3 分钟的整机停摆休眠（过滤热重载）；苏醒与重连后自动写入 `生活/离线与休眠记录.md` 并在 `Projector` 临时块注入严格认知边界（明确标注休眠起止时长，期间外界一切无从知晓，严禁编造幻觉），同时支持 7 天内回溯提问唤醒。
 - **多维关系动力学与主观校准（`v0.15.0`）**：五阶关系（`初见 → 相识 → 熟人 → 挚友 → 偏爱`）与四维内部关系轴（熟稔/暖意/信赖/默契）驱动公私域表达权限、亲密玩笑缓冲、睡眠偏心调制与自主找人排序；支持免休眠罚的 48 小时后温和生疏衰减、冲突修复弧（`strained → repairing → steady`）及 WebUI / `/habitat relation` 主观校准。
-- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat presence [status|probe|ack|sim_sleep]`、`/habitat blacklist [list|add|remove]`、`/habitat relation [view|pin|label|calm]`、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat craft [list|ingredients|make|render]`、`/habitat game [rules|gomoku|reversi|blackjack]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
+- **GM 自维护遥测与独立顾问子智能体（`v0.16.0`）**：零 Token 24h 遥测探针（注入截断率、情感方向占比、CAS 丢弃率、日志错误扫描）+ 去重 `gm_issues` 提案箱 + 存放于 `plugin_data/GM运行观察.md` 的隔离观察日志；WebUI 新增「GM 顾问与自检」页签，接入基于 AstrBot 原生 `Context.tool_loop_agent()` 的 7 工具只读诊断子智能体（独立可选 `gm_provider_id`），彻底与星澜对话历史物理隔离。
+- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat presence [status|probe|ack|sim_sleep]`、`/habitat blacklist [list|add|remove]`、`/habitat relation [view|pin|label|calm]`、`/habitat gm [patrol|issues|report]`、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat craft [list|ingredients|make|render]`、`/habitat game [rules|gomoku|reversi|blackjack]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/mail_item <JSON>`
 - **日常互动指令**：`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%五子棋 [普通|进阶|大师|摆擂|应战]`、`%下棋 [坐标|提示]`、`%黑白棋 [坐标|摆擂|应战]`、`%21点 [多人|抽庄|上桌|发牌|要牌|停牌|开牌]`、`%游戏规则`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
 - **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」（5 大主栏：总览与内景、生活空间与小屋、双轨评估与 CoT、人物物证档案、时间线流水）。
@@ -109,6 +110,8 @@ astrbot_plugin_inner_habitat/
 │   ├── game_corner.py           # 互动游戏角：五子棋/黑白棋/21点权威状态机、Pillow绘盘与明文规则（v0.13.0）
 │   ├── continuity_monitor.py    # NapCat 协议端离线探测、整机休眠双锚点与认知盲区围栏（v0.14.0）
 │   ├── relationship_engine.py   # 五阶多维关系动力学、免休眠衰减、修复弧与主观校准（v0.15.0）
+│   ├── gm_observer.py           # GM 24h 零Token遥测、去重Issue提案箱与plugin_data观察日志（v0.16.0）
+│   ├── gm_advisor.py            # 基于 Context.tool_loop_agent 的 7 工具独立 GM 顾问子智能体（v0.16.0）
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析与冷却限流
 │   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、background_task 唤醒与防洪保护
 ├── tools/
@@ -146,7 +149,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 66 项）
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 69 项）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

@@ -213,6 +213,21 @@
     "type": "bool",
     "default": true
   },
+  "gm_provider_id": {
+    "description": "GM 巡检与顾问子智能体专用模型 ID（留空时自动复用 extractor_provider_id 或宿主功能模型）",
+    "type": "string",
+    "default": ""
+  },
+  "gm_patrol_enabled": {
+    "description": "是否启用 GM 定期系统健康巡检、观察日志与自动去重 Issue 提案",
+    "type": "bool",
+    "default": true
+  },
+  "gm_patrol_hour": {
+    "description": "GM 每日例行健康体检总结的本地小时（0~23，默认 23 点）",
+    "type": "int",
+    "default": 23
+  },
   "session_blacklist": {
     "description": "会话黑名单（填完整 UMO 如 napcat:GroupMessage:123456，或直接填群号/QQ号；命中后插件对该会话完全静默透明：不注入体感、不评估情绪、不记录档案也不自主外发）",
     "type": "list",

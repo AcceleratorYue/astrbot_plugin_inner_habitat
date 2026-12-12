@@ -343,3 +343,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **归档**：新增调研与架构设计文档 [relationship_dynamics_survey_and_design.md](<./relationship_dynamics_survey_and_design.md>)；清理空转配置项 `hibernation_notify_admin_on_resume`，将 `max_inject_chars` 默认由 `380` 调优至 `550`。
 - **核心交付**：新增 `core/relationship_engine.py`（5 阶关系 + 4 维连续轴 + 48h 后免休眠/断网惩罚衰减 + 冲突修复弧 + 公私域差异化投影引导），完成 `relation_evidence` 非破坏迁移与回填、高信任玩笑缓冲、睡眠偏好调制、`/habitat relation` 及 WebUI「主观校准」面板。
 - **验证**：全库纯单测（66 项）+ 集成测试（6 项）**72 / 72 全过**；线上库平滑迁移后管理员 `2394211873` 自动晋升至 `偏爱` 阶段，Playwright 实机渲染关系轴与主观校准面板零报错。
+
+---
+
+## 二十四、v0.16.0 GM 自维护遥测（Phase 1）与独立顾问子智能体（Phase 2）（2026-12-12 22:48）
+
+- **归档**：新增全四阶段架构与调研归档文档 [gm_observability_and_copilot_design.md](<./gm_observability_and_copilot_design.md>)（含 Phase 3 受控确认执行与 Phase 4 沙盒回放/因果导演完整方案）。
+- **核心交付**：`core/gm_observer.py`（24h 遥测探针 + 指纹去重 `gm_issues` + `plugin_data/GM运行观察.md`）、`core/gm_advisor.py`（AstrBot 原生 `Context.tool_loop_agent()` 7 工具独立顾问 + 独立可选 `gm_provider_id`）、WebUI「GM 顾问与自检」页签与 `/habitat gm` 指令。
+- **验证**：全库纯单测（69 项）+ 集成测试（6 项）**75 / 75 全过**；AstrBot `v4.30.2` OpenAI & Gemini ToolSet 导出校验通过，Playwright 实机渲染 GM 控制台与零 Token 遥测闭环零报错。

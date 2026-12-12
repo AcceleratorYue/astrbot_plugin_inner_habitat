@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.0 (2026-12-12)
+上线 **GM 自维护遥测系统（Phase 1）与独立 GM 顾问子智能体（Phase 2）**，并同步归档完整 Phase 1–4 规划设计文档（`docs/gm_observability_and_copilot_design.md`）。
+
+### 变更记录
+- **Phase 1：零 Token 确定性遥测、Issue 提案箱与隔离观察日志（`core/gm_observer.py`, `core/memory_field.py`）**：
+  - `SCHEMA_VERSION = 7` 新增 `gm_observations`、`gm_issues`、`gm_dialog_history` 与 24h 注入遥测环（实时监控截断率、情感占比、CAS 丢弃率、熔断状态、关系弧滞留与 `astrbot.log` 报错）；
+  - 按 `fingerprint` 指纹去重生成 `gm_issues`，支持一键导出「标准开发者诊断简报」；
+  - 人类可读日志写往 `plugin_data/astrbot_plugin_inner_habitat/GM运行观察.md`，**严格不放入星澜工作区**，保持剧场物理隔离。
+- **Phase 2：基于 AstrBot `Context.tool_loop_agent()` 的 GM 顾问子智能体（`core/gm_advisor.py`）**：
+  - 支持配置独立 `gm_provider_id`（留空默认复用 `extractor_provider_id` / 宿主功能模型）；
+  - 装配 7 个专用只读诊断与 Issue 留档工具（`gm_get_system_snapshot` / `gm_inspect_recent_turns` / `gm_simulate_injection` / `gm_search_relations` / `gm_tail_error_logs` / `gm_read_config_and_docs` / `gm_manage_issue`），带 `send_to_user=False` 安全隔离运行并记录工具调用轨迹；
+  - 新增 WebUI **「GM 顾问与自检」** 页签及 `/habitat gm [patrol | issues | report <id>]` 管理指令。
+- 全库纯单测扩充至 69 项 + 集成测试 6 项，总计 **75 / 75 通过**（含真实 AstrBot v4.30.2 OpenAI/Gemini 工具 Schema 校验）。
+
 ## 0.15.0 (2026-12-12)
 上线 **多维关系动力学与主观校准系统**（完整调研与架构设计归档于 `docs/relationship_dynamics_survey_and_design.md`）。
 

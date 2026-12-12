@@ -175,7 +175,19 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.15.0")
+            self.assertEqual(mod.VERSION, "0.16.0")
+
+            # Verify GM 7-tool FunctionTool + ToolSet exports cleanly under real AstrBot v4.30+ schemas
+            from astrbot_plugin_inner_habitat.core.gm_advisor import GMAdvisorTools
+            from astrbot_plugin_inner_habitat.core.memory_field import MemoryFieldStore
+            with tempfile.TemporaryDirectory() as td:
+                st = MemoryFieldStore(Path(td) / "gm.db")
+                svc = GMAdvisorTools(plugin_root=PLUGIN_ROOT, store=st, config={})
+                ts = svc.build_toolset([])
+                self.assertEqual(len(ts.tools), 7)
+                self.assertEqual(len(ts.openai_schema()), 7)
+                self.assertIn("function_declarations", ts.google_schema())
+                st.close()
             self.assertTrue(hasattr(mod.InnerHabitatPlugin, "tool_home_action"))
             self.assertTrue(hasattr(mod.InnerHabitatPlugin, "tool_wardrobe_action"))
             self.assertTrue(hasattr(mod.InnerHabitatPlugin, "tool_craft_item"))
@@ -242,7 +254,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.15.0")
+            self.assertEqual(meta["version"], "0.16.0")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])

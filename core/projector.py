@@ -84,6 +84,8 @@ class Projector:
         self.inject_minimal_when_neutral = bool(inject_minimal_when_neutral)
         self.max_cross_group_seen = max(1, int(max_cross_group_seen))
         self._last_advance_ts = 0.0
+        self._last_was_trimmed = False
+        self._last_was_hard_cut = False
 
     def _select_salient_items(
         self, items: list[ItemState], *, current_umo: str, is_group: bool
@@ -303,10 +305,14 @@ class Projector:
         # Allow epistemic blackout boundary to extend budget safely up to +180 chars so anti-hallucination rules never get cut off
         eff_max = self.max_chars + (180 if blackout_lines else 0)
         rendered = _assemble(optional_lines)
+        self._last_was_trimmed = False
+        self._last_was_hard_cut = False
         if len(rendered) > eff_max:
+            self._last_was_trimmed = True
             core_only = [e for e in optional_lines if e[0] == "core"]
             rendered = _assemble(core_only)
             if len(rendered) > eff_max:
+                self._last_was_hard_cut = True
                 rendered = rendered[: eff_max - 1].rstrip() + "…"
 
         return rendered, surfaced_event_ids
@@ -352,4 +358,13 @@ class Projector:
         extra.append(make_temp_text_part(text))
         if getattr(self, "_last_surfaced_blackout_ids", None):
             self.store.bump_blackout_turns_surfaced(self._last_surfaced_blackout_ids)
+        try:
+            self.store.record_inject_telemetry(
+                chars=len(text),
+                trimmed=bool(getattr(self, "_last_was_trimmed", False)),
+                hard_cut=bool(getattr(self, "_last_was_hard_cut", False)),
+                now=now,
+            )
+        except Exception:
+            pass
         return surfaced_ids

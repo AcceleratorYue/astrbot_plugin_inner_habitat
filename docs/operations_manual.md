@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.15.0`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.16.0`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -83,6 +83,9 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `presence_monitor_enabled` | `true` | 开启 NapCat 协议端断连探测与整机休眠连续性检测。 |
 | `hibernation_min_gap_seconds` | `180` | 整机停摆超过多少秒计为“休眠”（默认 180s 过滤常规热重载）。 |
 | `napcat_offline_block_outbound` | `true` | NapCat 离线期间拦截自主环向 QQ 外发并转入念头池。 |
+| `gm_provider_id` | `""` | GM 巡检与顾问子智能体专用模型 ID（留空时复用 `extractor_provider_id`）。 |
+| `gm_patrol_enabled` | `true` | 开启 GM 定期遥测健康巡检与去重 Issue 提案。 |
+| `gm_patrol_hour` | `23` | GM 每日例行健康体检总结的本地小时（0~23）。 |
 | `session_blacklist` | `[]` | 会话黑名单列表（支持完整 UMO / `group:群号` / `user:QQ号` / 纯群号），命中后彻底隔离不注入不评估不外发。 |
 | `visual_interaction_enabled` | `true` | 开启图片、表情包与 `mface` 多模态空间互动识别。 |
 | `visual_group_policy` | `directed_only` | `directed_only`（群聊仅 `@Bot`、点名或带互动语境时识图）/ `off`（仅私聊识图）。 |
@@ -104,6 +107,7 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 - `/habitat presence [status|probe|ack|sim_sleep <分钟>]`：查看 NapCat 在线状态与休眠记录、手动探测一次、清除盲区提醒或注入模拟休眠做测试。
 - `/habitat blacklist [list|add|remove] [UMO或群号]`：管理会话黑名单（不填目标时默认作用于当前所在会话）。
 - `/habitat relation [view <QQ>|pin <QQ> <阶段>|label <QQ> <标签>|calm <QQ>]`：查看人物多维关系轴或进行主观校准/抚平裂痕。
+- `/habitat gm [patrol|issues|report <issue_id>]`：查看 GM 活跃 Issue 提案箱、立即触发 GM 体检或导出指定 Issue 的开发者简报。
 - `%囤原料 [份数] <物品>`：快速把茶叶、鲜奶、面粉、贝壳、丝带等原料存进原料储物箱。
 - `%下棋 H8` / `%黑白棋 D3` / `%21点 要牌` / `%游戏规则`：零延迟直接在群内或私聊游玩并接收 Pillow 渲染图。
 - `/habitat supply [list|preset|run|toggle|remove]`：管理定时补给排班规则（`/habitat supply preset` 可一键导入四条常用早晚补水/点心/低水位兜底预设）。
