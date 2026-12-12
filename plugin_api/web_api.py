@@ -25,6 +25,7 @@ try:
         list_host_chat_provider_ids,
         resolve_game_provider,
     )
+    from ..core.continuity_monitor import ContinuityMonitor, format_duration_zh
     from ..core.crafting import (
         INGREDIENT_CATALOG_GUIDE,
         CraftingEngine,
@@ -44,6 +45,7 @@ except ImportError:  # pragma: no cover
         list_host_chat_provider_ids,
         resolve_game_provider,
     )
+    from core.continuity_monitor import ContinuityMonitor, format_duration_zh  # type: ignore[no-redef]
     from core.crafting import (  # type: ignore[no-redef]
         INGREDIENT_CATALOG_GUIDE,
         CraftingEngine,
@@ -321,6 +323,8 @@ class HabitatWebApi:
                 "visual_interaction_enabled": cfg_bool(self.plugin._config, "visual_interaction_enabled", True),
                 "supply_scheduler_enabled": cfg_bool(self.plugin._config, "supply_scheduler_enabled", True),
                 "game_use_light_model": cfg_bool(self.plugin._config, "game_use_light_model", True),
+                "presence_monitor_enabled": cfg_bool(self.plugin._config, "presence_monitor_enabled", True),
+                "napcat_offline_block_outbound": cfg_bool(self.plugin._config, "napcat_offline_block_outbound", True),
                 "extraction_mode": str(cfg_get(self.plugin._config, "extraction_mode", "significant_only")),
             },
             "extractor": {
@@ -350,7 +354,27 @@ class HabitatWebApi:
                 **phys.to_json_dict(),
                 "cues": phys.to_descriptive_cues(now),
             },
+            "presence": self._build_presence_summary(now),
             "glance_md": glance_txt,
+        }
+
+    def _build_presence_summary(self, now: float) -> dict[str, Any]:
+        cont = getattr(self.plugin, "_continuity", None)
+        store = self.plugin._store
+        ps_dict = (
+            cont.protocol_snap.to_dict()
+            if cont is not None
+            else {"status": "unknown", "adapter_found": False, "ws_connected": False, "qq_online": None, "detail": ""}
+        )
+        uptime_sec = max(0.0, now - cont.boot_ts) if cont is not None else 0.0
+        min_turns = int(cfg_get(self.plugin._config, "blackout_surface_min_turns", 3) or 3)
+        active_resumes = [w.to_dict() for w in store.get_active_surface_windows(now=now, min_turns=min_turns)]
+        history = [w.to_dict() for w in store.list_blackout_windows(limit=15)]
+        return {
+            "protocol": ps_dict,
+            "uptime_zh": format_duration_zh(uptime_sec),
+            "active_resumes": active_resumes,
+            "history": history,
         }
 
     def _build_circadian_summary(self, now: float) -> dict[str, Any]:
@@ -717,6 +741,12 @@ class HabitatWebApi:
             if key == "game_use_light_model":
                 self.plugin._save_cfg_flag("game_use_light_model", val)
                 return True, f"已将游戏轻量模型路由切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "presence_monitor_enabled":
+                self.plugin._save_cfg_flag("presence_monitor_enabled", val)
+                return True, f"已将掉线与休眠监测切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "napcat_offline_block_outbound":
+                self.plugin._save_cfg_flag("napcat_offline_block_outbound", val)
+                return True, f"已将断线拦截自主外发切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
             return False, f"不支持的开关项：{key}", {}
 
         if action == "wardrobe_change":
@@ -1124,6 +1154,33 @@ class HabitatWebApi:
             skey = str(payload.get("session_key") or "").strip()
             ok = self.plugin._store.delete_game_session(skey)
             return ok, "已清理该局棋牌存档。" if ok else "未找到该对局存档。", {}
+
+        if action == "presence_probe":
+            cont = getattr(self.plugin, "_continuity", None)
+            if cont is None:
+                return False, "连续性监控器未初始化", {}
+            probe = await cont.probe_napcat_platform(self.plugin.context)
+            surf_h = float(max(1, int(cfg_get(self.plugin._config, "blackout_surface_hours", 2) or 2)))
+            trans, _ = cont.step_protocol_state(self.plugin._store, probe, surface_hours=surf_h)
+            self.plugin._space_gm.rebuild_projections()
+            return True, f"探测结果：{probe.status}（状态变更={trans}）· {probe.detail}", probe.to_dict()
+
+        if action == "presence_ack":
+            wid = str(payload.get("window_id") or "").strip()
+            cnt = self.plugin._store.acknowledge_blackout_windows(wid)
+            self.plugin._space_gm.rebuild_projections()
+            return True, f"已将 {cnt} 条盲区提醒标记为已知晓。", {"count": cnt}
+
+        if action == "presence_sim_sleep":
+            mins = max(5, min(1440, int(payload.get("minutes") or 120)))
+            surf_h = float(max(1, int(cfg_get(self.plugin._config, "blackout_surface_hours", 2) or 2)))
+            hib = ContinuityMonitor.reconcile_startup_hibernation(
+                self.plugin._store,
+                force_simulated_gap_sec=mins * 60.0,
+                surface_hours=surf_h,
+            )
+            self.plugin._space_gm.rebuild_projections()
+            return bool(hib), f"已注入模拟休眠记录：{hib.note if hib else '失败'}", hib.to_dict() if hib else {}
 
         return False, f"未知操作：{action}", {}
 

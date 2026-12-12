@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
+from .continuity_monitor import BlackoutWindow
 from .crafting import CraftRecipe, default_recipes, infer_ingredient_tags
 from .game_corner import GameSession
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
@@ -250,6 +251,20 @@ class MemoryFieldStore:
                         state_json TEXT NOT NULL,
                         last_image_path TEXT NOT NULL DEFAULT '',
                         updated_at REAL NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS blackout_windows (
+                        window_id TEXT PRIMARY KEY,
+                        kind TEXT NOT NULL,
+                        sub_reason TEXT NOT NULL,
+                        scope TEXT NOT NULL,
+                        started_at REAL NOT NULL,
+                        ended_at REAL,
+                        duration_sec REAL NOT NULL DEFAULT 0.0,
+                        surface_until REAL NOT NULL DEFAULT 0.0,
+                        turns_surfaced INTEGER NOT NULL DEFAULT 0,
+                        acknowledged INTEGER NOT NULL DEFAULT 0,
+                        note TEXT NOT NULL DEFAULT ''
                     );
                     """
             )
@@ -2161,3 +2176,141 @@ class MemoryFieldStore:
                 st["draws"] += 1
             self.set_runtime_meta("game_stats_json", json.dumps(st))
         return st
+
+    # ------------------------------------------------------------------
+    # Blackout & Hibernation Continuity Ledger (v0.14.0)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _row_to_blackout(r: sqlite3.Row) -> BlackoutWindow:
+        return BlackoutWindow(
+            window_id=str(r["window_id"]),
+            kind=str(r["kind"]),
+            sub_reason=str(r["sub_reason"]),
+            scope=str(r["scope"]),
+            started_at=float(r["started_at"]),
+            ended_at=float(r["ended_at"]) if r["ended_at"] is not None else None,
+            duration_sec=float(r["duration_sec"] or 0.0),
+            surface_until=float(r["surface_until"] or 0.0),
+            turns_surfaced=int(r["turns_surfaced"] or 0),
+            acknowledged=bool(int(r["acknowledged"] or 0)),
+            note=str(r["note"] or ""),
+        )
+
+    def upsert_blackout_window(self, win: BlackoutWindow) -> None:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO blackout_windows
+                    (window_id, kind, sub_reason, scope, started_at, ended_at, duration_sec, surface_until, turns_surfaced, acknowledged, note)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        win.window_id,
+                        win.kind,
+                        win.sub_reason,
+                        win.scope,
+                        win.started_at,
+                        win.ended_at,
+                        win.duration_sec,
+                        win.surface_until,
+                        win.turns_surfaced,
+                        1 if win.acknowledged else 0,
+                        win.note,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def get_open_protocol_blackout(self) -> BlackoutWindow | None:
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT * FROM blackout_windows WHERE kind = 'protocol_offline' AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1"
+            ).fetchone()
+            return self._row_to_blackout(row) if row is not None else None
+
+    def list_blackout_windows(
+        self,
+        *,
+        limit: int = 20,
+        since_ts: float = 0.0,
+        min_duration_sec: float = 0.0,
+    ) -> list[BlackoutWindow]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT * FROM blackout_windows
+                WHERE started_at >= ? AND (ended_at IS NULL OR duration_sec >= ?)
+                ORDER BY started_at DESC LIMIT ?
+                """,
+                (since_ts, min_duration_sec, limit),
+            ).fetchall()
+            return [self._row_to_blackout(r) for r in rows]
+
+    def get_active_surface_windows(
+        self,
+        *,
+        now: float | None = None,
+        min_turns: int = 3,
+    ) -> list[BlackoutWindow]:
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT * FROM blackout_windows
+                WHERE ended_at IS NOT NULL
+                  AND acknowledged = 0
+                  AND (surface_until >= ? OR turns_surfaced < ?)
+                ORDER BY ended_at DESC LIMIT 4
+                """,
+                (now_ts, min_turns),
+            ).fetchall()
+            return [self._row_to_blackout(r) for r in rows]
+
+    def bump_blackout_turns_surfaced(self, window_ids: list[str]) -> None:
+        if not window_ids:
+            return
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                for wid in window_ids:
+                    conn.execute(
+                        "UPDATE blackout_windows SET turns_surfaced = turns_surfaced + 1 WHERE window_id = ?",
+                        (wid,),
+                    )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def acknowledge_blackout_windows(self, window_id: str = "") -> int:
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                if window_id:
+                    cur = conn.execute(
+                        "UPDATE blackout_windows SET acknowledged = 1 WHERE window_id = ?",
+                        (window_id,),
+                    )
+                else:
+                    cur = conn.execute(
+                        "UPDATE blackout_windows SET acknowledged = 1 WHERE ended_at IS NOT NULL"
+                    )
+                conn.execute("COMMIT;")
+                return int(cur.rowcount or 0)
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise

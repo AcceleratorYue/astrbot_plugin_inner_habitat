@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - bare Python unit test fallback
 
 from .circadian import CircadianStatus, compute_circadian_status, run_dream_consolidation_cycle
 from .config_utils import cfg_bool, cfg_get, cfg_int
+from .continuity_monitor import ContinuityMonitor, ProtocolHealthSnapshot, format_duration_zh
 from .memory_field import MemoryFieldStore
 from .models import ExtractorHealth
 from .quiet_resolver import QuietHoursResolver, QuietTargetStatus
@@ -135,6 +136,18 @@ def detect_endogenous_impulses(
     if store.get_thought_pool(limit=5):
         impulses.append("念头池里有挂着的事还没决定要不要做或说")
 
+    open_proto = store.get_open_protocol_blackout()
+    if open_proto is not None:
+        impulses.append(
+            f"QQ 协议端已断开约 {format_duration_zh(max(0.0, now - open_proto.started_at))}，暂时只能留在自己小屋里独处整理"
+        )
+    else:
+        recent_resumes = store.get_active_surface_windows(now=now, min_turns=3)
+        if recent_resumes and recent_resumes[0].kind == "hibernation":
+            impulses.append(
+                f"刚从持续 {format_duration_zh(recent_resumes[0].duration_sec)} 的休眠中苏醒，时间似乎跳过了一截"
+            )
+
     phys = store.get_physiology()
     home = store.get_home_state()
     pantry = store.get_pantry_items()
@@ -165,6 +178,7 @@ def build_autonomous_prompt(
     impulses: list[str],
     quiet_resolver: QuietHoursResolver | None = None,
     circadian: CircadianStatus | None = None,
+    protocol_snap: ProtocolHealthSnapshot | None = None,
     reason: str = "",
     now: float | None = None,
 ) -> str:
@@ -295,12 +309,33 @@ def build_autonomous_prompt(
             "若无真正值得留念的新变化，优先打理物件/念头/技能或直接静默结束即可。）"
         )
 
+    blk_lines, _ = ContinuityMonitor.render_epistemic_blackout_lines(
+        store,
+        protocol_snap=protocol_snap,
+        surface_min_turns=3,
+        now=now,
+    )
+    if blk_lines:
+        lines.append("\n[离线/休眠与时间连续性边界]")
+        lines.extend(blk_lines)
+
+    open_proto = store.get_open_protocol_blackout()
+    proto_offline_now = (open_proto is not None) or (protocol_snap is not None and protocol_snap.is_offline)
+    outbound_clause = (
+        "2. **QQ 协议端当前离线**：外部 QQ 通道已断开，**请勿尝试调用 `send_message_to_user` 向 QQ 发消息**（发不出去）；"
+        "若有什么想等重连后对谁说的话，请先用 `inner_thought_manage` 放进念头池，或写进日记。\n"
+        if proto_offline_now
+        else (
+            "2. **自主对外互动**：若真想找某人或某群说话，可先调用 `recall_peer_context` 对齐近况，再调用 `send_message_to_user(session=..., messages=[...])`；"
+            "请尊重上方各群的「静默中」标记（系统也会拦截对非豁免静默群的自主打扰；管理员永远不受静默限制）。若不想说话，直接静默结束即可。"
+        )
+    )
+
     lines.append(
         "\n[你可以自由做的事（没有必须说话的任务）]\n"
         "1. **纯内部生活（零打扰）**：用 `space_interact` 吃掉/收起桌上的物件、在确实有新感触时用 `space_write_trace` 写日记或刻痕、"
         f"用 `inner_thought_manage` 梳理念头、或用工作区文件/Python工具整理自己的 `{space_gm.root}`（包括更新 `EXTRA_PROMPT.md` 或沉淀 `skills/<名>/SKILL.md`）。\n"
-        "2. **自主对外互动**：若真想找某人或某群说话，可先调用 `recall_peer_context` 对齐近况，再调用 `send_message_to_user(session=..., messages=[...])`；"
-        "请尊重上方各群的「静默中」标记（系统也会拦截对非豁免静默群的自主打扰；管理员永远不受静默限制）。若不想说话，直接静默结束即可。"
+        + outbound_clause
         + diary_cooldown_hint
     )
     return "\n".join(lines)
@@ -319,6 +354,7 @@ class AutonomousController:
         quiet_resolver: QuietHoursResolver | None = None,
         livingmemory_db_path: Path | None = None,
         extractor_health: ExtractorHealth | None = None,
+        continuity: ContinuityMonitor | None = None,
     ) -> None:
         self.context = context
         self.config = config
@@ -327,10 +363,12 @@ class AutonomousController:
         self.quiet_resolver = quiet_resolver or QuietHoursResolver(context=context)
         self.livingmemory_db_path = livingmemory_db_path
         self.extractor_health = extractor_health or ExtractorHealth(available=False, source="unavailable")
+        self.continuity = continuity or ContinuityMonitor()
         self.flood_guard = OutboundFloodGuard()
         self.supply_scheduler: Any = None
         self._running_lock = asyncio.Lock()
         self._clock_task: asyncio.Task[Any] | None = None
+        self._presence_task: asyncio.Task[Any] | None = None
         self._active_stop_signal: asyncio.Event | None = None
         self._last_admin_msg_at: float = 0.0
         self._last_wake_at: float = 0.0
@@ -354,18 +392,58 @@ class AutonomousController:
         self._stopped = False
         if self._clock_task is None or self._clock_task.done():
             self._clock_task = asyncio.create_task(self._clock_loop())
+        if self._presence_task is None or self._presence_task.done():
+            self._presence_task = asyncio.create_task(self._presence_loop())
 
     async def stop_clock(self) -> None:
         self._stopped = True
         if self._active_stop_signal is not None:
             self._active_stop_signal.set()
-        if self._clock_task is not None and not self._clock_task.done():
-            self._clock_task.cancel()
-            try:
-                await self._clock_task
-            except asyncio.CancelledError:
-                pass
+        for t in (self._clock_task, self._presence_task):
+            if t is not None and not t.done():
+                t.cancel()
+                try:
+                    await t
+                except asyncio.CancelledError:
+                    pass
         self._clock_task = None
+        self._presence_task = None
+
+    async def _presence_loop(self) -> None:
+        """Lightweight 30s heartbeat & NapCat protocol link probe loop."""
+        while not self._stopped:
+            interval = max(15, cfg_int(self.config, "napcat_probe_interval_seconds", 30))
+            try:
+                await asyncio.sleep(interval)
+            except asyncio.CancelledError:
+                return
+            if self._stopped or not cfg_bool(self.config, "enable", True):
+                continue
+            try:
+                now = time.time()
+                ContinuityMonitor.record_alive_pulse(self.store, now=now)
+                if not cfg_bool(self.config, "presence_monitor_enabled", True):
+                    continue
+                probe = await self.continuity.probe_napcat_platform(self.context, now=now)
+                surf_h = float(max(1, cfg_int(self.config, "blackout_surface_hours", 2)))
+                trans, win = self.continuity.step_protocol_state(
+                    self.store,
+                    probe,
+                    now=now,
+                    surface_hours=surf_h,
+                )
+                if trans == "entered_offline" and win is not None:
+                    logger.warning(f"[InnerHabitat] 检测到协议端离线 ({win.sub_reason}) | detail={probe.detail}")
+                    self.space_gm.rebuild_projections(now=now)
+                elif trans == "recovered" and win is not None:
+                    logger.info(
+                        f"[InnerHabitat] QQ 协议端已重连恢复 | 离线持续 {format_duration_zh(win.duration_sec)}"
+                    )
+                    self.space_gm.rebuild_projections(now=now)
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                logger.debug("[InnerHabitat] 在线探测循环异常", exc_info=True)
 
     def notify_admin_activity(self, now: float | None = None) -> None:
         self._last_admin_msg_at = float(now if now is not None else time.time())
@@ -504,6 +582,7 @@ class AutonomousController:
                     impulses=eff_impulses,
                     quiet_resolver=self.quiet_resolver,
                     circadian=circ,
+                    protocol_snap=self.continuity.protocol_snap,
                     reason=reason,
                     now=now,
                 )

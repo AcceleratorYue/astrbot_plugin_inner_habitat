@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.13.2"
+        self._version = "0.14.0"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,11 +114,18 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.13.2")
+            self.assertEqual(ov["version"], "0.14.0")
             self.assertIn("biorhythm", ov["circadian"])
+            self.assertIn("presence", ov)
             self.assertEqual(ov["stats"]["items_active"], 1)
             self.assertIn("circadian", ov)
             self.assertIn("quiet_sessions", ov)
+
+            ok_sim, _, sim_d = await self.api.execute_action({"action": "presence_sim_sleep", "minutes": 90})
+            self.assertTrue(ok_sim)
+            self.assertEqual(sim_d["kind"], "hibernation")
+            ok_ack, _, _ = await self.api.execute_action({"action": "presence_ack", "window_id": sim_d["window_id"]})
+            self.assertTrue(ok_ack)
 
             hm = self.api.build_home_payload()
             self.assertEqual(len(hm["corners"]), 5)

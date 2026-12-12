@@ -22,6 +22,7 @@ from .core.config_utils import (
     resolve_extractor_provider,
     resolve_game_provider,
 )
+from .core.continuity_monitor import ContinuityMonitor, format_duration_zh
 from .core.cot_extractor import (
     ExtractorCircuitBreaker,
     collect_turn_evidence,
@@ -60,7 +61,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.13.2"
+VERSION = "0.14.0"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -159,6 +160,8 @@ class InnerHabitatPlugin(Star):
         self._version = VERSION
         self._extractor_health: ExtractorHealth | None = None
         self._game_health: ExtractorHealth | None = None
+        self._continuity = ContinuityMonitor()
+        self._hooked_napcat_bots: set[int] = set()
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
         self._data_dir: Path | None = None
         self._inject_override: bool | None = None
@@ -175,8 +178,16 @@ class InnerHabitatPlugin(Star):
         if self._web_api is None:
             self._web_api = HabitatWebApi(self, PLUGIN_NAME)
         self._web_api.register()
+        self._attach_napcat_passive_hooks()
         if self._autonomous is not None:
             self._autonomous.start_clock()
+            # Initial non-blocking NapCat probe right after startup
+            try:
+                if cfg_bool(self._config, "presence_monitor_enabled", True):
+                    p = await self._continuity.probe_napcat_platform(self.context)
+                    self._continuity.protocol_snap = p
+            except Exception:
+                pass
         if self._extractor_health is not None:
             h = self._extractor_health
             if h.available and not h.warning:
@@ -206,6 +217,7 @@ class InnerHabitatPlugin(Star):
             await asyncio.gather(*pending, return_exceptions=True)
         self._bg_tasks.clear()
         if self._store is not None:
+            ContinuityMonitor.record_clean_shutdown(self._store)
             self._store.close()
             self._store = None
         self._initialized = False
@@ -257,6 +269,37 @@ class InnerHabitatPlugin(Star):
         space_root = Path(raw_space) if raw_space else (self._data_dir / "space")
         self._space_gm = SpaceGM(space_root, self._store)
         self._space_gm.ensure_dirs_and_agent_files()
+
+        # Reconcile whole-host hibernation gap BEFORE overwriting last_alive_at
+        if cfg_bool(self._config, "presence_monitor_enabled", True):
+            hib_win = ContinuityMonitor.reconcile_startup_hibernation(
+                self._store,
+                min_gap_sec=float(max(30, cfg_int(self._config, "hibernation_min_gap_seconds", 180))),
+                surface_hours=float(max(1, cfg_int(self._config, "blackout_surface_hours", 2))),
+            )
+            if hib_win is not None:
+                logger.info(
+                    f"{LOG} 检测到整机休眠后苏醒 | {hib_win.note} | id={hib_win.window_id}"
+                )
+                if hib_win.duration_sec >= 600.0:
+                    self._space_gm.append_timeline_event(
+                        SpaceEvent(
+                            event_id=hib_win.window_id,
+                            ts=hib_win.ended_at or time.time(),
+                            kind="self",
+                            actor_id="self",
+                            actor_name="星澜",
+                            source_umo="space:hibernation",
+                            trust_tier="self",
+                            item_key="hibernation_resume",
+                            display_name=f"休眠苏醒({format_duration_zh(hib_win.duration_sec)})",
+                            payload={"raw_text": hib_win.note, "sub_reason": hib_win.sub_reason},
+                            idempotency_key=f"hib:{hib_win.window_id}",
+                        )
+                    )
+        else:
+            ContinuityMonitor.record_alive_pulse(self._store)
+
         self._space_gm.rebuild_projections()
         self._projector = Projector(
             self._store,
@@ -288,10 +331,46 @@ class InnerHabitatPlugin(Star):
             quiet_resolver=self._quiet_resolver,
             livingmemory_db_path=self._resolve_livingmemory_db(),
             extractor_health=self._extractor_health,
+            continuity=self._continuity,
         )
         if self._eval_sem is None:
             self._eval_sem = asyncio.Semaphore(2)
         self._initialized = True
+
+    def _attach_napcat_passive_hooks(self) -> None:
+        """Passively listen to OneBot v11 meta_events (heartbeat / lifecycle) on aiocqhttp bot."""
+        try:
+            pm = getattr(self.context, "platform_manager", None)
+            if pm is None or not callable(getattr(pm, "get_insts", None)):
+                return
+            for inst in pm.get_insts() or []:
+                meta = inst.meta() if callable(getattr(inst, "meta", None)) else None
+                m_name = str(getattr(meta, "name", "") or "").lower()
+                m_id = str(getattr(meta, "id", "") or "").lower()
+                if m_name != "aiocqhttp" and "napcat" not in m_id:
+                    continue
+                bot = getattr(inst, "bot", None)
+                if bot is None or id(bot) in self._hooked_napcat_bots:
+                    continue
+                on_meta = getattr(bot, "on_meta_event", None)
+                if callable(on_meta):
+                    self._hooked_napcat_bots.add(id(bot))
+
+                    @on_meta("heartbeat")
+                    async def _on_hb(ev: Any) -> None:
+                        st = ev.get("status") if isinstance(ev, dict) else {}
+                        on_flag = st.get("online") if isinstance(st, dict) else None
+                        good_flag = st.get("good") if isinstance(st, dict) else None
+                        eff = False if (on_flag is False or good_flag is False) else True
+                        self._continuity.notify_passive_heartbeat(qq_online=eff)
+
+                    @on_meta("lifecycle")
+                    async def _on_lc(ev: Any) -> None:
+                        sub = str(ev.get("sub_type") or "") if isinstance(ev, dict) else ""
+                        if sub == "connect":
+                            self._continuity.notify_passive_heartbeat(qq_online=True)
+        except Exception:
+            logger.debug(f"{LOG} 挂载 NapCat meta_event 监听跳过", exc_info=True)
 
     def _save_cfg_value(self, key: str, value: Any) -> None:
         if isinstance(self._config, dict):
@@ -790,6 +869,14 @@ class InnerHabitatPlugin(Star):
             except Exception:
                 pass
 
+            if identity.source_umo.startswith("napcat:") and self._store is not None:
+                closed_blk = self._continuity.notify_inbound_napcat_message(self._store)
+                if closed_blk is not None:
+                    logger.info(
+                        f"{LOG} 收到 QQ 入站消息，自动解除协议端掉线状态 | 掉线持续 {format_duration_zh(closed_blk.duration_sec)}"
+                    )
+                    self._space_gm.rebuild_projections()
+
             if admin_umo and identity.source_umo == admin_umo and self._autonomous is not None:
                 self._autonomous.notify_admin_activity()
 
@@ -1052,6 +1139,26 @@ class InnerHabitatPlugin(Star):
         if not isinstance(tool_args, dict) or self._autonomous is None:
             return
         target_session = str(tool_args.get("session") or "")
+        # Block QQ outbound attempts cleanly when NapCat protocol link is offline, and park intent in thought_pool
+        if (
+            cfg_bool(self._config, "napcat_offline_block_outbound", True)
+            and self._continuity.protocol_snap.is_offline
+            and (not target_session or "napcat" in target_session.lower())
+        ):
+            msgs = tool_args.get("messages") or []
+            preview = str(msgs[0])[:60] if isinstance(msgs, list) and msgs else ""
+            if preview and self._store is not None:
+                self._store.add_thought(
+                    source="protocol_offline_outbox",
+                    content=f"想对 {target_session} 说的话暂时发不出去（{preview}）",
+                    urge_reason="NapCat 协议端离线，先暂存进念头池等重连后再决定",
+                    ttl_hours=24.0,
+                )
+            logger.warning(
+                f"{LOG} NapCat 协议端离线，已拦截自主环向 {target_session} 的无效发信并转存念头池"
+            )
+            tool_args["messages"] = []
+            return
         if self._quiet_resolver is not None and target_session:
             qstat = self._quiet_resolver.resolve_target(target_umo=target_session)
             if qstat.active_for_target and not qstat.admin_exempt:
@@ -1177,9 +1284,12 @@ class InnerHabitatPlugin(Star):
                 actor_name=ident.actor_name,
                 is_group=ident.is_group,
                 current_umo=umo,
+                user_text=user_text,
                 biorhythm=bio,
                 home=home_state,
                 wardrobe=wardrobe_state,
+                protocol_snap=self._continuity.protocol_snap,
+                blackout_min_turns=cfg_int(self._config, "blackout_surface_min_turns", 3),
                 now=now_ts,
             )
             if surfaced_ids:
@@ -1770,6 +1880,53 @@ class InnerHabitatPlugin(Star):
             f"- 管理员本人发话判定：{'管理员豁免' if st_for_caller.admin_exempt else st_for_caller.reason}",
             f"- 自主外发/普通群友判定：{'静默中 (' + st_for_bot.reason + ')' if st_for_bot.active_for_target else ('管理员私聊豁免' if st_for_bot.admin_exempt else st_for_bot.reason)}",
         ]
+        yield event.plain_result("\n".join(lines))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("presence")
+    async def cmd_presence(self, event: AstrMessageEvent, sub: str = "status", arg: str = ""):
+        """[Admin] 查看 NapCat 连接与整机休眠记录：/habitat presence [status|probe|ack|sim_sleep <分钟>]"""
+        self._ensure_ready()
+        assert self._store is not None and self._space_gm is not None
+        op = (sub or "status").strip().lower()
+        if op == "probe":
+            probe = await self._continuity.probe_napcat_platform(self.context)
+            trans, _ = self._continuity.step_protocol_state(
+                self._store, probe, surface_hours=float(max(1, cfg_int(self._config, "blackout_surface_hours", 2)))
+            )
+            self._space_gm.rebuild_projections()
+            yield event.plain_result(
+                f"NapCat 实时探测：{probe.status} | WS={probe.ws_connected} | QQ在线={probe.qq_online} | 状态变更={trans}\n详情：{probe.detail}"
+            )
+            return
+        if op == "ack":
+            cnt = self._store.acknowledge_blackout_windows(arg.strip())
+            yield event.plain_result(f"已将 {cnt} 条盲区提示标记为已知晓。")
+            return
+        if op == "sim_sleep":
+            mins = max(5, int(arg.strip() or 120)) if (arg.strip().isdigit() or not arg.strip()) else 120
+            hib = ContinuityMonitor.reconcile_startup_hibernation(
+                self._store,
+                force_simulated_gap_sec=mins * 60.0,
+                surface_hours=float(max(1, cfg_int(self._config, "blackout_surface_hours", 2))),
+            )
+            self._space_gm.rebuild_projections()
+            yield event.plain_result(f"已注入模拟休眠记录：{hib.note if hib else '失败'}")
+            return
+
+        ps = self._continuity.protocol_snap
+        wins = self._store.list_blackout_windows(limit=5)
+        lines = [
+            "通信与时间连续性状态：",
+            f"- NapCat 协议端：{ps.status}（{ps.detail or '等待首轮探测'}）",
+            f"- 本次连续运行：{format_duration_zh(time.time() - self._continuity.boot_ts)}",
+            f"- 近期离线/休眠留档（共 {len(wins)} 条展示）：",
+        ]
+        for w in wins:
+            lbl = "整机休眠" if w.kind == "hibernation" else "协议端掉线"
+            lines.append(
+                f"  · [{lbl}] {w.to_dict()['started_str']} ~ {w.to_dict()['ended_str']} ({format_duration_zh(w.duration_sec)})"
+            )
         yield event.plain_result("\n".join(lines))
 
     @filter.permission_type(filter.PermissionType.ADMIN)

@@ -183,6 +183,41 @@
     "type": "bool",
     "default": true
   },
+  "presence_monitor_enabled": {
+    "description": "启用掉线与休眠检测（监测 NapCat 协议端断连/QQ离线 + 整机停摆休眠连续性及防幻觉盲区）",
+    "type": "bool",
+    "default": true
+  },
+  "napcat_probe_interval_seconds": {
+    "description": "NapCat 协议端在线探测与存活心跳写入间隔（秒，建议 20-60）",
+    "type": "int",
+    "default": 30
+  },
+  "hibernation_min_gap_seconds": {
+    "description": "整机停摆多久以上判定为「休眠」（秒；默认 180 秒，过滤常规插件热重载）",
+    "type": "int",
+    "default": 180
+  },
+  "blackout_surface_hours": {
+    "description": "休眠苏醒或掉线重连后，主动向认知临时块注入盲区边界的最长持续小时数",
+    "type": "int",
+    "default": 2
+  },
+  "blackout_surface_min_turns": {
+    "description": "休眠苏醒或掉线重连后，至少保留盲区防幻觉提醒的对话轮数",
+    "type": "int",
+    "default": 3
+  },
+  "napcat_offline_block_outbound": {
+    "description": "NapCat 离线期间拦截自主环向 QQ 发送外发消息，改为记入念头池",
+    "type": "bool",
+    "default": true
+  },
+  "hibernation_notify_admin_on_resume": {
+    "description": "整机休眠重新开机后是否主动给管理员发私聊苏醒报平安（默认关闭）",
+    "type": "bool",
+    "default": false
+  },
   "debug_log": {
     "description": "输出详细调试日志",
     "type": "bool",

@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.13.2`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.14.0`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -80,6 +80,9 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `game_use_light_model` | `true` | 游戏回合默认改用轻量小模型降低多回合开销。 |
 | `game_provider_id` | `""` | 游戏专用模型（**独立设置，不与评估模型绑定**；留空自动挑选宿主轻量模型）。 |
 | `game_default_gomoku_difficulty` | `"hard"` | 五子棋 PVE 默认难度档位：`normal` / `hard` / `master`。 |
+| `presence_monitor_enabled` | `true` | 开启 NapCat 协议端断连探测与整机休眠连续性检测。 |
+| `hibernation_min_gap_seconds` | `180` | 整机停摆超过多少秒计为“休眠”（默认 180s 过滤常规热重载）。 |
+| `napcat_offline_block_outbound` | `true` | NapCat 离线期间拦截自主环向 QQ 外发并转入念头池。 |
 | `visual_interaction_enabled` | `true` | 开启图片、表情包与 `mface` 多模态空间互动识别。 |
 | `visual_group_policy` | `directed_only` | `directed_only`（群聊仅 `@Bot`、点名或带互动语境时识图）/ `off`（仅私聊识图）。 |
 | `supply_scheduler_enabled` | `true` | 开启定时空间补给、茶水角多份储物与缺水缺食兜底补给。 |
@@ -97,6 +100,7 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 - `/habitat wardrobe [list|sync|change <名>|photo]`：查看/切换当前穿搭、向 `astrbot_plugin_image_generation` 同步换装底模与预设，或现场拍一张带穿搭与屋景的自拍。
 - `/habitat craft [list|ingredients|make <id>|render <id>]`：查看原料储物箱与合成配方、手动合成，或合成并渲染成品效果图。
 - `/habitat game [rules|gomoku|reversi|blackjack] [坐标]`：查看空间明文游戏规则或直接开局/落子试玩。
+- `/habitat presence [status|probe|ack|sim_sleep <分钟>]`：查看 NapCat 在线状态与休眠记录、手动探测一次、清除盲区提醒或注入模拟休眠做测试。
 - `%囤原料 [份数] <物品>`：快速把茶叶、鲜奶、面粉、贝壳、丝带等原料存进原料储物箱。
 - `%下棋 H8` / `%黑白棋 D3` / `%21点 要牌` / `%游戏规则`：零延迟直接在群内或私聊游玩并接收 Pillow 渲染图。
 - `/habitat supply [list|preset|run|toggle|remove]`：管理定时补给排班规则（`/habitat supply preset` 可一键导入四条常用早晚补水/点心/低水位兜底预设）。

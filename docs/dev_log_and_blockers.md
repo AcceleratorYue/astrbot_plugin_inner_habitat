@@ -306,3 +306,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：五子棋精确拆分 `vs_xinglan` / `vs_bot(normal|hard|master)` / `pvp`，黑白棋拆分 `vs_xinglan` / `pvp`，21点拆分 `solo_1v1` / `multi_xinglan_dealer` / `multi_gm_player_dealer`；工坊补充 10 类原料对照表与一键填入胶囊；定时补给支持 `ingredient_box`；修复单卡网格过宽与 `object-fit:cover` 裁切问题，新增 `GET /media` 原图 Lightbox 弹窗放大查看与相册移出功能，同时对游戏模式选择器、定时补给表单与相册按钮排布做了易用性打磨。
 - **验证**：全库纯单测（54 项）+ 集成测试（6 项）**60 / 60 全过**；Playwright 实机验证居家相册完整构图 + 点击弹窗看原图、原料对照表、定时补给原料下拉与按游戏联动模式框，0 控制台报错。
+
+---
+
+## 十九、v0.14.0 掉线/离线检测与整机休眠连续性（2026-12-12 11:45）
+
+- **核心交付**：新增 `core/continuity_monitor.py`（NapCat WS 断连 + OneBot `get_status()` QQ 离线双层防抖探测、30s 存活心跳 + 停机双锚点休眠判定、`blackout_windows` 账本、工作区 `生活/离线与休眠记录.md` 投影、自主环断线拦发转念头池、`Projector` 认知盲区围栏及 7 天回溯追问唤醒）、`/habitat presence` 指令与 WebUI「掉线与休眠连续性监测」面板。
+- **验证**：全库纯单测（58 项）+ 集成测试（6 项）**64 / 64 全过**；实机热重载至 `v0.14.0` 并执行实时 NapCat 探测与 Playwright 面板渲染（`PLAYWRIGHT_ERRORS: []`）。

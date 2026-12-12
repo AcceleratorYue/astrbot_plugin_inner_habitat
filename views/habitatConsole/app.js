@@ -259,6 +259,35 @@
       .map((c) => `<span class="tag">${esc(c)}</span>`)
       .join("") || '<span class="stat-sub">当前躯体平稳，无特殊生理刺激</span>';
 
+    const pres = ov.presence || {};
+    const proto = pres.protocol || {};
+    const protoTagCls = proto.status === "online" ? "cot" : (proto.status === "unknown" ? "" : "reject");
+    const protoZh = {
+      online: "NapCat 在线 (WS+QQ正常)",
+      ws_disconnected: "NapCat WS 已断开",
+      qq_offline: "QQ 账号离线/掉线",
+      unknown: "未探测/未配置 NapCat",
+    }[proto.status || "unknown"] || proto.status;
+    const blkRowsHtml = (pres.history || [])
+      .map((w) => {
+        const lbl = w.kind === "hibernation" ? "整机休眠" : "协议端掉线";
+        const cls = w.ended_at ? (w.acknowledged ? "" : "cot") : "reject";
+        const ackBtn = w.ended_at && !w.acknowledged
+          ? `<button class="btn small" data-pres-ack="${esc(w.window_id)}" type="button">消除盲区提示</button>`
+          : "";
+        return `
+          <div class="switch-row">
+            <div>
+              <span class="tag ${cls}">${lbl}</span>
+              <strong>${esc(w.started_str)} → ${esc(w.ended_str)}</strong>（持续 ${esc(w.duration_zh)}）
+              <div class="stat-sub">${esc(w.sub_reason)} · 已强化提醒=${esc(w.turns_surfaced)}轮 ${w.note ? "· " + esc(w.note) : ""}</div>
+            </div>
+            ${ackBtn}
+          </div>
+        `;
+      })
+      .join("");
+
     const quietList = (ov.quiet_sessions || [])
       .map((q) => {
         const badge = q.admin_exempt
@@ -383,6 +412,14 @@
               <button class="btn small ${sw.wardrobe_image_sync !== false ? "primary" : ""}" data-toggle="wardrobe_image_sync" data-next="${!(sw.wardrobe_image_sync !== false)}">${sw.wardrobe_image_sync !== false ? "已开启" : "已关闭"}</button>
             </div>
             <div class="switch-row">
+              <div><strong>掉线与休眠连续性监测</strong><div class="stat-sub">监测 NapCat 离线 & 整机休眠间隙，自动启用防幻觉盲区边界</div></div>
+              <button class="btn small ${sw.presence_monitor_enabled !== false ? "primary" : ""}" data-toggle="presence_monitor_enabled" data-next="${!(sw.presence_monitor_enabled !== false)}">${sw.presence_monitor_enabled !== false ? "已开启" : "已关闭"}</button>
+            </div>
+            <div class="switch-row">
+              <div><strong>断线拦截自主外发</strong><div class="stat-sub">NapCat 掉线时拦下发往 QQ 的消息并改为记入念头池</div></div>
+              <button class="btn small ${sw.napcat_offline_block_outbound !== false ? "primary" : ""}" data-toggle="napcat_offline_block_outbound" data-next="${!(sw.napcat_offline_block_outbound !== false)}">${sw.napcat_offline_block_outbound !== false ? "已开启" : "已关闭"}</button>
+            </div>
+            <div class="switch-row">
               <div><strong>夜间睡眠响应模式</strong><div class="stat-sub">adaptive=先迷糊短回再静默 | deep_rest_gate=二次闲聊直接挂起</div></div>
               <select id="sleep-mode-select">
                 <option value="adaptive" ${sw.sleep_behavior_mode === "adaptive" ? "selected" : ""}>adaptive (自然适应)</option>
@@ -417,6 +454,23 @@
           <div class="scroll-pane">
             <pre class="pre-box">${esc(ov.glance_md || "暂无 GLANCE.md")}</pre>
           </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>掉线与休眠连续性监测 (防幻觉认知盲区围栏)</span>
+          <div class="form-inline">
+            <span class="tag ${protoTagCls}">${esc(protoZh)}</span>
+            <span class="tag">本次已运行 ${esc(pres.uptime_zh || "—")}</span>
+            <button class="btn small" id="btn-pres-probe" type="button">立即探测 NapCat</button>
+            <button class="btn small" id="btn-pres-sim" type="button">模拟休眠 2h 测试</button>
+            <button class="btn small" id="btn-pres-ack-all" type="button">全部标记已知晓</button>
+          </div>
+        </h2>
+        <div class="stat-sub" style="margin-bottom:8px;">协议端详情：${esc(proto.detail || "等待周期探测")} ｜ 激活中苏醒强提醒=${esc((pres.active_resumes || []).length)} 条</div>
+        <div class="scroll-pane">
+          ${blkRowsHtml || '<div class="stat-sub">暂无掉线或整机休眠记录。当整机停摆超过 3 分钟重启或 NapCat 断开时会自动记录并启用认知盲区边界。</div>'}
         </div>
       </div>
 
@@ -457,6 +511,12 @@
         runAction({ action: "set_sleep_mode", mode: sleepSel.value });
       });
     }
+    $("btn-pres-probe")?.addEventListener("click", () => runAction({ action: "presence_probe" }));
+    $("btn-pres-sim")?.addEventListener("click", () => runAction({ action: "presence_sim_sleep", minutes: 120 }));
+    $("btn-pres-ack-all")?.addEventListener("click", () => runAction({ action: "presence_ack", window_id: "" }));
+    panel.querySelectorAll("[data-pres-ack]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "presence_ack", window_id: b.getAttribute("data-pres-ack") }));
+    });
   }
 
   function renderSpace() {

@@ -4,6 +4,7 @@ import time
 from typing import Any
 
 from .biorhythm import BiorhythmEngine, BiorhythmState
+from .continuity_monitor import ContinuityMonitor, ProtocolHealthSnapshot
 from .home_space import HomeSpaceEngine
 from .memory_field import MemoryFieldStore
 from .models import CommittedSnapshot, HomeState, ItemState
@@ -118,9 +119,12 @@ class Projector:
         actor_name: str,
         is_group: bool,
         current_umo: str = "",
+        user_text: str = "",
         biorhythm: BiorhythmState | None = None,
         home: HomeState | None = None,
         wardrobe: WardrobeState | None = None,
+        protocol_snap: ProtocolHealthSnapshot | None = None,
+        blackout_min_turns: int = 3,
         now: float | None = None,
     ) -> tuple[str, list[str]]:
         now = float(now if now is not None else time.time())
@@ -225,7 +229,16 @@ class Projector:
                 mode_zh = "PVP擂台" if (active_game.state or {}).get("mode") == "pvp" else ("抽庄桌" if (active_game.state or {}).get("bj_mode") == "gm_player_dealer" else "同桌")
                 home_lines.append(f"· 眼前棋桌：正开着{gt_zh}({mode_zh}, {active_game.status})（可用 play_board_game 落子/提示/查规则）")
 
-        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance or rhythm_line or home_lines)
+        blackout_lines, surfaced_blk_ids = ContinuityMonitor.render_epistemic_blackout_lines(
+            self.store,
+            user_text=user_text,
+            protocol_snap=protocol_snap,
+            surface_min_turns=blackout_min_turns,
+            now=now,
+        )
+        self._last_surfaced_blackout_ids = surfaced_blk_ids
+
+        has_signal = bool(mood_line or open_loops_txt or body_line or p_stance or rhythm_line or home_lines or blackout_lines)
         if not has_signal:
             if not self.inject_minimal_when_neutral:
                 return "", []
@@ -241,6 +254,8 @@ class Projector:
             "[内景与空间体感 · 仅作此刻内在感知，禁止念出系统词或数字]"
         )
         optional_lines: list[tuple[str, str]] = []
+        for bl in blackout_lines:
+            optional_lines.append(("core", bl))
         if mood_line:
             optional_lines.append(("core", f"· 心情余韵：{mood_line}"))
         if rhythm_line:
@@ -260,12 +275,14 @@ class Projector:
         def _assemble(entries: list[tuple[str, str]]) -> str:
             return header + "\n" + "\n".join(line for _, line in entries)
 
+        # Allow epistemic blackout boundary to extend budget safely up to +180 chars so anti-hallucination rules never get cut off
+        eff_max = self.max_chars + (180 if blackout_lines else 0)
         rendered = _assemble(optional_lines)
-        if len(rendered) > self.max_chars:
+        if len(rendered) > eff_max:
             core_only = [e for e in optional_lines if e[0] == "core"]
             rendered = _assemble(core_only)
-            if len(rendered) > self.max_chars:
-                rendered = rendered[: self.max_chars - 1].rstrip() + "…"
+            if len(rendered) > eff_max:
+                rendered = rendered[: eff_max - 1].rstrip() + "…"
 
         return rendered, surfaced_event_ids
 
@@ -277,21 +294,28 @@ class Projector:
         actor_name: str,
         is_group: bool,
         current_umo: str = "",
+        user_text: str = "",
         biorhythm: BiorhythmState | None = None,
         home: HomeState | None = None,
         wardrobe: WardrobeState | None = None,
+        protocol_snap: ProtocolHealthSnapshot | None = None,
+        blackout_min_turns: int = 3,
         now: float | None = None,
     ) -> list[str]:
         """Inject temp TextPart into req.extra_user_content_parts without touching system_prompt or contexts."""
         strip_habitat_parts(req)
+        self._last_surfaced_blackout_ids = []
         text, surfaced_ids = self.build_context_text(
             actor_id=actor_id,
             actor_name=actor_name,
             is_group=is_group,
             current_umo=current_umo,
+            user_text=user_text,
             biorhythm=biorhythm,
             home=home,
             wardrobe=wardrobe,
+            protocol_snap=protocol_snap,
+            blackout_min_turns=blackout_min_turns,
             now=now,
         )
         if not text:
@@ -301,4 +325,6 @@ class Projector:
             req.extra_user_content_parts = []
             extra = req.extra_user_content_parts
         extra.append(make_temp_text_part(text))
+        if getattr(self, "_last_surfaced_blackout_ids", None):
+            self.store.bump_blackout_turns_surfaced(self._last_surfaced_blackout_ids)
         return surfaced_ids

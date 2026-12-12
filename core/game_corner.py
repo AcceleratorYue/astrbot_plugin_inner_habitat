@@ -904,7 +904,7 @@ class GameCornerEngine:
                 ]
                 note = "1v1 牌局发牌完成！发送 `%21点 要牌` / `%21点 停牌`。"
                 if pv == 21:
-                    return GameCornerEngine._resolve_blackjack_table(
+                    _, r_msg, r_sess = GameCornerEngine._resolve_blackjack_table(
                         GameSession(
                             session_key=f"{umo}:blackjack",
                             umo=umo,
@@ -927,6 +927,7 @@ class GameCornerEngine:
                         ),
                         render_dir=render_dir,
                     )
+                    return r_sess, r_msg
                 state = {
                     "mode": "solo_1v1",
                     "bj_mode": "xinglan_dealer",

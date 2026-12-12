@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0 (2026-12-12)
+上线 **掉线 / 离线检测与时间连续性（休眠机制 & 防幻觉认知盲区围栏）**。
+
+### 变更记录
+- **NapCat 协议端断连 / QQ 掉线实时探测与隔离（`core/continuity_monitor.py`, `core/autonomous_loop.py`, `main.py`）**：
+  - 30s 轻量后台循环结合 `aiocqhttp` 反向 WS 客户端池 (`_wsr_api_clients` / `_wsr_event_clients`)、OneBot v11 `get_status()` RPC 及被动心跳/生命周期事件进行防抖探测，精准区分 `ws_disconnected`（协议端断连）与 `qq_offline`（QQ 号离线）；
+  - 协议端离线期间保留全部内在生活机能（节律、小屋、工坊、日记照常运行），并在 `on_using_llm_tool` 中拦下自主环向 QQ 的 `send_message_to_user` 无效外发、转存入念头池待重连后由星澜自己决定；收到任何 `napcat:` 入站消息即刻秒级解除掉线状态。
+- **整机停摆「休眠」双锚点与认知盲区防幻觉围栏（`core/memory_field.py`, `core/projector.py`, `core/space_gm.py`）**：
+  - 通过每 30 秒 `last_alive_at` 脉冲 + `terminate()` 停机锚点 `clean_shutdown_at` 在开机时比对停摆时长：过滤 `< 3 分钟`（180s）的热重载与短重启；超过 3 分钟即记录 `hibernation`（区分正常关机 `graceful_stop` 与断电/崩溃 `unexpected_halt`）；
+  - 自动投影至工作区 [离线与休眠记录.md](生活/离线与休眠记录.md) 并在 `GLANCE.md` 挂出索引；
+  - `Projector` 在苏醒/重连后的 `2 小时 / 至少 3 轮` 窗口内注入「认知盲区边界」（写明进入休眠/掉线的起止时间、持续时长及**期间外界一切无从知晓、严禁猜测编造**），同时支持 7 天内回溯追问关键词自动检索历史盲区（严格不读取外部录屏目录）。
+- **管理指令与 WebUI 监控卡片**：新增 `/habitat presence [status|probe|ack|sim_sleep]` 与 WebUI「掉线与休眠连续性监测」面板（支持实时探测、模拟 2 小时休眠验证、标记已知晓与切换监测/外发拦截开关）。
+- 全库纯单测扩充至 58 项 + 集成测试 6 项，总计 **64 / 64 通过**。
+
 ## 0.13.2 (2026-12-11)
 易用性修复与游戏模式精细拆分：
 

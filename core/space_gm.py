@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .affect_engine import AffectEngine
+from .continuity_monitor import format_duration_zh
 from .game_corner import GAME_RULES_MARKDOWN
 from .home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
 from .memory_field import MemoryFieldStore
@@ -109,6 +110,7 @@ class SpaceGM:
         self.desk_file = self.life_dir / "桌面.md"
         self.home_file = self.life_dir / "房间总览.md"
         self.game_rules_file = self.life_dir / "游戏角规则.md"
+        self.blackout_file = self.life_dir / "离线与休眠记录.md"
         self.physiology_file = self.life_dir / "身体与节律.json"
 
         self.skills_dir = self.root / "skills"
@@ -530,6 +532,31 @@ class SpaceGM:
             _atomic_write_text(self.home_file, "\n".join(home_lines) + "\n")
             _atomic_write_text(self.game_rules_file, GAME_RULES_MARKDOWN.strip() + "\n")
 
+            blk_rows = self.store.list_blackout_windows(limit=20)
+            blk_lines = [
+                "# 离线与休眠记录（时间连续性 & 认知盲区留档）",
+                "",
+                "> 以下记录为整机停摆休眠与 NapCat 协议端断线的客观历史。处于以下时段内，星澜对 QQ 与外界发生的事件无从知晓。",
+                "",
+            ]
+            if not blk_rows:
+                blk_lines.append("- （暂无整机休眠或协议端断线记录）")
+            else:
+                for bw in blk_rows:
+                    lbl = "整机休眠" if bw.kind == "hibernation" else "协议端离线"
+                    end_s = (
+                        datetime.fromtimestamp(bw.ended_at).strftime("%Y-%m-%d %H:%M")
+                        if bw.ended_at
+                        else "仍在进行中"
+                    )
+                    st_s = datetime.fromtimestamp(bw.started_at).strftime("%Y-%m-%d %H:%M")
+                    dur = format_duration_zh(bw.duration_sec if bw.ended_at else max(0.0, now - bw.started_at))
+                    blk_lines.append(
+                        f"- **[{lbl}]** `{st_s}` → `{end_s}`（共 {dur} · {bw.sub_reason}）"
+                        + (f" ｜ {bw.note}" if bw.note else "")
+                    )
+            _atomic_write_text(self.blackout_file, "\n".join(blk_lines) + "\n")
+
             # 5. 内景/人.json
             _atomic_write_text(
                 self.people_file,
@@ -622,7 +649,7 @@ class SpaceGM:
             f"- 桌面物件（{len(active_items)}）：{item_preview} ｜ 茶水角储备：{pantry_preview} ｜ 角落摆件（{placed_cnt}）",
             f"- 未处理来信（{unseen_mail_cnt}）→ `生活/信箱/`",
             f"- 客观身体体感：{cue_preview} → `生活/身体与节律.json`",
-            f"- 念头池（{thoughts_cnt}）→ `内景/念头池.md`｜刻痕→ `内景/刻痕.jsonl`｜游戏规则→ `生活/游戏角规则.md`",
+            f"- 念头池（{thoughts_cnt}）→ `内景/念头池.md`｜刻痕→ `内景/刻痕.jsonl`｜游戏规则→ `生活/游戏角规则.md`｜休眠记录→ `生活/离线与休眠记录.md`",
             f"- 自有创作：日记 {diary_cnt} 篇（`生活/日记/`）｜自写技能 {skill_cnt} 个（`skills/`）",
         ]
         text = "\n".join(lines).strip() + "\n"

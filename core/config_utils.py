@@ -39,6 +39,13 @@ DEFAULTS: dict[str, Any] = {
     "game_provider_id": "",
     "game_default_gomoku_difficulty": "hard",  # normal | hard | master
     "game_llm_commentary_on_percent": True,
+    "presence_monitor_enabled": True,
+    "napcat_probe_interval_seconds": 30,
+    "hibernation_min_gap_seconds": 180,
+    "blackout_surface_hours": 2,
+    "blackout_surface_min_turns": 3,
+    "napcat_offline_block_outbound": True,
+    "hibernation_notify_admin_on_resume": False,
     "debug_log": True,
 }
 
