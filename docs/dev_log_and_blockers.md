@@ -410,3 +410,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：生成 512×512 精美插件图标 `logo.png`；新增 `views/habitatConsole/charts.js`（情感轨迹波形、24h 方向环形图、物质代谢条、四维关系雷达）、顶部 World Pulse 脉冲栏、2~4 槽位自由合成台、物性字典图鉴与气候切换 UI；新增 `core/gm_sandbox.py`（What-If 反事实沙盒回放 + 第 11 工具 `gm_simulate_replay` + `WorldCausalDirector` 因果导演）。
 - **验证**：全库纯单测（81 项）+ 集成测试（6 项）**87 / 87 全过**；Node 语法检查双端 JS 通过；Playwright 全页签暗/亮双主题渲染及 SVG 图表巡检 `PLAYWRIGHT_ERRORS: []`。
+
+---
+
+## 三十三、v0.21.0 液态玻璃海畔阁楼实景箱庭 WebUI 3.0 正式接入（2026-12-13 02:20）
+
+- **核心交付**：正式将验收通过的高精四时（清晨/白日/黄昏/夜间）海畔阁楼箱庭、双形态 Q 版星澜贴纸（跨区走位 + 后端持久化 `60s` 冷却 `webui_head_pat`）、《流浪地球2》550W MOSS 壁挂监控终端、鼠标滚轮/触控板缩放拖拽、亮/暗自适应液态玻璃与 9 处实物功能抽屉完整接入 `views/habitatConsole/` 与 `plugin_api/web_api.py`。
+- **验证**：全库纯单测（83 项）+ 集成测试（6 项）**89 / 89 全过**；热重载至 `v0.21.0` 后，在 AstrBot 真实 Dashboard iframe 内使用 Playwright 实测所有 7 张静态 PNG 资源均 200 加载（`naturalWidth > 0`）、滚轮缩放与贴纸防卡死拖拽、摸头入账、MOSS/厨房抽屉及明暗切换全部通过且 `PLAYWRIGHT_ERRORS: []`。

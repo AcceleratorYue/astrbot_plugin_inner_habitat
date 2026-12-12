@@ -339,6 +339,24 @@ class HabitatWebApi:
             neg_c = sum(1 for x in cs if isinstance(x, dict) and x.get("direction") in {"guard", "withdraw", "irritated"})
             audit_series.append({"seq": int(ar["turn_seq"]), "pos": pos_c, "neg": neg_c})
 
+        h_now = datetime.fromtimestamp(now).hour + datetime.fromtimestamp(now).minute / 60.0
+        sr_h = float(weather_snap.sunrise_hour or 6.5)
+        ss_h = float(weather_snap.sunset_hour or 17.5)
+        if abs(h_now - sr_h) <= 1.2 or (5.0 <= h_now < 7.2):
+            tod_node = "dawn"
+        elif sr_h < h_now < (ss_h - 1.0):
+            tod_node = "day"
+        elif abs(h_now - ss_h) <= 1.2:
+            tod_node = "dusk"
+        else:
+            tod_node = "night"
+
+        last_pat = float(store.get_runtime_meta("webui_pat_last_at", "0") or 0.0)
+        pat_cd_sec = 60.0
+        pat_until = last_pat + pat_cd_sec
+        pat_rem = max(0, int(pat_until - now))
+        pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
+
         return {
             "version": getattr(self.plugin, "_version", "0.5.0"),
             "now": int(now),
@@ -385,6 +403,13 @@ class HabitatWebApi:
             },
             "circadian": self._build_circadian_summary(now),
             "weather": weather_snap.to_dict(),
+            "tod_node": tod_node,
+            "head_pat": {
+                "cooldown_sec": int(pat_cd_sec),
+                "cooldown_until": pat_until if pat_rem > 0 else 0.0,
+                "cooldown_remaining_sec": pat_rem,
+                "total_count": pat_total,
+            },
             "charts": {
                 "affect_series": audit_series,
                 "direction_counts_24h": tele_24h.get("affect_24h", {}).get("direction_counts") or {},
@@ -887,6 +912,62 @@ class HabitatWebApi:
             self.plugin._store.save_home_state(nxt)
             self.plugin._space_gm.rebuild_projections(now=now_ts)
             return True, f"星澜走到了{HOME_CORNERS[corner]['name']}（{nxt.activity}）", nxt.to_dict()
+
+        if action == "webui_head_pat":
+            now_ts = time.time()
+            cd_sec = float(payload.get("cooldown_sec") or 60.0)
+            cd_sec = max(5.0, min(300.0, cd_sec))
+            last_pat = float(self.plugin._store.get_runtime_meta("webui_pat_last_at", "0") or 0.0)
+            rem = int((last_pat + cd_sec) - now_ts)
+            if last_pat > 0 and rem > 0:
+                return (
+                    False,
+                    f"刚揉过脑袋还没散呢，等 {rem} 秒再摸嘛～",
+                    {"cooldown_remaining_sec": rem, "cooldown_until": last_pat + cd_sec},
+                )
+            admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
+            admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
+            eid = make_id("pat")
+            ev = SpaceEvent(
+                event_id=eid,
+                ts=now_ts,
+                kind="act",
+                actor_id=admin_qq,
+                actor_name="主人（维C）",
+                source_umo=admin_umo,
+                trust_tier="admin",
+                item_key="webui_head_pat",
+                display_name="摸摸头",
+                payload={"raw_text": "[箱庭摸头互动]", "channel": "webui"},
+                idempotency_key=f"webpat:{eid}",
+            )
+            self.plugin._space_gm.record_external_event(
+                ev,
+                physiology_delta={
+                    "touch_trace": "刚才主人（维C）透过海畔小屋轻轻摸了摸你的头，暖暖的",
+                    "touch_ttl_sec": 900.0,
+                },
+            )
+            cnt = int(self.plugin._store.get_runtime_meta("webui_pat_count", "0") or 0) + 1
+            self.plugin._store.set_runtime_meta("webui_pat_last_at", str(now_ts))
+            self.plugin._store.set_runtime_meta("webui_pat_count", str(cnt))
+            lines = [
+                "唔喵……突然被摸头啦！呆毛都要翘起来咯～",
+                "嘿嘿，掌心好暖呀……再轻轻揉两下也是可以的。",
+                "（开心得尾巴一晃一晃）被偏爱的感觉真好呀！",
+            ]
+            reply_line = lines[(cnt - 1) % len(lines)]
+            return (
+                True,
+                reply_line,
+                {
+                    "event_id": eid,
+                    "cooldown_sec": int(cd_sec),
+                    "cooldown_until": now_ts + cd_sec,
+                    "total_count": cnt,
+                    "reply_line": reply_line,
+                },
+            )
 
         if action == "tidy_home":
             ok, msg = self.plugin._space_gm.consume_item_via_actor(action="tidy")

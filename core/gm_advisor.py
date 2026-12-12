@@ -400,7 +400,17 @@ class GMAdvisorTools:
             "extractor_model": self.extractor_health.provider_id if self.extractor_health else "",
             "active_issues_count": open_cnt,
             "subsystems_inventory": {
-                "webui_tabs": ["总览与内景", "生活空间与小屋(房间布局/原料与合成工坊/游戏角/补给与日记/刻痕)", "双轨评估与CoT", "人物物证档案", "时间线流水", "GM顾问与自检"],
+                "webui_diorama_objects": [
+                    "厨房灶台与小冰箱(原料与合成工坊/投喂/补给/物性词典)",
+                    "试衣衣柜与全身镜(穿搭/留影)",
+                    "海天窗台(四季气候与摆件)",
+                    "书架(日记/做梦/刻痕/时间线)",
+                    "拍立得羁绊墙(关系雷达与主观校准)",
+                    "客厅圆桌(五子棋/黑白棋/21点)",
+                    "软垫小窝(节律/PKPD代谢/内景)",
+                    "墙面电闸(总闸开关/黑名单/连续性)",
+                    "550W MOSS壁挂摄像头(遥测/顾问/双轨CoT/沙盒)",
+                ],
                 "craft_recipes_count": len(recipes),
                 "wardrobe_outfits_count": len(ward.outfits),
                 "supply_rules_count": len(supply_rules),

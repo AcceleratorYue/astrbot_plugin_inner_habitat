@@ -1,81 +1,172 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-tod="night" data-season="winter">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>星澜内景与空间台 · InnerHabitat</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InnerHabitat · 星澜的海畔星穹阁楼</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="shell">
-      <aside class="sidebar">
-        <div class="brand">
-          <div class="brand-badge" aria-hidden="true">✦</div>
-          <div class="brand-meta">
-            <strong>InnerHabitat</strong>
-            <small>星澜内景与虚拟空间</small>
+    <div class="sky-backdrop"></div>
+    <div class="aurora a1"></div>
+    <div class="aurora a2"></div>
+    <div class="aurora a3"></div>
+    <canvas id="weather-canvas"></canvas>
+
+    <!-- Floating Liquid-Glass Top Bar -->
+    <header class="liquid-glass hud-float-top">
+      <div class="brand-cluster">
+        <div class="brand-orb">
+          <span class="dot" id="health-dot"></span>
+          <span class="orb-title">星</span>
+        </div>
+        <div class="brand-text">
+          <h1>
+            星澜的海畔阁楼
+            <span class="glass-pill mini" id="version-badge">v0.21.0</span>
+            <span class="glass-pill mini ok" id="sync-pill">同步中…</span>
+          </h1>
+          <p id="top-subtitle">正在同步星海湾空间实景与气候…</p>
+        </div>
+      </div>
+
+      <div class="pill-row" id="hud-vitals">
+        <span class="glass-pill">🍚 饱腹 <strong id="hud-stomach">—</strong></span>
+        <span class="glass-pill">💧 水分 <strong id="hud-hydro">—</strong></span>
+        <span class="glass-pill">⚡ 元气 <strong id="hud-energy">—</strong></span>
+        <span class="glass-pill" id="hud-sub-pill">☕ 清醒平稳</span>
+        <span class="glass-pill" id="hud-fav-pill">💛 —</span>
+      </div>
+
+      <div class="pill-row">
+        <button class="glass-btn" id="btn-move-xinglan" type="button">🐾 唤她逛逛</button>
+        <button class="glass-btn" id="btn-wake" type="button">✨ 唤醒自主</button>
+        <button class="glass-btn cta" id="btn-open-moss" type="button">🔴 连线 550W MOSS</button>
+      </div>
+    </header>
+
+    <!-- Pan & Zoom Diorama Viewport -->
+    <main class="pan-zoom-viewport" id="viewport">
+      <div class="world-transform" id="world-transform">
+        <div class="island-stage" id="island-stage">
+          <!-- 4 Seamless Crossfading Time-of-Day Architectural Paintings -->
+          <img class="room-layer" id="room-dawn" src="./assets/room_dawn.png" draggable="false" alt="清晨小屋" />
+          <img class="room-layer" id="room-day" src="./assets/room_day.png" draggable="false" alt="白日小屋" />
+          <img class="room-layer" id="room-dusk" src="./assets/room_dusk.png" draggable="false" alt="黄昏小屋" />
+          <img class="room-layer active" id="room-night" src="./assets/room_night.png" draggable="false" alt="夜间小屋" />
+
+          <!-- Authentic Wandering Earth 2 550W/MOSS Wall Unit -->
+          <img class="moss-mounted" id="moss-sprite-img" src="./assets/moss_550w_official.png" draggable="false" alt="550W MOSS" />
+          <div class="moss-red-pulse"></div>
+
+          <!-- Precision-Mapped Physical Furniture Hotspots -->
+          <div class="hotspot-anchor" data-obj="window" style="left:13.5%;top:35%;">
+            <div class="hotspot-ring">🪟</div>
+            <div class="hotspot-label">海天窗台 · 气候与风铃</div>
+          </div>
+          <div class="hotspot-anchor" data-obj="kitchen" style="left:31.5%;top:35%;">
+            <div class="hotspot-ring">🍳</div>
+            <div class="hotspot-label">厨房灶台 & 小冰箱</div>
+          </div>
+          <div class="hotspot-anchor" data-obj="journal" style="left:51.5%;top:27%;">
+            <div class="hotspot-ring">📚</div>
+            <div class="hotspot-label">书架 · 日记与时间线</div>
+          </div>
+          <div class="hotspot-anchor" data-obj="relations" style="left:66.0%;top:23%;">
+            <div class="hotspot-ring">💛</div>
+            <div class="hotspot-label">拍立得羁绊墙</div>
+          </div>
+          <div class="hotspot-anchor" data-obj="switches" style="left:66.0%;top:36%;">
+            <div class="hotspot-ring">⚡</div>
+            <div class="hotspot-label">电闸 · 开关与黑名单</div>
+          </div>
+          <div class="hotspot-anchor moss-node" data-obj="moss" style="left:76.2%;top:11.5%;">
+            <div class="hotspot-ring">🔴</div>
+            <div class="hotspot-label">550W · MOSS 终端</div>
+          </div>
+          <div class="hotspot-anchor" data-obj="wardrobe" style="left:85.5%;top:31%;">
+            <div class="hotspot-ring">👗</div>
+            <div class="hotspot-label">试衣衣柜 & 全身镜</div>
+          </div>
+          <div class="hotspot-anchor" data-obj="game_desk" style="left:41.0%;top:62%;">
+            <div class="hotspot-ring">🎲</div>
+            <div class="hotspot-label">客厅圆桌 · 棋牌与桌物</div>
+          </div>
+          <div class="hotspot-anchor" data-obj="bed_nook" style="left:85.5%;top:64%;">
+            <div class="hotspot-ring">🌙</div>
+            <div class="hotspot-label">软垫小窝 · 节律与内景</div>
+          </div>
+
+          <!-- Real Preloaded Dual-Sprite Chibi XingLan Sticker -->
+          <div class="xinglan-actor" id="xinglan-actor" style="left:69%;top:68%;" title="点击摸摸星澜的头（写入真实触感并带冷却）">
+            <div class="actor-bubble" id="actor-bubble">
+              正在推开阁楼小窗看看外面的天气……
+            </div>
+            <div class="sprite-stack">
+              <img class="sprite-img" id="xinglan-sprite-idle" src="./assets/xinglan_chibi_idle.png" draggable="false" alt="星澜" />
+              <img class="sprite-img hidden" id="xinglan-sprite-pat" src="./assets/xinglan_chibi_pat.png" draggable="false" alt="摸头开心星澜" />
+            </div>
+            <div class="actor-shadow"></div>
+            <div class="actor-tag" id="actor-loc-tag">★ 星澜 · 软垫小窝</div>
+            <div class="pat-cooldown-pill" id="pat-cd-pill" style="display:none;"></div>
           </div>
         </div>
+      </div>
+    </main>
 
-        <nav class="nav" id="nav" aria-label="功能导航">
-          <button class="nav-item active" data-tab="overview" type="button">总览与内景</button>
-          <button class="nav-item" data-tab="space" type="button">生活空间与小屋</button>
-          <button class="nav-item" data-tab="evaluations" type="button">双轨评估与CoT</button>
-          <button class="nav-item" data-tab="relations" type="button">人物物证档案</button>
-          <button class="nav-item" data-tab="timeline" type="button">时间线流水</button>
-          <button class="nav-item" data-tab="gm" type="button">GM 顾问与自检</button>
-        </nav>
+    <!-- Bottom Floating Capsules: 4 Time Nodes + Season Weather + Zoom -->
+    <footer class="hud-float-bottom">
+      <div class="liquid-glass bottom-capsule">
+        <span class="cap-lbl">时段光影：</span>
+        <button class="glass-btn" data-set-tod="auto" type="button">🕰️ 跟随实时</button>
+        <button class="glass-btn" data-set-tod="dawn" type="button">🌅 清晨</button>
+        <button class="glass-btn" data-set-tod="day" type="button">☀️ 白日</button>
+        <button class="glass-btn" data-set-tod="dusk" type="button">🌇 黄昏</button>
+        <button class="glass-btn" data-set-tod="night" type="button">🌙 夜间</button>
+        <span class="cap-sep">|</span>
+        <span class="cap-lbl">天气：</span>
+        <button class="glass-btn" data-set-season="auto" type="button">🌐 实时</button>
+        <button class="glass-btn" data-set-season="spring" type="button">🌸 春花</button>
+        <button class="glass-btn" data-set-season="summer" type="button">✨ 夏萤</button>
+        <button class="glass-btn" data-set-season="autumn" type="button">🌧️ 秋雨</button>
+        <button class="glass-btn" data-set-season="winter" type="button">❄️ 冬雪</button>
+      </div>
 
-        <div class="sidebar-foot">
-          <div class="status-row">
-            <span class="dot" id="health-dot"></span>
-            <span id="version-badge">v—</span>
-          </div>
-          <div class="muted-path" id="space-root-label">—</div>
-          <div class="muted-path" id="extractor-label">—</div>
-        </div>
-      </aside>
+      <div class="liquid-glass bottom-capsule">
+        <span class="cap-lbl" id="extractor-label">就绪</span>
+        <span class="cap-sep">|</span>
+        <button class="glass-btn" id="zoom-out" type="button">－</button>
+        <span id="zoom-readout" class="zoom-val">100%</span>
+        <button class="glass-btn" id="zoom-in" type="button">＋</button>
+        <button class="glass-btn" id="zoom-reset" type="button">复位 1:1</button>
+        <button class="glass-btn" id="btn-refresh" type="button">↻ 同步</button>
+      </div>
+    </footer>
 
-      <main class="main">
-        <header class="topbar">
-          <div>
-            <h1 id="page-title">总览与内景</h1>
-            <p id="page-subtitle">CoT 显著关切张力、异稳态节律、物理空间与实时控制</p>
-            <div class="world-pulse" id="world-pulse"></div>
-          </div>
-          <div class="top-actions">
-            <span class="pill" id="sync-pill">连接中…</span>
-            <button class="btn ghost" id="btn-refresh" type="button">刷新</button>
-            <button class="btn ghost" id="btn-rebuild" type="button">重建投影</button>
-            <button class="btn ghost" id="btn-dream" type="button">做梦与记忆整理</button>
-            <button class="btn primary" id="btn-wake" type="button">手动唤醒自主回合</button>
-          </div>
-        </header>
+    <!-- Adaptive Liquid-Glass Contextual Object Drawer -->
+    <aside class="liquid-glass-deep glass-drawer" id="glass-drawer">
+      <div class="drawer-top">
+        <h2 id="drawer-title">物件详情</h2>
+        <button class="glass-btn" id="drawer-close" type="button">收起 ✕</button>
+      </div>
+      <div class="drawer-scroll" id="drawer-scroll"></div>
+    </aside>
 
-        <div class="toast" id="toast" role="status" hidden></div>
-
-        <section class="tab-panel active" id="tab-overview"></section>
-        <section class="tab-panel" id="tab-space"></section>
-        <section class="tab-panel" id="tab-evaluations"></section>
-        <section class="tab-panel" id="tab-relations"></section>
-        <section class="tab-panel" id="tab-timeline"></section>
-        <section class="tab-panel" id="tab-gm"></section>
-      </main>
-    </div>
-
+    <!-- High-Res Media Lightbox -->
     <div class="lightbox-backdrop" id="media-lightbox" hidden>
-      <div class="lightbox-card" role="dialog" aria-modal="true">
+      <div class="liquid-glass-deep lightbox-card" role="dialog" aria-modal="true">
         <div class="lightbox-head">
           <strong id="lb-title">图片预览</strong>
-          <button class="btn small" id="lb-close" type="button">关闭 (ESC)</button>
+          <button class="glass-btn" id="lb-close" type="button">关闭 (ESC)</button>
         </div>
         <div class="lightbox-body">
-          <img id="lb-img" alt="大图预览" />
+          <img id="lb-img" draggable="false" alt="大图预览" />
         </div>
-        <div class="stat-sub" id="lb-caption"></div>
+        <div class="muted-txt" id="lb-caption"></div>
       </div>
     </div>
+
+    <div class="toast" id="toast" hidden></div>
 
     <script src="/api/plugin/page/bridge-sdk.js"></script>
     <script src="./charts.js"></script>
