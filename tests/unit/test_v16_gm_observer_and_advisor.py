@@ -146,14 +146,15 @@ class TestV16GMObserverAndAdvisor(unittest.TestCase):
                     space_gm=gm,
                     extractor_health=ExtractorHealth(available=True, source="test", provider_id="ext_m"),
                     gm_health=ExtractorHealth(available=True, source="test", provider_id="gm_m"),
-                    version="0.16.0",
+                    version="0.16.4",
                 )
                 traces: list[dict] = []
                 toolset = svc.build_toolset(traces)
-                self.assertEqual(len(toolset.tools), 7)
+                self.assertEqual(len(toolset.tools), 9)
 
                 snap_txt = svc.gm_get_system_snapshot()
-                self.assertIn("0.16.0", snap_txt)
+                self.assertIn("0.16.4", snap_txt)
+                self.assertIn("subsystems_inventory", snap_txt)
                 sim_txt = svc.gm_simulate_injection("2394211873", is_group=False)
                 self.assertIn("偏爱", sim_txt)
                 sim_bl = svc.gm_simulate_injection("u1", is_group=True, umo="napcat:GroupMessage:111222")
@@ -162,10 +163,15 @@ class TestV16GMObserverAndAdvisor(unittest.TestCase):
                 self.assertIn("调试顾问测试", rel_txt)
                 doc_txt = svc.gm_read_config_and_docs("max_inject_chars")
                 self.assertIn("max_inject_chars", doc_txt)
+                mod_txt = svc.gm_inspect_space_modules("craft")
+                self.assertIn("craft_recipe_add", mod_txt)
+                self.assertIn("star_sand", mod_txt)
+                src_txt = svc.gm_search_plugin_source("原料与合成工坊")
+                self.assertIn("app.js", src_txt)
                 iss_res = svc.gm_manage_issue("create", fingerprint="manual_diag_1", title="人工排查建单", diagnosis="确认测试")
                 self.assertIn("iss_", iss_res)
 
-                ctx = _FakeCtx("我已查阅系统快照：当前版本 0.16.0 运行正常。")
+                ctx = _FakeCtx("我已查阅系统快照：当前版本 0.16.4 运行正常。")
                 chat_res = asyncio.run(
                     GMAdvisor.chat(
                         context=ctx,
@@ -176,7 +182,7 @@ class TestV16GMObserverAndAdvisor(unittest.TestCase):
                     )
                 )
                 self.assertTrue(chat_res["ok"])
-                self.assertIn("0.16.0", chat_res["reply"])
+                self.assertIn("0.16.4", chat_res["reply"])
                 hist = store.get_gm_dialog_history()
                 self.assertEqual(len(hist), 2)
                 self.assertEqual(store.clear_gm_dialog_history(), 2)

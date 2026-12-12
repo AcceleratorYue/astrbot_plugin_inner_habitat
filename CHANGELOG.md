@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.4 (2026-12-12)
+补全 GM 顾问的跨模块知识与源码查证能力，避免仅因某篇文档滞后而误判已有子系统不存在。
+
+### 变更记录
+- **GM 顾问全栈感知工具升级（`core/gm_advisor.py`：7 工具 → 9 工具）**：
+  - 新增 **`gm_inspect_space_modules`**：直接查询实时的原料与合成工坊（全部配方、10 类原料语义标签及新增自定义配方格式 `craft_recipe_add`）、衣柜、游戏角、定时补给与小屋数据；
+  - 新增 **`gm_search_plugin_source`**：只读检索插件源码（`core/`、`tools/`、`plugin_api/`、`main.py`）、WebUI 前端（`views/habitatConsole/`）及文档；
+  - 扩充 `gm_read_config_and_docs` 覆盖 `README.md`、`CHANGELOG.md` 与全部 `docs/*.md`；`gm_get_system_snapshot` 附带完整 `subsystems_inventory` 子系统目录清单；更新系统提示词禁止仅凭单篇文档未命中就断言功能不存在。
+- **运维手册全面同步至 `v0.16.4`（`docs/operations_manual.md`）**：补全「原料与合成工坊」自定义配方示例、6 大 WebUI 控制台页签及 9 个 LLM 工具说明。
+- 全库 **76 / 76** 测试通过（验证 9 工具 OpenAI & Gemini Schema 与源码/工坊模块查询）。
+
 ## 0.16.3 (2026-12-12)
 修复 GM 子智能体 `AstrAgentContext` Pydantic 类型校验异常，并补充完善 Phase 3/4 规划归档。
 

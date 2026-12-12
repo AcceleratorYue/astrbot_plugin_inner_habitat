@@ -34,10 +34,12 @@ GM_ADVISOR_SYSTEM_PROMPT = """你是 InnerHabitat 插件内置的「世界管家
 你的对话对象是插件管理员/开发者，而不是 QQ 群友；你与星澜是完全隔离的——你负责向管理员解释系统机制、排查异常现象、还原刚刚发生了什么、协助调试配置与沉淀 Issue。
 
 【行为准则】
-1. 实证优先（Evidence First）：当管理员询问“为什么刚才星澜回得奇怪 / 某功能没触发 / 某参数怎么生效”时，必须先调用诊断工具查看真实数据库状态、最近评估摘要、模拟注入文本或日志，禁止靠猜测回答。
-2. 配置与规则不瞎编：解释任何开关或参数作用时，先用 `gm_read_config_and_docs` 核对当前值与 `_conf_schema.json` / 运行手册定义。
-3. 安全边界：在当前阶段，你仅具备只读诊断与 Issue 留档权，不擅自修改线上源代码或覆盖未授权配置；如需改参数，清楚列出「建议修改项 → 修改前/后对比 → 预期影响」供管理员在 WebUI 或配置文件操作。
-4. 保护隐私隔离与结构清晰：回答直奔主题，可明确列出指标数值、命中分支、截断原因与时间线（你面对的是管理员，不需要隐瞒数值）。"""
+1. 实证优先，严禁误判“不存在”（Evidence First）：
+   - 当管理员询问某个界面、玩法、配方、工具或配置怎么用时，必须先后调用 `gm_inspect_space_modules`、`gm_read_config_and_docs` 与 `gm_search_plugin_source`（可查后端代码、WebUI 前端与 README/CHANGELOG），**绝不可仅因某一篇文档未命中关键词就断言“当前版本不存在该功能”**。
+   - 询问“为什么刚才星澜回得奇怪 / 某功能没触发”时，先调用 `gm_inspect_recent_turns`、`gm_simulate_injection` 或 `gm_tail_error_logs` 取证。
+2. 配置与规则不瞎编：解释参数、配方格式或操作步骤时，严格依据工具查到的真实字段名、标签名与代码逻辑，不脑补不存在的参数。
+3. 安全边界：在当前阶段，你仅具备只读诊断与 Issue 留档权，不擅自修改线上源代码或覆盖未授权配置；如需改参数，清楚列出具体操作位置或参数对比供管理员操作。
+4. 保护隐私隔离与结构清晰：回答直奔主题，可明确列出指标数值、代码模块与实操示例（你面对的是管理员，不需要隐瞒数值）。"""
 
 
 if _AstrMessageEvent is not None:
@@ -261,15 +263,48 @@ class GMAdvisorTools:
             ),
             (
                 "gm_read_config_and_docs",
-                "检索 _conf_schema.json 配置项定义及运行手册/关系动力学文档的相关段落，确保解释准确不瞎编。",
+                "检索 _conf_schema.json、README.md、CHANGELOG.md 及全部 docs/*.md 文档，核对配置与玩法说明。",
                 {
                     "type": "object",
                     "properties": {
-                        "topic": {"type": "string", "description": "配置键名或主题关键词，如 max_inject_chars / blacklist / relation / affect / game"},
+                        "topic": {"type": "string", "description": "配置键名或主题关键词，如 max_inject_chars / 合成 / 工坊 / blacklist / relation / game"},
                     },
                     "required": ["topic"],
                 },
                 self.gm_read_config_and_docs,
+            ),
+            (
+                "gm_inspect_space_modules",
+                "直接查询插件实时空间子系统目录与数据：包括原料与合成工坊(全部配方、10类原料标签及新增配方格式)、衣柜穿搭、定时补给规则与游戏角档案。",
+                {
+                    "type": "object",
+                    "properties": {
+                        "module": {
+                            "type": "string",
+                            "enum": ["all", "craft", "wardrobe", "supply", "game", "home"],
+                            "description": "要查看的模块：craft(合成工坊与配方) / wardrobe(衣柜) / supply(补给) / game(游戏角) / home(小屋) / all",
+                        },
+                    },
+                    "required": [],
+                },
+                self.gm_inspect_space_modules,
+            ),
+            (
+                "gm_search_plugin_source",
+                "在插件源码（core/tools/plugin_api/main.py）、WebUI 前端（views/habitatConsole）和文档中按关键词精确检索实现细节与界面表单格式。",
+                {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "检索关键词（中英文均可，如 合成工坊 / craft_recipe_add / take_wardrobe_photo）"},
+                        "scope": {
+                            "type": "string",
+                            "enum": ["all", "backend", "webui", "docs"],
+                            "description": "搜索范围，默认 all",
+                        },
+                    },
+                    "required": ["query"],
+                },
+                self.gm_search_plugin_source,
             ),
             (
                 "gm_manage_issue",
@@ -316,11 +351,22 @@ class GMAdvisorTools:
         _, open_cnt = self.store.list_gm_issues(status="active", limit=1)
         snap = self.store.get_committed_snapshot()
         bio = self.store.get_biorhythm_state()
+        recipes = self.store.get_craft_recipes()
+        ward = self.store.get_wardrobe_state()
+        supply_rules = self.store.list_supply_rules()
         out = {
             "version": self.version,
             "gm_model": self.gm_health.provider_id if self.gm_health else "",
             "extractor_model": self.extractor_health.provider_id if self.extractor_health else "",
             "active_issues_count": open_cnt,
+            "subsystems_inventory": {
+                "webui_tabs": ["总览与内景", "生活空间与小屋(房间布局/原料与合成工坊/游戏角/补给与日记/刻痕)", "双轨评估与CoT", "人物物证档案", "时间线流水", "GM顾问与自检"],
+                "craft_recipes_count": len(recipes),
+                "wardrobe_outfits_count": len(ward.outfits),
+                "supply_rules_count": len(supply_rules),
+                "games": ["gomoku", "reversi", "blackjack"],
+                "llm_tools": ["space_interact", "home_action", "wardrobe_action", "take_wardrobe_photo", "craft_item", "play_board_game", "space_write_trace", "inner_thought_manage", "recall_peer_context"],
+            },
             "telemetry": tele,
             "affect_now": {
                 "fast_tensions": {k: round(float(v.get("level", 0)), 3) for k, v in (snap.fast_tensions or {}).items() if isinstance(v, dict)},
@@ -472,8 +518,15 @@ class GMAdvisorTools:
                     parts.append("【_conf_schema.json 匹配配置项】\n" + json.dumps(matched, ensure_ascii=False, indent=2)[:900])
             except Exception:
                 pass
-        for doc_name in ("operations_manual.md", "relationship_dynamics_survey_and_design.md", "gm_observability_and_copilot_design.md"):
-            dp = self.plugin_root / "docs" / doc_name
+        doc_candidates: list[tuple[str, Path]] = [
+            ("README.md", self.plugin_root / "README.md"),
+            ("CHANGELOG.md", self.plugin_root / "CHANGELOG.md"),
+        ]
+        docs_dir = self.plugin_root / "docs"
+        if docs_dir.is_dir():
+            for dp in sorted(docs_dir.glob("*.md")):
+                doc_candidates.append((f"docs/{dp.name}", dp))
+        for label, dp in doc_candidates:
             if not dp.is_file():
                 continue
             txt = dp.read_text(encoding="utf-8", errors="ignore")
@@ -481,11 +534,123 @@ class GMAdvisorTools:
             for para in txt.split("\n\n"):
                 if tp in para.lower():
                     hits.append(para.strip())
-                if sum(len(h) for h in hits) >= 700:
+                if sum(len(h) for h in hits) >= 650:
                     break
             if hits:
-                parts.append(f"【docs/{doc_name}】\n" + "\n\n".join(hits)[:800])
-        return "\n\n".join(parts)[:1800] or f"未找到与「{topic}」直接匹配的配置或文档段落。"
+                parts.append(f"【{label}】\n" + "\n\n".join(hits)[:700])
+        return "\n\n".join(parts)[:2200] or f"文档中未直接命中「{topic}」，可调用 gm_inspect_space_modules 或 gm_search_plugin_source 查源码。"
+
+    def gm_inspect_space_modules(self, module: str = "all") -> str:
+        m = (module or "all").strip().lower()
+        out: dict[str, Any] = {}
+        if m in {"all", "craft"}:
+            from .crafting import INGREDIENT_CATALOG_GUIDE
+
+            recipes = self.store.get_craft_recipes()
+            ingredients = self.store.get_ingredient_items()
+            out["crafting"] = {
+                "webui_location": "生活空间与小屋 -> 子页签「原料与合成工坊」",
+                "how_to_add_custom_recipe": {
+                    "webui_form_fields": {
+                        "name": "配方名称（如：草莓奶昔）",
+                        "required_tags": "所需标签与数量，逗号分隔（如：fruit:1, dairy:1, sweet:1）",
+                        "craft_kind": "food(食物) | drink(饮品) | decor(空间摆件) | outfit(衣柜服装)",
+                        "output_item_name": "成品名称（如：手打草莓奶昔）",
+                        "output_servings": "产出份数（1~20，默认2）",
+                    },
+                    "action_payload_example": {
+                        "action": "craft_recipe_add",
+                        "name": "草莓奶昔",
+                        "required_tags": "fruit:1, dairy:1",
+                        "craft_kind": "drink",
+                        "output_item_name": "手打草莓奶昔",
+                        "output_servings": 2,
+                    },
+                },
+                "ingredient_catalog": [
+                    {"tag": c["tag"], "zh": c["zh"], "examples": c["examples"]}
+                    for c in INGREDIENT_CATALOG_GUIDE
+                ],
+                "current_ingredients": [
+                    {"name": it.display_name, "servings": it.servings_remaining}
+                    for it in ingredients
+                ],
+                "recipes": [
+                    {
+                        "recipe_id": r.recipe_id,
+                        "name": r.name,
+                        "craft_kind": r.craft_kind,
+                        "required_tags": r.required_tags,
+                        "output_item_name": r.output_item_name,
+                        "output_servings": r.output_servings,
+                        "is_custom": r.is_custom,
+                    }
+                    for r in recipes
+                ],
+            }
+        if m in {"all", "wardrobe"}:
+            ward = self.store.get_wardrobe_state()
+            out["wardrobe"] = {
+                "current_outfit": ward.current_outfit().to_dict(),
+                "outfits": [{"id": o.outfit_id, "name": o.name, "unlocked": o.unlocked, "preset": o.image_gen_preset} for o in ward.outfits],
+                "tools": ["wardrobe_action", "take_wardrobe_photo"],
+            }
+        if m in {"all", "supply"}:
+            out["supply_rules"] = [r.to_dict() for r in self.store.list_supply_rules()]
+        if m in {"all", "game"}:
+            out["game_corner"] = {
+                "stats": self.store.get_game_stats(),
+                "supported_games": ["gomoku (vs_xinglan/vs_bot/pvp)", "reversi (vs_xinglan/pvp)", "blackjack (solo_1v1/multi_xinglan_dealer/multi_gm_player_dealer)"],
+            }
+        if m in {"all", "home"}:
+            home = self.store.get_home_state()
+            out["home"] = home.to_dict()
+        return json.dumps(out, ensure_ascii=False, indent=2)[:2800]
+
+    def gm_search_plugin_source(self, query: str, scope: str = "all") -> str:
+        q = (query or "").strip().lower()
+        if not q:
+            return "请提供检索关键词 query"
+        sc = (scope or "all").strip().lower()
+        files: list[Path] = []
+        if sc in {"all", "backend"}:
+            if (self.plugin_root / "main.py").is_file():
+                files.append(self.plugin_root / "main.py")
+            for sub in ("core", "tools", "plugin_api"):
+                d = self.plugin_root / sub
+                if d.is_dir():
+                    files.extend(sorted(d.glob("*.py")))
+        if sc in {"all", "webui"}:
+            vd = self.plugin_root / "views" / "habitatConsole"
+            if vd.is_dir():
+                files.extend(sorted(vd.glob("*")))
+        if sc in {"all", "docs"}:
+            for fn in ("README.md", "CHANGELOG.md"):
+                if (self.plugin_root / fn).is_file():
+                    files.append(self.plugin_root / fn)
+            dd = self.plugin_root / "docs"
+            if dd.is_dir():
+                files.extend(sorted(dd.glob("*.md")))
+
+        hits: list[str] = []
+        for fp in files:
+            if not fp.is_file():
+                continue
+            try:
+                lines = fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+            except Exception:
+                continue
+            rel = fp.relative_to(self.plugin_root).as_posix()
+            for idx, ln in enumerate(lines, 1):
+                if q in ln.lower():
+                    hits.append(f"{rel}:{idx}: {ln.strip()[:160]}")
+                    if len(hits) >= 24:
+                        break
+            if len(hits) >= 24:
+                break
+        if not hits:
+            return f"在范围 {sc} 内未匹配到「{query}」。"
+        return "\n".join(hits)[:2200]
 
     def gm_manage_issue(
         self,

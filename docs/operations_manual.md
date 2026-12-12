@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.16.3`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.16.4`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -138,7 +138,12 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
   4. 与主回复同时触发时短等最多 `800ms`，L2 落地后当轮立即可见。
 
 ### 4. 星澜自主工具（LLM Tools）
-- `space_interact(action, target_event_id, note)`：`eat / drink / store / discard / inspect`，带动作觉察校验；`eat/drink` 时才真实更新饱腹度与水分。
+- `space_interact(action, target_event_id, target_surface, portions, note)`：`eat / drink / place / store_pantry / tidy / store / discard / inspect`，带动作觉察校验；`eat/drink` 时才真实更新饱腹度与水分。
+- `home_action(action, corner, activity)`：`check_room / check_pantry / move_corner / do_ritual`，切换小屋五大角落并做居家小事。
+- `wardrobe_action(action, outfit_name, outfit_prompt, preset, extra_prompt)`：`list_outfits / change_outfit / create_outfit / take_home_photo` 管理衣柜穿搭。
+- `take_wardrobe_photo(extra_prompt, include_home_scene, include_desk_props, outfit_name, preset, aspect_ratio)`：【当前穿搭自拍 / 小屋近照专用】显式生成带当前衣柜穿搭（可选是否带入小屋角落与桌边小道具）的自拍或生活照；通用创意/参考图生图直走原生 `generate_image`。
+- `craft_item(action, recipe_id, render_image, share_in_reply)`：`list_recipes / check_ingredients / craft`，消耗原料储物箱制作手作饮品/点心/摆件/衣物，并支持直接渲染效果图与分享。
+- `play_board_game(action, game_type, move, mode, difficulty)`：游玩或查看空间 `gomoku / reversi / blackjack`（支持 `vs_xinglan`、`vs_bot` 三档难度、`pvp` 擂台、`solo_1v1`、`multi_xinglan_dealer`、`multi_gm_player_dealer`）。
 - `space_write_trace(content, trace_type, source_ref, scope_tag)`：`diary` 写入今日生活日记；`scar` 强制携带 `source_ref` 与域标签（`#群:xxx` / `#全局`）写入 `刻痕.jsonl`。
 - `inner_thought_manage(op, content, urge_reason, thought_id)`：管理 `念头池`。
 - `recall_peer_context(target_query, limit)`：只读检索 `relation_evidence` 及 `livingmemory.db`（严格按 `mode=ro` 与群/私聊作用域隐私隔离）。
@@ -149,12 +154,22 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 
 本插件严格遵循 **AstrBot `v4.30+` Plugin View 规范**构建前端扩展页：
 - **入口位置**：打开 AstrBot WebUI（默认 `http://127.0.0.1:6185`）→ 进入「插件管理」→ 找到 **内生情感与虚拟生活空间** → 打开「**星澜内景与空间台**」（源码位于 `views/habitatConsole/`，通过 `window.AstrBotPluginView` Bridge 与 `context.register_web_api` 通信，自动跟随 Dashboard 亮暗主题）。
-- **五个功能视图**：
-  1. **总览与内景**：实时展示非数值心境底色、快变关切张力条、未了挂念与情绪余波、异稳态触发状态、`GLANCE.md` 实时内容，并提供 A/B 开关、NL 解析开关、自主环开关、投喂测试表单与一键重建/手动唤醒按钮。
-  2. **桌面与生活空间**：查看当前桌面物件冷热状态、交互计数与可选动作（支持直接在控制台模拟吃掉/收藏/清理调试）、念头池、自写技能列表、带源刻痕与生活日记。
+- **六个主功能页签**：
+  1. **总览与内景**：实时展示非数值心境底色、快变关切张力条、未了挂念与异稳态状态、掉线/休眠连续性监测、**会话黑名单（`session_blacklist` 添加/移出/一键拉黑）**、`quiet_hours` 实时判定、`GLANCE.md` 与投喂测试表单。
+  2. **生活空间与小屋**（含 6 个子版块）：
+     - **房间与角落**：五大居家角落、物品溯源摆件、天气光影与茶水角多份储物；
+     - **衣柜与影像**：查看/切换/新增穿搭、一键同步 `星澜_换装底模` 与拍生活照（支持 Lightbox 原图预览）；
+     - **原料与合成工坊**：查看 10 类原料语义标签（`tea` 茶类、`dairy` 乳品、`flour` 谷粉、`butter` 油脂、`salt` 海盐、`sweet` 甜味、`fruit` 鲜果、`shell` 海贝、`ribbon` 缎带、`star_sand` 星砂瓶），快捷投放原料、按图鉴或 `auto` 混搭合成、渲染成品效果图，以及在底部表单 **新增自定义合成配方**：
+       - **配方名称**（如 `草莓奶昔`）
+       - **所需标签**（英文标签+数量，逗号分隔，如 `fruit:1, dairy:1` 或 `tea:1, sweet:1`）
+       - **品类**（`food` 食物 / `drink` 饮品 / `decor` 空间摆件 / `outfit` 衣柜服装）
+       - **成品名称**（如 `手打草莓奶昔`）与 **产出份数**（`1~20`，默认 `2`）
+     - **游戏角**：五子棋 / 黑白棋 / 21 点实机试玩、AI 难度切换与独立 `game_provider_id` 模型设置；
+     - **补给与日记 / 刻痕**：管理定时补给排班规则（早中晚补水、零食与 `ingredient_box` 原料补给），以及分页查看生活日记、做梦日记和带源刻痕。
   3. **双轨评估与 CoT**：实时查看 `cot / overt_appraisal / cas_rejected` 命中统计、最近 `判断摘要.jsonl` 明细、`session_peer_context` 多群分寸隔离快照及 `affect_audit` CAS 并发提交流水。
-  4. **人物物证档案**：查看 `人.json` 同步的阶段、交互次数、投喂次数、评估轮次与别名列表。
-  5. **时间线流水**：按时间倒序审计本月 `生活/时间线/YYYY-MM.jsonl` 物理事件账本。
+  4. **人物物证档案**：查看五阶关系（`初见 → 相识 → 熟人 → 挚友 → 偏爱`）、四维连续关系轴（熟稔/暖意/信赖/默契）、`bond_arc` 状态与历史别名，支持每行点击「**主观校准**」设置保底阶段、主观标签、印象评语与抚平别扭裂痕。
+  5. **时间线流水**：按月与事件类型分页检索生活时间线账本。
+  6. **GM 顾问与自检**：查看 24h 系统遥测探针（截断率、情感正负比、CAS 丢弃率、日志错误数）、切换 GM 专用模型 `gm_provider_id`、手动触发 GM 体检生成 `plugin_data/GM运行观察.md`、管理去重 Issue 提案箱、导出标准开发者诊断简报，并与基于 `Context.tool_loop_agent()` 的 9 工具独立 GM 顾问子智能体实时对话。
 
 ---
 

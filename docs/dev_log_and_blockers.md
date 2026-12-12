@@ -374,3 +374,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **问题根因**：`_GMReadOnlyEvent` 原先是鸭子类型桩对象，而 AstrBot `v4.30.2` 的 `AstrAgentContext` 使用 Pydantic dataclass 对 `event` 强校验 `isinstance(event, AstrMessageEvent)`，导致实机调用 `tool_loop_agent` 触发 `ValidationError`。
 - **修复与归档**：令 `_GMReadOnlyEvent` 真正继承 `AstrMessageEvent`（覆盖 `send()` 保持零外发），修正 `.gm-msg` CSS `flex-shrink: 0`；在 `docs/gm_observability_and_copilot_design.md` 中将「实物/饮品/手工品的倒 U 形剂量曲线物理与情绪效应」与「季节昼夜温差 + Open-Meteo 免 Key / 纯函数双模天气系统」并入 Phase 3 / Phase 4 正式归档。
 - **验证**：全库纯单测（70 项）+ 集成测试（6 项，含真实 `AstrAgentContext` Pydantic 校验）**76 / 76 全过**；清理上一条失败测试占位对话并热重载至 `v0.16.3`。
+
+---
+
+## 二十八、v0.16.4 GM 顾问全栈感知工具升级与运维手册同步（2026-12-12 23:55）
+
+- **问题根因**：用户在 GM 对话框询问「原料与合成工坊」新增配方方法时，因 `docs/operations_manual.md` 停留在旧版五视图说明且 `gm_read_config_and_docs` 未检索 `README.md`/`CHANGELOG.md` 与代码/WebUI 前端，导致 GM 误判“当前版本无合成工坊”。
+- **修复内容**：为 GM 顾问新增 `gm_inspect_space_modules` 与 `gm_search_plugin_source`（扩充至 9 个工具），在 `gm_get_system_snapshot` 附带 `subsystems_inventory` 目录并扩充 `gm_read_config_and_docs` 检索范围；同步更新 `docs/operations_manual.md` 补全「原料与合成工坊」新增配方字段与示例。
+- **验证**：全库 **76 / 76** 测试通过（9 工具 OpenAI/Gemini Schema 校验通过）；热重载至 `v0.16.4`。
