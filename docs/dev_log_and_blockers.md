@@ -403,3 +403,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：`core/weather_engine.py`（默认空城市跑纯函数四季昼夜温差模拟，填入 `weather_city` 自动同步 Open-Meteo 免 Key 实时天气），全面耦合小屋光影、应季衣柜换装防冻与 `Projector` 非数值季节冷暖体感。
 - **验证**：全库纯单测（78 项）+ 集成测试（6 项）**84 / 84 全过**；热重载至 `v0.19.0` 验证实机气候输出正常。
+
+---
+
+## 三十二、v0.20.0 WebUI 2.0、纯 SVG 可视化、logo.png 与 Phase 4 沙盒导演（Step 4 / Phase 4B）（2026-12-13 01:10）
+
+- **核心交付**：生成 512×512 精美插件图标 `logo.png`；新增 `views/habitatConsole/charts.js`（情感轨迹波形、24h 方向环形图、物质代谢条、四维关系雷达）、顶部 World Pulse 脉冲栏、2~4 槽位自由合成台、物性字典图鉴与气候切换 UI；新增 `core/gm_sandbox.py`（What-If 反事实沙盒回放 + 第 11 工具 `gm_simulate_replay` + `WorldCausalDirector` 因果导演）。
+- **验证**：全库纯单测（81 项）+ 集成测试（6 项）**87 / 87 全过**；Node 语法检查双端 JS 通过；Playwright 全页签暗/亮双主题渲染及 SVG 图表巡检 `PLAYWRIGHT_ERRORS: []`。

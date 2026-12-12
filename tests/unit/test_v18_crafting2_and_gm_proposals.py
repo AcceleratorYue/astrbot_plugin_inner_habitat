@@ -79,7 +79,7 @@ class TestV18Crafting2AndGMProposals(unittest.TestCase):
             try:
                 svc = GMAdvisorTools(plugin_root=PLUGIN_ROOT, store=st, config={"max_inject_chars": 550})
                 ts = svc.build_toolset([])
-                self.assertEqual(len(ts.tools), 10)
+                self.assertEqual(len(ts.tools), 11)
 
                 # Dangerous config key is rejected outright!
                 bad_res = svc.gm_propose_action(

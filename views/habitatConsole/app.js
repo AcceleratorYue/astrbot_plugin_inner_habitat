@@ -34,6 +34,8 @@
     gm: null,
     gmBusy: false,
     gmExportBrief: "",
+    craftSlots: [],
+    sandboxResult: null,
     query: {
       item_page: 1,
       diary_page: 1,
@@ -295,6 +297,12 @@
       .join("");
 
     const blacklist = ov.session_blacklist || [];
+    const weather = ov.weather || {};
+    const charts = ov.charts || {};
+    const C = window.InnerHabitatCharts || {};
+    const affectSeriesHtml = C.renderAffectSeriesSVG ? C.renderAffectSeriesSVG(charts.affect_series || []) : "";
+    const dirDonutHtml = C.renderDirectionDonutSVG ? C.renderDirectionDonutSVG(charts.direction_counts_24h || {}) : "";
+    const substMetersHtml = C.renderSubstanceMeters ? C.renderSubstanceMeters(phys.substance_load || {}) : "";
     const blRowsHtml = blacklist
       .map(
         (b) => `
@@ -479,6 +487,29 @@
         </div>
       </div>
 
+      <div class="grid-2">
+        <div class="card">
+          <h2><span>24h 情感轨迹与方向分布</span><span class="tag">${esc(weather.season_zh || "冬")}季 · ${esc(weather.temp_c ?? "—")}°C ${esc(weather.weather_label || "")}</span></h2>
+          ${affectSeriesHtml}
+          <div style="margin-top:12px;">${dirDonutHtml}</div>
+        </div>
+        <div class="card">
+          <h2><span>体内活性物质代谢 (半衰期 PK/PD) & 气候双模</span><span class="tag">${weather.source === "open_meteo" ? "Open-Meteo 实况" : "纯函数模拟"}</span></h2>
+          ${substMetersHtml}
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+            <div class="stat-sub" style="margin-bottom:6px;">当前气候：<strong>${esc(weather.city_label || "星海湾四季模拟")}</strong> · ${esc(weather.season_zh || "")}季 ${esc(weather.temp_c ?? "")}°C (${esc(weather.temp_band_zh || "")}) · ${esc(weather.lighting_label || "")}</div>
+            <div class="form-inline">
+              <select id="ov-w-mode">
+                <option value="auto" ${weather.source === "open_meteo" ? "selected" : ""}>自动（填城市走Open-Meteo，留空纯模拟）</option>
+                <option value="pure_sim">强制四季昼夜纯函数模拟</option>
+              </select>
+              <input type="text" id="ov-w-city" value="${weather.source === "open_meteo" ? esc(weather.city_label) : ""}" placeholder="城市名（留空=纯模拟，如 Beijing）" style="min-width:170px;" />
+              <button class="btn small primary" id="btn-weather-save" type="button">应用气候设置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <h2>
           <span>掉线与休眠连续性监测 (防幻觉认知盲区围栏)</span>
@@ -563,6 +594,13 @@
     panel.querySelectorAll("[data-bl-del]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "blacklist_remove", entry: b.getAttribute("data-bl-del") }));
     });
+    $("btn-weather-save")?.addEventListener("click", () =>
+      runAction({
+        action: "weather_set",
+        weather_mode: $("ov-w-mode")?.value || "auto",
+        weather_city: ($("ov-w-city")?.value || "").trim(),
+      })
+    );
   }
 
   function renderSpace() {
@@ -962,7 +1000,52 @@
         )
         .join("");
 
+      const itemCatalog = hm.item_catalog || [];
+      const slotChipsHtml = ingredients
+        .map((it) => {
+          const cnt = state.craftSlots.filter((x) => x === it.event_id).length;
+          return `<button class="slot-chip ${cnt > 0 ? "selected" : ""}" data-slot-toggle="${esc(it.event_id)}" type="button">${esc(it.display_name)}${cnt > 0 ? ` <strong>×${cnt}</strong>` : ""}</button>`;
+        })
+        .join("");
+      const catDictHtml = itemCatalog
+        .slice(0, 18)
+        .map((ic) => {
+          const pe = ic.phys_effects || {};
+          const badges = [
+            pe.caffeine ? `咖啡因 ${pe.caffeine}mg` : "",
+            pe.theanine ? `茶氨酸 ${pe.theanine}mg` : "",
+            pe.alcohol ? `酒精 ${pe.alcohol}ml` : "",
+            pe.sugar ? `糖 ${pe.sugar}g` : "",
+            pe.spice ? `辣度 ${pe.spice}` : "",
+            ic.inedible ? "不可食用" : "",
+          ]
+            .filter(Boolean)
+            .map((b) => `<span class="tag">${esc(b)}</span>`)
+            .join("");
+          return `
+            <div class="catalog-card">
+              <div style="display:flex;justify-content:space-between;gap:4px;"><strong>${esc((ic.display_aliases || [])[0] || ic.item_key)}</strong><span class="tag">${esc(ic.source)}</span></div>
+              <div style="margin:4px 0;">${badges || '<span class="tag">常规温润</span>'}</div>
+              <div class="stat-sub">${esc(ic.gm_reasoning || "")}</div>
+            </div>
+          `;
+        })
+        .join("");
+
       bodyHtml = `
+        <div class="card" style="margin-bottom:14px;">
+          <h2>
+            <span>沙盒 2~4 槽位自由混搭台 (仿星露谷/饥荒 · 物理属性继承)</span>
+            <div class="form-inline">
+              <span class="tag">已选 ${state.craftSlots.length} / 4 槽</span>
+              <button class="btn small" id="btn-slot-clear" type="button">清空槽位</button>
+              <button class="btn small primary" id="btn-slot-craft" type="button" ${state.craftSlots.length < 2 ? "disabled" : ""}>投入槽位合成</button>
+            </div>
+          </h2>
+          <div class="stat-sub">点击下方材料投入槽位（可重复点同一材料投入多份，非食材料混进食材会触发趣味实验翻车产物）：</div>
+          <div class="slot-picker-grid">${slotChipsHtml || '<span class="stat-sub">原料箱暂无材料</span>'}</div>
+        </div>
+
         <div class="grid-2">
           <div class="card">
             <h2><span>原料储物箱 (Ingredients)</span><span class="tag">${ingredients.length} 种</span></h2>
@@ -1013,6 +1096,11 @@
             <input type="number" id="rec-serv" value="2" min="1" max="20" style="width:64px;" />
             <button class="btn small primary" id="btn-rec-add" type="button">新增配方</button>
           </div>
+        </div>
+
+        <div class="card">
+          <h2><span>GM 现实世界物性字典容器 (共 ${itemCatalog.length} 条 · 已知0消耗，新物由GM推定)</span><span class="tag">禁毒品/槟榔/香烟 · 允酒品微醺</span></h2>
+          <div class="catalog-grid">${catDictHtml}</div>
         </div>
       `;
     } else if (sub === "game") {
@@ -1261,6 +1349,28 @@
         temp: "none",
       })
     );
+    panel.querySelectorAll("[data-slot-toggle]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const eid = b.getAttribute("data-slot-toggle");
+        if (!eid) return;
+        if (state.craftSlots.length >= 4) {
+          state.craftSlots.shift();
+        }
+        state.craftSlots.push(eid);
+        renderSpace();
+      });
+    });
+    $("btn-slot-clear")?.addEventListener("click", () => {
+      state.craftSlots = [];
+      renderSpace();
+    });
+    $("btn-slot-craft")?.addEventListener("click", async () => {
+      if (state.craftSlots.length < 2) return;
+      const slots = [...state.craftSlots];
+      state.craftSlots = [];
+      await runAction({ action: "craft_slots", slot_event_ids: slots });
+    });
+
     $("btn-craft-auto")?.addEventListener("click", () =>
       runAction({ action: "craft_execute", recipe_id: "auto", render_image: false })
     );
@@ -1594,13 +1704,21 @@
         const arcTag = arc !== "steady" ? `<span class="tag ${arc === "strained" ? "reject" : "overt"}">${esc(ARC_ZH[arc] || arc)}</span>` : "";
         const pinTag = r.pinned_min_stage ? `<span class="tag">保底:${esc(r.pinned_min_stage)}</span>` : "";
         const lblTag = r.relationship_label ? `<span class="tag cot">${esc(r.relationship_label)}</span>` : "";
+        const radarSvg = window.InnerHabitatCharts?.renderRelationshipRadarSVG
+          ? window.InnerHabitatCharts.renderRelationshipRadarSVG(ax)
+          : "";
         return `
         <tr>
           <td><strong>${esc(r.display_name)}</strong><div class="stat-sub">${esc(r.actor_id)}</div>${r.note ? `<div class="stat-sub" style="color:var(--primary);">${esc(r.note)}</div>` : ""}</td>
           <td>
-            <span class="tag ${STAGE_CLS[r.stage] || ""}">${esc(r.stage)}</span>
-            ${lblTag}${pinTag}${arcTag}
-            <div class="stat-sub" style="margin-top:3px;">熟稔 ${Math.round((ax.familiarity || 0) * 100)}% · 暖 ${Math.round((ax.warmth || 0) * 100)}% · 信 ${Math.round((ax.trust || 0) * 100)}% · 梗 ${Math.round((ax.playfulness || 0) * 100)}%</div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              ${radarSvg}
+              <div>
+                <span class="tag ${STAGE_CLS[r.stage] || ""}">${esc(r.stage)}</span>
+                ${lblTag}${pinTag}${arcTag}
+                <div class="stat-sub" style="margin-top:3px;">熟稔 ${Math.round((ax.familiarity || 0) * 100)}% · 暖 ${Math.round((ax.warmth || 0) * 100)}% · 信 ${Math.round((ax.trust || 0) * 100)}% · 梗 ${Math.round((ax.playfulness || 0) * 100)}%</div>
+              </div>
+            </div>
           </td>
           <td>${esc(r.interact_count)}</td>
           <td>${esc(r.feed_count)}</td>
@@ -1963,6 +2081,28 @@
           ${pagerHtml("gm_obs", obsPg, "条观察")}
         </div>
       </div>
+
+      <div class="card">
+        <h2>
+          <span>Phase 4 · What-If 动力学反事实沙盒回放 (纯内存重演，不改线上数据)</span>
+          <button class="btn small primary" id="btn-gm-sandbox" type="button">运行沙盒回放对比</button>
+        </h2>
+        <div class="form-inline" style="margin-bottom:8px;">
+          <label style="font-size:12.5px;">回放轮数 <input type="number" id="sb-limit" value="50" min="10" max="150" style="width:66px;" /></label>
+          <label style="font-size:12.5px;">快变半衰期(h) <input type="number" id="sb-fast" value="1.5" step="0.5" min="0.2" max="12" style="width:68px;" /></label>
+          <label style="font-size:12.5px;">慢心境半衰期(h) <input type="number" id="sb-slow" value="36" step="4" min="4" max="120" style="width:68px;" /></label>
+          <label style="font-size:12.5px;">滞回阈值 <input type="number" id="sb-hyst" value="0.55" step="0.05" min="0.2" max="0.9" style="width:68px;" /></label>
+        </div>
+        ${
+          state.sandboxResult && state.sandboxResult.turns_replayed
+            ? `<div class="grid-3">
+                <div class="stat"><div class="stat-label">正面表达占比 (基线 → 候选)</div><div class="stat-val">${Math.round((state.sandboxResult.baseline.positive_express_ratio || 0) * 100)}% → ${Math.round((state.sandboxResult.candidate.positive_express_ratio || 0) * 100)}%</div></div>
+                <div class="stat"><div class="stat-label">压抑仅留分寸占比</div><div class="stat-val">${Math.round((state.sandboxResult.baseline.tone_only_ratio || 0) * 100)}% → ${Math.round((state.sandboxResult.candidate.tone_only_ratio || 0) * 100)}%</div></div>
+                <div class="stat"><div class="stat-label">异稳态峰值 / 连负上限</div><div class="stat-val">${state.sandboxResult.baseline.peak_allostatic_load} → ${state.sandboxResult.candidate.peak_allostatic_load} (${state.sandboxResult.candidate.max_neg_streak}轮)</div></div>
+              </div>`
+            : '<div class="stat-sub">调整上方候选参数后点击「运行沙盒回放对比」，即可在真实现有评估日志上定量对比参数影响。</div>'
+        }
+      </div>
     `;
 
     const box = $("gm-chat-box");
@@ -2056,6 +2196,23 @@
       state.query.gm_obs_page = target;
       await fetchGM();
     });
+
+    $("btn-gm-sandbox")?.addEventListener("click", async () => {
+      try {
+        const res = await apiPost("action", {
+          action: "gm_sandbox_replay",
+          limit: Number($("sb-limit")?.value || 50),
+          fast_half_life_hours: Number($("sb-fast")?.value || 1.5),
+          slow_half_life_hours: Number($("sb-slow")?.value || 36),
+          hysteresis_threshold: Number($("sb-hyst")?.value || 0.55),
+        });
+        state.sandboxResult = res?.data || null;
+        showToast(res?.message || "沙盒回放已完成");
+        renderGM();
+      } catch (err) {
+        showToast(err.message || String(err), true);
+      }
+    });
   }
 
   function renderActiveTab() {
@@ -2136,6 +2293,20 @@
       $("health-dot").className = ext.available ? "dot ok" : "dot err";
       $("sync-pill").textContent = `已同步 ${ov.now_str || ""}`;
       $("sync-pill").className = "pill ok";
+      const wp = $("world-pulse");
+      if (wp) {
+        const w = ov.weather || {};
+        const h = hm.home || {};
+        const wd = hm.wardrobe?.current_outfit || {};
+        const bio = (ov.circadian || {}).biorhythm || {};
+        const proto = (ov.presence || {}).protocol || {};
+        wp.innerHTML = [
+          `<span class="pulse-chip">气候 <strong>${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C ${esc(w.weather_label || "")}</strong></span>`,
+          `<span class="pulse-chip">位置 <strong>${esc(h.current_corner || "—")} · ${esc(wd.name || "默认")}</strong></span>`,
+          `<span class="pulse-chip">节律 <strong>${esc((ov.circadian || {}).bio_phase || "—")} · 电量 ${Math.round(Number(bio.social_energy || 0) * 100)}%</strong></span>`,
+          `<span class="pulse-chip">协议 <strong>${proto.status === "online" ? "NapCat 在线" : esc(proto.status || "未知")}</strong></span>`,
+        ].join("");
+      }
       renderActiveTab();
     } catch (err) {
       $("health-dot").className = "dot err";

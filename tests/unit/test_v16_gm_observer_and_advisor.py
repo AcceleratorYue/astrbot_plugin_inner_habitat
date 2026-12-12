@@ -150,7 +150,7 @@ class TestV16GMObserverAndAdvisor(unittest.TestCase):
                 )
                 traces: list[dict] = []
                 toolset = svc.build_toolset(traces)
-                self.assertEqual(len(toolset.tools), 10)
+                self.assertEqual(len(toolset.tools), 11)
 
                 snap_txt = svc.gm_get_system_snapshot()
                 self.assertIn("0.16.4", snap_txt)

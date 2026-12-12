@@ -537,6 +537,8 @@ class AutonomousController:
                             self.store.save_weather_cache(ws, new_geo)
                             self.store.set_runtime_meta("last_open_meteo_ts", str(int(now)))
                 self.store.advance_home_state(now=now, weather_snap=self.store.get_effective_weather(self.config, now=now))
+                from .gm_sandbox import WorldCausalDirector
+                WorldCausalDirector.tick(self.store, now=now)
                 self.space_gm.rebuild_projections(now=now)
                 if callable(self.gm_patrol_cb) and cfg_bool(self.config, "gm_patrol_enabled", True):
                     try:

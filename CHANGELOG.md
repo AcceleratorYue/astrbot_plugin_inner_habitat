@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20.0 (2026-12-13)
+完成 **Step 4 (Phase 4B) 全栈闭环收口**：WebUI 2.0 控制台重构 + 零 CDN 纯 SVG 数据可视化图表 + 精美插件图标 `logo.png` + 反事实沙盒回放与世界因果导演。
+
+### 变更记录
+- **WebUI 2.0 模块化重设计与零依赖 SVG 可视化套件（`views/habitatConsole/charts.js`, `app.js`, `styles.css`, `index.html`）**：
+  - 顶部常驻 **World Pulse 世界脉搏条**（实时气候温度、角落穿搭、生物钟电量、NapCat 状态）；
+  - 新增 `charts.js` 纯内联 SVG 图表：**24h 正负情感轨迹波形图**、**24h 情绪方向环形图**、**分物质 PK/PD 活性代谢条**、**四维关系轴雷达图**；
+  - 「原料与合成工坊」新增 **2~4 槽位自由混搭台 (`craft_slots`)** 与 **GM 现实世界物性字典容器**卡片流；「总览」新增 **气候双模切换卡片 (`weather_set`)**；
+  - 新增专属 512×512 插件图标 `logo.png`（深海星海小屋与鲸尾星芒主题）。
+- **Phase 4 沙盒回放与因果导演（`core/gm_sandbox.py`, `core/gm_advisor.py`, `core/autonomous_loop.py`）**：
+  - `CounterfactualSandbox` 支持在不修改线上库的前提下，用候选半衰期与滞回阈值重放历史评估数据（同时接入 WebUI「沙盒对比」与 GM 第 11 个工具 `gm_simulate_replay`）；
+  - `WorldCausalDirector` 后台低频串联手作/照片成果与高阶梯关系（投递分享念头与周度自主习惯催化）。
+- 全库纯单测扩充至 81 项 + 集成测试 6 项，总计 **87 / 87 通过**。
+
 ## 0.19.0 (2026-12-13)
 上线 **Step 3 (Phase 4A)：真实气候 / 四季昼夜纯函数双模天气系统**。
 

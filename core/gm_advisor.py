@@ -8,6 +8,7 @@ from typing import Any
 
 from .config_utils import cfg_get, normalize_blacklist_entries
 from .gm_observer import collect_telemetry_snapshot, tail_inner_habitat_logs
+from .gm_sandbox import CounterfactualSandbox
 from .memory_field import MemoryFieldStore
 from .models import ExtractorHealth, make_id
 from .projector import Projector
@@ -347,6 +348,22 @@ class GMAdvisorTools:
                     "required": ["action_type", "title", "summary", "params_json"],
                 },
                 self.gm_propose_action,
+            ),
+            (
+                "gm_simulate_replay",
+                "【Phase 4 反事实沙盒模拟器】在不修改线上状态的前提下，用候选动力学参数（快/慢半衰期、滞回阈值等）在内存中重放最近 N 轮真实历史评估数据，量化对比正面显化率与负载差异。",
+                {
+                    "type": "object",
+                    "properties": {
+                        "limit": {"type": "integer", "description": "重放历史轮数，默认50"},
+                        "fast_half_life_hours": {"type": "number", "description": "候选快变情绪半衰期（小时），默认 1.0"},
+                        "slow_half_life_hours": {"type": "number", "description": "候选慢心境半衰期（小时），默认 36.0"},
+                        "hysteresis_threshold": {"type": "number", "description": "候选负向滞回阈值，默认 0.50"},
+                        "slow_alpha": {"type": "number", "description": "候选慢心境平滑系数，默认 0.35"},
+                    },
+                    "required": [],
+                },
+                self.gm_simulate_replay,
             ),
         ]
         for name, desc, params, fn in specs:
@@ -768,6 +785,24 @@ class GMAdvisorTools:
             },
             ensure_ascii=False,
         )
+
+    def gm_simulate_replay(
+        self,
+        limit: int = 50,
+        fast_half_life_hours: float | None = None,
+        slow_half_life_hours: float | None = None,
+        hysteresis_threshold: float | None = None,
+        slow_alpha: float | None = None,
+    ) -> str:
+        res = CounterfactualSandbox.replay_recent(
+            self.store,
+            limit=limit,
+            fast_half_life_hours=fast_half_life_hours,
+            slow_half_life_hours=slow_half_life_hours,
+            hysteresis_threshold=hysteresis_threshold,
+            slow_alpha=slow_alpha,
+        )
+        return json.dumps(res, ensure_ascii=False, indent=2)[:2600]
 
 
 class GMAdvisor:

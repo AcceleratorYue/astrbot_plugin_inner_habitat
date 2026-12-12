@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.19.0-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.20.0-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-78%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-81%20passing%20(pure%20stdlib)-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 </div>
@@ -113,6 +113,7 @@ astrbot_plugin_inner_habitat/
 │   ├── relationship_engine.py   # 五阶多维关系动力学、免休眠衰减、修复弧与主观校准（v0.15.0）
 │   ├── item_catalog.py          # GM 物性辞典、违禁品拦截与分物质药代动力学代谢引擎（v0.17.0）
 │   ├── weather_engine.py        # 季节昼夜纯函数模拟与 Open-Meteo 免 Key 双模气候引擎（v0.19.0）
+│   ├── gm_sandbox.py            # Phase 4 What-If 参数沙盒回放模拟器与世界因果导演（v0.20.0）
 │   ├── gm_observer.py           # GM 24h 零Token遥测、去重Issue提案箱与plugin_data观察日志（v0.16.0）
 │   ├── gm_advisor.py            # 基于 Context.tool_loop_agent 的 7 工具独立 GM 顾问子智能体（v0.16.0）
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析与冷却限流
@@ -152,7 +153,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 78 项）
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 81 项）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

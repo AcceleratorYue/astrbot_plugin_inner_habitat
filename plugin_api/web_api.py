@@ -38,6 +38,7 @@ try:
     from ..core.game_corner import GAME_RULES_MARKDOWN
     from ..core.gm_advisor import GMAdvisor, GMAdvisorTools
     from ..core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief
+    from ..core.gm_sandbox import CounterfactualSandbox
     from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
     from ..core.item_catalog import ItemProfile, check_forbidden_contraband
     from ..core.models import SpaceEvent, SupplyRule, make_id
@@ -65,6 +66,7 @@ except ImportError:  # pragma: no cover
     from core.game_corner import GAME_RULES_MARKDOWN  # type: ignore[no-redef]
     from core.gm_advisor import GMAdvisor, GMAdvisorTools  # type: ignore[no-redef]
     from core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief  # type: ignore[no-redef]
+    from core.gm_sandbox import CounterfactualSandbox  # type: ignore[no-redef]
     from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
     from core.item_catalog import ItemProfile, check_forbidden_contraband  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
@@ -319,6 +321,23 @@ class HabitatWebApi:
             for k, v in sorted(slow_levels.items(), key=lambda kv: -float(kv[1]))
             if float(v) >= 0.05
         ]
+        # Build lightweight recent 24h affect series for SVG chart rendering
+        tele_24h = collect_telemetry_snapshot(store, self.plugin._config, now=now)
+        audit_series = []
+        with store._lock:
+            conn = store._connect()
+            arows = conn.execute(
+                "SELECT turn_seq, ts, payload_json FROM affect_audit WHERE accepted=1 ORDER BY id DESC LIMIT 18"
+            ).fetchall()
+        for ar in reversed(arows):
+            try:
+                pl = json.loads(ar["payload_json"] or "{}")
+            except Exception:
+                pl = {}
+            cs = pl.get("salient_concerns") or []
+            pos_c = sum(1 for x in cs if isinstance(x, dict) and x.get("direction") in {"approach", "care"})
+            neg_c = sum(1 for x in cs if isinstance(x, dict) and x.get("direction") in {"guard", "withdraw", "irritated"})
+            audit_series.append({"seq": int(ar["turn_seq"]), "pos": pos_c, "neg": neg_c})
 
         return {
             "version": getattr(self.plugin, "_version", "0.5.0"),
@@ -366,6 +385,11 @@ class HabitatWebApi:
             },
             "circadian": self._build_circadian_summary(now),
             "weather": weather_snap.to_dict(),
+            "charts": {
+                "affect_series": audit_series,
+                "direction_counts_24h": tele_24h.get("affect_24h", {}).get("direction_counts") or {},
+                "inject_24h": tele_24h.get("inject") or {},
+            },
             "quiet_sessions": self._build_quiet_summary(now),
             "session_blacklist": normalize_blacklist_entries(cfg_get(self.plugin._config, "session_blacklist", [])),
             "physiology": {
@@ -1479,6 +1503,17 @@ class HabitatWebApi:
             self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now)
             self.plugin._space_gm.rebuild_projections(now=now_ts)
             return True, msg_w, ws_now.to_dict()
+
+        if action == "gm_sandbox_replay":
+            res = CounterfactualSandbox.replay_recent(
+                self.plugin._store,
+                limit=int(payload.get("limit") or 50),
+                fast_half_life_hours=float(payload["fast_half_life_hours"]) if payload.get("fast_half_life_hours") else None,
+                slow_half_life_hours=float(payload["slow_half_life_hours"]) if payload.get("slow_half_life_hours") else None,
+                hysteresis_threshold=float(payload["hysteresis_threshold"]) if payload.get("hysteresis_threshold") else None,
+                slow_alpha=float(payload["slow_alpha"]) if payload.get("slow_alpha") else None,
+            )
+            return True, f"已完成 {res.get('turns_replayed', 0)} 轮历史沙盒反事实回放对比。", res
 
         return False, f"未知操作：{action}", {}
 
