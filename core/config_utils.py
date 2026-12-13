@@ -104,6 +104,10 @@ def resolve_extractor_provider(context: Any, plugin_config: Any) -> ExtractorHea
     def _provider_exists(pid: str) -> bool:
         if not pid or context is None:
             return False
+        pm = getattr(context, "provider_manager", None)
+        inst_map = getattr(pm, "inst_map", None) if pm is not None else None
+        if isinstance(inst_map, dict):
+            return pid in inst_map
         getter = getattr(context, "get_provider_by_id", None)
         if callable(getter):
             try:
@@ -306,6 +310,10 @@ def resolve_game_provider(context: Any, plugin_config: Any) -> ExtractorHealth:
     def _provider_exists(pid: str) -> bool:
         if not pid or context is None:
             return False
+        pm = getattr(context, "provider_manager", None)
+        inst_map = getattr(pm, "inst_map", None) if pm is not None else None
+        if isinstance(inst_map, dict):
+            return pid in inst_map
         getter = getattr(context, "get_provider_by_id", None)
         if callable(getter):
             try:

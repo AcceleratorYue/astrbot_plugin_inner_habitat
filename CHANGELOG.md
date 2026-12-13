@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.5-alpha (2026-12-13)
+修复冷启动插件先于 Provider 初始化导致评估器卡在红点降级的问题，并彻底解耦顶栏「在线绿点」与「CoT 评估模型状态」展示：
+- **冷启动延迟就绪自愈（[main.py](main.py) + [config_utils.py](core/config_utils.py)）**：
+  - AstrBot 启动时插件往往早于 `ProviderManager.inst_map` 实例化，原先 `_extractor_health` 在启动瞬间判为不可用后便永久缓存停用；现新增 `on_plugin_loaded` 钩子自动刷新，且在 NL 判定、`on_agent_done`、`/overview` 等入口增加 10 秒节流自愈刷新，模型就绪后立即恢复并日志记录；
+  - `_provider_exists` 优先直接探测 `provider_manager.inst_map`，避免启动期触发宿主 `Provider was not found` 告警刷屏。
+- **状态指示点语义解耦（[views/habitatConsole/app.js](views/habitatConsole/app.js)）**：
+  - 头像角标 `#health-dot` 改为真实反映 **QQ/NapCat 协议端在线状态**（在线=绿点，断连=红点，悬浮提示同时列出协议与评估状态），不再因 CoT 模型状态误显示为机器人离线；
+  - 底部状态栏 `#extractor-label` 独立显示 **CoT 评估器健康度**（正常显示模型名，降级高亮 `⚠️ CoT未就绪` 与具体原因）。
+
 ## 0.21.4-alpha (2026-12-13)
 确立双轨发版分支策略（`xinglan` 自用专属分支 `-alpha` vs `main` 公共通用分支 `-beta.x`），并优先落地第一批基础设施与兼容性隐患加固：
 - **原版 AstrBot 零补丁兼容**：`resolve_extractor_provider` 增加宿主对话模型三级自动兜底（不再因缺少 C2/C4 补丁的 `functional_provider_id` 而使辅助评估静默停用）；新增 `call_llm_with_safe_fallback` 自动识别宿主 `llm_generate` 签名，对不支持 `fallback_provider_ids` 的原生宿主改为真实串行备选重试（覆盖全部 7 处 LLM 调用点）；

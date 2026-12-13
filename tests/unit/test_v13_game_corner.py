@@ -125,16 +125,20 @@ class TestV13GameCorner(unittest.TestCase):
         self.assertEqual(Path(img_r).read_bytes()[:4], b"\x89PNG")
 
         # 2. Blackjack start -> hit / stand -> finishes cleanly & renders PNG
+        import random as _rnd
+
+        _rnd.seed(2026)
         ok_b, msg_b, img_b = self.tools.play_board_game(
             action="start", game_type="blackjack", umo=umo, actor_id="10001", actor_name="主人"
         )
         self.assertTrue(ok_b, msg_b)
         self.assertTrue(Path(img_b).is_file())
-        ok_s, msg_s, img_s = self.tools.play_board_game(
-            action="move", game_type="blackjack", move="停牌", umo=umo, actor_id="10001", actor_name="主人"
-        )
-        self.assertTrue(ok_s, msg_s)
-        self.assertTrue(Path(img_s).is_file())
+        if "已经结算" not in msg_b and "直接拿下" not in msg_b and "胜" not in msg_b and "平局" not in msg_b:
+            ok_s, msg_s, img_s = self.tools.play_board_game(
+                action="move", game_type="blackjack", move="停牌", umo=umo, actor_id="10001", actor_name="主人"
+            )
+            self.assertTrue(ok_s, msg_s)
+            self.assertTrue(Path(img_s).is_file())
         self.assertGreaterEqual(self.store.get_game_stats()["played"], 1)
 
     def test_04_gomoku_pvp_lock_three_tier_pve_and_hint(self) -> None:

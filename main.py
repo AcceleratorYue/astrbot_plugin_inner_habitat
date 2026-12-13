@@ -67,7 +67,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.4-alpha"
+VERSION = "0.21.5-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -167,6 +167,7 @@ class InnerHabitatPlugin(Star):
         self._extractor_health: ExtractorHealth | None = None
         self._game_health: ExtractorHealth | None = None
         self._gm_health: ExtractorHealth | None = None
+        self._last_ext_retry_ts: float = 0.0
         self._continuity = ContinuityMonitor()
         self._hooked_napcat_bots: set[int] = set()
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
@@ -412,6 +413,35 @@ class InnerHabitatPlugin(Star):
             umo=ident.source_umo, group_id=ident.group_id, actor_id=ident.actor_id
         )
 
+    def _refresh_extractor_health(self, *, force: bool = False) -> ExtractorHealth:
+        if (
+            not force
+            and self._extractor_health is not None
+            and self._extractor_health.available
+        ):
+            return self._extractor_health
+        now_ts = time.time()
+        if (
+            not force
+            and self._extractor_health is not None
+            and (now_ts - self._last_ext_retry_ts) < 10.0
+        ):
+            return self._extractor_health
+        self._last_ext_retry_ts = now_ts
+        prev_ok = bool(self._extractor_health and self._extractor_health.available)
+        h = resolve_extractor_provider(self.context, self._config)
+        self._extractor_health = h
+        if h.available:
+            self._game_health = resolve_game_provider(self.context, self._config)
+            self._gm_health = resolve_gm_provider(self.context, self._config, h)
+            if self._autonomous is not None:
+                self._autonomous.extractor_health = h
+            if not prev_ok:
+                logger.info(
+                    f"{LOG} 辅助评估器已完成就绪恢复 | provider={h.provider_id} ({h.source})"
+                )
+        return h
+
     def _refresh_game_provider(self) -> ExtractorHealth:
         self._game_health = resolve_game_provider(self.context, self._config)
         return self._game_health
@@ -648,6 +678,13 @@ class InnerHabitatPlugin(Star):
         task.add_done_callback(self._bg_tasks.discard)
         return task
 
+    @_optional_filter_hook("on_plugin_loaded")
+    async def on_all_plugins_loaded(self, *_args: Any, **_kwargs: Any) -> None:
+        if self._shutting_down or not self._initialized:
+            return
+        self._refresh_extractor_health(force=True)
+        self._attach_napcat_passive_hooks()
+
     async def _run_nl_verification(
         self,
         *,
@@ -656,6 +693,7 @@ class InnerHabitatPlugin(Star):
     ) -> bool:
         if self._shutting_down or self._space_gm is None or self._rate_limiter is None:
             return False
+        self._refresh_extractor_health()
         if self._extractor_health is None or not self._extractor_health.available:
             return False
         res = await verify_nl_spatial_action(
@@ -749,6 +787,7 @@ class InnerHabitatPlugin(Star):
     ) -> bool:
         if self._shutting_down or self._space_gm is None or self._rate_limiter is None:
             return False
+        self._refresh_extractor_health()
         if self._extractor_health is None:
             return False
         res = await run_visual_l2_extraction(
@@ -1577,6 +1616,7 @@ class InnerHabitatPlugin(Star):
 
             if not self._should_extract_turn(ev):
                 return
+            self._refresh_extractor_health()
             if self._extractor_health is None or not self._extractor_health.available:
                 return
             self._track_task(self._process_turn_appraisal(ev))

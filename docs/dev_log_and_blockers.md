@@ -453,3 +453,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 - **分支策略确立**：新建 `xinglan` 分支承载自用完整专属版本（统一标注 `-alpha`）；保留 `main` 分支后续承接去定制化通用发行版（统一标注 `-beta.x`）。
 - **隐患修复**：① `config_utils.py` 新增原生宿主对话模型三级自动兜底与真实串行备选重试 `call_llm_with_safe_fallback`（接入全 7 处 LLM 调用点）；② 补全 `requirements.txt`（`Pillow>=10.0.0`）与 Linux/Docker CJK 字体兼容；③ `autonomous_loop.py` 优先使用官方 `context.get_db()`；④ `main.py` 改为多步工具回合累加留存 `reasoning_content`；⑤ `quiet_resolver.py` 加一次性告警防刷保护，箱庭舞台比例锁定 `1100×703.6`。
 - **验证与发布**：全库 **97 / 97** 测试通过（91 单元 + 6 集成），热重载实机 `v0.21.4-alpha` Playwright 零错通过，推送 `xinglan` 分支及 `v0.21.4-alpha` GitHub Release。
+
+---
+
+## 三十九、v0.21.5-alpha 冷启动评估器自愈与头像在线点语义解耦（2026-12-13 23:58）
+
+- **问题根因**：用户发现 QQ 在线时顶栏头像却亮红点。实机查 `astrbot.log` 确认 AstrBot 在 `23:00:58` 先加载插件、后加载供应商，导致启动瞬间的 `get_provider_by_id` 返回 `None` 并使 `_extractor_health` 永久卡死在 `unavailable`，同时前端把评估器状态直接画成头像“离线红点”。
+- **修复与验证**：新增 `on_plugin_loaded` 与 10 秒节流自愈 `_refresh_extractor_health()`（直接静默查 `inst_map` 防刷警告），并将头像角标 `#health-dot` 解耦回真实的 NapCat 协议在线态、评估器状态移交底栏独立提示；全库 **98 / 98** 通过，热重载实机确认 `extractor.available=true` 与头像绿点回归。

@@ -447,11 +447,23 @@
     const loads = phys.substance_load || {};
     const cues = phys.cues || [];
 
-    if ($("version-badge")) $("version-badge").textContent = `v${ov.version || "0.21.0"}`;
+    if ($("version-badge")) $("version-badge").textContent = `v${ov.version || "0.21.5-alpha"}`;
     const ext = ov.extractor || {};
-    if ($("health-dot")) $("health-dot").className = ext.available ? "dot ok" : "dot err";
+    const presProto = ((ov.presence || {}).protocol) || {};
+    const protoStatus = String(presProto.status || "online");
+    const protoOnline = protoStatus !== "offline";
+    const healthDot = $("health-dot");
+    if (healthDot) {
+      healthDot.className = protoOnline ? "dot ok" : "dot err";
+      healthDot.title = `${protoOnline ? "QQ协议端在线" : "QQ协议端离线"} (${presProto.detail || protoStatus}) · ${ext.available ? `CoT评估正常(${ext.provider_id})` : `CoT评估未就绪(${ext.warning || ext.source})`}`;
+    }
     if ($("sync-pill")) $("sync-pill").textContent = ov.now_str ? `同步 ${ov.now_str.slice(11, 16)}` : "在线";
-    if ($("extractor-label")) $("extractor-label").textContent = ext.available ? `CoT:${ext.provider_id}` : "CoT降级";
+    const extLabel = $("extractor-label");
+    if (extLabel) {
+      extLabel.textContent = ext.available ? `CoT:${ext.provider_id}` : "⚠️ CoT未就绪";
+      extLabel.classList.toggle("warn-txt", !ext.available);
+      extLabel.title = ext.available ? `评估模型正常 (${ext.source})` : (ext.warning || "辅助评估模型不可用");
+    }
 
     if ($("hud-stomach")) $("hud-stomach").textContent = `${Math.round(Number(phys.stomach_load || 0) * 100)}%`;
     if ($("hud-hydro")) $("hud-hydro").textContent = `${Math.round(Number(phys.hydration || 0) * 100)}%`;

@@ -293,6 +293,11 @@ class HabitatWebApi:
         snap = store.get_committed_snapshot()
         phys = store.get_physiology()
         weather_snap = store.get_effective_weather(self.plugin._config, now=now)
+        refresher = getattr(self.plugin, "_refresh_extractor_health", None)
+        if callable(refresher) and (
+            self.plugin._extractor_health is None or not self.plugin._extractor_health.available
+        ):
+            refresher(force=True)
         h = self.plugin._extractor_health
         brk = self.plugin._breaker.status_dict(now=now)
         glance_txt = gm.glance_file.read_text(encoding="utf-8") if gm.glance_file.is_file() else ""

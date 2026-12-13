@@ -279,6 +279,7 @@ body {
 
 .brand-orb .dot.ok { background: #22c55e; }
 .brand-orb .dot.err { background: #ef4444; }
+.warn-txt { color: #f59e0b !important; font-weight: 700; }
 
 .brand-text {
   min-width: 0;
