@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import inspect
+import logging
 from typing import Any
 
 from .models import ExtractorHealth
+
+logger = logging.getLogger("astrbot_plugin_inner_habitat.config")
 
 DEFAULTS: dict[str, Any] = {
     "enable": True,
@@ -162,14 +166,101 @@ def resolve_extractor_provider(context: Any, plugin_config: Any) -> ExtractorHea
             warning=f"宿主 functional_provider_id={host_func_id!r} 及备选均不可用",
         )
 
+    # Priority 3: Graceful stock-AstrBot fallback when host lacks functional_provider_id
+    # (e.g. clean upstream AstrBot >= 4.30 without local C2/C4 patch).
+    candidates = [p for p in list_host_chat_provider_ids(context) if _provider_exists(p)]
+    if candidates:
+        return ExtractorHealth(
+            available=True,
+            source="auto_host_chat_fallback",
+            provider_id=candidates[0],
+            fallback_ids=candidates[1:4],
+            warning="未显式指定 extractor_provider_id 且宿主无 functional_provider_id，已自动借用首个可用对话模型",
+        )
+
     return ExtractorHealth(
         available=False,
         source="unavailable",
         warning=(
-            "宿主 provider_settings 缺少 functional_provider_id（可能 C2/C4 补丁未应用），"
-            "且插件未设置 extractor_provider_id；辅助评估已自动降级为停用状态"
+            "宿主未提供任何可用对话模型且插件未设置 extractor_provider_id；"
+            "辅助评估已自动降级为纯规则兜底状态"
         ),
     )
+
+
+def _supports_fallback_kwarg(fn: Any) -> bool:
+    try:
+        sig = inspect.signature(fn)
+        return "fallback_provider_ids" in sig.parameters
+    except (TypeError, ValueError):
+        return False
+
+
+async def call_llm_with_safe_fallback(
+    context: Any,
+    *,
+    chat_provider_id: str,
+    prompt: str | None = None,
+    system_prompt: str | None = None,
+    image_urls: list[str] | None = None,
+    contexts: list[Any] | None = None,
+    fallback_provider_ids: list[str] | None = None,
+) -> Any:
+    """Invoke AstrBot LLM safely across both patched hosts (native fallback) and stock hosts (serial retry).
+
+    Stock AstrBot 4.30.2 ``Context.llm_generate`` drops unknown ``**kwargs`` including
+    ``fallback_provider_ids``. Inspecting the callable prevents silent fallback loss.
+    """
+    if context is None:
+        raise RuntimeError("context_missing")
+
+    llm_fb = getattr(context, "llm_generate_with_fallback", None)
+    llm_raw = getattr(context, "llm_generate", None)
+
+    kwargs: dict[str, Any] = {}
+    if prompt is not None:
+        kwargs["prompt"] = prompt
+    if system_prompt is not None:
+        kwargs["system_prompt"] = system_prompt
+    if image_urls:
+        kwargs["image_urls"] = image_urls
+    if contexts:
+        kwargs["contexts"] = contexts
+
+    fb_clean = [str(p).strip() for p in (fallback_provider_ids or []) if str(p).strip() and str(p).strip() != chat_provider_id]
+
+    if callable(llm_fb):
+        return await llm_fb(
+            chat_provider_id=chat_provider_id,
+            fallback_provider_ids=fb_clean or None,
+            **kwargs,
+        )
+
+    if not callable(llm_raw):
+        raise RuntimeError("context_missing_llm_generate")
+
+    if _supports_fallback_kwarg(llm_raw):
+        return await llm_raw(
+            chat_provider_id=chat_provider_id,
+            fallback_provider_ids=fb_clean or None,
+            **kwargs,
+        )
+
+    chain = [chat_provider_id] + fb_clean[:3]
+    last_exc: Exception | None = None
+    for pid in chain:
+        try:
+            resp = await llm_raw(chat_provider_id=pid, **kwargs)
+            if pid != chat_provider_id:
+                logger.info(f"[InnerHabitat] 辅助模型主链不可用，串行回退成功：{chat_provider_id} -> {pid}")
+            return resp
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            logger.debug(f"[InnerHabitat] 辅助模型调用尝试 {pid!r} 失败: {exc}")
+            continue
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("llm_generate_no_providers")
 
 
 def list_host_chat_provider_ids(context: Any) -> list[str]:

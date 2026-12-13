@@ -74,8 +74,12 @@ class AutonomousSessionManager:
         self.max_turns = max(5, int(max_turns))
 
     async def get_or_create_cid(self, context: Any, *, force_rotate: bool = False) -> str | None:
-        mgr = getattr(context, "conversation_manager", None)
-        if mgr is None or getattr(mgr, "db", None) is None:
+        get_db_fn = getattr(context, "get_db", None)
+        db = get_db_fn() if callable(get_db_fn) else None
+        if db is None:
+            mgr = getattr(context, "conversation_manager", None)
+            db = getattr(mgr, "db", None) if mgr is not None else None
+        if db is None:
             return None
 
         cur_cid = self.store.get_runtime_meta(self.META_CID_KEY, "").strip()
@@ -86,7 +90,7 @@ class AutonomousSessionManager:
 
         if cur_cid and not force_rotate and turns < self.max_turns:
             try:
-                conv_store = getattr(mgr.db, "conversation_store", None)
+                conv_store = getattr(db, "conversation_store", None)
                 meta = await conv_store.get_metadata(cur_cid) if conv_store is not None else None
                 if meta is not None and str(getattr(meta, "umo", "")) == self.admin_umo:
                     return cur_cid
@@ -94,7 +98,7 @@ class AutonomousSessionManager:
                 pass
 
         platform_id = self.admin_umo.split(":", 1)[0] if ":" in self.admin_umo else "napcat"
-        conv = await mgr.db.create_conversation(
+        conv = await db.create_conversation(
             user_id=self.admin_umo,
             platform_id=platform_id,
             title="[InnerHabitat] 星澜自主生活空间",

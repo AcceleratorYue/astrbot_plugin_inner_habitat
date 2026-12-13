@@ -67,7 +67,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.4"
+VERSION = "0.21.4-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1467,7 +1467,14 @@ class InnerHabitatPlugin(Star):
         try:
             rc = getattr(resp, "reasoning_content", None)
             if isinstance(rc, str) and rc.strip():
-                event.set_extra("_habitat_resp_cot", rc.strip())
+                clean_rc = rc.strip()
+                chunks = event.get_extra("_habitat_resp_cot_chunks")
+                if not isinstance(chunks, list):
+                    chunks = []
+                if not any(clean_rc in x or x in clean_rc for x in chunks):
+                    chunks.append(clean_rc)
+                event.set_extra("_habitat_resp_cot_chunks", chunks)
+                event.set_extra("_habitat_resp_cot", "\n---\n".join(chunks))
         except Exception:
             pass
 

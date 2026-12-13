@@ -445,3 +445,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **问题核查**：用户实机截图标注顶栏存在 3 处排版缺陷：① `.brand-cluster` 固定 `max-width: 340px` 且子元素溢出未包裹，导致 `同步时间` 与 `饱腹` 胶囊碰撞重叠；② `#top-subtitle` 单行 `ellipsis` 加上长好感昵称挤占，使天气文案在 `多...` 处被截断；③ 顶栏图标仍显示占位「星」字而非专属 `logo.png`。
 - **修复与验证**：将 `logo.png` 引入 `views/habitatConsole/assets/logo.png` 并渲染为头像图标，重构 `.hud-float-top` 弹性防重叠布局与完整天气副标题显示，精简顶栏好感昵称；Playwright 实测验证 `brand-logo-img` 正常加载、`sync-pill` 与 `hud-vitals` 零几何重叠、`top-subtitle` 零裁剪溢出，全库 **93 / 93** 通过后热重载上线至 `v0.21.4`。
+
+---
+
+## 三十八、v0.21.4-alpha 双分支规范落地与 Batch-1 隐患加固（2026-12-13 20:30）
+
+- **分支策略确立**：新建 `xinglan` 分支承载自用完整专属版本（统一标注 `-alpha`）；保留 `main` 分支后续承接去定制化通用发行版（统一标注 `-beta.x`）。
+- **隐患修复**：① `config_utils.py` 新增原生宿主对话模型三级自动兜底与真实串行备选重试 `call_llm_with_safe_fallback`（接入全 7 处 LLM 调用点）；② 补全 `requirements.txt`（`Pillow>=10.0.0`）与 Linux/Docker CJK 字体兼容；③ `autonomous_loop.py` 优先使用官方 `context.get_db()`；④ `main.py` 改为多步工具回合累加留存 `reasoning_content`；⑤ `quiet_resolver.py` 加一次性告警防刷保护，箱庭舞台比例锁定 `1100×703.6`。
+- **验证与发布**：全库 **97 / 97** 测试通过（91 单元 + 6 集成），热重载实机 `v0.21.4-alpha` Playwright 零错通过，推送 `xinglan` 分支及 `v0.21.4-alpha` GitHub Release。

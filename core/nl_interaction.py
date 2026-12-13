@@ -7,6 +7,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config_utils import call_llm_with_safe_fallback
 from .item_catalog import check_forbidden_contraband
 from .models import ExtractorHealth, SpaceEvent, make_id
 from .space_gm import SpaceGM, _sanitize_untrusted
@@ -434,13 +435,8 @@ async def verify_nl_spatial_action(
     clean_text: str,
     identity: PlatformIdentity,
 ) -> ParsedNLResult:
-    if not health.available or not health.provider_id:
+    if not health.available or not health.provider_id or context is None:
         return ParsedNLResult(accepted=False, reason="extractor_unavailable")
-    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-        context, "llm_generate", None
-    )
-    if not callable(llm_fn):
-        return ParsedNLResult(accepted=False, reason="missing_llm_generate")
 
     safe_text = _sanitize_untrusted(clean_text, 220)
     scene = "群聊" if identity.is_group else "私聊"
@@ -450,7 +446,8 @@ async def verify_nl_spatial_action(
         f"不可信原文内容：{safe_text}"
     )
     try:
-        resp = await llm_fn(
+        resp = await call_llm_with_safe_fallback(
+            context,
             chat_provider_id=health.provider_id,
             prompt=prompt,
             system_prompt=L2_NL_SYSTEM_PROMPT,

@@ -9,6 +9,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config_utils import call_llm_with_safe_fallback
 from .models import ExtractorHealth
 from .nl_interaction import (
     ParsedNLResult,
@@ -427,10 +428,6 @@ async def run_visual_l2_extraction(
     if not health.available or not health.provider_id or context is None:
         return ParsedNLResult(accepted=False, reason="visual_provider_unavailable")
 
-    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(context, "llm_generate", None)
-    if not callable(llm_fn):
-        return ParsedNLResult(accepted=False, reason="context_missing_llm_generate")
-
     prompt = (
         f"发送者：{actor_name}\n"
         f"是否群聊：{is_group}（是否直接@星澜：{at_bot}）\n"
@@ -438,7 +435,8 @@ async def run_visual_l2_extraction(
         "请看图判断这是否是对星澜的投喂、摸头抱抱互动或小礼物赠与，还是无关噪音截图。"
     )
     try:
-        resp = await llm_fn(
+        resp = await call_llm_with_safe_fallback(
+            context,
             chat_provider_id=health.provider_id,
             prompt=prompt,
             image_urls=urls,

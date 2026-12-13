@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config_utils import call_llm_with_safe_fallback
+
 # Hard contraband safety filter: strictly prohibit drugs, betel nut, cigarettes/tobacco.
 # Alcohol is EXPLICITLY permitted (with distinct tipsy / drunk / hangover physiological modeling).
 _CONTRABAND_RE = re.compile(
@@ -520,14 +522,12 @@ async def infer_item_profile_via_gm(
     if _WHIMSICAL_INEDIBLE_RE.search(name or ""):
         return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
 
-    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-        context, "llm_generate", None
-    )
-    if gm_health is None or not getattr(gm_health, "available", False) or not getattr(gm_health, "provider_id", "") or not callable(llm_fn):
+    if context is None or gm_health is None or not getattr(gm_health, "available", False) or not getattr(gm_health, "provider_id", ""):
         return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
 
     try:
-        resp = await llm_fn(
+        resp = await call_llm_with_safe_fallback(
+            context,
             chat_provider_id=gm_health.provider_id,
             prompt=f"请推断以下新入库物品的真实物理、饮食/手作属性卡片：\n物品名称：{name}\n动作类型：{act_kind}\n附带线索：{json.dumps(physical_props or {}, ensure_ascii=False)}",
             system_prompt=GM_ITEM_PROFILE_SYSTEM_PROMPT,

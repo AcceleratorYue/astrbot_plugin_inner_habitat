@@ -8,6 +8,13 @@ from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 from typing import Any
 
+try:
+    from astrbot.api import logger
+except ImportError:  # pragma: no cover
+    import logging
+
+    logger = logging.getLogger("inner_habitat.quiet")
+
 _TIME_RE = re.compile(r"^\s*(\d{1,2})\s*[:：]\s*(\d{1,2})\s*$")
 
 
@@ -75,6 +82,7 @@ class QuietHoursResolver:
         cmd_config_path: Path | None = None,
     ) -> None:
         self.context = context
+        self._probe_warned = False
         base = astrbot_data_dir
         self.config_path = config_path or (
             base / "config" / "astrbot_plugin_quiet_hours_config.json" if base else None
@@ -109,7 +117,11 @@ class QuietHoursResolver:
         try:
             meta = getter("astrbot_plugin_quiet_hours")
             if meta is not None and getattr(meta, "activated", False):
-                return getattr(meta, "star_cls", None)
+                star = getattr(meta, "star_cls", None)
+                if star is not None and not isinstance(getattr(star, "_holidays", None), dict) and not self._probe_warned:
+                    self._probe_warned = True
+                    logger.info("[InnerHabitat] quiet_hours 内部结构与预期不符，已安全降级为本地配置文件兜底")
+                return star
         except Exception:
             return None
         return None

@@ -17,6 +17,7 @@ except ImportError:  # pragma: no cover - bare Python unit test fallback
 
 from .affect_engine import AffectEngine
 from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
+from .config_utils import call_llm_with_safe_fallback
 from .memory_field import MemoryFieldStore
 from .models import CommittedSnapshot, ExtractorHealth, make_id
 from .quiet_resolver import QuietHoursResolver
@@ -299,10 +300,9 @@ async def run_dream_consolidation_cycle(
     scar_candidates: list[dict[str, Any]] = []
 
     if health.available and health.provider_id and context is not None:
-        llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-            context, "llm_generate", None
-        )
-        if callable(llm_fn):
+        if callable(getattr(context, "llm_generate_with_fallback", None)) or callable(
+            getattr(context, "llm_generate", None)
+        ):
             digest_lines = [
                 f"- [{datetime.fromtimestamp(float(d['ts'])):%H:%M}] {(d.get('actor') or {}).get('name', '?')}: "
                 + ("；".join(c.get("concern", "") for c in (d.get("salient_concerns") or [])) or "情绪平稳")
@@ -323,7 +323,8 @@ async def run_dream_consolidation_cycle(
                 f"今日长期记忆片段（LivingMemory 只读）：\n" + ("\n".join(f"- {s}" for s in lm_snippets) if lm_snippets else "（暂无）")
             )
             try:
-                resp = await llm_fn(
+                resp = await call_llm_with_safe_fallback(
+                    context,
                     chat_provider_id=health.provider_id,
                     prompt=prompt,
                     system_prompt=DREAM_SYSTEM_PROMPT,

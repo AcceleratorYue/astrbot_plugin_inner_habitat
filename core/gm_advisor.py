@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .config_utils import cfg_get, normalize_blacklist_entries
+from .config_utils import call_llm_with_safe_fallback, cfg_get, normalize_blacklist_entries
 from .gm_observer import collect_telemetry_snapshot, tail_inner_habitat_logs
 from .gm_sandbox import CounterfactualSandbox
 from .memory_field import MemoryFieldStore
@@ -871,17 +871,20 @@ class GMAdvisor:
                 reply_text = f"GM 子智能体工具循环执行异常（{type(exc).__name__}: {exc}）"
         else:
             # Graceful single-turn fallback for environments without tool_loop_agent
-            llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(context, "llm_generate", None)
-            if callable(llm_fn):
+            if context is not None:
                 snap_json = tools_svc.gm_get_system_snapshot()
-                resp = await llm_fn(
-                    chat_provider_id=gm_health.provider_id,
-                    prompt=f"[系统快照参考]\n{snap_json[:2500]}\n\n[管理员提问]\n{msg}",
-                    system_prompt=GM_ADVISOR_SYSTEM_PROMPT,
-                    contexts=contexts,
-                    fallback_provider_ids=gm_health.fallback_ids or None,
-                )
-                reply_text = str(getattr(resp, "completion_text", "") or "").strip()
+                try:
+                    resp = await call_llm_with_safe_fallback(
+                        context,
+                        chat_provider_id=gm_health.provider_id,
+                        prompt=f"[系统快照参考]\n{snap_json[:2500]}\n\n[管理员提问]\n{msg}",
+                        system_prompt=GM_ADVISOR_SYSTEM_PROMPT,
+                        contexts=contexts,
+                        fallback_provider_ids=gm_health.fallback_ids or None,
+                    )
+                    reply_text = str(getattr(resp, "completion_text", "") or "").strip()
+                except Exception as exc:
+                    reply_text = f"GM 单轮回退调用异常（{exc}）"
 
         if not reply_text:
             reply_text = "（GM 未生成有效文本回复，请检查模型健康度或重试）"

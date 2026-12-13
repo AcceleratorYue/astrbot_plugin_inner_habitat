@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.4-alpha (2026-12-13)
+确立双轨发版分支策略（`xinglan` 自用专属分支 `-alpha` vs `main` 公共通用分支 `-beta.x`），并优先落地第一批基础设施与兼容性隐患加固：
+- **原版 AstrBot 零补丁兼容**：`resolve_extractor_provider` 增加宿主对话模型三级自动兜底（不再因缺少 C2/C4 补丁的 `functional_provider_id` 而使辅助评估静默停用）；新增 `call_llm_with_safe_fallback` 自动识别宿主 `llm_generate` 签名，对不支持 `fallback_provider_ids` 的原生宿主改为真实串行备选重试（覆盖全部 7 处 LLM 调用点）；
+- **跨平台字体与依赖声明**：`requirements.txt` 正式声明 `Pillow>=10.0.0`；`game_corner.py` `_load_font` 补充 Linux/macOS CJK 字体路径与安全兜底；
+- **多步工具回合 CoT 完整留存**：`on_llm_response(priority=120)` 改为按块去重累积 `_habitat_resp_cot_chunks`，防止连续调用工具时后一次回复覆盖前一次思维链；
+- **官方数据库入口 & 探测保护**：`AutonomousSessionManager` 优先使用公开 `context.get_db()`；`quiet_resolver` 增加一次性结构异常告警防刷日志；`styles.css` 对齐 `1100×703.6` 精准画幅比例。
+
 ## 0.21.4 (2026-12-13)
 修复顶栏视觉重叠与天气状态被截断问题：
 - 顶栏图标正式替换为专属设计的 `logo.png`（复制至 `views/habitatConsole/assets/logo.png`，消除纯文字「星」字头像）；

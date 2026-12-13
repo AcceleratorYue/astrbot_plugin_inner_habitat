@@ -6,6 +6,7 @@ import re
 import time
 from typing import Any
 
+from .config_utils import call_llm_with_safe_fallback
 from .models import AppraisalResult, ExtractorHealth, SalientConcern, TurnEvidence
 
 VALID_TARGETS = {"self", "other", "situation"}
@@ -491,17 +492,15 @@ async def run_appraisal_extraction(
         active_open_loops=active_open_loops,
     )
 
-    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-        context, "llm_generate", None
-    )
-    if not callable(llm_fn):
+    if context is None:
         return AppraisalResult(valid=False, reject_reason="context_missing_llm_generate")
 
     last_err = ""
     cur_prompt = prompt
     for attempt in range(2):
         try:
-            resp = await llm_fn(
+            resp = await call_llm_with_safe_fallback(
+                context,
                 chat_provider_id=health.provider_id,
                 prompt=cur_prompt,
                 system_prompt=EXTRACTION_SYSTEM_PROMPT,
