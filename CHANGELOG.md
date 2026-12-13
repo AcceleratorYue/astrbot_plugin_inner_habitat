@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.2 (2026-12-13)
+- **新增群友互动图文说明书指令（`%互动说明` / `%星澜说明书` / `%怎么玩` / `/habitat guide`）**：
+  - 在插件目录预渲染并固化 `assets/xinglan_guide_card.png`（1080×1520 液态玻璃海畔阁楼海报，由星澜亲笔口吻向群友介绍自然语言投喂、违禁品边界、摸头与表情包识别、客厅棋牌角玩法及作息秘密）；触发指令后零模型开销直接发出图解与问候。
+- **文档全面梳理与同步**：全面更新 `README.md`、`docs/operations_manual.md` 与 `docs/dev_log_and_blockers.md` 至最新 `v0.21.2`（补充物性词典、沙盒 2.0、双模天气、550W MOSS 11 工具、WebUI 3.0 实景箱庭与 9 处实物抽屉全量说明）。
+- 全库纯单测扩充至 86 项 + 集成测试 6 项，总计 **92 / 92 通过**。
+
 ## 0.21.1 (2026-12-13)
 全量比对旧版前端与后端接口后，完成 **51/51 全后端动作 100% 映射补全与零遗漏回归验证**：
 - 修复 `game_desk`（对齐为 `game_play` / `game_delete` / `set_game_model`）与 `supply`（对齐为 `supply_preset` / `supply_run` / `supply_add` / `supply_toggle` / `supply_delete`）动作名称偏差；

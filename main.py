@@ -67,7 +67,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.1"
+VERSION = "0.21.2"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1063,6 +1063,12 @@ class InnerHabitatPlugin(Star):
                 return
 
             if clean_text.startswith("%"):
+                pc_head = clean_text.split(maxsplit=1)[0].strip().lower()
+                if pc_head in {"%互动说明", "%星澜说明书", "%怎么玩", "%空间说明", "%说明书"}:
+                    await self._send_guide_card_event(event)
+                    event.stop_event()
+                    return
+
                 g_cmd = parse_game_percent_command(clean_text)
                 if g_cmd is not None and self._tools_svc is not None:
                     g_act, g_type, g_arg = g_cmd
@@ -2469,3 +2475,41 @@ class InnerHabitatPlugin(Star):
         yield event.plain_result(
             f"M0 测试事件写入{'成功' if created else '幂等复用'}：{real_eid}（{item_name}），已同步更新 GLANCE 与桌面投影。"
         )
+
+    @staticmethod
+    def _guide_card_path() -> Path:
+        return Path(__file__).resolve().parent / "assets" / "xinglan_guide_card.png"
+
+    async def _send_guide_card_event(self, event: AstrMessageEvent) -> None:
+        from astrbot.api.message_components import Plain
+
+        p = self._guide_card_path()
+        caption = "哒哒～这是星澜亲手整理的小屋互动说明书，点开大图看看平时在群里都能怎么找我玩呀✨"
+        if p.is_file():
+            await event.send(event.chain_result([MsgImage.fromFileSystem(str(p)), Plain(caption)]))
+        else:
+            await event.send(
+                event.plain_result(
+                    "唔…说明书卡片图好像刚好没放到 assets 目录里！平时可以 @星澜 给我投喂吃的喝的、摸摸头，或者用 `%喂` / `%五子棋` / `%黑白棋` / `%21点` / `%空间` 来找我玩呀～"
+                )
+            )
+
+    @habitat.command("guide")
+    async def cmd_guide(self, event: AstrMessageEvent):
+        """查看面向群友的星澜小屋互动说明书图文卡片"""
+        from astrbot.api.message_components import Plain
+
+        p = self._guide_card_path()
+        caption = "哒哒～这是星澜亲手整理的小屋互动说明书，点开大图看看平时在群里都能怎么找我玩呀✨"
+        if p.is_file():
+            yield event.chain_result([MsgImage.fromFileSystem(str(p)), Plain(caption)])
+        else:
+            yield event.plain_result(
+                "平时可以在群里 @星澜 给我投喂零食饮品、摸摸头，或发 `%喂` / `%摸头` / `%五子棋` / `%黑白棋` / `%21点` / `%空间` 来找我玩呀～"
+            )
+
+    @habitat.command("说明书")
+    async def cmd_guide_zh(self, event: AstrMessageEvent):
+        """/habitat 说明书（同 /habitat guide）"""
+        async for res in self.cmd_guide(event):
+            yield res

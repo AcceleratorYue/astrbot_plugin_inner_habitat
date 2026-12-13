@@ -424,3 +424,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **问题核查**：对比旧版前端与 `plugin_api/web_api.py` 发现：新版前端把 `game_play`/`supply_preset`/`supply_run` 误写为不存在的动作名，且遗漏了 `store_pantry`、`place_item`、`craft_recipe_add/delete`、`catalog_upsert`、`wardrobe_add/delete/sync/photo_delete`、`set_game_model`、`set_sleep_mode`、`presence_sim_sleep`、`presence_ack`、`reset_arc` 与 6 项系统总闸开关（其中 `gm_patrol_enabled` 在后端 `toggle_switch` 中也缺分支）。
 - **修复与加固**：补全后端 `gm_patrol_enabled` 开关分支，重构前端 9 大实体抽屉补全 100% 功能与全部分页控件，并在 `test_v21_diorama_webui_and_pat.py` 增加自动化正则契约测试 `test_03_frontend_has_100_percent_backend_action_parity` 杜绝再次掉映射；全库 **90 / 90 测试通过**。
+
+---
+
+## 三十五、v0.21.2 文档梳理更新与群友互动说明书指令（2026-12-13 14:55）
+
+- **核心交付**：预渲染并固化 `assets/xinglan_guide_card.png`（1080×1520 星澜口吻群友互动图文指南），新增公开 `%互动说明` / `%星澜说明书` / `%怎么玩` 与 `/habitat guide`（`/habitat 说明书`）零开销发图指令；全面梳理更新 `README.md`、`docs/operations_manual.md` 与 `CHANGELOG.md` 对齐最新架构与 WebUI 3.0。
+- **验证**：全库纯单测（86 项）+ 集成测试（6 项）**92 / 92 全过**；部署同步 `assets/xinglan_guide_card.png` 并热重载至 `v0.21.2`。

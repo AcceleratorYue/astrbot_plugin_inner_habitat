@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.21.1`（AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.21.2`（AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -86,6 +86,9 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `gm_provider_id` | `""` | GM 巡检与顾问子智能体专用模型 ID（留空时复用 `extractor_provider_id`）。 |
 | `gm_patrol_enabled` | `true` | 开启 GM 定期遥测健康巡检与去重 Issue 提案。 |
 | `gm_patrol_hour` | `23` | GM 每日例行健康体检总结的本地小时（0~23）。 |
+| `weather_mode` | `"auto"` | 气候天气模式：`auto`（填入城市即走 Open-Meteo 实时天气，留空纯模拟）/ `pure_sim`（强制纯函数四季昼夜温差模拟）。 |
+| `weather_city` | `""` | 实时天气城市名（默认留空跑纯函数四季昼夜模拟；填入城市名即同步 Open-Meteo 免 Key 气象）。 |
+| `weather_lat` / `weather_lon` | `0.0` / `0.0` | 可选精确经纬度（留 0 时自动根据 `weather_city` 解析）。 |
 | `session_blacklist` | `[]` | 会话黑名单列表（支持完整 UMO / `group:群号` / `user:QQ号` / 纯群号），命中后彻底隔离不注入不评估不外发。 |
 | `visual_interaction_enabled` | `true` | 开启图片、表情包与 `mface` 多模态空间互动识别。 |
 | `visual_group_policy` | `directed_only` | `directed_only`（群聊仅 `@Bot`、点名或带互动语境时识图）/ `off`（仅私聊识图）。 |
@@ -108,6 +111,7 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 - `/habitat blacklist [list|add|remove] [UMO或群号]`：管理会话黑名单（不填目标时默认作用于当前所在会话）。
 - `/habitat relation [view <QQ>|pin <QQ> <阶段>|label <QQ> <标签>|calm <QQ>]`：查看人物多维关系轴或进行主观校准/抚平裂痕。
 - `/habitat gm [patrol|issues|report <issue_id>]`：查看 GM 活跃 Issue 提案箱、立即触发 GM 体检或导出指定 Issue 的开发者简报。
+- `/habitat guide`（或 `/habitat 说明书`）：**面向所有群友开放**，直接发送预渲染的星澜口吻群友互动说明书大图 `assets/xinglan_guide_card.png`。
 - `%囤原料 [份数] <物品>`：快速把茶叶、鲜奶、面粉、贝壳、丝带等原料存进原料储物箱。
 - `%下棋 H8` / `%黑白棋 D3` / `%21点 要牌` / `%游戏规则`：零延迟直接在群内或私聊游玩并接收 Pillow 渲染图。
 - `/habitat supply [list|preset|run|toggle|remove]`：管理定时补给排班规则（`/habitat supply preset` 可一键导入四条常用早晚补水/点心/低水位兜底预设）。
@@ -123,7 +127,8 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 - `/mail_item <JSON>`（或 `%寄 <JSON>`）：管理员结构化投寄包裹（兼容物品草案格式，自动剥离预设情绪台词，只留物理特征与可供性）。
 
 ### 2. 群友/日常快捷指令（`%` 开头，不吞无关 `%` 命令）
-- `%喂 <物品名>`：向桌面递上食物/饮品（先放桌边，**不会直接篡改饱腹感**，等她自己 `eat`/`drink` 后才变化）。
+- `%互动说明`（别名 `%星澜说明书` / `%怎么玩` / `%空间说明` / `%说明书`）：零延迟发送星澜亲笔口吻的**《星澜的小屋 · 群友互动说明书》**高清海报图（资产位于插件目录 `assets/xinglan_guide_card.png`）。
+- `%喂 <物品名>`：向桌面递上食物/饮品（先放桌边，**不会直接篡改饱腹感**，等她自己 `eat`/`drink` 后才变化；严禁毒品、槟榔、香烟/电子烟）。
 - `%递 <物品名>`：递交小物或摆件。
 - `%摸头 [附言]`：发起即时轻触互动（生成短时有效 `touch_trace` 体感）。
 - `%送信 <内容>`：往 `生活/信箱/` 留一封便条。
@@ -150,26 +155,24 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 
 ---
 
-## 五、可视化前端 WebUI 控制台（「星澜内景与空间台」）
+## 五、可视化前端 WebUI 控制台（「星澜内景与空间台」WebUI 3.0）
 
-本插件严格遵循 **AstrBot `v4.30+` Plugin View 规范**构建前端扩展页：
-- **入口位置**：打开 AstrBot WebUI（默认 `http://127.0.0.1:6185`）→ 进入「插件管理」→ 找到 **内生情感与虚拟生活空间** → 打开「**星澜内景与空间台**」（源码位于 `views/habitatConsole/`，通过 `window.AstrBotPluginView` Bridge 与 `context.register_web_api` 通信，自动跟随 Dashboard 亮暗主题）。
-- **六个主功能页签**：
-  1. **总览与内景**：实时展示非数值心境底色、快变关切张力条、未了挂念与异稳态状态、掉线/休眠连续性监测、**会话黑名单（`session_blacklist` 添加/移出/一键拉黑）**、`quiet_hours` 实时判定、`GLANCE.md` 与投喂测试表单。
-  2. **生活空间与小屋**（含 6 个子版块）：
-     - **房间与角落**：五大居家角落、物品溯源摆件、天气光影与茶水角多份储物；
-     - **衣柜与影像**：查看/切换/新增穿搭、一键同步 `星澜_换装底模` 与拍生活照（支持 Lightbox 原图预览）；
-     - **原料与合成工坊**：查看 10 类原料语义标签（`tea` 茶类、`dairy` 乳品、`flour` 谷粉、`butter` 油脂、`salt` 海盐、`sweet` 甜味、`fruit` 鲜果、`shell` 海贝、`ribbon` 缎带、`star_sand` 星砂瓶），快捷投放原料、按图鉴或 `auto` 混搭合成、渲染成品效果图，以及在底部表单 **新增自定义合成配方**：
-       - **配方名称**（如 `草莓奶昔`）
-       - **所需标签**（英文标签+数量，逗号分隔，如 `fruit:1, dairy:1` 或 `tea:1, sweet:1`）
-       - **品类**（`food` 食物 / `drink` 饮品 / `decor` 空间摆件 / `outfit` 衣柜服装）
-       - **成品名称**（如 `手打草莓奶昔`）与 **产出份数**（`1~20`，默认 `2`）
-     - **游戏角**：五子棋 / 黑白棋 / 21 点实机试玩、AI 难度切换与独立 `game_provider_id` 模型设置；
-     - **补给与日记 / 刻痕**：管理定时补给排班规则（早中晚补水、零食与 `ingredient_box` 原料补给），以及分页查看生活日记、做梦日记和带源刻痕。
-  3. **双轨评估与 CoT**：实时查看 `cot / overt_appraisal / cas_rejected` 命中统计、最近 `判断摘要.jsonl` 明细、`session_peer_context` 多群分寸隔离快照及 `affect_audit` CAS 并发提交流水。
-  4. **人物物证档案**：查看五阶关系（`初见 → 相识 → 熟人 → 挚友 → 偏爱`）、四维连续关系轴（熟稔/暖意/信赖/默契）、`bond_arc` 状态与历史别名，支持每行点击「**主观校准**」设置保底阶段、主观标签、印象评语与抚平别扭裂痕。
-  5. **时间线流水**：按月与事件类型分页检索生活时间线账本。
-  6. **GM 顾问与自检**：查看 24h 系统遥测探针（截断率、情感正负比、CAS 丢弃率、日志错误数）、切换 GM 专用模型 `gm_provider_id`、手动触发 GM 体检生成 `plugin_data/GM运行观察.md`、管理去重 Issue 提案箱、导出标准开发者诊断简报，并与基于 `Context.tool_loop_agent()` 的 9 工具独立 GM 顾问子智能体实时对话。
+本插件严格遵循 **AstrBot `v4.30+` Plugin View 规范**构建前端扩展页（`views/habitatConsole/`，通过 `window.AstrBotPluginView` Bridge 与 `context.register_web_api` 通信，支持 51 项后端动作全量联动）：
+- **入口位置**：打开 AstrBot WebUI（默认 `http://127.0.0.1:6185`）→ 左侧栏打开「**星澜内景与空间台**」。
+- **液态玻璃（Liquid Glass）海畔阁楼交互箱庭体验**：
+  - **四时地板光影与气候粒子**：根据实时日出日落节点无缝交叉渐变 **清晨 / 白日 / 黄昏 / 夜间** 四张实景阁楼画作，并叠加春花 / 夏萤 / 秋雨 / 冬雪粒子；清晨与白日模式下浮层自动切换深墨高对比字体；
+  - **滚轮 / 触控板缩放与拖拽漫游**：支持以光标为中心的 `62%–250%` 平滑缩放与左键拖拽平移，可放大细看书架星砂瓶与桌面咖啡细节；
+  - **Q 版双形态星澜贴纸**：随 `home.current_corner` 在屋内五个角落平滑走位；点顶栏 **「🐾 唤她逛逛」** 触发真实移动，**直接点击星澜贴纸** 会切换为开心摸头态、飘出爱心、真实写入 SQLite `touch_trace` 并执行 `60s` 持久化防刷冷却。
+- **实物直连的 9 大功能抽屉（点击屋内对应家具即滑出，无死板传统菜单栏）**：
+  1. **🍳 厨房灶台 & 冰蓝小冰箱**：四个子栏覆盖 **投喂与冰箱**（`eat`/`drink`/存冰箱/摆到五角落/投喂测试）、**工坊与配方**（`2~4` 槽位仿饥荒混搭合成、物性继承与翻车、图鉴增删与生图 Lightbox）、**定时补给排班**（预设导入/增删改/触发）以及 **GM 现实物性词典**（`25+` 条目点击可在线编辑 `catalog_upsert`）。
+  2. **🔴 右上墙角 550W / MOSS 监控终端**：挂载正统《流浪地球 2》550W 机箱单元，内含 **观测与对话**（24h 情感轨迹 SVG、方向环形图、11 工具 MOSS 独立顾问对谈与 Phase 3 提案确认卡）、**What-If 参数沙盒**（内存反事实历史回放）、**双轨 CoT 三子视图**（评估摘要 / 多群隔离 / CAS 审计）及 **Issue 与观察**（支持导出开发者简报）。
+  3. **👗 试衣衣柜 & 椭圆形全身镜**：切换穿搭、节奏随换开关、同步至原生 `astrbot_plugin_image_generation`、增删自定义穿搭、站到镜前拍居家留影及 Lightbox 原图预览。
+  4. **🪟 海天拱形落地窗**：查看当前四季/Open-Meteo 实时天气、切换城市或强制纯模拟模式，查看窗台挂件与一键整理屋子。
+  5. **📚 原木大书架**：分页查看 `生活日记`、`做梦整理`（含手动触发做梦）、`带源刻痕` 与带月份/类型筛选的 `时空账本`。
+  6. **💛 拍立得羁绊相册墙**：检索与分页查看人物档案、每行内嵌四维关系雷达图，以及「主观校准」（保底阶段、主观标签、印象笔记与 `reset_arc` 破冰）。
+  7. **🎲 客厅圆桌**：直接开局、落子、提示或重开五子棋 / 黑白棋 / 21 点，展示高清 Pillow 棋盘图并可配置独立轻量游戏模型与难度。
+  8. **🌙 软垫小窝**：查看 Borbély 睡眠压力 S/C/W、分物质 PK/PD 代谢条（咖啡因/茶氨酸/酒精/糖/辣/温凉）、快慢心境余波、未了挂念与 `GLANCE.md`。
+  9. **⚡ 墙面电闸控制箱**：管理全量 **12 项系统总闸开关**、夜间睡眠打扰门控模式（`adaptive` / `deep_rest_gate`）、`session_blacklist` 黑名单与 `quiet_hours` 逐条拉黑，以及 NapCat / 整机休眠连续性探测与模拟。
 
 ---
 
