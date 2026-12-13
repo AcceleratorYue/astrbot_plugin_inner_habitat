@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.3 (2026-12-13)
+全量字段级前后端映射核查与空面板修复：
+- 修复 **550W MOSS → 双轨 CoT**（`评估摘要` / `多群隔离` / `CAS 审计`）因错误读取 `ev.digests.items` / `ev.peers` / `ev.audits.items` 导致全部显示 `(0)` 的问题，正确对齐为后端扁平数组 `ev.digests`、`ev.peer_contexts`、`ev.audits`、`ev.pagination` 与 `overt_appraisal` 过滤；
+- 修复 **厨房 → 工坊与配方**（`hm.ingredients` → `hm.ingredient_items`）原料芯片为空的问题；
+- 修复 **海天窗台 / 书架**（`hm.placed_items` → 从 `hm.corners` 读取对应角落 `placed_items`）摆件不显示的问题；
+- 修复 **MOSS → Issue 与观察** 时间戳字段（`o.date_str` → `o.ts_str`），并在 **软垫小窝 / 书架** 补齐 `念头池 (thoughts)`、`待看消息` 与 `自写技能` 展示；
+- 新增契约单测 `test_04_frontend_payload_keys_match_backend_schemas` 与 Playwright 实机非空断言（全库 **93 / 93** 通过）。
+
 ## 0.21.2 (2026-12-13)
 - **新增群友互动图文说明书指令（`%互动说明` / `%星澜说明书` / `%怎么玩` / `/habitat guide`）**：
   - 在插件目录预渲染并固化 `assets/xinglan_guide_card.png`（1080×1520 液态玻璃海畔阁楼海报，由星澜亲笔口吻向群友介绍自然语言投喂、违禁品边界、摸头与表情包识别、客厅棋牌角玩法及作息秘密）；触发指令后零模型开销直接发出图解与问候。

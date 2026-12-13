@@ -538,7 +538,7 @@
       titleEl.textContent = "🍳 厨房灶台 · 原料与合成工坊 & 小冰箱";
       const desk = hm.desk_items || [];
       const pantry = hm.pantry_items || [];
-      const ings = hm.ingredients || [];
+      const ings = hm.ingredient_items || [];
       const recipes = hm.recipes || [];
       const gallery = hm.crafted_gallery || [];
       const rules = hm.supply_rules || [];
@@ -812,49 +812,69 @@
           </div>
         `;
       } else if (state.mossSub === "cot") {
-        const digests = ev.digests || {};
-        const peers = ev.peers || {};
-        const audits = ev.audits || {};
+        const pgEv = ev.pagination || {};
+        const digestList = Array.isArray(ev.digests) ? ev.digests : [];
+        const peerList = Array.isArray(ev.peer_contexts) ? ev.peer_contexts : [];
+        const auditList = Array.isArray(ev.audits) ? ev.audits : [];
+        const digTotal = pgEv.digests?.total ?? digestList.length;
+        const peerTotal = pgEv.peers?.total ?? peerList.length;
+        const audTotal = pgEv.audits?.total ?? auditList.length;
+
         let cList = "";
         if (state.cotSub === "digests") {
           cList = `
             <div class="form-row" style="margin-bottom:6px;">
               <select id="digest-mode-sel">
-                <option value="all" ${state.query.digest_mode === "all" ? "selected" : ""}>全部评估</option>
-                <option value="cot" ${state.query.digest_mode === "cot" ? "selected" : ""}>CoT 明文</option>
-                <option value="overt" ${state.query.digest_mode === "overt" ? "selected" : ""}>语境兜底</option>
-                <option value="reject" ${state.query.digest_mode === "reject" ? "selected" : ""}>CAS 拦截</option>
+                <option value="all" ${state.query.digest_mode === "all" ? "selected" : ""}>全部轨 (all)</option>
+                <option value="cot" ${state.query.digest_mode === "cot" ? "selected" : ""}>仅 CoT 明文 (cot)</option>
+                <option value="overt_appraisal" ${state.query.digest_mode === "overt_appraisal" ? "selected" : ""}>仅语境兜底 (overt)</option>
               </select>
             </div>
-            ${(digests.items || []).map((d) => `
-              <div class="item-row" style="flex-direction:column;align-items:stretch;">
-                <div><strong>#${esc(d.turn_seq)} · ${esc(d.actor_name)}</strong> <span class="muted-txt">${esc(d.evidence_mode)} · ${esc(d.time_str)}</span></div>
-                <div class="muted-txt">${esc((d.stage1_observation || d.stance_hint || "").slice(0, 140))}</div>
-              </div>
-            `).join("") || '<div class="muted-txt">暂无评估摘要</div>'}
-            ${pagerHtml("digests", digests.pagination, "轮评估")}
+            ${digestList.map((d) => {
+              const concerns = (d.salient_concerns || [])
+                .map((c) => `<li><strong>[${esc(DIR_ZH[c.direction] || c.direction)}]</strong> ${esc(c.concern)} <span class="muted-txt">(${esc(c.anchor)})</span></li>`)
+                .join("");
+              return `
+                <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                  <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <strong>#${esc(d.turn_seq)} · ${esc((d.actor || {}).name || "未知")}</strong>
+                    <span class="muted-txt">${esc(d.evidence_mode)} · ${esc(d.time_str || "")}${d.kept_silent ? " · 沉默" : ""}${d.is_autonomous ? " · 自主" : ""}</span>
+                  </div>
+                  ${concerns ? `<ul style="margin:4px 0 3px 16px;padding:0;font-size:11.8px;">${concerns}</ul>` : '<div class="muted-txt">本轮情绪中性无显著张力</div>'}
+                  ${d.other_intent_tom || d.stance_hint ? `<div class="muted-txt">ToM: ${esc(d.other_intent_tom || "—")} ｜ 分寸: ${esc(d.stance_hint || "—")}</div>` : ""}
+                </div>
+              `;
+            }).join("") || '<div class="muted-txt">当前筛选条件下暂无评估摘要</div>'}
+            ${pagerHtml("digests", pgEv.digests, "轮评估")}
           `;
         } else if (state.cotSub === "peers") {
-          cList = (peers.items || []).map((p) => `
+          cList = (peerList.map((p) => `
             <div class="item-row" style="flex-direction:column;align-items:stretch;">
-              <div><strong>${esc(p.umo)}</strong> <span class="muted-txt">${esc(p.last_actor)} · ${esc(p.time_str)}</span></div>
-              <div class="muted-txt">${esc(p.summary)}</div>
+              <div style="display:flex;justify-content:space-between;gap:6px;">
+                <strong>${esc(p.umo)}</strong>
+                <span class="muted-txt">${esc(p.actor_id)} · ${esc(p.time_str || "")}</span>
+              </div>
+              <div class="muted-txt">ToM：${esc(p.other_intent_tom || "—")}</div>
+              <div class="muted-txt">分寸：${esc(p.stance_hint || "—")}${p.last_expectation ? ` ｜ 预期：${esc(p.last_expectation)}` : ""}</div>
             </div>
-          `).join("") + pagerHtml("peers", peers.pagination, "条会话");
+          `).join("") || '<div class="muted-txt">暂无会话分寸隔离快照</div>') + pagerHtml("peers", pgEv.peers, "条会话");
         } else {
-          cList = (audits.items || []).map((a) => `
+          cList = (auditList.map((a) => `
             <div class="item-row" style="flex-direction:column;align-items:stretch;">
-              <div><strong>#${esc(a.turn_seq)} ${a.accepted ? "✓接受" : "✕拒绝"}</strong> <span class="muted-txt">${esc(a.evidence_mode)} · ${esc(a.time_str)}</span></div>
-              <div class="muted-txt">${esc(a.reject_reason || a.umo || "")}</div>
+              <div style="display:flex;justify-content:space-between;gap:6px;">
+                <strong>seq=${esc(a.turn_seq)} · ${a.accepted ? "✓已提交" : `✕拒绝(${esc(a.reject_reason)})`}</strong>
+                <span class="muted-txt">${esc(a.evidence_mode)} · ${esc(a.time_str || "")}</span>
+              </div>
+              <div class="muted-txt">${esc(a.umo || "")}</div>
             </div>
-          `).join("") + pagerHtml("audits", audits.pagination, "条审计");
+          `).join("") || '<div class="muted-txt">暂无并发审计记录</div>') + pagerHtml("audits", pgEv.audits, "条审计");
         }
         tabBody = `
           <div class="sub-glass">
             <div class="sub-tabs">
-              <button class="chip-act ${state.cotSub === "digests" ? "on" : ""}" data-cot-sub="digests" type="button">评估摘要 (${digests.pagination?.total || 0})</button>
-              <button class="chip-act ${state.cotSub === "peers" ? "on" : ""}" data-cot-sub="peers" type="button">多群隔离 (${peers.pagination?.total || 0})</button>
-              <button class="chip-act ${state.cotSub === "audits" ? "on" : ""}" data-cot-sub="audits" type="button">CAS 审计 (${audits.pagination?.total || 0})</button>
+              <button class="chip-act ${state.cotSub === "digests" ? "on" : ""}" data-cot-sub="digests" type="button">评估摘要 (${digTotal})</button>
+              <button class="chip-act ${state.cotSub === "peers" ? "on" : ""}" data-cot-sub="peers" type="button">多群隔离 (${peerTotal})</button>
+              <button class="chip-act ${state.cotSub === "audits" ? "on" : ""}" data-cot-sub="audits" type="button">CAS 审计 (${audTotal})</button>
             </div>
             ${cList}
           </div>
@@ -872,15 +892,15 @@
             </h4>
             ${issues.map((is) => `
               <div class="item-row" style="flex-direction:column;align-items:stretch;">
-                <div><strong>${esc(is.title)}</strong> <span class="muted-txt">[${esc(is.status)}]</span></div>
-                <div class="muted-txt">${esc((is.diagnosis || "").slice(0, 140))}</div>
+                <div><strong>${esc(is.title)}</strong> <span class="muted-txt">[${esc(is.severity)} · ${esc(is.status)}] · ${esc(is.last_seen_str || "")}</span></div>
+                <div class="muted-txt">${esc((is.diagnosis || "").slice(0, 160))}</div>
                 <div class="form-row"><button class="glass-btn small" data-gm-iss="${esc(is.issue_id)}:resolved" type="button">标记已解决</button><button class="glass-btn small" data-gm-export="${esc(is.issue_id)}" type="button">导出简报</button></div>
               </div>
             `).join("") || '<div class="muted-txt">暂无 Issue 提案</div>'}
           </div>
           <div class="sub-glass">
             <h4><span>GM 运行观察 (${obsPg.total || obs.length})</span></h4>
-            ${obs.map((o) => `<div class="item-row"><div><strong>${esc(o.date_str)} · ${esc(o.mode)}</strong><div class="muted-txt">${esc((o.summary || "").slice(0, 160))}</div></div></div>`).join("")}
+            ${obs.map((o) => `<div class="item-row"><div><strong>${esc(o.ts_str || "—")} · ${esc(o.mode)} · ${esc(o.status || "")}</strong><div class="muted-txt">${esc((o.summary || "").slice(0, 180))}</div></div></div>`).join("") || '<div class="muted-txt">暂无运行观察记录</div>'}
             ${pagerHtml("gm_obs", obsPg, "条观察")}
             <div class="muted-txt" style="margin-top:4px;">观察文件：${esc(gm.obs_md_path || "—")}</div>
           </div>
@@ -951,7 +971,8 @@
       `;
     } else if (key === "window") {
       titleEl.textContent = "🪟 海天落地窗 · 双模气候与风铃";
-      const placedWin = (hm.placed_items || []).filter((p) => p.location === "windowsill");
+      const winCorner = (hm.corners || []).find((c) => c.id === "windowsill") || {};
+      const placedWin = winCorner.placed_items || [];
       bodyEl.innerHTML = `
         <div class="sub-glass">
           <h4><span>实时气候：${esc(w.city_label || "星海湾四季模拟")}</span><span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C</span></h4>
@@ -1018,7 +1039,9 @@
       const dreams = sp.dreams || [];
       const scars = sp.scars || [];
       const tl = sp.timeline || [];
-      const shelfPlaced = (hm.placed_items || []).filter((p) => p.location === "shelf");
+      const skills = sp.skills || [];
+      const shelfCorner = (hm.corners || []).find((c) => c.id === "shelf") || {};
+      const shelfPlaced = shelfCorner.placed_items || [];
 
       let jHtml = "";
       if (state.journalSub === "diaries") {
@@ -1052,7 +1075,8 @@
           <button class="chip-act ${state.journalSub === "scars" ? "on" : ""}" data-j-sub="scars" type="button">刻痕 (${pg.scars?.total || scars.length})</button>
           <button class="chip-act ${state.journalSub === "timeline" ? "on" : ""}" data-j-sub="timeline" type="button">时空账本 (${pg.timeline?.total || tl.length})</button>
         </div>
-        ${shelfPlaced.length ? `<div class="sub-glass"><h4><span>✨ 书架摆件</span></h4>${shelfPlaced.map((p) => `<div><strong>${esc(p.display_name)}</strong> · <span class="muted-txt">${esc(p.provenance)}</span></div>`).join("")}</div>` : ""}
+        ${shelfPlaced.length ? `<div class="sub-glass"><h4><span>✨ 书架摆件 (${shelfPlaced.length})</span></h4>${shelfPlaced.map((p) => `<div><strong>${esc(p.display_name)}</strong> · <span class="muted-txt">${esc(p.provenance)}</span></div>`).join("")}</div>` : ""}
+        ${skills.length ? `<div class="sub-glass"><h4><span>🧩 星澜自写技能 (${skills.length})</span></h4><div class="muted-txt">${skills.map((sk) => esc(sk)).join(" · ")}</div></div>` : ""}
         ${jHtml}
       `;
     } else if (key === "game_desk") {
@@ -1188,6 +1212,8 @@
       const loops = aff.open_loops || [];
       const debt = aff.emotional_debt || [];
       const cues = phys.cues || [];
+      const thoughts = sp.thoughts || [];
+      const unconsumed = sp.unconsumed_events || [];
       bodyEl.innerHTML = `
         <div class="sub-glass">
           <h4><span>Borbély 节律与体征</span><span class="glass-pill mini">${esc(BIO_ZH[circ.bio_phase || bio.phase] || circ.bio_phase || "—")}</span></h4>
@@ -1207,6 +1233,11 @@
           ${fast.map((t) => `<div class="item-row"><span>${esc(DIR_ZH[t.direction] || t.direction)} · ${esc(t.concern)}</span><strong>${Math.round(Number(t.level || 0) * 100)}%</strong></div>`).join("")}
           ${loops.map((lp) => `<div class="muted-txt">• 挂念：${esc(lp.summary)}</div>`).join("")}
           ${debt.map((d) => `<div class="muted-txt">• 余波：${esc(d.summary)}</div>`).join("")}
+        </div>
+        <div class="sub-glass">
+          <h4><span>💭 念头池 (${thoughts.length}) & 待看消息 (${unconsumed.length})</span></h4>
+          ${thoughts.slice(0, 6).map((t) => `<div class="item-row"><div><strong>${esc(t.content)}</strong><div class="muted-txt">${esc(t.urge_reason || "")} · ${esc(t.age || "")}</div></div></div>`).join("") || '<div class="muted-txt">暂无滞留念头</div>'}
+          ${unconsumed.slice(0, 4).map((u) => `<div class="muted-txt">• [${esc(u.kind)}] ${esc(u.display_name || u.actor_name)} (${esc(u.age || "")})</div>`).join("")}
         </div>
         <div class="sub-glass">
           <h4><span>📄 GLANCE.md 衍生投影预览</span></h4>
@@ -1371,8 +1402,7 @@
     });
     $("btn-cat-cancel")?.addEventListener("click", () => { state.editingCatalogKey = ""; renderDrawer(); });
     $("btn-cat-save")?.addEventListener("click", async () => {
-      const cat = state.home?.item_catalog || [];
-      const cur = cat.find((x) => x.item_key === state.editingCatalogKey);
+      const cur = (state.home?.item_catalog || []).find((x) => x.item_key === state.editingCatalogKey);
       if (!cur) return;
       const pe = {
         ...(cur.phys_effects || {}),

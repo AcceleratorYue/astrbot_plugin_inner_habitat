@@ -100,6 +100,13 @@ class TestV21DioramaWebUIAndHeadPat(unittest.TestCase):
         missing = sorted(backend_actions - frontend_actions)
         self.assertEqual(missing, [], f"Backend actions missing from frontend app.js: {missing}")
 
+    def test_04_frontend_payload_keys_match_backend_schemas(self) -> None:
+        app_js = (PLUGIN_ROOT / "views" / "habitatConsole" / "app.js").read_text(encoding="utf-8")
+        for expected in ("hm.ingredient_items", "hm.corners", "ev.digests", "ev.peer_contexts", "ev.audits", "o.ts_str", "overt_appraisal"):
+            self.assertIn(expected, app_js, f"Expected payload key missing: {expected}")
+        for stale in ("hm.ingredients", "hm.placed_items", "ev.peers", "o.date_str"):
+            self.assertNotIn(stale, app_js, f"Stale mismatched payload key still present: {stale}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

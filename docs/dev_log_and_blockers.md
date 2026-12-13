@@ -431,3 +431,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **核心交付**：预渲染并固化 `assets/xinglan_guide_card.png`（1080×1520 星澜口吻群友互动图文指南），新增公开 `%互动说明` / `%星澜说明书` / `%怎么玩` 与 `/habitat guide`（`/habitat 说明书`）零开销发图指令；全面梳理更新 `README.md`、`docs/operations_manual.md` 与 `CHANGELOG.md` 对齐最新架构与 WebUI 3.0。
 - **验证**：全库纯单测（86 项）+ 集成测试（6 项）**92 / 92 全过**；部署同步 `assets/xinglan_guide_card.png` 并热重载至 `v0.21.2`。
+
+---
+
+## 三十六、v0.21.3 全量数据结构键名核查与空面板修复（2026-12-13 16:08）
+
+- **问题核查**：用户实机反馈 MOSS `双轨 CoT` 页签显示 `(0)` 为空。逐接口比对 `plugin_api/web_api.py` 后定位 4 处键名错配：`ev.digests.items` / `ev.peers` / `ev.audits.items`（实际为顶层数组 `ev.digests`、`ev.peer_contexts`、`ev.audits` + `ev.pagination`）、`hm.ingredients`（实际为 `hm.ingredient_items`）、`hm.placed_items`（实际嵌套于 `hm.corners[i].placed_items`）及 `o.date_str`（实际为 `o.ts_str`），同时补齐 `念头池` 与 `自写技能` 展示。
+- **验证**：新增 `test_04_frontend_payload_keys_match_backend_schemas`，全库 **93 / 93** 测试通过；Playwright 实机点击 `双轨 CoT`（摘要/多群/CAS）、`Issue 与观察`、`工坊与配方`、`海天窗台` 与 `软垫小窝` 全部验证非空零 `"undefined"` 且零报错。
