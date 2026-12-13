@@ -67,7 +67,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.5-alpha"
+VERSION = "0.21.6-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (

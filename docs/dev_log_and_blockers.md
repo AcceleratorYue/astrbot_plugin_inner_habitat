@@ -460,3 +460,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **问题根因**：用户发现 QQ 在线时顶栏头像却亮红点。实机查 `astrbot.log` 确认 AstrBot 在 `23:00:58` 先加载插件、后加载供应商，导致启动瞬间的 `get_provider_by_id` 返回 `None` 并使 `_extractor_health` 永久卡死在 `unavailable`，同时前端把评估器状态直接画成头像“离线红点”。
 - **修复与验证**：新增 `on_plugin_loaded` 与 10 秒节流自愈 `_refresh_extractor_health()`（直接静默查 `inst_map` 防刷警告），并将头像角标 `#health-dot` 解耦回真实的 NapCat 协议在线态、评估器状态移交底栏独立提示；全库 **98 / 98** 通过，热重载实机确认 `extractor.available=true` 与头像绿点回归。
+
+---
+
+## 四十、v0.21.6-alpha GM 单轮步数可配与对话窗口 Agent 化升级（2026-12-14 00:25）
+
+- **问题回答与优化**：查明原先 `GMAdvisor` 硬编码 `max_steps=8, tool_call_timeout=20`；现将 `gm_max_steps`（默认提高至 `16`，支持 `4~40`）与 `gm_tool_call_timeout`（默认 `30s`）接入配置表与 MOSS 终端快捷下拉。同时重做 MOSS 对话窗：默认滚动置底最新轮次，新增轮次分组、顶部轮次跳转框/上下步进、右侧竖向定位轨（带 Scroll-Spy）与悬浮「↓ 回到底端」按钮。
+- **验证与发布**：全库 **101 / 101**（95 单元 + 6 集成）通过，Playwright 实机验证默认置底与控件正常，热重载并发布 `v0.21.6-alpha` Pre-Release。

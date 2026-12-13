@@ -799,12 +799,65 @@ textarea {
 .meter-track { height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .meter-fill { height: 100%; border-radius: 999px; }
 
+.gm-turn-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.gm-turn-bar select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.gm-chat-stage {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.gm-chat-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
 .gm-chat-box {
-  max-height: 220px;
+  height: 285px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding-right: 4px;
+  scroll-behavior: smooth;
+}
+
+.gm-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  transition: border-color 0.25s, background 0.25s;
+}
+
+.gm-turn.flash {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(56, 189, 248, 0.10);
+}
+
+.gm-turn-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--drawer-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .gm-msg {
@@ -813,8 +866,85 @@ textarea {
   background: var(--subglass-bg);
   border: 1px solid var(--subglass-border);
   font-size: 12px;
-  line-height: 1.48;
+  line-height: 1.5;
   white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.gm-msg.user {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.38);
+}
+
+.gm-trace-badge {
+  margin-top: 5px;
+  font-size: 10.8px;
+  color: var(--drawer-muted);
+  padding-top: 4px;
+  border-top: 1px dashed var(--subglass-border);
+}
+
+.gm-turn-rail {
+  width: 30px;
+  max-height: 285px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--subglass-border);
+  flex-shrink: 0;
+}
+
+.gm-rail-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.12s, background 0.12s;
+}
+
+.gm-rail-dot:hover { transform: scale(1.08); }
+
+.gm-rail-dot.active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.92), rgba(124, 58, 237, 0.90));
+  border-color: rgba(255, 255, 255, 0.85);
+  color: #fff;
+}
+
+.gm-float-bottom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 6;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.92), rgba(124, 58, 237, 0.90));
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
+  transition: opacity 0.16s, transform 0.16s;
+}
+
+.gm-float-bottom.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
 }
 
 .lightbox-backdrop {

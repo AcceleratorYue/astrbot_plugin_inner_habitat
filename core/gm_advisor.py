@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .config_utils import call_llm_with_safe_fallback, cfg_get, normalize_blacklist_entries
+from .config_utils import call_llm_with_safe_fallback, cfg_get, cfg_int, normalize_blacklist_entries
 from .gm_observer import collect_telemetry_snapshot, tail_inner_habitat_logs
 from .gm_sandbox import CounterfactualSandbox
 from .memory_field import MemoryFieldStore
@@ -827,6 +827,8 @@ class GMAdvisor:
         store: MemoryFieldStore,
         user_message: str,
         session_id: str = "default",
+        max_steps: int | None = None,
+        tool_call_timeout: int | None = None,
     ) -> dict[str, Any]:
         msg = (user_message or "").strip()
         if not msg:
@@ -837,6 +839,9 @@ class GMAdvisor:
                 "reply": f"GM 模型当前不可用：{gm_health.warning or '请在设置中配置 gm_provider_id 或 extractor_provider_id'}",
                 "tool_traces": [],
             }
+
+        eff_steps = max(4, min(40, int(max_steps if max_steps is not None else cfg_int(tools_svc.config, "gm_max_steps", 16))))
+        eff_timeout = max(10, min(120, int(tool_call_timeout if tool_call_timeout is not None else cfg_int(tools_svc.config, "gm_tool_call_timeout", 30))))
 
         history = store.get_gm_dialog_history(session_id=session_id, limit=12)
         contexts = [{"role": h["role"], "content": h["content"]} for h in history]
@@ -862,11 +867,15 @@ class GMAdvisor:
                     system_prompt=GM_ADVISOR_SYSTEM_PROMPT,
                     tools=toolset,
                     contexts=contexts,
-                    max_steps=8,
-                    tool_call_timeout=20,
+                    max_steps=eff_steps,
+                    tool_call_timeout=eff_timeout,
                     agent_context=agent_ctx,
                 )
                 reply_text = str(getattr(resp, "completion_text", "") or "").strip()
+                if len(traces) >= eff_steps:
+                    hint = f"\n\n（注：本轮已触发工具调用步数上限 {eff_steps}，可在 MOSS 窗口「单轮步数」或插件配置 `gm_max_steps` 上调，最高 40 步。）"
+                    if f"{eff_steps}" not in reply_text and "上限" not in reply_text:
+                        reply_text = (reply_text + hint).strip()
             except Exception as exc:
                 reply_text = f"GM 子智能体工具循环执行异常（{type(exc).__name__}: {exc}）"
         else:

@@ -58,6 +58,8 @@
     editingCatalogKey: "",
     sandboxResult: null,
     gmBusy: false,
+    gmChatPinBottom: true,
+    gmActiveTurnIdx: 0,
     gmExportBrief: "",
     calActorId: "",
     patUntilMs: 0,
@@ -154,6 +156,38 @@
         if (res && res.data_url && !lb.hidden) img.src = res.data_url;
       } catch (_e) {}
     }
+  }
+
+  function groupGmTurns(dialog) {
+    const turns = [];
+    let cur = null;
+    for (const m of dialog || []) {
+      const role = String(m.role || "user");
+      if (role === "user" || !cur) {
+        cur = {
+          idx: turns.length + 1,
+          timeStr: m.time_str || "",
+          preview: String(m.content || "").replace(/\s+/g, " ").trim().slice(0, 22) || "对话轮次",
+          messages: [m],
+        };
+        turns.push(cur);
+      } else {
+        cur.messages.push(m);
+        if (!cur.timeStr && m.time_str) cur.timeStr = m.time_str;
+      }
+    }
+    return turns;
+  }
+
+  function formatTraceSummary(traces) {
+    if (!Array.isArray(traces) || !traces.length) return "";
+    const names = [];
+    for (const tr of traces) {
+      const n = String((tr && (tr.tool || tr.name)) || "").trim();
+      if (n && !names.includes(n)) names.push(n);
+    }
+    const detail = names.length ? `：${names.slice(0, 4).join(" / ")}${names.length > 4 ? " 等" : ""}` : "";
+    return `🔧 本轮调取工具 ${traces.length} 步${detail}`;
   }
 
   function pagerHtml(key, pg, label = "条") {
@@ -764,6 +798,11 @@
 
       let tabBody = "";
       if (state.mossSub === "telemetry") {
+        const turns = groupGmTurns(dialog);
+        const curSteps = Number(gmm.max_steps || 16);
+        const stepOpts = Array.from(new Set([8, 12, 16, 24, 32, 40, curSteps])).sort((a, b) => a - b);
+        const activeIdx = state.gmActiveTurnIdx && state.gmActiveTurnIdx <= turns.length ? state.gmActiveTurnIdx : turns.length;
+
         tabBody = `
           <div class="sub-glass">
             <h4><span>24h 情感轨迹 & 方向分布</span><span class="glass-pill mini">截断 ${Math.round((inj.trim_rate || 0) * 100)}% · LOG ${logs.error_count || 0}错</span></h4>
@@ -773,24 +812,56 @@
 
           <div class="sub-glass">
             <h4>
-              <span>🧠 MOSS 顾问对谈 (11 工具)</span>
+              <span>🧠 MOSS 顾问对谈 (11 工具 · 上限 ${curSteps} 步)</span>
               <div class="form-row">
                 <button class="glass-btn small" id="btn-gm-patrol" type="button">立即体检</button>
                 <button class="glass-btn small" id="btn-gm-clear" type="button">清空</button>
               </div>
             </h4>
             <div class="form-row" style="margin-bottom:6px;">
-              <select id="gm-model-sel" style="flex:1;">
+              <select id="gm-model-sel" style="flex:1;min-width:130px;">
                 <option value="">跟随评估器 (${esc(gmm.active_provider_id || "未设")})</option>
                 ${(gmm.available_providers || []).map((p) => `<option value="${esc(p)}" ${p === gmm.configured_provider_id ? "selected" : ""}>${esc(p)}</option>`).join("")}
               </select>
-              <button class="glass-btn small" id="btn-gm-model-save" type="button">设模型</button>
+              <select id="gm-steps-sel" title="单轮工具调用最大步数上限 (gm_max_steps)" style="width:94px;">
+                ${stepOpts.map((n) => `<option value="${n}" ${n === curSteps ? "selected" : ""}>上限 ${n} 步</option>`).join("")}
+              </select>
+              <button class="glass-btn small" id="btn-gm-model-save" type="button">保存设置</button>
             </div>
             <div style="margin-bottom:6px;">
               ${["排查近24小时的截断率和正负向情绪比例", "模拟此刻对管理员私聊会注入什么内景块", "查最近日志有没有报错或异常"].map((pr) => `<button class="chip-act" data-gm-preset="${esc(pr)}" type="button">${esc(pr.slice(0, 10))}…</button>`).join("")}
             </div>
-            <div class="gm-chat-box" id="gm-chat-box">
-              ${dialog.map((m) => `<div class="gm-msg"><strong>${m.role === "user" ? "维C" : "550W MOSS"}</strong> · ${esc(m.time_str || "")}\n${esc(m.content)}</div>`).join("") || '<div class="muted-txt">向 MOSS 提问：排查注入截断、CoT 评估或发起运维提案。</div>'}
+            ${turns.length ? `
+              <div class="gm-turn-bar">
+                <button class="glass-btn small" id="btn-gm-prev-turn" type="button" title="上一轮">↑</button>
+                <select id="gm-turn-jump">
+                  ${turns.map((t) => `<option value="${t.idx}" ${t.idx === activeIdx ? "selected" : ""}>第 ${t.idx}/${turns.length} 轮 · ${esc(t.timeStr)} · ${esc(t.preview)}</option>`).join("")}
+                </select>
+                <button class="glass-btn small" id="btn-gm-next-turn" type="button" title="下一轮">↓</button>
+                <button class="glass-btn small cta" id="btn-gm-bottom" type="button" title="跳到最新消息">↓ 最新</button>
+              </div>` : ""}
+            <div class="gm-chat-stage">
+              <div class="gm-chat-viewport">
+                <div class="gm-chat-box" id="gm-chat-box">
+                  ${turns.map((t) => `
+                    <div class="gm-turn" id="gm-turn-${t.idx}" data-turn-idx="${t.idx}">
+                      <div class="gm-turn-tag">
+                        <span>第 ${t.idx} 轮对话</span>
+                        <span>${esc(t.timeStr || "")}</span>
+                      </div>
+                      ${t.messages.map((m) => {
+                        const traceTxt = m.role === "user" ? "" : formatTraceSummary(m.tool_traces);
+                        return `<div class="gm-msg ${m.role === "user" ? "user" : "assistant"}"><strong>${m.role === "user" ? "维C" : "550W MOSS"}</strong> · ${esc(m.time_str || "")}\n${esc(m.content)}${traceTxt ? `<div class="gm-trace-badge">${esc(traceTxt)}</div>` : ""}</div>`;
+                      }).join("")}
+                    </div>
+                  `).join("") || '<div class="muted-txt">向 MOSS 提问：排查注入截断、CoT 评估或发起运维提案。</div>'}
+                </div>
+                ${turns.length ? `<button class="gm-float-bottom hidden" id="btn-gm-float-bottom" type="button">↓ 回到底端</button>` : ""}
+              </div>
+              ${turns.length ? `
+                <nav class="gm-turn-rail" id="gm-turn-rail" aria-label="对话轮次定位条">
+                  ${turns.map((t) => `<button class="gm-rail-dot ${t.idx === activeIdx ? "active" : ""}" data-rail-turn="${t.idx}" title="第 ${t.idx} 轮 (${esc(t.timeStr)}): ${esc(t.preview)}" type="button">${t.idx}</button>`).join("")}
+                </nav>` : ""}
             </div>
             <div class="form-row" style="margin-top:8px;">
               <input type="text" id="gm-chat-input" placeholder="问 MOSS 任何运行状况或参数建议…" style="flex:1;" ${state.gmBusy ? "disabled" : ""} />
@@ -1270,6 +1341,9 @@
 
   function openDrawer(key) {
     state.activeObj = key;
+    if (key === "moss") {
+      state.gmChatPinBottom = true;
+    }
     document.querySelectorAll(".hotspot-anchor").forEach((n) => {
       n.classList.toggle("selected", n.getAttribute("data-obj") === key);
     });
@@ -1448,7 +1522,11 @@
 
     // MOSS Sub-tabs & Actions
     bodyEl.querySelectorAll("[data-moss-sub]").forEach((b) => {
-      b.addEventListener("click", () => { state.mossSub = b.getAttribute("data-moss-sub"); renderDrawer(); });
+      b.addEventListener("click", () => {
+        state.mossSub = b.getAttribute("data-moss-sub");
+        if (state.mossSub === "telemetry") state.gmChatPinBottom = true;
+        renderDrawer();
+      });
     });
     bodyEl.querySelectorAll("[data-cot-sub]").forEach((b) => {
       b.addEventListener("click", () => { state.cotSub = b.getAttribute("data-cot-sub"); renderDrawer(); });
@@ -1458,18 +1536,115 @@
 
     $("btn-gm-patrol")?.addEventListener("click", () => runAction({ action: "gm_patrol_now", force_llm: true }));
     $("btn-gm-clear")?.addEventListener("click", () => runAction({ action: "gm_chat_clear" }));
-    $("btn-gm-model-save")?.addEventListener("click", () => runAction({ action: "gm_model_set", provider_id: $("gm-model-sel")?.value || "" }));
+    $("btn-gm-model-save")?.addEventListener("click", () => runAction({
+      action: "gm_model_set",
+      provider_id: $("gm-model-sel")?.value || "",
+      max_steps: Number($("gm-steps-sel")?.value || 16),
+    }));
     bodyEl.querySelectorAll("[data-gm-preset]").forEach((b) => {
       b.addEventListener("click", () => { const i = $("gm-chat-input"); if (i) { i.value = b.getAttribute("data-gm-preset"); i.focus(); } });
     });
+
+    // Agent-style MOSS chat scroll-to-latest + turn locator rail + jump-to-bottom button
+    const chatBox = $("gm-chat-box");
+    const floatBottom = $("btn-gm-float-bottom");
+    const turnJump = $("gm-turn-jump");
+    const turnRail = $("gm-turn-rail");
+    if (chatBox) {
+      const turnNodes = Array.from(chatBox.querySelectorAll(".gm-turn"));
+      const updateActiveTurnIndicator = (idx) => {
+        state.gmActiveTurnIdx = idx;
+        if (turnJump && turnJump.value !== String(idx)) turnJump.value = String(idx);
+        turnRail?.querySelectorAll("[data-rail-turn]").forEach((btn) => {
+          btn.classList.toggle("active", Number(btn.getAttribute("data-rail-turn")) === idx);
+        });
+      };
+      const syncFloatBottom = () => {
+        const dist = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight;
+        const atBottom = dist <= 28;
+        state.gmChatPinBottom = atBottom;
+        if (floatBottom) floatBottom.classList.toggle("hidden", atBottom || chatBox.scrollHeight <= chatBox.clientHeight + 16);
+      };
+      const scrollToBottom = (smooth = true) => {
+        state.gmChatPinBottom = true;
+        if (smooth && typeof chatBox.scrollTo === "function") {
+          chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: "smooth" });
+        } else {
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+        if (turnNodes.length) updateActiveTurnIndicator(turnNodes.length);
+        if (floatBottom) floatBottom.classList.add("hidden");
+      };
+      const jumpToTurn = (idx) => {
+        const target = chatBox.querySelector(`#gm-turn-${idx}`);
+        if (!target) return;
+        state.gmChatPinBottom = idx >= turnNodes.length;
+        const offset = Math.max(0, target.offsetTop - chatBox.offsetTop - 4);
+        if (typeof chatBox.scrollTo === "function") {
+          chatBox.scrollTo({ top: offset, behavior: "smooth" });
+        } else {
+          chatBox.scrollTop = offset;
+        }
+        target.classList.remove("flash");
+        void target.offsetWidth;
+        target.classList.add("flash");
+        setTimeout(() => target.classList.remove("flash"), 850);
+        updateActiveTurnIndicator(idx);
+        setTimeout(syncFloatBottom, 260);
+      };
+
+      if (state.gmChatPinBottom) {
+        chatBox.style.scrollBehavior = "auto";
+        chatBox.scrollTop = chatBox.scrollHeight;
+        if (turnNodes.length) updateActiveTurnIndicator(turnNodes.length);
+        requestAnimationFrame(() => {
+          chatBox.scrollTop = chatBox.scrollHeight;
+          chatBox.style.scrollBehavior = "smooth";
+          syncFloatBottom();
+        });
+      } else {
+        syncFloatBottom();
+      }
+
+      chatBox.addEventListener("scroll", () => {
+        syncFloatBottom();
+        if (!turnNodes.length) return;
+        const viewMid = chatBox.scrollTop + chatBox.clientHeight * 0.35;
+        let curIdx = 1;
+        for (const tn of turnNodes) {
+          if ((tn.offsetTop - chatBox.offsetTop) <= viewMid) {
+            curIdx = Number(tn.getAttribute("data-turn-idx") || curIdx);
+          }
+        }
+        updateActiveTurnIndicator(curIdx);
+      });
+
+      $("btn-gm-bottom")?.addEventListener("click", () => scrollToBottom(true));
+      floatBottom?.addEventListener("click", () => scrollToBottom(true));
+      turnJump?.addEventListener("change", (e) => jumpToTurn(Number(e.target.value || 1)));
+      turnRail?.querySelectorAll("[data-rail-turn]").forEach((btn) => {
+        btn.addEventListener("click", () => jumpToTurn(Number(btn.getAttribute("data-rail-turn") || 1)));
+      });
+      $("btn-gm-prev-turn")?.addEventListener("click", () => {
+        const cur = state.gmActiveTurnIdx || turnNodes.length || 1;
+        jumpToTurn(Math.max(1, cur - 1));
+      });
+      $("btn-gm-next-turn")?.addEventListener("click", () => {
+        const cur = state.gmActiveTurnIdx || 1;
+        jumpToTurn(Math.min(turnNodes.length || 1, cur + 1));
+      });
+    }
+
     const sendGm = async () => {
       const inp = $("gm-chat-input");
       const msg = (inp?.value || "").trim();
       if (!msg || state.gmBusy) return;
       state.gmBusy = true;
+      state.gmChatPinBottom = true;
       renderDrawer();
       try {
         await apiPost("action", { action: "gm_chat", message: msg });
+        state.gmChatPinBottom = true;
         await loadAll(true);
       } catch (err) {
         showToast(err.message || String(err), true);

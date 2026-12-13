@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.21.5-alpha`（`xinglan` 专属版分支，AstrBot `>= 4.30.0`）
+- **适用版本**：`v0.21.6-alpha`（`xinglan` 专属版分支，AstrBot `>= 4.30.0`）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（如本机宿主显式配置了 `space_root: D:\XingLan_Space`，则沿用配置路径）
 
 ---
@@ -86,6 +86,8 @@ cp "$SRC"/views/habitatConsole/* "$DST/views/habitatConsole/"
 | `gm_provider_id` | `""` | GM 巡检与顾问子智能体专用模型 ID（留空时复用 `extractor_provider_id`）。 |
 | `gm_patrol_enabled` | `true` | 开启 GM 定期遥测健康巡检与去重 Issue 提案。 |
 | `gm_patrol_hour` | `23` | GM 每日例行健康体检总结的本地小时（0~23）。 |
+| `gm_max_steps` | `16` | 内置 GM 子智能体单轮最大工具调用步数上限（4~40；亦可在 MOSS 窗口直接切换）。 |
+| `gm_tool_call_timeout` | `30` | 内置 GM 子智能体单次工具调用超时秒数（10~120）。 |
 | `weather_mode` | `"auto"` | 气候天气模式：`auto`（填入城市即走 Open-Meteo 实时天气，留空纯模拟）/ `pure_sim`（强制纯函数四季昼夜温差模拟）。 |
 | `weather_city` | `""` | 实时天气城市名（默认留空跑纯函数四季昼夜模拟；填入城市名即同步 Open-Meteo 免 Key 气象）。 |
 | `weather_lat` / `weather_lon` | `0.0` / `0.0` | 可选精确经纬度（留 0 时自动根据 `weather_city` 解析）。 |

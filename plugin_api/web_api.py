@@ -22,6 +22,7 @@ try:
     from ..core.config_utils import (
         cfg_bool,
         cfg_get,
+        cfg_int,
         is_session_blacklisted,
         list_host_chat_provider_ids,
         normalize_blacklist_entries,
@@ -50,6 +51,7 @@ except ImportError:  # pragma: no cover
     from core.config_utils import (  # type: ignore[no-redef]
         cfg_bool,
         cfg_get,
+        cfg_int,
         is_session_blacklisted,
         list_host_chat_provider_ids,
         normalize_blacklist_entries,
@@ -1430,18 +1432,35 @@ class HabitatWebApi:
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
         if action == "gm_model_set":
-            pid = str(payload.get("provider_id") or "").strip()
+            pid = str(payload.get("provider_id") if "provider_id" in payload else cfg_get(self.plugin._config, "gm_provider_id", "") or "").strip()
             saver = getattr(self.plugin, "_save_cfg_value", None)
             if callable(saver):
                 saver("gm_provider_id", pid)
             else:
                 self.plugin._config["gm_provider_id"] = pid
+            if "max_steps" in payload and payload.get("max_steps") not in (None, ""):
+                ms = max(4, min(40, int(payload["max_steps"])))
+                if callable(saver):
+                    saver("gm_max_steps", ms)
+                else:
+                    self.plugin._config["gm_max_steps"] = ms
+            if "tool_call_timeout" in payload and payload.get("tool_call_timeout") not in (None, ""):
+                tt = max(10, min(120, int(payload["tool_call_timeout"])))
+                if callable(saver):
+                    saver("gm_tool_call_timeout", tt)
+                else:
+                    self.plugin._config["gm_tool_call_timeout"] = tt
             gm_h = (
                 self.plugin._refresh_gm_provider()
                 if callable(getattr(self.plugin, "_refresh_gm_provider", None))
                 else resolve_gm_provider(getattr(self.plugin, "context", None), self.plugin._config, getattr(self.plugin, "_extractor_health", None))
             )
-            return True, f"已更新 GM 模型为：{gm_h.provider_id or '(未可用)'}（{gm_h.source}）", {"provider_id": gm_h.provider_id, "source": gm_h.source}
+            eff_steps = max(4, min(40, int(cfg_int(self.plugin._config, "gm_max_steps", 16) or 16)))
+            return (
+                True,
+                f"已保存 GM 配置：模型 {gm_h.provider_id or '(未可用)'} · 单轮工具上限 {eff_steps} 步",
+                {"provider_id": gm_h.provider_id, "source": gm_h.source, "max_steps": eff_steps},
+            )
 
         if action == "gm_chat":
             msg = str(payload.get("message") or "").strip()
@@ -1854,7 +1873,7 @@ class HabitatWebApi:
         issues_rows, issues_total = store.list_gm_issues(status=issue_status, severity=issue_severity, limit=30, offset=0)
         for iss in issues_rows:
             iss["last_seen_str"] = datetime.fromtimestamp(iss["last_seen_at"]).strftime("%Y-%m-%d %H:%M:%S")
-        dialog = store.get_gm_dialog_history(session_id="default", limit=30)
+        dialog = store.get_gm_dialog_history(session_id="default", limit=60)
         for d in dialog:
             d["time_str"] = datetime.fromtimestamp(d["created_at"]).strftime("%H:%M:%S")
         obs_md_p = self.plugin._gm_obs_md_path() if callable(getattr(self.plugin, "_gm_obs_md_path", None)) else None
@@ -1867,6 +1886,8 @@ class HabitatWebApi:
                 "available": gm_h.available,
                 "warning": gm_h.warning,
                 "available_providers": list_host_chat_provider_ids(ctx),
+                "max_steps": max(4, min(40, int(cfg_int(self.plugin._config, "gm_max_steps", 16) or 16))),
+                "tool_call_timeout": max(10, min(120, int(cfg_int(self.plugin._config, "gm_tool_call_timeout", 30) or 30))),
             },
             "patrol_enabled": cfg_bool(self.plugin._config, "gm_patrol_enabled", True),
             "patrol_hour": int(cfg_get(self.plugin._config, "gm_patrol_hour", 23) or 23),

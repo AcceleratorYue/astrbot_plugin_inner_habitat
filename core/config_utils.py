@@ -52,6 +52,8 @@ DEFAULTS: dict[str, Any] = {
     "gm_provider_id": "",
     "gm_patrol_enabled": True,
     "gm_patrol_hour": 23,
+    "gm_max_steps": 16,
+    "gm_tool_call_timeout": 30,
     "weather_mode": "auto",
     "weather_city": "",
     "weather_lat": 0.0,
