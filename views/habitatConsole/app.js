@@ -465,7 +465,14 @@
 
     const fav = (rel.relations || []).find((r) => r.stage === "偏爱") || (rel.relations || [])[0];
     if ($("hud-fav-pill")) {
-      $("hud-fav-pill").textContent = fav ? `💛 ${fav.display_name} (${fav.stage})` : "💛 星海伙伴";
+      if (fav) {
+        const rawName = String(fav.display_name || "伙伴");
+        const shortName = rawName.split(/[-–—，,|｜]/)[0].trim().slice(0, 10) || rawName.slice(0, 10);
+        $("hud-fav-pill").textContent = `💛 ${shortName} (${fav.stage})`;
+        $("hud-fav-pill").title = `${rawName} · ${fav.stage}`;
+      } else {
+        $("hud-fav-pill").textContent = "💛 星海伙伴";
+      }
     }
 
     const corner = h.current_corner || "bed_nook";

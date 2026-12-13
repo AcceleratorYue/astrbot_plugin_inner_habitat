@@ -438,3 +438,10 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **问题核查**：用户实机反馈 MOSS `双轨 CoT` 页签显示 `(0)` 为空。逐接口比对 `plugin_api/web_api.py` 后定位 4 处键名错配：`ev.digests.items` / `ev.peers` / `ev.audits.items`（实际为顶层数组 `ev.digests`、`ev.peer_contexts`、`ev.audits` + `ev.pagination`）、`hm.ingredients`（实际为 `hm.ingredient_items`）、`hm.placed_items`（实际嵌套于 `hm.corners[i].placed_items`）及 `o.date_str`（实际为 `o.ts_str`），同时补齐 `念头池` 与 `自写技能` 展示。
 - **验证**：新增 `test_04_frontend_payload_keys_match_backend_schemas`，全库 **93 / 93** 测试通过；Playwright 实机点击 `双轨 CoT`（摘要/多群/CAS）、`Issue 与观察`、`工坊与配方`、`海天窗台` 与 `软垫小窝` 全部验证非空零 `"undefined"` 且零报错。
+
+---
+
+## 三十七、v0.21.4 顶栏防重叠、天气全文展示与专属 Logo 图标修复（2026-12-13 17:52）
+
+- **问题核查**：用户实机截图标注顶栏存在 3 处排版缺陷：① `.brand-cluster` 固定 `max-width: 340px` 且子元素溢出未包裹，导致 `同步时间` 与 `饱腹` 胶囊碰撞重叠；② `#top-subtitle` 单行 `ellipsis` 加上长好感昵称挤占，使天气文案在 `多...` 处被截断；③ 顶栏图标仍显示占位「星」字而非专属 `logo.png`。
+- **修复与验证**：将 `logo.png` 引入 `views/habitatConsole/assets/logo.png` 并渲染为头像图标，重构 `.hud-float-top` 弹性防重叠布局与完整天气副标题显示，精简顶栏好感昵称；Playwright 实测验证 `brand-logo-img` 正常加载、`sync-pill` 与 `hud-vitals` 零几何重叠、`top-subtitle` 零裁剪溢出，全库 **93 / 93** 通过后热重载上线至 `v0.21.4`。

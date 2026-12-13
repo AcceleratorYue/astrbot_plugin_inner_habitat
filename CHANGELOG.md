@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.4 (2026-12-13)
+修复顶栏视觉重叠与天气状态被截断问题：
+- 顶栏图标正式替换为专属设计的 `logo.png`（复制至 `views/habitatConsole/assets/logo.png`，消除纯文字「星」字头像）；
+- 取消 `.brand-cluster` 固定窄宽度限制，改用弹性换行布局；`#top-subtitle` 放开完整展示昼夜、温度、天气、穿搭与当前所在角落，不再因窄空间出现省略号；
+- 自动精简顶栏最偏爱对象长昵称并在 `hover` 悬浮展示全称，杜绝 `同步时间戳` 与 `饱腹` 胶囊发生水平重叠。
+
 ## 0.21.3 (2026-12-13)
 全量字段级前后端映射核查与空面板修复：
 - 修复 **550W MOSS → 双轨 CoT**（`评估摘要` / `多群隔离` / `CAS 审计`）因错误读取 `ev.digests.items` / `ev.peers` / `ev.audits.items` 导致全部显示 `(0)` 的问题，正确对齐为后端扁平数组 `ev.digests`、`ev.peer_contexts`、`ev.audits`、`ev.pagination` 与 `overt_appraisal` 过滤；

@@ -56,6 +56,7 @@ class TestV21DioramaWebUIAndHeadPat(unittest.TestCase):
             "xinglan_chibi_idle.png",
             "xinglan_chibi_pat.png",
             "moss_550w_official.png",
+            "logo.png",
         )
         for fn in required:
             p = assets_dir / fn
