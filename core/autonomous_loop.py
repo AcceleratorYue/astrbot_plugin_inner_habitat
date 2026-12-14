@@ -9,12 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover - bare Python unit test fallback
-    import logging
-
-    logger = logging.getLogger("inner_habitat")
+from astrbot.api import logger
 
 from .circadian import CircadianStatus, compute_circadian_status, run_dream_consolidation_cycle
 from .config_utils import cfg_bool, cfg_get, cfg_int, is_session_blacklisted, normalize_blacklist_entries
@@ -519,8 +514,6 @@ class AutonomousController:
                     fired = self.supply_scheduler.tick(now=now)
                     for fm in fired:
                         logger.info(f"[InnerHabitat] 定时空间补给已送达 | {fm}")
-                self.store.advance_wardrobe_state(now=now)
-                self.store.apply_relation_decay_all(now=now)
                 w_mode = str(cfg_get(self.config, "weather_mode", "auto") or "auto")
                 w_city = str(cfg_get(self.config, "weather_city", "") or "").strip()
                 w_lat = float(cfg_get(self.config, "weather_lat", 0.0) or 0.0)
@@ -540,7 +533,10 @@ class AutonomousController:
                         if ws is not None:
                             self.store.save_weather_cache(ws, new_geo)
                             self.store.set_runtime_meta("last_open_meteo_ts", str(int(now)))
-                self.store.advance_home_state(now=now, weather_snap=self.store.get_effective_weather(self.config, now=now))
+                ws_eff = self.store.get_effective_weather(self.config, now=now)
+                self.store.advance_wardrobe_state(now=now, weather_snap=ws_eff, config=self.config)
+                self.store.apply_relation_decay_all(now=now)
+                self.store.advance_home_state(now=now, weather_snap=ws_eff, config=self.config)
                 from .gm_sandbox import WorldCausalDirector
                 WorldCausalDirector.tick(self.store, now=now)
                 self.space_gm.rebuild_projections(now=now)

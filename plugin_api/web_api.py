@@ -6,12 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover - bare Python unit test fallback
-    import logging
-
-    logger = logging.getLogger("inner_habitat")
+from astrbot.api import logger
 
 try:
     from astrbot.api import web as astrbot_web
@@ -906,17 +901,6 @@ class HabitatWebApi:
                 outfit_name=str(payload.get("outfit_name") or ""),
                 caller_type="system",
             )
-            if ok and paths:
-                self.plugin._store.record_wardrobe_photo(
-                    {
-                        "path": paths[0],
-                        "outfit_name": self.plugin._store.get_wardrobe_state().current_outfit().name,
-                        "corner": self.plugin._store.get_home_state().current_corner,
-                        "weather": self.plugin._store.get_home_state().weather,
-                        "prompt_summary": str(payload.get("extra_prompt") or "") or "控制台居家留影",
-                        "ts": time.time(),
-                    }
-                )
             return ok, msg, {"paths": paths}
 
         if action == "wardrobe_photo_delete":
@@ -930,7 +914,7 @@ class HabitatWebApi:
             if corner not in HOME_CORNERS:
                 return False, f"未知角落：{corner}", {}
             now_ts = time.time()
-            cur = self.plugin._store.advance_home_state(now=now_ts)
+            cur = self.plugin._store.advance_home_state(now=now_ts, config=self.plugin._config)
             nxt = HomeSpaceEngine.move_corner(cur, corner, activity=activity, now=now_ts)
             self.plugin._store.save_home_state(nxt)
             self.plugin._space_gm.rebuild_projections(now=now_ts)
@@ -1804,6 +1788,7 @@ class HabitatWebApi:
             "game_corner": {
                 "stats": store.get_game_stats(),
                 "sessions": game_sessions_out,
+                "history": store.list_game_history(limit=25),
                 "rules_md": rules_md,
                 "default_gomoku_difficulty": str(cfg_get(self.plugin._config, "game_default_gomoku_difficulty", "hard") or "hard"),
                 "game_model": {

@@ -52,6 +52,7 @@
     mossSub: "telemetry", // telemetry | sandbox | cot | issues
     cotSub: "digests", // digests | peers | audits
     journalSub: "diaries", // diaries | dreams | scars | timeline
+    gameSub: "tables", // tables | history | rules
     todOverride: "auto",
     seasonOverride: "auto",
     weatherOverride: "auto",
@@ -1365,60 +1366,107 @@
         ${jHtml}
       `;
     } else if (key === "game_desk") {
-      titleEl.textContent = "🎲 客厅圆桌 · 棋牌对战与模型路由";
+      titleEl.textContent = "🎲 客厅圆桌 · 棋牌状态、战绩与规则";
       const gc = hm.game_corner || {};
+      const stats = gc.stats || {};
       const sessions = gc.sessions || [];
+      const history = gc.history || [];
       const gmc = gc.game_model || {};
       const defDiff = gc.default_gomoku_difficulty || "hard";
-      bodyEl.innerHTML = `
-        <div class="sub-glass">
-          <h4><span>⚫⚪ 开启新对局</span></h4>
-          <div class="form-row">
-            <select id="gm-gtype">
-              <option value="gomoku">五子棋 (Gomoku)</option>
-              <option value="reversi">黑白棋 (Reversi)</option>
-              <option value="blackjack">21点 (Blackjack)</option>
-            </select>
-            <select id="gm-mode-diff">
-              <option value="vs_xinglan:hard">和星澜对战</option>
-              <option value="vs_bot:normal">和脚本对战 · 普通</option>
-              <option value="vs_bot:hard" ${defDiff === "hard" ? "selected" : ""}>和脚本对战 · 进阶</option>
-              <option value="vs_bot:master" ${defDiff === "master" ? "selected" : ""}>和脚本对战 · 大师</option>
-              <option value="pvp:hard">群友PVP</option>
-            </select>
-            <input type="text" id="gm-first-mv" value="H8" placeholder="首步坐标 (如 H8)" style="width:88px;" />
-            <button class="glass-btn small cta" id="btn-game-play" type="button">开局/落子</button>
-            <button class="glass-btn small" id="btn-game-hint" type="button">提示</button>
-          </div>
-        </div>
-        ${sessions.map((gs) => `
+      const gtZhMap = { gomoku: "五子棋", reversi: "黑白棋", blackjack: "21点" };
+      const stZhMap = {
+        playing: "对弈中",
+        waiting_p2: "等待群友应战",
+        lobby: "多人大厅募集中",
+        player_win: "玩家胜",
+        bot_win: "AI胜",
+        draw: "平局",
+        finished: "已终局",
+      };
+
+      let gHtml = "";
+      if (state.gameSub === "tables") {
+        const played = Number(stats.played || 0);
+        const pWin = Number(stats.player_wins || 0);
+        const winPct = played > 0 ? Math.round((pWin / played) * 100) : 0;
+        gHtml = `
           <div class="sub-glass">
-            <h4><span>${esc(gs.game_type)} · ${esc(gs.opponent_name)}</span><span class="glass-pill mini">${esc(gs.status)}</span></h4>
-            ${gs.board_thumb_data_url ? `<img class="media-thumb" src="${gs.board_thumb_data_url}" data-zoom-src="${gs.board_thumb_data_url}" data-zoom-path="${esc(gs.last_image_path || "")}" data-zoom-title="${esc(gs.game_type)}" draggable="false" />` : ""}
-            <div class="form-row" style="margin-top:8px;">
-              <input type="text" id="mv-${esc(gs.session_key)}" placeholder="落子坐标 / hit / stand" style="flex:1;" />
-              <button class="glass-btn small cta" data-gmove-umo="${esc(gs.umo)}" data-gmove-type="${esc(gs.game_type)}" data-gmove-key="${esc(gs.session_key)}" type="button">执行</button>
-              <button class="glass-btn small" data-greset-umo="${esc(gs.umo)}" data-greset-type="${esc(gs.game_type)}" type="button">重开</button>
-              <button class="glass-btn small" data-gdel="${esc(gs.session_key)}" type="button">清理</button>
+            <h4>
+              <span>📊 累计战绩总览</span>
+              <span class="glass-pill mini">总计 ${played} 局 · 胜率 ${winPct}%</span>
+            </h4>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <span class="glass-pill mini">🏆 玩家胜 ${pWin}</span>
+              <span class="glass-pill mini">🤖 角色胜 ${stats.bot_wins || 0}</span>
+              <span class="glass-pill mini">🤝 平局 ${stats.draws || 0}</span>
+              <span class="glass-pill mini">⚔️ 群友PVP ${stats.pvp_finished || 0}</span>
             </div>
           </div>
-        `).join("") || '<div class="muted-txt">桌面还没铺开棋盘，在上方输入坐标立刻开一局！</div>'}
-        <div class="sub-glass">
-          <h4><span>🤖 游戏轻量模型 & 难度配置</span></h4>
-          <div class="form-row">
-            <label class="muted-txt"><input type="checkbox" id="gm-light-chk" ${gmc.use_light_model ? "checked" : ""} /> 启用独立小模型</label>
-            <select id="gm-prov-sel" style="flex:1;">
-              <option value="">自动优选 (${esc(gmc.active_provider_id || "未设")})</option>
-              ${(gmc.available_providers || []).map((p) => `<option value="${esc(p)}" ${p === gmc.configured_provider_id ? "selected" : ""}>${esc(p)}</option>`).join("")}
-            </select>
-            <select id="gm-def-diff">
-              <option value="normal" ${defDiff === "normal" ? "selected" : ""}>普通</option>
-              <option value="hard" ${defDiff === "hard" ? "selected" : ""}>进阶</option>
-              <option value="master" ${defDiff === "master" ? "selected" : ""}>大师</option>
-            </select>
-            <button class="glass-btn small cta" id="btn-gmodel-save" type="button">保存</button>
+          ${sessions.map((gs) => `
+            <div class="sub-glass">
+              <h4>
+                <span>${esc(gtZhMap[gs.game_type] || gs.game_type)} · ${esc(gs.opponent_name)}</span>
+                <span class="glass-pill mini">${esc(stZhMap[gs.status] || gs.status)}</span>
+              </h4>
+              <div class="muted-txt" style="margin-bottom:6px;">会话：<code>${esc(gs.umo)}</code> · 更新：${esc(gs.age || "—")}</div>
+              ${gs.board_thumb_data_url ? `<img class="media-thumb" src="${gs.board_thumb_data_url}" data-zoom-src="${gs.board_thumb_data_url}" data-zoom-path="${esc(gs.last_image_path || "")}" data-zoom-title="${esc(gtZhMap[gs.game_type] || gs.game_type)}" draggable="false" />` : ""}
+              <div class="muted-txt" style="margin-top:6px;">${esc((gs.state || {}).last_note || "")}</div>
+              <div class="form-row" style="margin-top:8px;">
+                <button class="glass-btn small" data-gstat-umo="${esc(gs.umo)}" data-gstat-type="${esc(gs.game_type)}" type="button">刷新盘面</button>
+                <button class="glass-btn small" data-gdel="${esc(gs.session_key)}" type="button">清理存档</button>
+              </div>
+            </div>
+          `).join("") || '<div class="sub-glass"><div class="muted-txt">桌面暂无活跃对局。群内/私聊可用 <code>%五子棋 星澜</code> / <code>%黑白棋 星澜</code> / <code>%21点 单挑</code> 开局。</div></div>'}
+          <div class="sub-glass">
+            <h4><span>🤖 游戏轻量模型 & 默认难度</span></h4>
+            <div class="form-row">
+              <label class="muted-txt"><input type="checkbox" id="gm-light-chk" ${gmc.use_light_model ? "checked" : ""} /> 启用独立小模型</label>
+              <select id="gm-prov-sel" style="flex:1;">
+                <option value="">自动优选 (${esc(gmc.active_provider_id || "未设")})</option>
+                ${(gmc.available_providers || []).map((p) => `<option value="${esc(p)}" ${p === gmc.configured_provider_id ? "selected" : ""}>${esc(p)}</option>`).join("")}
+              </select>
+              <select id="gm-def-diff">
+                <option value="normal" ${defDiff === "normal" ? "selected" : ""}>普通</option>
+                <option value="hard" ${defDiff === "hard" ? "selected" : ""}>进阶</option>
+                <option value="master" ${defDiff === "master" ? "selected" : ""}>大师</option>
+              </select>
+              <button class="glass-btn small cta" id="btn-gmodel-save" type="button">保存</button>
+            </div>
           </div>
+        `;
+      } else if (state.gameSub === "history") {
+        gHtml = (history.map((h) => `
+          <div class="sub-glass">
+            <h4>
+              <span>${esc(gtZhMap[h.game_type] || h.game_type)} · ${esc(h.opponent_name || "朋友")}${h.p2_name ? ` vs ${esc(h.p2_name)}` : ""}</span>
+              <span class="glass-pill mini">${esc(stZhMap[h.status] || h.status)} · ${esc(h.time_str || "")}</span>
+            </h4>
+            <div class="muted-txt">${esc(h.summary || "对局已完结")}</div>
+          </div>
+        `).join("") || '<div class="sub-glass"><div class="muted-txt">暂无已完结的历史战绩记录。</div></div>');
+      } else {
+        gHtml = `
+          <div class="sub-glass">
+            <h4><span>📜 规范指令速查（群聊 / 私聊直接触发）</span></h4>
+            <div class="item-row"><strong>五子棋</strong><span class="muted-txt"><code>%五子棋 角色</code> | <code>%五子棋 普通|进阶|大师</code> | <code>%五子棋 摆擂</code> → <code>%五子棋 应战</code> | <code>%下棋 H8</code></span></div>
+            <div class="item-row"><strong>黑白棋</strong><span class="muted-txt"><code>%黑白棋 角色</code> | <code>%黑白棋 摆擂</code> → <code>%黑白棋 应战</code> | <code>%黑白棋 D3</code> | <code>%黑白棋 提示</code></span></div>
+            <div class="item-row"><strong>21 点牌桌</strong><span class="muted-txt"><code>%21点 单挑</code> | <code>%21点 多人</code> | <code>%21点 抽庄</code> → <code>%21点 上桌</code> → <code>%21点 发牌</code> → <code>要牌|停牌|开牌</code></span></div>
+            <div class="item-row"><strong>状态与规则</strong><span class="muted-txt"><code>%棋牌状态</code> · <code>%棋牌历史</code> · <code>%游戏规则 [五子棋|黑白棋|21点]</code></span></div>
+          </div>
+          <div class="sub-glass">
+            <h4><span>📖 空间同步规则书（游戏角规则.md）</span></h4>
+            <pre class="pre-box">${esc(gc.rules_md || "")}</pre>
+          </div>
+        `;
+      }
+
+      bodyEl.innerHTML = `
+        <div class="sub-tabs">
+          <button class="chip-act ${state.gameSub === "tables" ? "on" : ""}" data-game-sub="tables" type="button">当前牌桌 (${sessions.length})</button>
+          <button class="chip-act ${state.gameSub === "history" ? "on" : ""}" data-game-sub="history" type="button">历史战绩 (${history.length})</button>
+          <button class="chip-act ${state.gameSub === "rules" ? "on" : ""}" data-game-sub="rules" type="button">规则与指令</button>
         </div>
+        ${gHtml}
       `;
     } else if (key === "switches") {
       titleEl.textContent = "⚡ 墙面电闸 · 全量开关、静默黑名单与连续性";
@@ -1951,45 +1999,16 @@
     $("tl-month")?.addEventListener("change", (e) => { state.query.timeline_month = e.target.value; state.query.timeline_page = 1; loadAll(true); });
     $("tl-kind")?.addEventListener("change", (e) => { state.query.timeline_kind = e.target.value; state.query.timeline_page = 1; loadAll(true); });
 
-    // Game Desk (fixed exact backend action: game_play, game_delete, set_game_model)
-    const gmParams = () => {
-      const md = ($("gm-mode-diff")?.value || "vs_xinglan:hard").split(":");
-      return {
-        mode: md[0] === "bj" ? "multi" : md[0],
-        difficulty: md[0] === "vs_bot" ? md[1] : "hard",
-        bj_mode: md[0] === "bj" ? md[1] : "solo_1v1",
-      };
-    };
-    $("btn-game-play")?.addEventListener("click", () => runAction({
-      action: "game_play",
-      game_action: "start_or_move",
-      game_type: $("gm-gtype")?.value || "gomoku",
-      move: ($("gm-first-mv")?.value || "").trim(),
-      ...gmParams(),
-    }));
-    $("btn-game-hint")?.addEventListener("click", () => runAction({
-      action: "game_play",
-      game_action: "hint",
-      game_type: $("gm-gtype")?.value || "gomoku",
-    }));
-    bodyEl.querySelectorAll("[data-gmove-key]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const key = b.getAttribute("data-gmove-key");
-        runAction({
-          action: "game_play",
-          game_action: "start_or_move",
-          umo: b.getAttribute("data-gmove-umo"),
-          game_type: b.getAttribute("data-gmove-type"),
-          move: ($(`mv-${key}`)?.value || "").trim(),
-        });
-      });
+    // Game Desk Observatory (status, history, rules, session cleanup & model routing)
+    bodyEl.querySelectorAll("[data-game-sub]").forEach((b) => {
+      b.addEventListener("click", () => { state.gameSub = b.getAttribute("data-game-sub"); renderDrawer(); });
     });
-    bodyEl.querySelectorAll("[data-greset-umo]").forEach((b) => {
+    bodyEl.querySelectorAll("[data-gstat-umo]").forEach((b) => {
       b.addEventListener("click", () => runAction({
         action: "game_play",
-        game_action: "restart",
-        umo: b.getAttribute("data-greset-umo"),
-        game_type: b.getAttribute("data-greset-type"),
+        game_action: "status",
+        umo: b.getAttribute("data-gstat-umo"),
+        game_type: b.getAttribute("data-gstat-type"),
       }));
     });
     bodyEl.querySelectorAll("[data-gdel]").forEach((b) => {

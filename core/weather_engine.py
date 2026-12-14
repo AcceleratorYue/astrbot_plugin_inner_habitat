@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import asyncio
 import json
 import math
 import time
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+
+import aiohttp
 
 # Standard WMO Weather interpretation codes (Open-Meteo) -> natural Chinese weather labels
 WMO_CODE_ZH: dict[int, tuple[str, bool]] = {
@@ -271,10 +271,13 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
     )
 
 
-def _sync_http_json(url: str, timeout: float = 6.0) -> dict[str, Any]:
-    req = urllib.request.Request(url, headers={"User-Agent": "InnerHabitat/0.19"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+async def _async_http_json(url: str, timeout: float = 6.0) -> dict[str, Any]:
+    client_timeout = aiohttp.ClientTimeout(total=timeout)
+    async with aiohttp.ClientSession(timeout=client_timeout, headers={"User-Agent": "InnerHabitat/0.21"}) as session:
+        async with session.get(url) as resp:
+            resp.raise_for_status()
+            data = await resp.json(content_type=None)
+            return data if isinstance(data, dict) else {}
 
 
 async def fetch_open_meteo_weather(
@@ -309,7 +312,7 @@ async def fetch_open_meteo_weather(
                     + urllib.parse.quote(c_name)
                     + "&count=1&language=zh&format=json"
                 )
-                g_res = await asyncio.to_thread(_sync_http_json, q_url, 6.0)
+                g_res = await _async_http_json(q_url, 6.0)
                 results = g_res.get("results") or []
                 if not results:
                     return None, None, f"Open-Meteo 未能解析城市 `{c_name}`"
@@ -327,7 +330,7 @@ async def fetch_open_meteo_weather(
             "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day"
             "&daily=sunrise,sunset&timezone=auto&forecast_days=1"
         )
-        data = await asyncio.to_thread(_sync_http_json, f_url, 6.0)
+        data = await _async_http_json(f_url, 6.0)
         cur = data.get("current") or {}
         if not cur:
             return None, new_geo, "Open-Meteo 返回缺少 current 字段"

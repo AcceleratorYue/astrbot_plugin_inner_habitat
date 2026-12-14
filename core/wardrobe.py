@@ -10,12 +10,7 @@ from typing import Any
 from .biorhythm import BiorhythmState
 from .models import HomeState, ItemState, make_id
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover
-    import logging
-
-    logger = logging.getLogger("inner_habitat.wardrobe")
+from astrbot.api import logger
 
 
 # Canonical character appearance anchor WITHOUT hardcoded dress, so wardrobe outfits render cleanly

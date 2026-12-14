@@ -9,12 +9,7 @@ from typing import Any
 from .item_catalog import ItemProfile, match_catalog_profile
 from .models import ItemState, make_id
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover
-    import logging
-
-    logger = logging.getLogger("inner_habitat.crafting")
+from astrbot.api import logger
 
 
 # Deterministic semantic ingredient tag inference (extensible via physical_props["tags"])

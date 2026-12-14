@@ -46,7 +46,7 @@ class TestV19WeatherEngine(unittest.TestCase):
         self.assertTrue(w_sa.is_day)
 
     def test_02_open_meteo_mock_parsing_and_offline_fallback(self) -> None:
-        def _fake_http(url: str, timeout: float = 6.0):
+        async def _fake_http(url: str, timeout: float = 6.0):
             if "geocoding-api" in url:
                 return {"results": [{"latitude": 39.9042, "longitude": 116.4074, "name": "北京"}]}
             return {
@@ -64,7 +64,7 @@ class TestV19WeatherEngine(unittest.TestCase):
                 },
             }
 
-        with patch("core.weather_engine._sync_http_json", side_effect=_fake_http):
+        with patch("core.weather_engine._async_http_json", side_effect=_fake_http):
             snap, geo, msg = asyncio.run(fetch_open_meteo_weather(city="北京"))
             assert snap is not None
             self.assertEqual(snap.source, "open_meteo")
@@ -75,7 +75,7 @@ class TestV19WeatherEngine(unittest.TestCase):
             self.assertIn("北京", geo)
 
         # Offline error returns (None, ..., fallback_msg) cleanly without raising
-        with patch("core.weather_engine._sync_http_json", side_effect=OSError("offline")):
+        with patch("core.weather_engine._async_http_json", side_effect=OSError("offline")):
             snap_err, _, msg_err = asyncio.run(fetch_open_meteo_weather(city="北京", geo_cache=geo))
             self.assertIsNone(snap_err)
             self.assertIn("回退", msg_err)

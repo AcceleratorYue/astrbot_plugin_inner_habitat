@@ -79,6 +79,66 @@ class TestV217AlphaWeatherBackdropsAndFX(unittest.TestCase):
         for tok in ("triggerLightningStrike", "updateSceneBackdrop", "weather_sync"):
             self.assertIn(tok, js)
 
+    def test_04_selfie_saved_once_and_game_history_and_compliance(self) -> None:
+        import re
+        from core.nl_interaction import parse_game_percent_command
+        from tools.habitat_tools import SpaceToolsService
+
+        with tempfile.TemporaryDirectory() as td:
+            plg = _MockPlugin(Path(td))
+            try:
+                fake_img = Path(td) / "selfie.png"
+                fake_img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+
+                class _FakePublicApi:
+                    async def generate_image_files(self, **kw):
+                        return type("Res", (), {"ok": True, "paths": [str(fake_img)], "error": ""})()
+
+                img_star = type("ImgStar", (), {"public_api": _FakePublicApi(), "config_manager": None})()
+                plg.context = type(
+                    "Ctx",
+                    (),
+                    {
+                        "get_registered_star": lambda _s, n: (
+                            type("M", (), {"activated": True, "star_cls": img_star})()
+                            if n == "astrbot_plugin_image_generation"
+                            else None
+                        )
+                    },
+                )()
+                plg._tools_svc = SpaceToolsService(plg._store, plg._space_gm)
+                api = HabitatWebApi(plg, "astrbot_plugin_inner_habitat")
+
+                async def run():
+                    ok_p, msg_p, _ = await api.execute_action({"action": "wardrobe_photo"})
+                    self.assertTrue(ok_p, msg_p)
+                    # Saved strictly ONCE, never twice!
+                    self.assertEqual(len(plg._store.get_wardrobe_state().recent_photos), 1)
+
+                asyncio.run(run())
+
+                # Game history & normalized commands
+                self.assertEqual(parse_game_percent_command("%棋牌状态"), ("status", "", ""))
+                self.assertEqual(parse_game_percent_command("%棋牌历史"), ("history", "", ""))
+                self.assertEqual(parse_game_percent_command("%五子棋 进阶"), ("start_or_move", "gomoku", "进阶"))
+
+                plg._tools_svc.play_board_game(action="start_or_move", game_type="gomoku", move="H8", umo="g:1")
+                ok_st, msg_st, _ = plg._tools_svc.play_board_game(action="status", game_type="", umo="g:1")
+                self.assertTrue(ok_st, msg_st)
+                hm = api.build_home_payload()
+                self.assertIn("history", hm["game_corner"])
+                self.assertIn("pvp_finished", hm["game_corner"]["stats"])
+            finally:
+                plg._store.close()
+
+        # Zero import logging or urllib.request across all runtime code
+        for sub in ("main.py", "core", "tools", "plugin_api"):
+            target = PLUGIN_ROOT / sub
+            files = [target] if target.is_file() else list(target.rglob("*.py"))
+            for fp in files:
+                src = fp.read_text(encoding="utf-8")
+                self.assertFalse(re.search(r"\bimport logging\b|logging\.getLogger|urllib\.request", src), f"Compliance violation in {fp}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

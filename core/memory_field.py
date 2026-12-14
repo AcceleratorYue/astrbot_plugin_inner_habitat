@@ -1787,12 +1787,12 @@ class MemoryFieldStore:
         self.set_runtime_meta("wardrobe_state_json", wardrobe.to_json())
 
     def advance_wardrobe_state(
-        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None
+        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None, config: Any = None
     ) -> WardrobeState:
         now_ts = float(now if now is not None else time.time())
         prev = self.get_wardrobe_state()
         bio = self.get_biorhythm_state()
-        ws = weather_snap or self.get_effective_weather(now=now_ts)
+        ws = weather_snap or self.get_effective_weather(config, now=now_ts)
         nxt = WardrobeEngine.advance(prev, now=now_ts, bio=bio, weather_snap=ws)
         if nxt is not prev or not self.get_runtime_meta("wardrobe_state_json", ""):
             self.save_wardrobe_state(nxt)
@@ -1852,7 +1852,12 @@ class MemoryFieldStore:
 
     def record_wardrobe_photo(self, photo_meta: dict[str, Any]) -> WardrobeState:
         w = self.get_wardrobe_state()
-        w.recent_photos = [photo_meta, *w.recent_photos][:12]
+        new_path = str(photo_meta.get("path") or "").strip()
+        deduped = [
+            ph for ph in w.recent_photos
+            if not new_path or str(ph.get("path") or "").strip() != new_path
+        ]
+        w.recent_photos = [photo_meta, *deduped][:12]
         self.save_wardrobe_state(w)
         return w
 
@@ -2845,7 +2850,7 @@ class MemoryFieldStore:
 
     def get_game_stats(self) -> dict[str, int]:
         raw = self.get_runtime_meta("game_stats_json", "")
-        base = {"played": 0, "player_wins": 0, "bot_wins": 0, "draws": 0}
+        base = {"played": 0, "player_wins": 0, "bot_wins": 0, "draws": 0, "pvp_finished": 0}
         if not raw:
             return base
         try:
@@ -2859,16 +2864,48 @@ class MemoryFieldStore:
 
     def record_game_outcome(self, status: str) -> dict[str, int]:
         st = self.get_game_stats()
-        if status in {"player_win", "bot_win", "draw"}:
+        if status in {"player_win", "bot_win", "draw", "finished"}:
             st["played"] += 1
             if status == "player_win":
                 st["player_wins"] += 1
             elif status == "bot_win":
                 st["bot_wins"] += 1
-            else:
+            elif status == "draw":
                 st["draws"] += 1
+            else:
+                st["pvp_finished"] += 1
             self.set_runtime_meta("game_stats_json", json.dumps(st))
         return st
+
+    def list_game_history(self, limit: int = 30) -> list[dict[str, Any]]:
+        raw = self.get_runtime_meta("game_history_json", "")
+        if not raw:
+            return []
+        try:
+            data = json.loads(raw)
+            return [x for x in data if isinstance(x, dict)][: max(1, int(limit))] if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def record_game_history(self, entry: dict[str, Any]) -> list[dict[str, Any]]:
+        from datetime import datetime
+
+        cur = self.list_game_history(limit=50)
+        ts_val = float(entry.get("ts") or time.time())
+        clean = {
+            "game_type": str(entry.get("game_type") or "gomoku"),
+            "mode": str(entry.get("mode") or ""),
+            "status": str(entry.get("status") or ""),
+            "opponent_name": str(entry.get("opponent_name") or "朋友"),
+            "p2_name": str(entry.get("p2_name") or ""),
+            "umo": str(entry.get("umo") or ""),
+            "summary": str(entry.get("summary") or "")[:140],
+            "ts": ts_val,
+            "time_str": datetime.fromtimestamp(ts_val).strftime("%m-%d %H:%M"),
+        }
+        updated = [clean, *cur][:30]
+        self.set_runtime_meta("game_history_json", json.dumps(updated, ensure_ascii=False))
+        return updated
 
     # ------------------------------------------------------------------
     # Blackout & Hibernation Continuity Ledger (v0.14.0)

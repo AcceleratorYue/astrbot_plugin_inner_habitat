@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import inspect
-import logging
 from typing import Any
 
-from .models import ExtractorHealth
+from astrbot.api import logger
 
-logger = logging.getLogger("astrbot_plugin_inner_habitat.config")
+from .models import ExtractorHealth
 
 DEFAULTS: dict[str, Any] = {
     "enable": True,

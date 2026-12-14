@@ -717,11 +717,13 @@ def handle_percent_command(
 
 def parse_game_percent_command(raw_text: str) -> tuple[str, str, str] | None:
     """
-    Parse explicit `%` game commands:
-    - `%游戏规则 [game]` -> ("rules", game, "")
-    - `%五子棋 [普通|进阶|大师|摆擂|应战|提示|坐标|重开]` / `%下棋 [坐标|提示|重开]`
-    - `%黑白棋 [摆擂|应战|提示|坐标|重开]`
-    - `%21点 [多人|抽庄|上桌|发牌|要牌|停牌|开牌|提示|新局]`
+    Parse explicit `%` game commands cleanly:
+    - `%游戏规则 [game]` / `%规则 [game]` -> ("rules", game, "")
+    - `%棋牌状态` / `%游戏状态` -> ("status", "", "")
+    - `%棋牌历史` / `%游戏历史` / `%战绩` -> ("history", "", "")
+    - `%五子棋 [角色|单人|普通|进阶|大师|摆擂|应战|状态|提示|重开|坐标]` / `%下棋 [坐标|提示|状态|重开]`
+    - `%黑白棋 [角色|单人|摆擂|应战|状态|提示|重开|坐标]`
+    - `%21点 [单挑|1v1|多人|坐庄|抽庄|gm|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`
     """
     txt = (raw_text or "").strip()
     if not txt.startswith("%"):
@@ -729,18 +731,41 @@ def parse_game_percent_command(raw_text: str) -> tuple[str, str, str] | None:
     parts = txt.split(maxsplit=1)
     cmd = parts[0].lower()
     arg = parts[1].strip() if len(parts) > 1 else ""
-    if cmd in {"%游戏规则", "%规则"}:
+    arg_low = arg.lower()
+    if cmd in {"%游戏规则", "%规则", "%棋牌规则"}:
         return ("rules", arg, "")
+    if cmd in {"%棋牌状态", "%游戏状态"}:
+        return ("status", arg, "")
+    if cmd in {"%棋牌历史", "%游戏历史", "%战绩", "%棋牌战绩"}:
+        return ("history", arg, "")
     if cmd in {"%五子棋", "%下棋"}:
-        if arg in {"提示", "求助", "hint"}:
+        if arg_low in {"提示", "求助", "hint"}:
             return ("hint", "gomoku", "")
+        if arg_low in {"状态", "status", "盘面", "查看"}:
+            return ("status", "gomoku", "")
+        if arg_low in {"规则", "rules"}:
+            return ("rules", "gomoku", "")
+        if arg_low in {"历史", "战绩", "history"}:
+            return ("history", "gomoku", "")
         return ("start_or_move", "gomoku", arg)
     if cmd == "%黑白棋":
-        if arg in {"提示", "求助", "hint"}:
+        if arg_low in {"提示", "求助", "hint"}:
             return ("hint", "reversi", "")
+        if arg_low in {"状态", "status", "盘面", "查看"}:
+            return ("status", "reversi", "")
+        if arg_low in {"规则", "rules"}:
+            return ("rules", "reversi", "")
+        if arg_low in {"历史", "战绩", "history"}:
+            return ("history", "reversi", "")
         return ("start_or_move", "reversi", arg)
     if cmd in {"%21点", "%牌桌", "%二十一点"}:
-        if arg in {"提示", "求助", "hint"}:
+        if arg_low in {"提示", "求助", "hint"}:
             return ("hint", "blackjack", "")
+        if arg_low in {"状态", "status", "盘面", "查看"}:
+            return ("status", "blackjack", "")
+        if arg_low in {"规则", "rules"}:
+            return ("rules", "blackjack", "")
+        if arg_low in {"历史", "战绩", "history"}:
+            return ("history", "blackjack", "")
         return ("start_or_move", "blackjack", arg)
     return None
