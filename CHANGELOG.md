@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.6-beta.5 (2026-12-14) — 问题修复
+仅同步关键问题修复至公开通用版（暂不合入自用版新气候与储物系统）：
+- **修复 WebUI「Issue 提案 → 导出简报」点击无效问题 (`views/habitatConsole/app.js`)**：
+  - 修复 `apiPost()` 在 AstrBot 宿主桥接层解包 `.data` 时导致 `res?.data?.brief` 取值为空（及沙盒回放、摸头反馈等读取异常）的问题，统一归一化 `{ status, message, data }` 信封结构；
+  - 将导出的「📋 开发者诊断简报」直接内嵌展开在对应 Issue 卡片下，新增 **「复制内容」**（含剪贴板 API + iframe `execCommand` 兜底）与 **「收起」** 按钮及 Toast 反馈；
+- **升级「GM 运行观察」为简洁可点击详情条目**：
+  - 修复列表错读不存在字段 `mode` / `status` / `summary` 导致整页只剩空白 `· ·` 的问题，改用真实字段 `trigger_kind` / `health_level` / `summary_md` / `metrics`；
+  - 列表默认只展示简洁时间、触发源与健康徽章，**点击条目即可展开完整摘要、关键要点、24h 遥测详情、协议端状态与异常信息**，告别长文省略号；
+- **修复 `Projector` 核心体感被 `"…"` 硬截断与旧版探测工单自愈 (`core/projector.py`, `core/gm_observer.py`)**：
+  - 拆分 `此刻空间：` 等为独立 **`spatial`** 优先级层（`core > spatial > trim`），超预算时先裁 `trim` 再裁 `spatial`，避免核心情绪、分寸与认知边界被省略号截断；
+  - 评估模型就绪恢复后自动将旧版 `extractor_unavailable_no_error` 工单标为 `resolved`。
+
 ## 0.21.6-beta.4 (2026-12-14) — 兼容性更新
 **全协议端连通探测与跨平台适配器兼容性更新（OneBot/NapCat、Telegram、Discord、飞书、钉钉、企微、Satori、KOOK、Slack、QQ官方、WebChat 等全面适配）**：
 - **多协议端在线/离线连续性监测 (`core/continuity_monitor.py`)**：

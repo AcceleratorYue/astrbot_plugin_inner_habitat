@@ -189,6 +189,60 @@ class TestV16GMObserverAndAdvisor(unittest.TestCase):
             finally:
                 store.close()
 
+    def test_04_tiered_projector_no_hard_cut_and_extractor_self_heal(self) -> None:
+        from core.models import HomeState
+        from core.projector import Projector
+
+        with tempfile.TemporaryDirectory() as td:
+            store = MemoryFieldStore(Path(td) / "habitat.db")
+            try:
+                now = time.time()
+                store.upsert_peer_context(
+                    umo="napcat:FriendMessage:u1",
+                    actor_id="u1",
+                    other_intent_tom="刚和对方聊了一轮",
+                    stance_hint="自然温和",
+                    last_expectation="",
+                )
+                proj = Projector(store, max_chars=280, inject_minimal_when_neutral=True)
+                home = HomeState(current_corner="desk", activity="在画案边整理笔记和写日记本", weather="晴朗")
+                txt, _ = proj.build_context_text(
+                    actor_id="u1",
+                    actor_name="朋友",
+                    is_group=False,
+                    current_umo="napcat:FriendMessage:u1",
+                    home=home,
+                    now=now,
+                )
+                self.assertLessEqual(len(txt), 280)
+                self.assertFalse(proj._last_was_hard_cut)
+
+                iss_id, _ = store.upsert_gm_issue(
+                    fingerprint="extractor_unavailable_no_error",
+                    severity="warn",
+                    category="extractor",
+                    title="抽取器标记不可用",
+                    diagnosis="test",
+                    now=now - 3600,
+                )
+                asyncio.run(
+                    GMObserver.run_patrol(
+                        store,
+                        {},
+                        extractor_health=ExtractorHealth(available=True, source="test", provider_id="ok_m"),
+                        now=now,
+                    )
+                )
+                self.assertEqual(store.get_gm_issue(iss_id)["status"], "resolved")
+            finally:
+                store.close()
+
+        js = (PLUGIN_ROOT / "views" / "habitatConsole" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("data-gm-obs-toggle", js)
+        self.assertIn("trigger_kind", js)
+        self.assertIn("btn-gm-brief-copy", js)
+        self.assertIn("hasEnvelope", js)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
