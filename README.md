@@ -94,7 +94,39 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 - **主动工具集（9 项）**：`space_interact`、`home_action`、`wardrobe_action`、`take_wardrobe_photo`（当前穿搭自拍/生活近照专用）、`craft_item`、`play_board_game`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`
 - **日常互动指令**：`%互动说明` / `%怎么玩`（发送动态人格互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%五子棋 [角色|普通|进阶|大师|摆擂|应战|状态|提示|重开]`、`%下棋 [坐标|提示|状态]`、`%黑白棋 [角色|摆擂|应战|坐标|提示|状态|重开]`、`%21点 [单挑|多人|抽庄|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`、`%棋牌状态`、`%棋牌历史`、`%游戏规则 [五子棋|黑白棋|21点]`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
-- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」（全屏液态玻璃海畔阁楼交互箱庭 + 9 处实物功能抽屉）。
+- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**内景与生活空间台**」（全屏液态玻璃海畔阁楼交互箱庭 + 9 处实物功能抽屉；含 `🧩 宿主能力探测矩阵` 实时显示伴随插件兼容状态）。
+
+---
+
+## 生物钟联动与外部伴随插件兼容说明
+
+通用发行版在设计上采用 **「零硬依赖内建闭环 + 可选生态插件事件总线桥接」** 双层架构：即使只安装本插件，仿生物钟与睡眠门控也能完整生效；若额外装有兼容的伴随插件，可通过 `event.extra` 契约无侵入联动。
+
+### 1. 纯内置自足模式（无需安装任何外部插件）
+- **生理与节律演化（`core/biorhythm.py` + `core/circadian.py`）**：每轮对话与定时轮询推进 Borbély 双过程睡眠压力 $S(t)$、双谐波昼夜节律 $C(t)$、起床惯性 $W(t)$、社交电量 $E_{\text{social}}(t)$ 与 7 维度物质代谢，计算连续相态（`deep_sleep / wind_down / wake_inertia / morning_clear / afternoon_dip / evening_bright / dark_phase_rest`）、`reply_desire`、`budget_scale`、`attention_threshold_offset` 与 `silence_tendency`。
+- **内置门控与体感引导（`core/integrations.py` + `core/projector.py` + `main.py`）**：
+  - `Projector` 通过临时 `TextPart.mark_as_temp()` 自动注入去数字化的身体节律与说话节奏提示；
+  - `sleep_behavior_mode="deep_rest_gate"` 时，深睡被唤醒 1 次后的非紧急闲聊由本插件本地挂起（`event.stop_event()`），紧急/任务类请求始终豁免；
+  - `QuietHoursResolver` 在未安装 `astrbot_plugin_quiet_hours` 时，自动回退按配置的 `sleep_start_hour`～`sleep_end_hour` 判定夜间宵禁。
+- **启动期自检矩阵（`core/capabilities.py`）**：启动及 `on_plugin_loaded` 时通过 `CapabilityMatrix.probe(context)` 检测宿主能力与 6 个伴随插件，并在 WebUI「⚡ 墙面电闸 → 宿主能力探测矩阵」显示实际启用的桥接或降级策略。
+
+### 2. 可选外部伴随插件兼容矩阵（由配置 `bridge_companion_plugins` 控制，默认 `true`）
+
+| 外部伴随插件 | 联动方式与作用域 | 缺失 / 关闭时的内置兜底 |
+|---|---|---|
+| **`astrbot_plugin_quiet_hours`** | 同步分群白名单、工作日豁免与管理员规则；`Projector` / 自主外发 / 做梦窗口对齐宿主宵禁状态 | 回退按内置 `sleep_start_hour`..`sleep_end_hour` 判定 |
+| **`astrbot_plugin_livingmemory`** | 深睡期做梦循环顺带触发每日记忆整理；`recall_peer_context` 以只读 `mode=ro` 严格按群/私聊隔离检索记忆 | 跳过外部记忆库读写，仅运行内置做梦重评与日记归档 |
+| **`astrbot_plugin_image_generation`** | `wardrobe_sync` 写入换装底模与穿搭预设；`take_wardrobe_photo` 自动携带当前穿搭与空间景物生成居家照 | 跳过外部生图调用，衣柜系统纯文本正常运行 |
+| **`astrbot_plugin_attention_gate`** | 在 `on_message(priority=10)` 读取 `_habitat_threshold_offset`（安全钳位 `[-0.30, +1.80]`，阈值下限 `0.60`）与 `_habitat_biorhythm_phase`，动态抬高/放宽群聊主动插话门槛（明确点名/调用 Bot 豁免） | 无主动插话插件时由内置体感与 `sleep_behavior_mode` 控制回应倾向 |
+| **`astrbot_plugin_reply_budget`** | 在 `on_llm_request` 读取 `_habitat_budget_scale` 与 `_habitat_sleep_silence_nudge`，仅缩放 `casual`/`direct` 软预算（**`task` 任务模式绝不缩水**） | 通过 `Projector` 的「说话节奏」自然语言提示引导篇幅 |
+| **`astrbot_plugin_suanle_bushuo`** | 在 `on_llm_request` 读取 `_habitat_sleep_silence_nudge`（`strong`/`mild`）与 `_habitat_sleep_silence_reason`，非 `must_reply` 时在 `<suanle_silence_policy>` 强化 `keep_silent` 闭眼休息引导 | 依靠内置 `sleep_behavior_mode`（`adaptive` / `deep_rest_gate`）门控 |
+
+### 3. 标准 `event.extra` 跨插件契约（供外部插件适配）
+
+- **Hook 优先级时序**：
+  - `on_message(priority=10)`（早于 `attention_gate` 的 `-2`）：写入 `_habitat_biorhythm_phase`、`_habitat_reply_desire`、`_habitat_threshold_offset`、`_habitat_budget_scale`、`_habitat_is_emergency_or_task`（受 `bridge_companion_plugins` 开关控制；**注意**：`on_message` 会跳过黑名单、显式命令与部分交互路径，若某路径未写则消费方按默认值零影响降级）；
+  - `on_llm_request(priority=5000)`（早于 `suanle_bushuo` 与 `reply_budget` 的 `-100000`）：补写上述 5 项，并按 `sleep_behavior_mode != "soft_only"` 与非紧急/非亲密豁免写入 `_habitat_sleep_silence_nudge`（`"strong"` / `"mild"`）及 `_habitat_sleep_silence_reason`（中文原由）。
+- **紧急 / 任务保护原则**：命中紧急/代码排障/指令请求时，强制 `_habitat_threshold_offset = 0.0`、`_habitat_budget_scale = 1.0` 且不写入沉默引导，保证正事响应不被生物钟拖慢或截短。
 
 ---
 

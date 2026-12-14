@@ -23,13 +23,13 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
 
 ## 二、空间目录与三层数据所有权（重要）
 
-插件落户于 `D:\XingLan_Space`，严格遵守以下三层边界，**绝不覆盖星澜自有创作和既有工作区数据**：
+默认数据根目录位于 `data/plugin_data/astrbot_plugin_inner_habitat/`（如配置了 `space_root` 则工作区落盘在指定目录），严格遵守以下三层边界，**绝不覆盖角色既有工作区数据与用户创作**：
 
 | 层级 | 目录 / 文件 | 所有权与维护规则 |
 |---|---|---|
-| **层 1：唯一事实源（SSOT）** | `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`<br>`D:\XingLan_Space\生活\时间线\YYYY-MM.jsonl` | 数据库以 SQLite WAL 模式事务写入；`.jsonl` 为纯追加（append-only），严禁人为直接编辑消费态。 |
-| **层 2：幂等衍生投影（可删重建）** | `GLANCE.md`（≤800 字总览）<br>`生活\桌面.md`、`生活\身体与节律.json`<br>`生活\信箱\*.md`、`生活\物件\*.json`<br>`内景\人.json`、`内景\念头池.md` | 完全由 SSOT 派生。即使误删整批层 2 文件，在 QQ 执行 `/habitat rebuild` 或在 WebUI 点击「重建投影」即可 100% 恢复。 |
-| **层 3：星澜自主主权区（永不覆盖）** | `EXTRA_PROMPT.md`（AstrBot 原生读入）<br>`skills\<名>\SKILL.md`（AstrBot 原生加载）<br>`生活\日记\YYYY-MM-DD.md`<br>`内景\刻痕.jsonl`、`内景\判断摘要.jsonl` | 插件只在缺失时建立空文件或按工具指令追加行，**永远不会覆盖**已有内容。既有 `data/`、`scripts/`、`outputs/`、`member_workspace/` 零触碰。 |
+| **层 1：唯一事实源（SSOT）** | `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`<br>`<space_root>/生活/时间线/YYYY-MM.jsonl` | 数据库以 SQLite WAL 模式事务写入；`.jsonl` 为纯追加（append-only），严禁人为直接编辑消费态。 |
+| **层 2：幂等衍生投影（可删重建）** | `GLANCE.md`（≤800 字总览）<br>`生活/桌面.md`、`生活/身体与节律.json`<br>`生活/信箱/*.md`、`生活/物件/*.json`<br>`内景/人.json`、`内景/念头池.md` | 完全由 SSOT 派生。即使误删整批层 2 文件，执行 `/habitat rebuild` 或在 WebUI 点击「重建投影」即可 100% 恢复。 |
+| **层 3：角色自主主权区（永不覆盖）** | `EXTRA_PROMPT.md`（AstrBot 原生读入）<br>`skills/<名>/SKILL.md`（AstrBot 原生加载）<br>`生活/日记/YYYY-MM-DD.md`<br>`内景/刻痕.jsonl`、`内景/判断摘要.jsonl` | 插件只在缺失时建立空文件或按工具指令追加行，**永远不会覆盖**已有内容。既有业务目录零触碰。 |
 
 ---
 
@@ -42,9 +42,12 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
 | `enable` | `true` | 插件总开关；关闭后所有钩子、注入、时钟均静默放行。 |
 | `inject_enabled` | `true` | A/B 对照开关；关闭时仅记录事件与评估，不向主模型注入 `<inner_habitat_context>`。可用 `/habitat ab on|off` 热切。 |
 | `inject_minimal_when_neutral` | `false` | 中性平稳且桌面为空时是否注入极简占位；日常建议 `false` 省 token，测缓存一致性时可开 `true`。 |
-| `space_root` | `""` | 留空自动落盘于 `plugin_data/astrbot_plugin_inner_habitat/space/`；若宿主启用了工作区映射可填自定义路径（如 `D:\XingLan_Space`）。 |
-| `admin_qq` / `admin_umo` | `""` / `""` | 留空时仅信任宿主 `event.is_admin()` 且不唤醒跨端自主回合；启用 M3 时填入管理员个人会话 UMO。 |
-| `max_inject_chars` | `380` | 每轮临时注入上限字数；超出先裁物理细项，永远保留心情余韵、未了挂念与分寸提示。 |
+| `persona_name` / `world_name` | `""` / `""` | 自定义人格称谓与空间屋名（留空时自动从宿主 `PersonaManager` 读取默认人格）。 |
+| `theme_id` | `"neutral"` | WebUI 箱庭主题包 ID；内置等轴测轻量 SVG `neutral` 主题，也可放自定义包于 `plugin_data/.../themes/<id>/`。 |
+| `bridge_companion_plugins` | `true` | 向可选生态伴随插件（`attention_gate` / `reply_budget` / `suanle_bushuo`）在 `on_message` 广播生物钟调制信号；关闭或未装时使用纯内置自足门控。 |
+| `space_root` | `""` | 留空自动落盘于 `plugin_data/astrbot_plugin_inner_habitat/space/`；若宿主启用了工作区映射可填自定义路径。 |
+| `admin_qq` / `admin_umo` | `""` / `""` | 留空时仅信任宿主 `event.is_admin()` 且不唤醒跨端自主回合；启用 M3 时填入管理员个人会话 UMO（兼容任意平台前缀）。 |
+| `max_inject_chars` | `550` | 每轮临时注入上限字数；采用 `core > spatial > trim` 三级裁剪，优先保障心情余韵、未了挂念与分寸提示不被截断。 |
 | `extraction_mode` | `significant_only` | `significant_only`（推荐默认，省去普通水群闲聊辅模型调用）/ `every_turn`（逐轮全量评估）/ `every_n_turns`（每 N 轮）。 |
 | `extraction_every_n` | `1` | `every_n_turns` 模式下的步长。 |
 | `extractor_provider_id` | `""` | 留空自动复用宿主 `functional_provider_id`；升级丢失 C2/C4 时可手填备用 Provider ID。 |
@@ -67,12 +70,13 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
 | `game_use_light_model` | `true` | 游戏回合默认改用轻量小模型降低多回合开销。 |
 | `game_provider_id` | `""` | 游戏专用模型（**独立设置，不与评估模型绑定**；留空自动挑选宿主轻量模型）。 |
 | `game_default_gomoku_difficulty` | `"hard"` | 五子棋 PVE 默认难度档位：`normal` / `hard` / `master`。 |
-| `presence_monitor_enabled` | `true` | 开启 NapCat 协议端断连探测与整机休眠连续性检测。 |
+| `presence_monitor_enabled` | `true` | 开启全协议端（OneBot/NapCat、Telegram、Discord、飞书、钉钉、企微、Satori、KOOK、QQ官方、WebChat 等）断连探测与整机休眠连续性检测。 |
 | `hibernation_min_gap_seconds` | `180` | 整机停摆超过多少秒计为“休眠”（默认 180s 过滤常规热重载）。 |
-| `napcat_offline_block_outbound` | `true` | NapCat 离线期间拦截自主环向 QQ 外发并转入念头池。 |
+| `napcat_offline_block_outbound` | `true` | 外部协议端离线期间拦截自主环向对应离线通道外发并转入念头池（配置键保持向后兼容）。 |
 | `gm_provider_id` | `""` | GM 巡检与顾问子智能体专用模型 ID（留空时复用 `extractor_provider_id`）。 |
 | `gm_patrol_enabled` | `true` | 开启 GM 定期遥测健康巡检与去重 Issue 提案。 |
 | `gm_patrol_hour` | `23` | GM 每日例行健康体检总结的本地小时（0~23）。 |
+| `gm_max_steps` / `gm_tool_call_timeout` | `16` / `30` | GM 顾问单轮最大工具调用步数（`4~40`）与单步超时秒数（可在 WebUI 终端实时调节）。 |
 | `weather_mode` | `"auto"` | 气候天气模式：`auto`（填入城市即走 Open-Meteo 实时天气，留空纯模拟）/ `pure_sim`（强制纯函数四季昼夜温差模拟）。 |
 | `weather_city` | `""` | 实时天气城市名（默认留空跑纯函数四季昼夜模拟；填入城市名即同步 Open-Meteo 免 Key 气象）。 |
 | `weather_lat` / `weather_lon` | `0.0` / `0.0` | 可选精确经纬度（留 0 时自动根据 `weather_city` 解析）。 |
@@ -94,7 +98,7 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
 - `/habitat wardrobe [list|sync|change <名>|photo]`：查看/切换当前穿搭、向 `astrbot_plugin_image_generation` 同步换装底模与预设，或现场拍一张带穿搭与屋景的自拍。
 - `/habitat craft [list|ingredients|make <id>|render <id>]`：查看原料储物箱与合成配方、手动合成，或合成并渲染成品效果图。
 - `/habitat game [rules|status|history|gomoku|reversi|blackjack] [参数]`：查看空间明文游戏规则、当前牌面状态、战绩历史或直接开局/落子试玩。
-- `/habitat presence [status|probe|ack|sim_sleep <分钟>]`：查看 NapCat 在线状态与休眠记录、手动探测一次、清除盲区提醒或注入模拟休眠做测试。
+- `/habitat presence [status|probe|ack|sim_sleep <分钟>]`：查看多协议端在线状态与休眠记录、手动探测一次、清除盲区提醒或注入模拟休眠做测试。
 - `/habitat blacklist [list|add|remove] [UMO或群号]`：管理会话黑名单（不填目标时默认作用于当前所在会话）。
 - `/habitat relation [view <QQ>|pin <QQ> <阶段>|label <QQ> <标签>|calm <QQ>]`：查看人物多维关系轴或进行主观校准/抚平裂痕。
 - `/habitat gm [patrol|issues|report <issue_id>]`：查看 GM 活跃 Issue 提案箱、立即触发 GM 体检或导出指定 Issue 的开发者简报。
@@ -159,18 +163,50 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
   6. **💛 拍立得羁绊相册墙**：检索与分页查看人物档案、每行内嵌四维关系雷达图，以及「主观校准」（保底阶段、主观标签、印象笔记与 `reset_arc` 破冰）。
   7. **🎲 客厅圆桌棋牌观察台**：三栏展示 **当前牌桌与累计战绩**（缩略图放大预览、清理存档与轻量模型路由配置）、**历史战绩** 与 **规范化 `%` 游戏指令与规则书**。
   8. **🌙 软垫小窝**：查看 Borbély 睡眠压力 S/C/W、分物质 PK/PD 代谢条（咖啡因/茶氨酸/酒精/糖/辣/温凉）、快慢心境余波、未了挂念与 `GLANCE.md`。
-  9. **⚡ 墙面电闸控制箱**：管理全量 **12 项系统总闸开关**、夜间睡眠打扰门控模式（`adaptive` / `deep_rest_gate`）、`session_blacklist` 黑名单与 `quiet_hours` 逐条拉黑，以及 NapCat / 整机休眠连续性探测与模拟。
+  9. **⚡ 墙面电闸控制箱**：管理全量 **13 项系统总闸开关**（含 `bridge_companion_plugins` 伴随桥接与 Theme Pack 换肤）、**宿主能力探测矩阵**（6 项伴随插件与宿主 API 实时状态）、夜间睡眠打扰门控模式（`adaptive` / `deep_rest_gate`）、`session_blacklist` 黑名单与 `quiet_hours` 逐条拉黑，以及多协议端连通 / 整机休眠连续性探测与模拟。
 
 ---
 
-## 六、日常验收、排障与安全回滚
+## 六、生物钟联动原理与外部伴随插件兼容手册
+
+### 1. 通用版内在闭环（零外部依赖也可独立生效）
+1. **核心算子（`core/biorhythm.py`）**：每轮对话或定时轮询根据时间差推进稳态睡眠压 $S(t)$、昼夜节律 $C(t)$、起床惯性 $W(t)$ 与社交电量 $E_{\text{social}}(t)$，叠合 `ItemCatalog` 7 维度物质代谢后输出 7 态相态、`reply_desire`、`budget_scale`、`attention_threshold_offset` 与 `silence_tendency`。
+2. **原生行为控制**：
+   - **体感注入（`Projector`）**：在 `<inner_habitat_context>` 临时块渲染当前身体节律与说话节奏提示，零数值暴露；
+   - **睡眠挂起门控（`sleep_behavior_mode`）**：`deep_rest_gate` 下熟睡期被吵醒 1 次后的非紧急闲聊直接 `event.stop_event()` 本地静默；`adaptive` 下与伴随插件配合温和引导休息；`soft_only` 仅保留软性语气/篇幅调节；
+   - **内置夜间宵禁（`QuietHoursResolver`）**：未装 `astrbot_plugin_quiet_hours` 时自动按 `sleep_start_hour`..`sleep_end_hour` 认定夜间安静时段；
+   - **夜间整理循环（`circadian.py`）**：到点自动归档当日前期流水日记、执行梦境重评并清理可重评情绪债务。
+
+### 2. 外部生态插件兼容矩阵与 `event.extra` 契约
+
+在 AstrBot 中通过 `CapabilityMatrix.probe(context)` 自动识别可选伴随插件，并在 `bridge_companion_plugins=true` 时经由 `event.set_extra(...)` 广播以下信号：
+
+| Extra 键名 | 写入阶段与优先级 | 类型与范围 | 消费插件与行为规范 |
+|---|---|---|---|
+| `_habitat_biorhythm_phase` | `on_message@10`<br>`on_llm_request@5000` | `str`（7 相态） | `attention_gate`（写入诊断日志/详情）；观测调试 |
+| `_habitat_reply_desire` | `on_message@10`<br>`on_llm_request@5000` | `float` `[0.05, 1.0]` | 综合回复欲望基准（供扩展消费方参考） |
+| `_habitat_threshold_offset` | `on_message@10`<br>`on_llm_request@5000` | `float` `[-0.15, +1.50]`（紧急为 `0.0`） | **`astrbot_plugin_attention_gate`**：在 `_thresholds_for_state` 读取并钳位 `[-0.30, +1.80]`，作用于 `reply_value`/`question_reply_value`/`continuation_reply_value`/`impulse_reply_value`（下限 `0.60`，点名 Bot 豁免） |
+| `_habitat_budget_scale` | `on_message@10`<br>`on_llm_request@5000` | `float` `[0.35, 1.20]`（紧急为 `1.0`） | **`astrbot_plugin_reply_budget`**：缩放 `casual` 与 `direct` 目标/上限字数（`[0.35, 1.30]` 钳位，**`task` 任务模式豁免**） |
+| `_habitat_is_emergency_or_task` | `on_message@10`<br>`on_llm_request@5000` | `bool` | 标记正事/故障/指令保护 |
+| `_habitat_sleep_silence_nudge` | `on_llm_request@5000` | `""` / `"mild"` / `"strong"` | **`astrbot_plugin_suanle_bushuo`**（`not must_reply` 时拼入 `<suanle_silence_policy>`）与 **`reply_budget`**（`strong` + 非 `task` 强化 `keep_silent` 提示） |
+| `_habitat_sleep_silence_reason` | `on_llm_request@5000` | `str`（中文说明） | **`astrbot_plugin_suanle_bushuo`** 拼入睡意/暗面休息语境 |
+
+- **其它伴随插件说明**：
+  - `astrbot_plugin_quiet_hours`：实时读取或文件兜底其分群白名单、工作日规则与管理员全豁免；
+  - `astrbot_plugin_livingmemory`：夜间深睡整理期可调用其每日归纳，检索 tool 严格走只读 `mode=ro` + 会话域隔离；
+  - `astrbot_plugin_image_generation`：衣柜支持一键写入换装底模/穿搭预设，`take_wardrobe_photo` 自动注入当前服装与屋景。
+- **零侵入边界**：任何外部伴随插件均可独立安装或卸载；若被卸载、禁用或配置不开启耦合，双方插件均自动回落至默认独立行为，不会报错中断对话。
+
+---
+
+## 七、日常验收、排障与安全回滚
 
 ### 1. 常用验证方式
-- **核对前缀缓存零破坏**：检查 `D:\QQbot\data\cache_diag.jsonl` 中同群前后请求，`sys_len` 与 `sys_h` 应始终恒定，`break_in` 不应因本插件变为 `"system"`。
-- **核对双轨 CoT 捕获**：查看 `D:\QQbot\astrbot\data\logs\astrbot.log` 中的 `[InnerHabitat] 评估提交成功`，观测 `mode=cot` 与 `mode=overt_appraisal` 的实际比例；核对 `D:\XingLan_Space\内景\判断摘要.jsonl` 中只含 `cot_sha1` 与短锚点，绝无完整裸 CoT 落盘。
-- **核对自主环隔离**：发送 `/habitat wake` 后查看 `/habitat status` 中的 `隔离自主CID`，确认管理员私聊当前对话历史丝毫未混入自主独白。
+- **核对前缀缓存零破坏**：开启 `inject_minimal_when_neutral` 后对比同会话前后请求 `system_prompt` 与上下文长度，确认注入只以 `TextPart.mark_as_temp()` 挂载而不污染系统前缀。
+- **核对双轨 CoT 捕获**：查看 `astrbot.log` 中的 `[InnerHabitat] 评估提交成功`，观测 `mode=cot` 与 `mode=overt_appraisal` 比例；核对 `<space_root>/内景/判断摘要.jsonl` 仅存 `cot_sha1` 与短锚点，绝无完整裸 CoT 落盘。
+- **核对自主环与伴随插件状态**：打开 WebUI「⚡ 墙面电闸 → 宿主能力探测矩阵」确认当前伴随插件识别情况；执行 `/habitat bio` 查看实时 `reply_desire`、`budget_scale` 与 `threshold_offset`；执行 `/habitat wake` 与 `/habitat status` 确认 `隔离自主CID` 与管理员主对话严格隔离。
 
 ### 2. 常见故障与处置
-- **辅助评估报不可用**：确认 `cmd_config.json` 中 `provider_sources` 与 `functional_provider_id` 可达，或在插件配置页指定 `extractor_provider_id`；连续 3 次解析/调用失败时熔断器自动打开冷却 10 分钟后半开恢复。
-- **桌面物件卡住或衍生文件被误改**：删除或忽视错误投影后执行 `/habitat rebuild` 即可由 `habitat.db` 无损重建。
-- **紧急停用与回滚**：在 WebUI 关闭 `inject_enabled` 或总开关 `enable`；卸载或停用插件会立刻反注册全部路由与定时任务，不破坏 `D:\XingLan_Space` 既有文件，也不改动 AstrBot 核心或 `livingmemory` 数据库。
+- **辅助评估报不可用**：确认 `cmd_config.json` 中模型配置与 `functional_provider_id` 可达，或在插件配置页指定 `extractor_provider_id`；连续 3 次失败熔断后会在 10 分钟后自动半开探测恢复。
+- **桌面物件卡住或衍生文件被误改**：删除错误投影后执行 `/habitat rebuild` 即可由 `habitat.db` 无损重建。
+- **紧急停用与回滚**：在 WebUI 关闭 `inject_enabled`、`bridge_companion_plugins` 或总开关 `enable`；卸载或停用插件会立刻反注册全部路由与定时任务，不破坏既有工作区或伴随插件数据库。
