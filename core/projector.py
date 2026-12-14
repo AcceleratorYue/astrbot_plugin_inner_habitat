@@ -303,7 +303,7 @@ class Projector:
         if body_line:
             optional_lines.append(("trim", f"· 身体与身边：{body_line}"))
         for hl in home_lines:
-            tier = "core" if ("此刻空间：" in hl or "茶水角备着" in hl or "屋里杂物" in hl) else "trim"
+            tier = "spatial" if ("此刻空间：" in hl or "茶水角备着" in hl or "屋里杂物" in hl) else "trim"
             optional_lines.append((tier, hl))
 
         def _assemble(entries: list[tuple[str, str]]) -> str:
@@ -316,11 +316,16 @@ class Projector:
         self._last_was_hard_cut = False
         if len(rendered) > eff_max:
             self._last_was_trimmed = True
-            core_only = [e for e in optional_lines if e[0] == "core"]
-            rendered = _assemble(core_only)
+            # Tiered trim: drop 'trim' lines first, keeping core + spatial if possible
+            no_trim = [e for e in optional_lines if e[0] != "trim"]
+            rendered = _assemble(no_trim)
             if len(rendered) > eff_max:
-                self._last_was_hard_cut = True
-                rendered = rendered[: eff_max - 1].rstrip() + "…"
+                # Next drop 'spatial' lines cleanly before touching 'core'
+                core_only = [e for e in optional_lines if e[0] == "core"]
+                rendered = _assemble(core_only)
+                if len(rendered) > eff_max:
+                    self._last_was_hard_cut = True
+                    rendered = rendered[: eff_max - 1].rstrip() + "…"
 
         return rendered, surfaced_event_ids
 

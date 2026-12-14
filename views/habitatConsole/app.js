@@ -66,6 +66,8 @@
     gmChatPinBottom: true,
     gmActiveTurnIdx: 0,
     gmExportBrief: "",
+    gmExportIssueId: "",
+    gmActiveObsId: "",
     calActorId: "",
     patUntilMs: 0,
     query: {
@@ -125,7 +127,36 @@
       err.payload = res;
       throw err;
     }
-    return res;
+    const hasEnvelope = res && typeof res === "object" && res.data !== undefined && res.status !== undefined;
+    return {
+      status: (res && res.status) || "ok",
+      message: (res && res.message) || "",
+      data: hasEnvelope ? res.data : (res && typeof res === "object" ? res : {}),
+    };
+  }
+
+  async function copyText(txt) {
+    const text = String(txt || "");
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_e) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (_e) {
+      return false;
+    }
   }
 
   let toastTimer = null;
@@ -1162,6 +1193,8 @@
           </div>
         `;
       } else {
+        const trigZh = { anomaly: "异常触发", daily: "每日巡检", manual: "手动体检" };
+        const hlColor = { healthy: "#22c55e", attention: "#f59e0b", degraded: "#ef4444" };
         tabBody = `
           <div class="sub-glass">
             <h4>
@@ -1172,21 +1205,78 @@
                 <option value="resolved" ${state.query.gm_issue_status === "resolved" ? "selected" : ""}>已解决</option>
               </select>
             </h4>
-            ${issues.map((is) => `
-              <div class="item-row" style="flex-direction:column;align-items:stretch;">
-                <div><strong>${esc(is.title)}</strong> <span class="muted-txt">[${esc(is.severity)} · ${esc(is.status)}] · ${esc(is.last_seen_str || "")}</span></div>
-                <div class="muted-txt">${esc((is.diagnosis || "").slice(0, 160))}</div>
-                <div class="form-row"><button class="glass-btn small" data-gm-iss="${esc(is.issue_id)}:resolved" type="button">标记已解决</button><button class="glass-btn small" data-gm-export="${esc(is.issue_id)}" type="button">导出简报</button></div>
-              </div>
-            `).join("") || '<div class="muted-txt">暂无 Issue 提案</div>'}
+            ${issues.map((is) => {
+              const showBrief = state.gmExportBrief && state.gmExportIssueId === is.issue_id;
+              return `
+                <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                  <div><strong>${esc(is.title)}</strong> <span class="muted-txt">[${esc(is.severity)} · ${esc(is.status)}] · ${esc(is.last_seen_str || "")}</span></div>
+                  <div class="muted-txt">${esc((is.diagnosis || "").slice(0, 180))}</div>
+                  <div class="form-row">
+                    ${is.status !== "resolved" ? `<button class="glass-btn small" data-gm-iss="${esc(is.issue_id)}:resolved" type="button">标记已解决</button>` : ""}
+                    <button class="glass-btn small ${showBrief ? "cta" : ""}" data-gm-export="${esc(is.issue_id)}" type="button">${showBrief ? "刷新简报" : "导出简报"}</button>
+                  </div>
+                  ${showBrief ? `
+                    <div class="sub-glass" style="margin-top:8px;padding:10px;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+                        <strong style="font-size:12px;">📋 开发者诊断简报</strong>
+                        <div class="form-row">
+                          <button class="glass-btn small cta" id="btn-gm-brief-copy" type="button">复制内容</button>
+                          <button class="glass-btn small" id="btn-gm-brief-close" type="button">收起</button>
+                        </div>
+                      </div>
+                      <pre class="pre-box" id="gm-brief-pre">${esc(state.gmExportBrief)}</pre>
+                    </div>
+                  ` : ""}
+                </div>
+              `;
+            }).join("") || '<div class="muted-txt">暂无 Issue 提案</div>'}
           </div>
           <div class="sub-glass">
-            <h4><span>GM 运行观察 (${obsPg.total || obs.length})</span></h4>
-            ${obs.map((o) => `<div class="item-row"><div><strong>${esc(o.ts_str || "—")} · ${esc(o.mode)} · ${esc(o.status || "")}</strong><div class="muted-txt">${esc((o.summary || "").slice(0, 180))}</div></div></div>`).join("") || '<div class="muted-txt">暂无运行观察记录</div>'}
+            <h4><span>GM 运行观察 (${obsPg.total || obs.length})</span><span class="muted-txt">点击条目查看详情</span></h4>
+            ${obs.map((o) => {
+              const isOpen = state.gmActiveObsId === o.obs_id;
+              const trig = trigZh[o.trigger_kind] || o.trigger_kind || "巡检";
+              const hl = o.health_level || "healthy";
+              const m = o.metrics || {};
+              const inj = m.inject || {};
+              const affM = m.affect_24h || {};
+              const protoM = m.protocol || {};
+              const logsM = m.logs || {};
+              const anoms = Array.isArray(m.anomalies) ? m.anomalies : [];
+              const hls = Array.isArray(o.highlights) ? o.highlights : [];
+              return `
+                <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                  <div data-gm-obs-toggle="${esc(o.obs_id)}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;padding:2px 0;">
+                    <div>
+                      <strong>${esc(o.ts_str || "—")}</strong>
+                      <span class="glass-pill mini">${esc(trig)}</span>
+                      <span class="glass-pill mini" style="border-color:${hlColor[hl] || "#94a3b8"};color:${hlColor[hl] || "inherit"};">${esc(hl)}</span>
+                    </div>
+                    <span class="muted-txt">${isOpen ? "收起 ▴" : "查看详情 ▾"}</span>
+                  </div>
+                  ${isOpen ? `
+                    <div class="sub-glass" style="margin-top:6px;padding:10px;line-height:1.55;">
+                      <div style="margin-bottom:6px;">
+                        <span class="glass-pill mini">${o.llm_analyzed ? "🤖 LLM 深度归纳" : "⚙️ 确定性巡检"}</span>
+                        <span class="glass-pill mini">ID: ${esc(o.obs_id)}</span>
+                      </div>
+                      <div style="margin-bottom:6px;white-space:pre-wrap;">${esc(o.summary_md || "暂无摘要")}</div>
+                      ${hls.length ? `<div class="muted-txt" style="margin-bottom:6px;"><strong>要点：</strong>${hls.map((h) => esc(h)).join(" ｜ ")}</div>` : ""}
+                      <div class="muted-txt" style="font-size:11px;">
+                        • 24h 注入：${inj.inject_total_24h ?? "—"} 轮（截断 ${inj.inject_trimmed_24h ?? 0} / 硬截断 ${inj.inject_hard_cut_24h ?? 0} / 均长 ${inj.avg_inject_chars ?? "—"} 字）<br/>
+                        • 24h 评估：${affM.eval_total ?? "—"} 轮（静默 ${affM.kept_silent ?? 0} / CAS 丢弃 ${affM.cas_rejected ?? 0} / 正负比 ${Math.round((affM.pos_ratio || 0) * 100)}%:${Math.round((affM.neg_ratio || 0) * 100)}%）<br/>
+                        • 协议与日志：${esc(protoM.status || "—")}（${esc(protoM.detail || "—")}）· Error ${logsM.error_count ?? 0} / Warn ${logsM.warning_count ?? 0}
+                      </div>
+                      ${anoms.length ? `<div style="margin-top:6px;color:#f59e0b;font-size:11.5px;">${anoms.map((a) => `⚠️ [${esc(a.severity)}] ${esc(a.title)}：${esc(a.diagnosis)}`).join("<br/>")}</div>` : ""}
+                    </div>
+                  ` : ""}
+                </div>
+              `;
+            }).join("") || '<div class="muted-txt">暂无运行观察记录</div>'}
             ${pagerHtml("gm_obs", obsPg, "条观察")}
             <div class="muted-txt" style="margin-top:4px;">观察文件：${esc(gm.obs_md_path || "—")}</div>
           </div>
-          ${state.gmExportBrief ? `<pre class="pre-box">${esc(state.gmExportBrief)}</pre>` : ""}
+          ${state.gmExportBrief && !state.gmExportIssueId ? `<pre class="pre-box">${esc(state.gmExportBrief)}</pre>` : ""}
         `;
       }
 
@@ -2075,8 +2165,37 @@
     });
     bodyEl.querySelectorAll("[data-gm-export]").forEach((b) => {
       b.addEventListener("click", async () => {
-        const res = await apiPost("action", { action: "gm_issue_export", issue_id: b.getAttribute("data-gm-export") });
-        state.gmExportBrief = res?.data?.brief || "";
+        const iid = b.getAttribute("data-gm-export") || "";
+        try {
+          const res = await apiPost("action", { action: "gm_issue_export", issue_id: iid });
+          const brief = res?.data?.brief || res?.brief || "";
+          if (!brief) {
+            showToast("未能生成简报内容，请重试", true);
+            return;
+          }
+          state.gmExportIssueId = iid;
+          state.gmExportBrief = brief;
+          showToast(res?.message || "已生成开发者诊断简报");
+          renderDrawer();
+          $("gm-brief-pre")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) {
+          showToast(err.message || "导出简报失败", true);
+        }
+      });
+    });
+    $("btn-gm-brief-copy")?.addEventListener("click", async () => {
+      const ok = await copyText(state.gmExportBrief);
+      showToast(ok ? "已复制诊断简报到剪贴板" : "复制受限，请直接手动选中文本框复制", !ok);
+    });
+    $("btn-gm-brief-close")?.addEventListener("click", () => {
+      state.gmExportIssueId = "";
+      state.gmExportBrief = "";
+      renderDrawer();
+    });
+    bodyEl.querySelectorAll("[data-gm-obs-toggle]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const oid = row.getAttribute("data-gm-obs-toggle") || "";
+        state.gmActiveObsId = state.gmActiveObsId === oid ? "" : oid;
         renderDrawer();
       });
     });

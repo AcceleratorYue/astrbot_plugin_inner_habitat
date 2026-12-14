@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.22.1-alpha (2026-12-14)
+GM 控制台 Issue 简报导出修复、运行观察改为可点击条目以及 `Projector` 核心体感分级防截断：
+- **修复 WebUI「Issue 提案 → 导出简报」点击无反馈问题 (`views/habitatConsole/app.js`)**：
+  - 修复 `apiPost()` 在真实 AstrBot 宿主桥接自动解包 `.data` 时导致 `res?.data?.brief` 取值为空及 `sandboxResult`/`head_pat` 字段读取异常的问题，统一归一化 `{ status, message, data }` 返回结构；
+  - 将导出的「📋 开发者诊断简报」直接内嵌展开于对应 Issue 卡片下方，新增 **「复制内容」**（含剪贴板 API + iframe `execCommand` 兜底）与 **「收起」** 按钮，并附带 Toast 提示；
+- **升级「GM 运行观察」为简洁可点击详情条目**：
+  - 修复原列表错读不存在字段 `o.mode` / `o.status` / `o.summary` 导致满屏空白 `· ·` 省略的问题，改用真实字段 `trigger_kind` / `health_level` / `summary_md` / `metrics`；
+  - 列表默认只展示简洁时间、触发来源与健康状态徽章，**点击任意条目即可就地展开完整摘要、关键要点、24h 遥测指标、协议端状态与异常详情**，消除冗长省略号；
+- **修复 `Projector` 核心体感被 `"…"` 硬截断与过时探测 Issue 自愈 (`core/projector.py`, `core/gm_observer.py`)**：
+  - 将 `home_lines` 的 `此刻空间：` 等拆分为独立 **`spatial`** 优先级层（`core > spatial > trim`），超预算时先裁 `trim`、再优雅降级 `spatial`，保护核心心情/分寸/抗幻觉边界不被半句省略号硬截断；
+  - 评估模型恢复可用后，`GMObserver.run_patrol()` 自动将历史遗留 `extractor_unavailable_no_error` 旧工单标记为 `resolved`。
+
 ## 0.22.0-alpha (2026-12-14)
 **Phase A (`[S5]` 微气候 × 饥荒/Cold Sweat 体感耦合) + Phase B (`[S6]` 沙盒化统一物品、分空间存储、合成与图鉴体系) 全面上线**：
 - **Phase A (`[S5]` 外部气象 × 室内微气候 × 服装/生理/节律耦合)**：
