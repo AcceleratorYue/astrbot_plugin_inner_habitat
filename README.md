@@ -94,7 +94,20 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 - **主动工具集（9 项）**：`space_interact`、`home_action`、`wardrobe_action`、`take_wardrobe_photo`（当前穿搭自拍/生活近照专用）、`craft_item`、`play_board_game`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`
 - **日常互动指令**：`%互动说明` / `%星澜说明书` / `%怎么玩`（发送星澜图文互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%送 <礼物/摆件>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%仓库`、`%图鉴`、`%垃圾桶`、`%开窗`/`%关窗`/`%透气`、`%空调 [自动|制热|制冷|关闭] [温度]`、`%五子棋 [角色|普通|进阶|大师|摆擂|应战|状态|提示|重开]`、`%下棋 [坐标|提示|状态]`、`%黑白棋 [角色|摆擂|应战|坐标|提示|状态|重开]`、`%21点 [单挑|多人|抽庄|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`、`%棋牌状态`、`%棋牌历史`、`%游戏规则`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
-- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」（全屏液态玻璃海畔阁楼交互箱庭 + 9 处实物功能抽屉）。
+- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」（全屏液态玻璃海畔阁楼交互箱庭 + 10 处实物功能抽屉）。
+
+---
+
+## 生物钟联动与外部伴随插件兼容说明
+
+| 外部伴随插件 | 联动契约与职责 | 未安装时的兜底 |
+|---|---|---|
+| **`astrbot_plugin_quiet_hours`** | 同步分群/用户/节假日与管理员宵禁规则 | 回退按内置 `sleep_start_hour`..`sleep_end_hour` 判定 |
+| **`astrbot_plugin_livingmemory`** | 深睡做梦整理夜间调用，检索严格 `mode=ro` 隔离 | 跳过外部记忆库读写，仅执行内置做梦归档 |
+| **`astrbot_plugin_image_generation`** | 衣柜底模/穿搭同步与穿搭自拍生成 | 跳过外部生图，纯文本穿搭正常生效 |
+| **`astrbot_plugin_attention_gate`** | 在 `on_message@10` 读取 `_habitat_threshold_offset`（钳位 `[-0.30, +1.80]`，下限 `0.60`）与 `_habitat_biorhythm_phase` 动态调幅主动插话阈值 | 本地 `sleep_behavior_mode` 控管睡眠打扰 |
+| **`astrbot_plugin_reply_budget`** | 在 `on_llm_request` 读取 `_habitat_budget_scale` 与 `_habitat_sleep_silence_nudge` 缩放 `casual`/`direct` 篇幅（`task` 任务豁免） | `Projector` 说话节奏自然语言提示 |
+| **`astrbot_plugin_suanle_bushuo`** | 读取 `_habitat_sleep_silence_nudge`（`strong`/`mild`）与 `_habitat_sleep_silence_reason`，非 `must_reply` 时引导 `keep_silent` | `deep_rest_gate` 睡中直接本地挂起非紧急闲聊 |
 
 ---
 

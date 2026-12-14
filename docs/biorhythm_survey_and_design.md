@@ -75,8 +75,9 @@
      - 若已被连续吵醒多次或处于深睡低欲望谷底，在 `event` 设置 `_habitat_sleep_silence_nudge = True`（并由 `suanle_bushuo` 与 `reply_budget` 读取协调）：在未命中 `must_reply` 硬白名单的前提下，强引导模型调用 `keep_silent` 闭眼继续睡，将来信轻量留在未读状态留待醒后回顾。
      - 对配置了 `must_reply` 或明显任务/指令的情况，保持正常响应但保留微弱困意口吻。
 2. **与 `astrbot_plugin_attention_gate` 耦合（群聊主动插话欲望动态调节）**：
-   - `InnerHabitat` 在 `on_message(priority=10)` 阶段即写入 `event.set_extra("_habitat_threshold_offset", ...)` 与 `_habitat_biorhythm_phase`；
-   - `attention_gate` 的 `_effective_thresholds()` 读取该额外偏移（存在且可转为 float 时累加至 `reply_value`、`continuation_reply_value`、`impulse_reply_value` 阈值，并做合理上下界钳位；未安装 `InnerHabitat` 时零影响），实现：深夜与暗面时群内基本不主动插话，傍晚高能期略更灵动。
+   - `InnerHabitat` 在 `on_message(priority=10)` 阶段即写入 `event.set_extra("_habitat_threshold_offset", ...)` 与 `_habitat_biorhythm_phase`（紧急/任务强制置 `0.0`）；
+   - `attention_gate`（`v0.11.9+`，开关 `habitat_biorhythm_coupling` 默认开启）在 `_thresholds_for_state()` / `_judge()` 读取该偏移并安全钳位至 `[-0.30, +1.80]`，叠加至 `reply_value`、`question_reply_value`、`continuation_reply_value`、`impulse_reply_value` 阈值并设下限 `0.60`（明确点名 Bot 与未安装 `InnerHabitat` 时零影响），实现：深夜与暗面时群内基本不主动插话，傍晚高能期略更灵动；
+   - **未安装任何外部门控插件时**：由 `InnerHabitat` 的 `sleep_behavior_mode`（`adaptive`/`deep_rest_gate`）与 `Projector` 节律体感提示自足闭环兜底。
 3. **与 `astrbot_plugin_reply_budget` 耦合（篇幅随节律与体感呼吸伸缩）**：
    - `InnerHabitat` 写入 `event.set_extra("_habitat_budget_scale", ...)` 与 `_habitat_silence_nudge`；
    - `reply_budget`（`priority=-100000`）在生成 `casual` / `direct` 软预算字数时乘以 `_habitat_budget_scale`（`task` 任务模式**绝不缩水**，保障正事回答完整度），并在强沉默倾向时强化 `keep_silent` 引导。
