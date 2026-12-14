@@ -77,20 +77,49 @@ def _clamp(val: float, lo: float = 0.0, hi: float = 1.8) -> float:
     return max(lo, min(hi, val))
 
 
+def _bigram_jaccard(a: str, b: str) -> float:
+    sa = {a[i : i + 2] for i in range(max(0, len(a) - 1))} if len(a) >= 2 else ({a} if a else set())
+    sb = {b[i : i + 2] for i in range(max(0, len(b) - 1))} if len(b) >= 2 else ({b} if b else set())
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / float(len(sa | sb))
+
+
 def _update_open_loops(
     existing: list[dict[str, Any]],
     action: dict[str, str],
     now: float,
+    *,
+    ttl_hours: float = 72.0,
 ) -> list[dict[str, Any]]:
     op = str(action.get("op") or "none").lower()
     summary = str(action.get("summary") or "").strip()
-    loops = [dict(x) for x in existing if isinstance(x, dict)]
+    cutoff = now - max(1.0, ttl_hours) * 3600.0
+    loops: list[dict[str, Any]] = []
+    for x in existing:
+        if not isinstance(x, dict):
+            continue
+        ts_ref = float(x.get("updated_at") or x.get("created_at") or now)
+        if ts_ref < cutoff:
+            continue
+        s_txt = str(x.get("summary") or "").strip()
+        if not s_txt:
+            continue
+        # Deduplicate similar historical rewrites on maintenance pass
+        if any(s_txt == str(k.get("summary") or "") or _bigram_jaccard(s_txt, str(k.get("summary") or "")) >= 0.50 for k in loops):
+            continue
+        loops.append(dict(x))
+
     if op == "none" or not summary:
         return loops[:6]
     if op == "add":
-        for item in loops:
-            if item.get("summary") == summary:
+        for i, item in enumerate(loops):
+            old_s = str(item.get("summary") or "")
+            if old_s == summary or summary in old_s or old_s in summary or _bigram_jaccard(old_s, summary) >= 0.45:
+                item["summary"] = summary
                 item["updated_at"] = now
+                if i > 0:
+                    loops.insert(0, loops.pop(i))
                 return loops[:6]
         loops.insert(0, {"id": make_id("loop"), "summary": summary, "created_at": now, "updated_at": now})
     elif op == "resolve":
@@ -100,10 +129,23 @@ def _update_open_loops(
             for item in loops
             if summary not in str(item.get("summary", ""))
             and str(item.get("summary", "")) not in summary
+            and _bigram_jaccard(summary, str(item.get("summary", ""))) < 0.40
             and not any(tok in str(item.get("summary", "")) for tok in key_tokens)
         ]
     elif op == "revise":
-        if loops:
+        best_idx = -1
+        best_sim = 0.0
+        for i, item in enumerate(loops):
+            sim = _bigram_jaccard(summary, str(item.get("summary", "")))
+            if sim > best_sim:
+                best_sim = sim
+                best_idx = i
+        if best_idx >= 0 and best_sim >= 0.25:
+            loops[best_idx]["summary"] = summary
+            loops[best_idx]["updated_at"] = now
+            if best_idx > 0:
+                loops.insert(0, loops.pop(best_idx))
+        elif loops:
             loops[0]["summary"] = summary
             loops[0]["updated_at"] = now
         else:
@@ -196,6 +238,8 @@ def _render_mood_summary(
     slow_mood: dict[str, Any],
     allostatic_drive: str,
     hysteresis_threshold: float = 0.50,
+    *,
+    allow_slow_bias: bool = True,
 ) -> str:
     """
     Synthesize natural, non-numeric mood text.
@@ -238,7 +282,7 @@ def _render_mood_summary(
                 phrases.append(f"同时心底因「{p_con}」而{p_zh}" if p_con else f"同时心底{p_zh}")
 
     slow_vals = slow_mood.get("levels") or {}
-    if isinstance(slow_vals, dict) and slow_vals:
+    if allow_slow_bias and isinstance(slow_vals, dict) and slow_vals:
         top_slow_dir, top_slow_val = max(
             ((k, float(v)) for k, v in slow_vals.items()),
             key=lambda kv: kv[1],
@@ -359,25 +403,31 @@ class AffectEngine:
             }
 
         # 3. Second-order Slow Mood Field (EMA + optional momentum velocity)
+        # Note: neutral turns only allow natural exponential decay without letting lingering fast_tensions re-pump slow_mood.
         prev_slow = prev.slow_mood or {}
         prev_levels = dict(prev_slow.get("levels") or {})
         prev_vel = dict(prev_slow.get("velocity") or {})
         new_levels: dict[str, float] = {}
         new_vel: dict[str, float] = {}
+        has_new_stimulus = bool(appraisal.salient_concerns) and not appraisal.is_emotionally_neutral
 
-        all_dirs = set(prev_levels.keys()) | set(fast_tensions.keys())
+        all_dirs = set(prev_levels.keys()) | (set(fast_tensions.keys()) if has_new_stimulus else set())
         for d in all_dirs:
             sd = slow_decay_pos if d in POSITIVE_DIRECTIONS else slow_decay_neg
             s_old = float(prev_levels.get(d, 0.0) or 0.0) * sd
             v_old = float(prev_vel.get(d, 0.0) or 0.0) * 0.6
-            f_cur = float((fast_tensions.get(d) or {}).get("level", 0.0) or 0.0)
-            delta = params.slow_alpha * (f_cur - s_old)
-            if params.use_momentum:
-                v_new = params.momentum_beta * v_old + (1.0 - params.momentum_beta) * delta
-                s_new = _clamp(s_old + delta + params.momentum_gain * v_new, 0.0, 1.4)
+            if has_new_stimulus:
+                f_cur = float((fast_tensions.get(d) or {}).get("level", 0.0) or 0.0)
+                delta = params.slow_alpha * (f_cur - s_old)
+                if params.use_momentum:
+                    v_new = params.momentum_beta * v_old + (1.0 - params.momentum_beta) * delta
+                    s_new = _clamp(s_old + delta + params.momentum_gain * v_new, 0.0, 1.4)
+                else:
+                    v_new = 0.0
+                    s_new = _clamp(s_old + delta, 0.0, 1.4)
             else:
                 v_new = 0.0
-                s_new = _clamp(s_old + delta, 0.0, 1.4)
+                s_new = _clamp(s_old, 0.0, 1.4)
             if s_new >= 0.05:
                 new_levels[d] = round(s_new, 4)
                 new_vel[d] = round(v_new, 4)
@@ -385,11 +435,14 @@ class AffectEngine:
         slow_mood = {"levels": new_levels, "velocity": new_vel}
 
         # 4. Open loops & Emotional Debt (APE-gated + daytime alignment relief)
-        open_loops = (
-            _update_open_loops(prev.open_loops, appraisal.open_loop_action, now)
-            if update_global_loops
-            else list(prev.open_loops or [])
-        )
+        ol_op = str((appraisal.open_loop_action or {}).get("op") or "none").lower()
+        if update_global_loops:
+            open_loops = _update_open_loops(prev.open_loops, appraisal.open_loop_action, now)
+        elif ol_op == "resolve":
+            # Allow resolving matching global loops when fulfilled in normal conversation
+            open_loops = _update_open_loops(prev.open_loops, appraisal.open_loop_action, now)
+        else:
+            open_loops = _update_open_loops(prev.open_loops, {"op": "none", "summary": ""}, now)
         prev_check = str(appraisal.expectation_next.get("prev_check") or "none")
         align_factor = 0.55 if prev_check == "aligned" else 1.0
         debt_list: list[dict[str, Any]] = []
@@ -543,12 +596,13 @@ class AffectEngine:
             hysteresis_threshold=params.hysteresis_threshold,
         )
 
+        cleaned_loops = _update_open_loops(prev.open_loops, {"op": "none", "summary": ""}, now)
         return CommittedSnapshot(
             state_version=prev.state_version,
             last_committed_turn_seq=prev.last_committed_turn_seq,
             fast_tensions=new_fast,
             slow_mood=slow_mood,
-            open_loops=list(prev.open_loops or []),
+            open_loops=cleaned_loops,
             emotional_debt=remaining_debt,
             allostatic_drive=allo_drive,
             allostatic_load=new_load,
@@ -560,6 +614,83 @@ class AffectEngine:
             negative_streak_turns=0 if not allo_policy else prev.negative_streak_turns,
             negative_streak_since=0.0 if not allo_policy else prev.negative_streak_since,
             updated_at=now,
+        )
+
+    @staticmethod
+    def project_decayed_view(
+        prev: CommittedSnapshot,
+        *,
+        now: float,
+        allow_slow_bias: bool = True,
+        params: DynamicsParams = DEFAULT_PARAMS,
+    ) -> CommittedSnapshot:
+        """
+        Pure read-only time-decay projection for Projector so long idle/sleep gaps
+        accurately decay stale tension before rendering the next turn's prompt.
+        """
+        dt = max(0.0, now - (prev.updated_at or now))
+        fast_decay_neg = _decay_factor(dt, params.fast_half_life_sec)
+        fast_decay_pos = _decay_factor(dt, params.fast_half_life_sec * 1.50)
+        slow_decay_neg = _decay_factor(dt, params.slow_half_life_sec)
+        slow_decay_pos = _decay_factor(dt, params.slow_half_life_sec * 1.25)
+        debt_decay = _decay_factor(dt, params.debt_half_life_sec)
+
+        new_fast: dict[str, Any] = {}
+        for d, slot in (prev.fast_tensions or {}).items():
+            if not isinstance(slot, dict):
+                continue
+            df = fast_decay_pos if d in POSITIVE_DIRECTIONS else fast_decay_neg
+            lvl = float(slot.get("level", 0.0) or 0.0) * df
+            if lvl >= 0.08:
+                new_fast[d] = {**slot, "level": round(lvl, 4)}
+
+        prev_slow = prev.slow_mood or {}
+        new_levels: dict[str, float] = {}
+        for d, val in (prev_slow.get("levels") or {}).items():
+            sd = slow_decay_pos if d in POSITIVE_DIRECTIONS else slow_decay_neg
+            nv = float(val) * sd
+            if nv >= 0.05:
+                new_levels[d] = round(nv, 4)
+        new_slow = {"levels": new_levels, "velocity": dict(prev_slow.get("velocity") or {})}
+
+        new_debt: list[dict[str, Any]] = []
+        for item in prev.emotional_debt or []:
+            if not isinstance(item, dict):
+                continue
+            w = float(item.get("weight", 0.0) or 0.0) * debt_decay
+            if w >= 0.12:
+                new_debt.append({**item, "weight": round(w, 4)})
+
+        cleaned_loops = _update_open_loops(prev.open_loops, {"op": "none", "summary": ""}, now)
+        has_structured_mood = bool(prev.fast_tensions or (prev.slow_mood or {}).get("levels"))
+        if has_structured_mood:
+            mood_txt = _render_mood_summary(
+                new_fast,
+                new_slow,
+                prev.allostatic_drive if new_fast or new_debt else "",
+                hysteresis_threshold=params.hysteresis_threshold,
+                allow_slow_bias=allow_slow_bias,
+            )
+        else:
+            mood_txt = prev.mood_summary_text if dt <= 4 * 3600.0 else ""
+        return CommittedSnapshot(
+            state_version=prev.state_version,
+            last_committed_turn_seq=prev.last_committed_turn_seq,
+            fast_tensions=new_fast,
+            slow_mood=new_slow,
+            open_loops=cleaned_loops,
+            emotional_debt=new_debt,
+            allostatic_drive=prev.allostatic_drive if new_fast or new_debt else "",
+            allostatic_load=prev.allostatic_load,
+            allostatic_policy=prev.allostatic_policy,
+            mention_policy=prev.mention_policy,
+            stance_hint=prev.stance_hint,
+            other_intent_tom=prev.other_intent_tom,
+            mood_summary_text=mood_txt,
+            last_expectation=prev.last_expectation,
+            negative_streak_turns=prev.negative_streak_turns,
+            negative_streak_since=prev.negative_streak_since,
+            updated_at=prev.updated_at,
         )
 
     @staticmethod

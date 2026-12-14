@@ -73,13 +73,18 @@ class SpaceToolsService:
         }
         if act not in valid:
             return f"不支持的空间动作 `{action}`；可选：{', '.join(sorted(valid))}。"
-        _, msg = self.space_gm.consume_item_via_actor(
+        ok, msg = self.space_gm.consume_item_via_actor(
             action=act,
             target_event_id=target_event_id,
             target_surface=target_surface,
             portions=max(1, int(portions or 1)),
             note=_sanitize_untrusted(note, 100),
         )
+        if ok and target_event_id and act in {"eat", "drink", "discard", "trash", "salvage"}:
+            # If the crafted/shared item is now completely consumed/trashed, settle any linked sharing thought
+            still_active = any(it.event_id == target_event_id for it in self.store.get_active_items())
+            if not still_active:
+                self.store.resolve_matching_thoughts(source_event_id=target_event_id)
         return msg
 
     def home_action(
