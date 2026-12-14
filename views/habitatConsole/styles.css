@@ -568,7 +568,7 @@ html[data-weather="thunder"] .fx-cloudy-veil { opacity: 0.96; background: linear
   position: absolute;
   transform: translate(-50%, -50%);
   cursor: pointer;
-  z-index: 16;
+  z-index: 22;
   display: flex;
   flex-direction: column;
   align-items: center;
