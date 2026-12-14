@@ -77,9 +77,11 @@ _REVERSI_WEIGHTS = [
 _COORD_RE = re.compile(r"^\s*([A-Oa-o])\s*([1-9]|1[0-5])\s*$")
 
 
-GAME_RULES_MARKDOWN = r"""# 星澜游戏角 · 明文规则与操作指南（v0.13.2）
+def render_game_rules_md(persona_name: str = "星伴") -> str:
+    pname = (persona_name or "星伴").strip()
+    return f"""# {pname}游戏角 · 明文规则与操作指南
 
-> 本文件由 `InnerHabitat` 空间引擎自动同步维护，供星澜与群友随时查阅或通过 `%游戏规则` 查询。
+> 本文件由 `InnerHabitat` 空间引擎自动同步维护，供{pname}与群友随时查阅或通过 `%游戏规则` 查询。
 
 ---
 
@@ -87,66 +89,70 @@ GAME_RULES_MARKDOWN = r"""# 星澜游戏角 · 明文规则与操作指南（v0.
 
 | 游戏 | 支持模式 | 快捷指令（免主模型开销） | 自然语言玩法 |
 |---|---|---|---|
-| **五子棋 (15×15)** | ① **和星澜对战**（星澜亲手下并伴聊）<br>② **和脚本对战**（普通/进阶/大师三档）<br>③ **和群友对战**（PVP擂台，星澜裁判） | `%五子棋 星澜`<br>`%五子棋 脚本 [普通\|进阶\|大师]`<br>`%五子棋 摆擂` → `%五子棋 应战`<br>`%下棋 H8` / `%下棋 提示` | 「星澜来下五子棋，你亲自下」<br>「开一盘大师脚本五子棋」<br>「我和某某下五子棋，星澜裁判」 |
-| **黑白棋 (8×8)** | ① **与星澜对战**<br>② **与群友对战**（PVP擂台） | `%黑白棋` / `%黑白棋 D3`<br>`%黑白棋 摆擂` → `%黑白棋 应战` | 「来盘黑白棋，我落D3」 |
-| **21 点牌桌** | ① **和星澜 1v1 对战**<br>② **星澜坐庄的多人对战**<br>③ **星澜做GM发牌抽庄的多人对战** | `%21点`（1v1）<br>`%21点 多人` → `%21点 上桌` → `%21点 发牌`<br>`%21点 抽庄` → `%21点 上桌` → `%21点 发牌` | 「来局1v1 21点」<br>「开一桌星澜坐庄的多人21点」<br>「开一局抽庄21点，星澜发牌」 |
-| **规则查询** | 全游戏明文细则 | `%游戏规则`（或 `%游戏规则 五子棋\|黑白棋\|21点`） | 「星澜，游戏角怎么玩？」 |
+| **五子棋 (15×15)** | ① **和{pname}对战**（{pname}亲手下并伴聊）<br>② **和脚本对战**（普通/进阶/大师三档）<br>③ **和群友对战**（PVP擂台，{pname}裁判） | `%五子棋 角色`<br>`%五子棋 脚本 [普通\\|进阶\\|大师]`<br>`%五子棋 摆擂` → `%五子棋 应战`<br>`%下棋 H8` / `%下棋 提示` | 「{pname}来下五子棋，你亲自下」<br>「开一盘大师脚本五子棋」<br>「我和某某下五子棋，{pname}裁判」 |
+| **黑白棋 (8×8)** | ① **与{pname}对战**<br>② **与群友对战**（PVP擂台） | `%黑白棋` / `%黑白棋 D3`<br>`%黑白棋 摆擂` → `%黑白棋 应战` | 「来盘黑白棋，我落D3」 |
+| **21 点牌桌** | ① **和{pname} 1v1 对战**<br>② **{pname}坐庄的多人对战**<br>③ **{pname}做GM发牌抽庄的多人对战** | `%21点`（1v1）<br>`%21点 多人` → `%21点 上桌` → `%21点 发牌`<br>`%21点 抽庄` → `%21点 上桌` → `%21点 发牌` | 「来局1v1 21点」<br>「开一桌{pname}坐庄的多人21点」<br>「开一局抽庄21点，{pname}发牌」 |
+| **规则查询** | 全游戏明文细则 | `%游戏规则`（或 `%游戏规则 五子棋\\|黑白棋\\|21点`） | 「{pname}，游戏角怎么玩？」 |
 
 ---
 
 ## 二、各游戏详细规则
 
-### 1. 星海五子棋 (`gomoku`, 15×15)
-- **坐标规则**：列 `A`–`O`（从左到右），行 `1`–`15`（从上到下），如 `H8`。先手执暖金星子，后手执蓝紫星子。
+### 1. 五子棋 (`gomoku`, 15×15)
+- **坐标规则**：列 `A`–`O`（从左到右），行 `1`–`15`（从上到下），如 `H8`。先手执暖金棋子，后手执蓝紫棋子。
 - **三种模式**：
-  1. **和星澜对战 (`vs_xinglan`)**：星澜由轻量游戏模型结合盘面局势亲自选子（并随手带出心情反应），适合聊天斗趣；
-  2. **和脚本对战 (`vs_bot`)**：分 **`normal`（普通）** / **`hard`（进阶双三预判）** / **`master`（大师 3 步 Alpha-Beta 深算）** 三档硬核脚本，星澜在旁裁判解说；
+  1. **和{pname}对战 (`vs_companion`)**：{pname}由轻量游戏模型结合盘面局势亲自选子（并随手带出心情反应），适合聊天斗趣；
+  2. **和脚本对战 (`vs_bot`)**：分 **`normal`（普通）** / **`hard`（进阶双三预判）** / **`master`（大师 3 步 Alpha-Beta 深算）** 三档硬核脚本，{pname}在旁裁判解说；
   3. **和群友对战 (`pvp`)**：发起者 `%五子棋 摆擂`，另一位群友 `%五子棋 应战`，按账号与轮次严格锁子防误触。
-- **求助提示 (`%下棋 提示`)**：任何模式下皆可求助，星澜结合局势威胁与当前心情给出走法建议。
+- **求助提示 (`%下棋 提示`)**：任何模式下皆可求助，{pname}结合局势威胁与当前心情给出走法建议。
 
-### 2. 星海黑白棋 (`reversi`, 8×8)
-- **两种模式**：**与星澜对战 (`vs_xinglan`)** 与 **与群友对战 (`pvp`)**。
+### 2. 黑白棋 (`reversi`, 8×8)
+- **两种模式**：**与{pname}对战 (`vs_companion`)** 与 **与群友对战 (`pvp`)**。
 - **落子与辅佐**：坐标 `A`–`H / 1`–`8`，必须夹住对方至少一枚棋子；棋盘图会以 **金色虚线圈** 标出全部合法落点；无子可下自动跳过，终局子多者胜。
 
 ### 3. 茶水角 21 点牌桌 (`blackjack`)
 - **点数规则**：`2–10` 按面值，`J/Q/K` 计 `10` 点，`A` 可作 `1` 或 `11` 点，超 `21` 爆牌。
 - **三种模式**：
-  1. **和星澜 1v1 对战 (`solo_1v1`)**：纯粹单挑庄家星澜，不接受外人上桌插队；
-  2. **星澜坐庄的多人对战 (`multi_xinglan_dealer`)**：最多 5 位群友同桌各自要牌/停牌，全部结束后星澜亮暗牌按 `<17` 补牌统一结算全场；
-  3. **星澜发牌的多人对战 (`multi_gm_player_dealer`)**：至少 2 人上桌后发牌，随机抽 1 位群友坐庄，星澜专职做荷官 GM 发牌、互动并维持每局最多 1 次的公平护栏微动作（偷瞄牌顶给暗示或发牌前切顶两张牌，绝不篡改已发手牌）。
+  1. **和{pname} 1v1 对战 (`solo_1v1`)**：纯粹单挑庄家{pname}，不接受外人上桌插队；
+  2. **{pname}坐庄的多人对战 (`multi_companion_dealer`)**：最多 5 位群友同桌各自要牌/停牌，全部结束后{pname}亮暗牌按 `<17` 补牌统一结算全场；
+  3. **{pname}发牌的多人对战 (`multi_gm_player_dealer`)**：至少 2 人上桌后发牌，随机抽 1 位群友坐庄，{pname}专职做荷官 GM 发牌、互动并维持每局最多 1 次的公平护栏微动作（偷瞄牌顶给暗示或发牌前切顶两张牌，绝不篡改已发手牌）。
 """
 
 
-def get_rules_text(game_type: str = "") -> str:
+GAME_RULES_MARKDOWN = render_game_rules_md()
+
+
+def get_rules_text(game_type: str = "", persona_name: str = "星伴") -> str:
+    pname = (persona_name or "星伴").strip()
     gt = (game_type or "").strip().lower()
     if gt in {"gomoku", "五子棋"}:
         return (
-            "【星海五子棋规则（3种模式）】15×15（A-O / 1-15）：\n"
-            "① 和星澜对战：`%五子棋 星澜`（星澜本人落子陪聊）\n"
-            "② 和脚本对战：`%五子棋 脚本 普通|进阶|大师`（三档强度脚本）\n"
-            "③ 和群友对战：`%五子棋 摆擂` → 另一位群友 `%五子棋 应战`\n"
-            "落子与求助：`%下棋 H8`、`%下棋 提示`、`%五子棋 重开`。"
+            f"【五子棋规则（3种模式）】15×15（A-O / 1-15）：\n"
+            f"① 和{pname}对战：`%五子棋 角色`（{pname}本人落子陪聊）\n"
+            f"② 和脚本对战：`%五子棋 脚本 普通|进阶|大师`（三档强度脚本）\n"
+            f"③ 和群友对战：`%五子棋 摆擂` → 另一位群友 `%五子棋 应战`\n"
+            f"落子与求助：`%下棋 H8`、`%下棋 提示`、`%五子棋 重开`。"
         )
     if gt in {"reversi", "黑白棋"}:
         return (
-            "【星海黑白棋规则（2种模式）】8×8（A-H / 1-8）：\n"
-            "① 与星澜对战：`%黑白棋` → `%黑白棋 D3`\n"
-            "② 与群友对战：`%黑白棋 摆擂` → 另一位群友 `%黑白棋 应战`\n"
-            "落子须夹住对方棋子并全部翻转，图上金圈为合法落点，终局子多者胜。"
+            f"【黑白棋规则（2种模式）】8×8（A-H / 1-8）：\n"
+            f"① 与{pname}对战：`%黑白棋` → `%黑白棋 D3`\n"
+            f"② 与群友对战：`%黑白棋 摆擂` → 另一位群友 `%黑白棋 应战`\n"
+            f"落子须夹住对方棋子并全部翻转，图上金圈为合法落点，终局子多者胜。"
         )
     if gt in {"blackjack", "21点", "二十一点", "牌桌"}:
         return (
-            "【茶水角21点规则（3种模式）】2-10面值，J/Q/K=10，A=1或11，>21爆牌：\n"
-            "① 和星澜 1v1 对战：`%21点` → `%21点 要牌` / `%21点 停牌`\n"
-            "② 星澜坐庄多人桌：`%21点 多人` → 群友 `%21点 上桌` → `%21点 发牌`\n"
-            "③ 星澜发牌抽庄多人桌：`%21点 抽庄` → 至少2人 `%21点 上桌` → `%21点 发牌`"
+            f"【茶水角21点规则（3种模式）】2-10面值，J/Q/K=10，A=1或11，>21爆牌：\n"
+            f"① 和{pname} 1v1 对战：`%21点` → `%21点 要牌` / `%21点 停牌`\n"
+            f"② {pname}坐庄多人桌：`%21点 多人` → 群友 `%21点 上桌` → `%21点 发牌`\n"
+            f"③ {pname}发牌抽庄多人桌：`%21点 抽庄` → 至少2人 `%21点 上桌` → `%21点 发牌`"
         )
     return (
-        "【星澜游戏角总览】\n"
-        "1. 五子棋（3模式）：`%五子棋 星澜` / `%五子棋 脚本 [普通|进阶|大师]` / `%五子棋 摆擂`\n"
-        "2. 黑白棋（2模式）：`%黑白棋`（战星澜） / `%黑白棋 摆擂`（战群友）\n"
-        "3. 21点（3模式）：`%21点`（1v1） / `%21点 多人`（星澜坐庄） / `%21点 抽庄`（GM发牌）\n"
-        "明文规则已存档在空间 `生活/游戏角规则.md`，发 `%游戏规则 五子棋|黑白棋|21点` 可看细则。"
+        f"【{pname}游戏角总览】\n"
+        f"1. 五子棋（3模式）：`%五子棋 角色` / `%五子棋 脚本 [普通|进阶|大师]` / `%五子棋 摆擂`\n"
+        f"2. 黑白棋（2模式）：`%黑白棋`（战{pname}） / `%黑白棋 摆擂`（战群友）\n"
+        f"3. 21点（3模式）：`%21点`（1v1） / `%21点 多人`（{pname}坐庄） / `%21点 抽庄`（GM发牌）\n"
+        f"明文规则已存档在空间 `生活/游戏角规则.md`，发 `%游戏规则 五子棋|黑白棋|21点` 可看细则。"
     )
 
 
@@ -481,6 +487,7 @@ def _maybe_apply_fair_gm_trick(
     - Strictly capped at <= 1 trick per round (`tricks_used < 1`).
     - Preserves full 52-card uniform fairness (never injects impossible cards or alters already-dealt cards!).
     """
+    pname = str(state.get("persona_name") or "星伴")
     if int(state.get("tricks_used", 0) or 0) >= 1 or len(deck) < 4:
         return ""
     pv = _hand_value(actor_cards)
@@ -492,13 +499,13 @@ def _maybe_apply_fair_gm_trick(
         r = top_card[1:]
         val_approx = 10 if r in {"10", "J", "Q", "K"} else (11 if r == "A" else int(r))
         if val_approx >= 8:
-            return "荷官星澜偷瞄了一眼牌堆顶，坏笑着轻哼：『下一张牌面可不小哦，自己掂量着点~』"
-        return "荷官星澜瞄了一眼牌堆顶，轻轻朝你眨了下眼：『看着还挺温和的，要摸摸看吗？』"
+            return f"荷官{pname}偷瞄了一眼牌堆顶，坏笑着轻哼：『下一张牌面可不小哦，自己掂量着点~』"
+        return f"荷官{pname}瞄了一眼牌堆顶，轻轻朝你眨了下眼：『看着还挺温和的，要摸摸看吗？』"
     if roll < (0.48 + playful_boost):
         state["tricks_used"] = 1
         # Fair top-2 deck cut before drawing
         deck[-1], deck[-2] = deck[-2], deck[-1]
-        return "荷官星澜指尖在牌堆顶顺手悄悄切了一张牌，装作若无其事地咳了一声。"
+        return f"荷官{pname}指尖在牌堆顶顺手悄悄切了一张牌，装作若无其事地咳了一声。"
     return ""
 
 
@@ -538,7 +545,11 @@ def _load_font(size: int, bold: bool = False):
         r"C:\Windows\Fonts\msyhbd.ttc" if bold else r"C:\Windows\Fonts\msyh.ttc",
         r"C:\Windows\Fonts\NotoSansSC-VF.ttf",
         r"C:\Windows\Fonts\simhei.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc" if bold else "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
     ]
     for path in candidates:
         if Path(path).is_file():
@@ -546,10 +557,13 @@ def _load_font(size: int, bold: bool = False):
                 return ImageFont.truetype(path, size)
             except Exception:
                 continue
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
-def render_game_board(session: GameSession, out_dir: Path) -> str:
+def render_game_board(session: GameSession, out_dir: Path, *, persona_name: str = "") -> str:
     """Render high-contrast board/multiplayer card table PNG using Pillow."""
     if Image is None or ImageDraw is None:
         return ""
@@ -563,6 +577,7 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
     font_card = _load_font(18, bold=True)
 
     st = session.state or {}
+    pname = (persona_name or str(st.get("persona_name") or "星伴")).strip()
     mode = str(st.get("mode") or "pve")
 
     if session.game_type == "gomoku":
@@ -572,13 +587,13 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
         draw.rectangle([0, 0, w, 68], fill=(30, 35, 62))
         diff_zh = {"normal": "普通档", "hard": "进阶档", "master": "大师档"}.get(str(st.get("difficulty") or "hard"), "进阶档")
         if mode == "pvp":
-            mode_tag = "和群友对战 · PVP (裁判:星澜)"
-        elif mode == "vs_xinglan":
-            mode_tag = "和星澜对战"
+            mode_tag = f"和群友对战 · PVP (裁判:{pname})"
+        elif mode in {"vs_xinglan", "vs_companion"}:
+            mode_tag = f"和{pname}对战"
         else:
             mode_tag = f"和脚本对战 · {diff_zh}"
         p1_name = str(st.get("p1_name") or session.opponent_name)
-        p2_name = str(st.get("p2_name") or ("待应战" if session.status == "waiting_p2" else ("博弈脚本" if mode == "vs_bot" else "星澜")))
+        p2_name = str(st.get("p2_name") or ("待应战" if session.status == "waiting_p2" else ("博弈脚本" if mode == "vs_bot" else pname)))
         turn_side = int(st.get("turn_side", 1) or 1)
         turn_label = (
             "等待群友应战"
@@ -589,7 +604,7 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
                 else f"终局 ({session.status})"
             )
         )
-        draw.text((22, 10), f"星澜游戏角 · 星海五子棋 [{mode_tag}]", fill=(240, 244, 255), font=font_title)
+        draw.text((22, 10), f"{pname}游戏角 · 五子棋 [{mode_tag}]", fill=(240, 244, 255), font=font_title)
         draw.text((22, 40), f"金: {p1_name}  vs  紫: {p2_name}  |  {turn_label}", fill=(182, 198, 236), font=font_sub)
 
         margin_x, margin_y = 54, 98
@@ -644,9 +659,9 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
         p_cnt = sum(1 for row in board for v in row if v == PLAYER_STONE)
         b_cnt = sum(1 for row in board for v in row if v == BOT_STONE)
         p1_name = str(st.get("p1_name") or session.opponent_name)
-        p2_name = str(st.get("p2_name") or ("待应战" if session.status == "waiting_p2" else "星澜"))
+        p2_name = str(st.get("p2_name") or ("待应战" if session.status == "waiting_p2" else pname))
         turn_side = int(st.get("turn_side", 1) or 1)
-        draw.text((22, 10), f"星澜游戏角 · 星海黑白棋 [{'与群友对战' if mode == 'pvp' else '与星澜对战'}]", fill=(240, 244, 255), font=font_title)
+        draw.text((22, 10), f"{pname}游戏角 · 黑白棋 [{'与群友对战' if mode == 'pvp' else f'与{pname}对战'}]", fill=(240, 244, 255), font=font_title)
         draw.text((22, 40), f"金({p1_name}): {p_cnt}  紫({p2_name}): {b_cnt}  |  {session.status}", fill=(182, 198, 236), font=font_sub)
 
         margin_x, margin_y = 58, 98
@@ -693,17 +708,17 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
         reveal = session.status not in {"playing", "lobby"}
 
         # Separate dealer row vs non-dealer seats
-        dealer_name = "星澜 (庄家)"
+        dealer_name = f"{pname} (庄家)"
         dealer_cards = bot_cards
         seats = players
         if bj_mode == "gm_player_dealer":
             d_seat = next((p for p in players if p.get("is_dealer")), None)
             if d_seat is not None:
-                dealer_name = f"{d_seat.get('name', '?')} (抽中坐庄 · 荷官GM:星澜)"
+                dealer_name = f"{d_seat.get('name', '?')} (抽中坐庄 · 荷官GM:{pname})"
                 dealer_cards = list(d_seat.get("cards") or [])
                 seats = [p for p in players if not p.get("is_dealer")]
             else:
-                dealer_name = "等待抽庄中（荷官GM: 星澜）"
+                dealer_name = f"等待抽庄中（荷官GM: {pname}）"
                 dealer_cards = []
 
         rows_needed = 1 + max(1, (len(seats) + 1) // 2)
@@ -713,11 +728,11 @@ def render_game_board(session: GameSession, out_dir: Path) -> str:
         draw = ImageDraw.Draw(img)
         draw.rectangle([0, 0, w, 64], fill=(24, 34, 52))
         mode_zh = (
-            "星澜发牌抽庄多人桌"
+            f"{pname}发牌抽庄多人桌"
             if bj_mode in {"gm_player_dealer", "multi_gm_player_dealer"}
-            else ("星澜坐庄多人桌" if bool(st.get("allow_multi_join", True)) else "和星澜 1v1 对战")
+            else (f"{pname}坐庄多人桌" if bool(st.get("allow_multi_join", True)) else f"和{pname} 1v1 对战")
         )
-        draw.text((22, 10), f"星澜游戏角 · 茶水角 21 点 [{mode_zh}]", fill=(240, 244, 255), font=font_title)
+        draw.text((22, 10), f"{pname}游戏角 · 茶水角 21 点 [{mode_zh}]", fill=(240, 244, 255), font=font_title)
         draw.text((22, 38), f"在座人数: {len(players)}   |   状态: {session.status}", fill=(182, 198, 236), font=font_sub)
 
         # Draw Dealer Section
@@ -779,7 +794,9 @@ class GameCornerEngine:
         player2_id: str = "",
         player2_name: str = "",
         lobby_only: bool = False,
+        persona_name: str = "星伴",
     ) -> tuple[GameSession, str]:
+        pname = (persona_name or "星伴").strip()
         gt = (game_type or "gomoku").strip().lower()
         if gt in {"五子棋", "gomoku"}:
             gt = "gomoku"
@@ -793,16 +810,17 @@ class GameCornerEngine:
                 msg = note
             else:
                 status = "playing"
-                p2n = player2_name if m == "pvp" else (f"脚本({diff})" if m == "vs_bot" else "星澜")
+                p2n = player2_name if m == "pvp" else (f"脚本({diff})" if m == "vs_bot" else pname)
                 note = f"开局！{opponent_name}(暖金) 先手 vs {p2n}(蓝紫)"
-                msg = f"星海五子棋开局啦（{note}）！发送 `%下棋 H8` 落子，随时可 `%下棋 提示` 求助。"
+                msg = f"五子棋开局啦（{note}）！发送 `%下棋 H8` 落子，随时可 `%下棋 提示` 求助。"
             state = {
+                "persona_name": pname,
                 "mode": m,
                 "difficulty": diff,
                 "p1_id": opponent_id,
                 "p1_name": opponent_name,
-                "p2_id": player2_id if m == "pvp" else ("bot_script" if m == "vs_bot" else "bot_xinglan"),
-                "p2_name": player2_name if m == "pvp" else (f"脚本({diff})" if m == "vs_bot" else "星澜"),
+                "p2_id": player2_id if m == "pvp" else ("bot_script" if m == "vs_bot" else "bot_companion"),
+                "p2_name": player2_name if m == "pvp" else (f"脚本({diff})" if m == "vs_bot" else pname),
                 "turn_side": 1,
                 "board": board,
                 "ply": 0,
@@ -825,13 +843,14 @@ class GameCornerEngine:
             else:
                 status = "playing"
                 note = "黑白棋开局！金圈为合法落点。"
-                msg = "星海黑白棋开局啦！图上金色虚线圈是可落点，发送 `%黑白棋 D3` 即可落子。"
+                msg = "黑白棋开局啦！图上金色虚线圈是可落点，发送 `%黑白棋 D3` 即可落子。"
             state = {
+                "persona_name": pname,
                 "mode": m,
                 "p1_id": opponent_id,
                 "p1_name": opponent_name,
-                "p2_id": player2_id if m == "pvp" else "bot_xinglan",
-                "p2_name": player2_name if m == "pvp" else "星澜",
+                "p2_id": player2_id if m == "pvp" else "bot_companion",
+                "p2_name": player2_name if m == "pvp" else pname,
                 "turn_side": 1,
                 "board": board,
                 "ply": 0,
@@ -845,15 +864,15 @@ class GameCornerEngine:
                 bm = "gm_player_dealer"
                 allow_multi = True
                 lobby_only = True
-            elif raw_bm in {"multi_xinglan_dealer", "xinglan_dealer"} and lobby_only:
+            elif raw_bm in {"multi_xinglan_dealer", "xinglan_dealer", "multi_companion_dealer", "companion_dealer"} and lobby_only:
                 bm = "xinglan_dealer"
                 allow_multi = True
-            elif raw_bm == "multi_xinglan_dealer":
+            elif raw_bm in {"multi_xinglan_dealer", "multi_companion_dealer"}:
                 bm = "xinglan_dealer"
                 allow_multi = True
                 lobby_only = True
             else:
-                # Strict 1v1 duel vs XingLan!
+                # Strict 1v1 duel vs companion
                 bm = "xinglan_dealer"
                 allow_multi = False
                 lobby_only = False
@@ -870,9 +889,10 @@ class GameCornerEngine:
                         "result": "",
                     }
                 ]
-                mode_zh = "星澜GM发牌·抽群友坐庄" if bm == "gm_player_dealer" else "星澜坐庄·多人同桌"
+                mode_zh = f"{pname}GM发牌·抽群友坐庄" if bm == "gm_player_dealer" else f"{pname}坐庄·多人同桌"
                 note = f"{opponent_name} 开启了 21 点[{mode_zh}]！群友发 `%21点 上桌` 加入，够人后发 `%21点 发牌`。"
                 state = {
+                    "persona_name": pname,
                     "mode": "multi",
                     "bj_mode": bm,
                     "allow_multi_join": allow_multi,
@@ -978,8 +998,9 @@ class GameCornerEngine:
             return True, st["last_note"], sess
 
         # blackjack join seat
+        pname = str(st.get("persona_name") or "星伴")
         if not bool(st.get("allow_multi_join", True)):
-            return False, "这一局是「和星澜 1v1 对战」专场哦，想要多人同桌请另开 `%21点 多人` 或 `%21点 抽庄`~", sess
+            return False, f"这一局是「和{pname} 1v1 对战」专场哦，想要多人同桌请另开 `%21点 多人` 或 `%21点 抽庄`~", sess
         players: list[dict[str, Any]] = list(st.get("players") or [])
         if any(str(p.get("id")) == actor_id for p in players):
             return False, f"{actor_name} 已经在牌桌上了~", sess
@@ -1021,7 +1042,8 @@ class GameCornerEngine:
             return False, "GM 抽庄模式至少需要 2 位玩家上桌（请先发送 `%21点 上桌`）！", sess
 
         deck = _new_deck()
-        dealer_name = "星澜"
+        pname = str(st.get("persona_name") or "星伴")
+        dealer_name = pname
         if bm == "gm_player_dealer":
             chosen = random.randrange(len(players))
             for i, p in enumerate(players):
@@ -1049,7 +1071,7 @@ class GameCornerEngine:
         if bm == "gm_player_dealer" and random.random() < 0.25:
             st["tricks_used"] = 1
             deck[-1], deck[-2] = deck[-2], deck[-1]
-            gm_msg = "荷官星澜发完首轮牌后轻轻切了下牌底，嘴角勾了勾~"
+            gm_msg = f"荷官{pname}发完首轮牌后轻轻切了下牌底，嘴角勾了勾~"
         st["gm_note"] = gm_msg
         st["last_note"] = (
             f"发牌完成！本局由【{dealer_name}】坐庄，闲家请发 `%21点 要牌` / `%21点 停牌`。"
@@ -1087,7 +1109,7 @@ class GameCornerEngine:
                 b_cards.append(deck.pop())
             st["bot_cards"] = b_cards
             dv = _hand_value(b_cards)
-            dealer_name = "星澜"
+            dealer_name = str(st.get("persona_name") or "星伴")
             d_bust = dv > 21
 
         summary_bits: list[str] = []
@@ -1351,7 +1373,7 @@ class GameCornerEngine:
                         bx, by = parsed_ov
                 if bx is None or by is None:
                     bx, by = _gomoku_ai_pick(board, difficulty="hard", ai_color=BOT_STONE)
-                actor_tag = "星澜"
+                actor_tag = str(st.get("persona_name") or "星伴")
             else:
                 diff = str(st.get("difficulty") or "hard")
                 bx, by = _gomoku_ai_pick(board, difficulty=diff, ai_color=BOT_STONE)
@@ -1407,6 +1429,7 @@ class GameCornerEngine:
             sess.last_image_path = render_game_board(sess, render_dir)
             return True, note, sess
 
+        pname = str(st.get("persona_name") or "星伴")
         notes = [f"你落 {_fmt_coord(x, y)}(翻{len(flips)}子)"]
         while True:
             bm = _reversi_ai_pick(board, color=BOT_STONE)
@@ -1417,14 +1440,14 @@ class GameCornerEngine:
                 for fx, fy in bflips:
                     board[fy][fx] = BOT_STONE
                 st["last_move"] = [bx, by]
-                notes.append(f"星澜落 {_fmt_coord(bx, by)}(翻{len(bflips)}子)")
+                notes.append(f"{pname}落 {_fmt_coord(bx, by)}(翻{len(bflips)}子)")
                 if _reversi_legal_moves(board, PLAYER_STONE) or not _reversi_legal_moves(board, BOT_STONE):
                     break
                 notes.append("你暂无合法落点自动跳过")
             else:
                 if not _reversi_legal_moves(board, PLAYER_STONE):
                     break
-                notes.append("星澜无子可下跳过")
+                notes.append(f"{pname}无子可下跳过")
                 break
 
         p_cnt = sum(1 for r in board for v in r if v == PLAYER_STONE)

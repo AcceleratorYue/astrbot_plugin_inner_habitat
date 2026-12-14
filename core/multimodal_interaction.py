@@ -9,6 +9,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config_utils import call_llm_with_safe_fallback
 from .models import ExtractorHealth
 from .nl_interaction import (
     ParsedNLResult,
@@ -49,10 +50,10 @@ _DIRECTED_TEXT_CUE_RE = re.compile(
 _NOISE_TEXT_RE = re.compile(r"(?:报错|bug|日志|代码|截图你看|看看这图|怎么写|报错信息|stack|traceback)", re.IGNORECASE)
 
 VISUAL_L2_SYSTEM_PROMPT = """你是一个极其严格的“多模态空间与表情包互动判定器”。
-判断用户发送给「星澜」（二次元鲸鱼娘伴侣）的图片或表情包，是否真实构成对她本人的空间投喂、体感互动或赠礼。
+判断用户发送给「当前虚拟角色伴侣」的图片或表情包，是否真实构成对她本人的空间投喂、体感互动或赠礼。
 
 必须同时满足以下条件才可判定 accepted（否则 is_spatial_act=false）：
-1. 必须是向「星澜」本人表达的：
+1. 必须是向「当前角色」本人表达的：
    - 食物/饮品投喂（`food_drink`：如食物照片、奶茶/咖啡/水杯照片、投喂食物插画或“给你吃/干饭”表情包）；
    - 物理亲昵/动作体感（`affection_action`：如摸摸头、揉耳朵、抱抱、贴贴、安慰拍拍、比心送花等表情包或互动图）；
    - 实体小物赠礼（`gift_item`：如小发卡、贝壳、手办、挂件、明信片、鲜花等照片/绘赠）；
@@ -427,18 +428,15 @@ async def run_visual_l2_extraction(
     if not health.available or not health.provider_id or context is None:
         return ParsedNLResult(accepted=False, reason="visual_provider_unavailable")
 
-    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(context, "llm_generate", None)
-    if not callable(llm_fn):
-        return ParsedNLResult(accepted=False, reason="context_missing_llm_generate")
-
     prompt = (
         f"发送者：{actor_name}\n"
-        f"是否群聊：{is_group}（是否直接@星澜：{at_bot}）\n"
+        f"是否群聊：{is_group}（是否直接@角色：{at_bot}）\n"
         f"附带文字：{clean_text or '（无文字，仅发送了图片/表情包）'}\n"
-        "请看图判断这是否是对星澜的投喂、摸头抱抱互动或小礼物赠与，还是无关噪音截图。"
+        "请看图判断这是否是对角色的投喂、摸头抱抱互动或小礼物赠与，还是无关噪音截图。"
     )
     try:
-        resp = await llm_fn(
+        resp = await call_llm_with_safe_fallback(
+            context,
             chat_provider_id=health.provider_id,
             prompt=prompt,
             image_urls=urls,

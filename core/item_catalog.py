@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config_utils import call_llm_with_safe_fallback
+
 # Hard contraband safety filter: strictly prohibit drugs, betel nut, cigarettes/tobacco.
 # Alcohol is EXPLICITLY permitted (with distinct tipsy / drunk / hangover physiological modeling).
 _CONTRABAND_RE = re.compile(
@@ -147,7 +149,7 @@ def _builtin_profiles() -> list[ItemProfile]:
         },
         {
             "item_key": "milk_tea",
-            "display_aliases": ["奶茶", "珍珠奶茶", "现煮暖香奶茶", "星澜现煮暖香奶茶", "milk_tea"],
+            "display_aliases": ["奶茶", "珍珠奶茶", "现煮暖香奶茶", "milk_tea"],
             "category": "drink",
             "culinary_values": {"tea": 0.7, "dairy": 0.8, "sweetener": 0.7},
             "phys_effects": {"caffeine": 35.0, "theanine": 20.0, "sugar": 26.0, "hydration": 0.18, "satiety": 0.18, "warm_comfort": 0.7, "thermal": "warm"},
@@ -374,7 +376,7 @@ def _builtin_profiles() -> list[ItemProfile]:
         },
         {
             "item_key": "crafted_keepsake_decor",
-            "display_aliases": ["贝壳风铃", "星海贝壳风铃", "贝壳丝带发饰", "心愿星砂瓶", "手作"],
+            "display_aliases": ["贝壳风铃", "贝壳丝带风铃", "贝壳丝带发饰", "心愿星砂瓶", "手作"],
             "category": "decor",
             "culinary_values": {"craft_material": 1.0, "inedible": 1.0},
             "mood_effects": {"comfort": 0.45, "calm": 0.30, "care_delta": 0.06, "approach_delta": 0.05},
@@ -392,7 +394,7 @@ BUILTIN_ITEM_CATALOG: list[ItemProfile] = _builtin_profiles()
 
 
 GM_ITEM_PROFILE_SYSTEM_PROMPT = """你是 InnerHabitat 世界物理与物性辞典管理员（GM）。
-现在有一个新物品进入星澜的生活空间，请依据真实世界的物理、饮食、营养与生活常识，推断它的数据卡片。
+现在有一个新物品进入角色的生活空间，请依据真实世界的物理、饮食、营养与生活常识，推断它的数据卡片。
 
 【安全与趣味规则】
 1. **违禁有害物（毒品、槟榔、香烟/电子烟/烟草）**：设 `forbidden: true`，其余效应全部清零。
@@ -520,14 +522,12 @@ async def infer_item_profile_via_gm(
     if _WHIMSICAL_INEDIBLE_RE.search(name or ""):
         return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
 
-    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-        context, "llm_generate", None
-    )
-    if gm_health is None or not getattr(gm_health, "available", False) or not getattr(gm_health, "provider_id", "") or not callable(llm_fn):
+    if context is None or gm_health is None or not getattr(gm_health, "available", False) or not getattr(gm_health, "provider_id", ""):
         return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
 
     try:
-        resp = await llm_fn(
+        resp = await call_llm_with_safe_fallback(
+            context,
             chat_provider_id=gm_health.provider_id,
             prompt=f"请推断以下新入库物品的真实物理、饮食/手作属性卡片：\n物品名称：{name}\n动作类型：{act_kind}\n附带线索：{json.dumps(physical_props or {}, ensure_ascii=False)}",
             system_prompt=GM_ITEM_PROFILE_SYSTEM_PROMPT,

@@ -6,6 +6,7 @@ import re
 import time
 from typing import Any
 
+from .config_utils import call_llm_with_safe_fallback
 from .models import AppraisalResult, ExtractorHealth, SalientConcern, TurnEvidence
 
 VALID_TARGETS = {"self", "other", "situation"}
@@ -32,10 +33,13 @@ FORBIDDEN_SCORE_KEYS = {
 # Implements a structured 3-stage causal ToM chain (inspired by HitEmotion, Luo et al. 2026)
 # and salient-dimension selection with evidence grounding (inspired by AppraiSal, Xu et al. 2026).
 # Note: zero-shot structured prompting + Python consistency checks are used here rather than fine-tuned GRPO or PRISM inverse planning.
-EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）的三阶段因果认知评估整理器。
+def build_extraction_system_prompt(persona_name: str = "角色", role_brief: str = "") -> str:
+    pname = (persona_name or "角色").strip()
+    desc = f"（{role_brief}）" if role_brief else ""
+    return f"""你是{pname}{desc}的三阶段因果认知评估整理器。
 请严格按三阶段因果链逐步推断，再输出严格 JSON：
 - Stage 1（客观观察）：只归纳本轮实际发生了什么（原话、CoT 片段、沉默或工具行为），禁止臆测。
-- Stage 2（二阶心智归因 ToM）：对方此刻的信念、意图或试探是什么，为什么与星澜当前的关切/边界发生交集。
+- Stage 2（二阶心智归因 ToM）：对方此刻的信念、意图或试探是什么，为什么与{pname}当前的关切/边界发生交集。
 - Stage 3（显著评估与分寸）：只挑选真正被激活的 1–3 个显著切面（未激活则标 `is_emotionally_neutral: true` 并留空数组），标注每条依据来自 `explicit_cot`（CoT 明确流露）、`clear_utterance`（对话明确表露）还是 `behavioral_cue`（沉默/动作间接线索）。
 
 【严格禁令与情感区分准则】
@@ -49,31 +53,34 @@ EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）�
 5. 两步去偏：先就事论事根据 Stage 1 与 Stage 2 判断张力，再参考来者与历史预期落差（`prev_check`）。
 
 【唯一输出格式：严格 JSON 对象，不要附加任何解释或 Markdown】
-{
+{{
   "stage1_observation": "<=45字，本轮可核验的客观观察",
-  "stage2_mental_state": "<=45字，二阶归因对方意图及与星澜关切/边界的碰撞点",
+  "stage2_mental_state": "<=45字，二阶归因对方意图及与{pname}关切/边界的碰撞点",
   "is_emotionally_neutral": false,
   "salient_concerns": [
-    {
+    {{
       "target_ref": "other | self | situation",
       "concern": "15-35字说明此刻真正牵动她的事或张力点",
       "direction": "approach | guard | withdraw | curious | care | irritated",
       "persistence": "fleeting | lingering | deep",
       "evidence_type": "explicit_cot | clear_utterance | behavioral_cue",
       "anchor": "直接引自原话或CoT的简短证据（<=50字）"
-    }
+    }}
   ],
   "other_intent_tom": "<=28字，凝练版对方言外之意（无则空串）",
   "stance_hint": "<=28字，下轮自然分寸提示如反讽防翻车提醒（无则空串，绝不编具体台词）",
-  "open_loop_action": {
+  "open_loop_action": {{
     "op": "none | add | resolve | revise",
     "summary": "<=40字，新挂起/已完结/修订的未了事项或约定（op=none时为空串）"
-  },
-  "expectation_next": {
-    "expect": "<=30字，她此刻隐约预期对方或局势接下来会怎样（无则空串）",
+  }},
+  "expectation_next": {{
+    "expect": "<=30字，此刻隐约预期对方或局势接下来会怎样（无则空串）",
     "prev_check": "aligned | mild_gap | sharp_gap | none"
-  }
-}"""
+  }}
+}}"""
+
+
+EXTRACTION_SYSTEM_PROMPT = build_extraction_system_prompt()
 
 
 def _strip_json_fences(raw: str) -> str:
@@ -423,12 +430,12 @@ def build_extraction_prompt(
         parts.append(f"【当前挂着的未了事项】{'；'.join(active_open_loops[:3])}")
     parts.append(f"【本轮对方原话】{ev.user_text or '（空）'}")
     if ev.cot_window_text:
-        parts.append(f"【星澜本轮内部思考流（CoT 片段）】\n{ev.cot_window_text}")
+        parts.append(f"【本轮内部思考流（CoT 片段）】\n{ev.cot_window_text}")
     else:
-        parts.append("【星澜本轮内部思考流】无可用结构化 CoT，请严格结合原话与行为迹象推断。")
+        parts.append("【本轮内部思考流】无可用结构化 CoT，请严格结合原话与行为迹象推断。")
     if ev.tool_calls:
         parts.append(f"【本轮调用工具】{', '.join(ev.tool_calls)}")
-    parts.append(f"【星澜本轮最终行为/回应】{ev.assistant_text or '（无正文）'}")
+    parts.append(f"【本轮最终行为/回应】{ev.assistant_text or '（无正文）'}")
     return "\n\n".join(parts)
 
 
@@ -479,6 +486,8 @@ async def run_appraisal_extraction(
     prev_expectation: str = "",
     relation_summary: str = "",
     active_open_loops: list[str] | None = None,
+    persona_name: str = "角色",
+    role_brief: str = "",
 ) -> AppraisalResult:
     """Invoke auxiliary LLM with 1 retry on schema/validation failure."""
     if not health.available or not health.provider_id:
@@ -491,20 +500,19 @@ async def run_appraisal_extraction(
         active_open_loops=active_open_loops,
     )
 
-    llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-        context, "llm_generate", None
-    )
-    if not callable(llm_fn):
+    if context is None:
         return AppraisalResult(valid=False, reject_reason="context_missing_llm_generate")
 
+    sys_prompt = build_extraction_system_prompt(persona_name=persona_name, role_brief=role_brief)
     last_err = ""
     cur_prompt = prompt
     for attempt in range(2):
         try:
-            resp = await llm_fn(
+            resp = await call_llm_with_safe_fallback(
+                context,
                 chat_provider_id=health.provider_id,
                 prompt=cur_prompt,
-                system_prompt=EXTRACTION_SYSTEM_PROMPT,
+                system_prompt=sys_prompt,
                 fallback_provider_ids=health.fallback_ids or None,
             )
             raw_txt = str(getattr(resp, "completion_text", "") or "")

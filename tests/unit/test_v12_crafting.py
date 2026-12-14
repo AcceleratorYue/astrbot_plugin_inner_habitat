@@ -83,10 +83,10 @@ class TestV12Crafting(unittest.TestCase):
 
         # Autonomous impulse & prompt should see craftable shell_windchime
         imps = detect_endogenous_impulses(self.store, last_wake_at=10**12)
-        self.assertTrue(any("星海贝壳风铃" in i for i in imps))
+        self.assertTrue(any("贝壳丝带风铃" in i for i in imps))
         auto_p = build_autonomous_prompt(self.store, self.gm, impulses=imps)
         self.assertIn("原料储物箱", auto_p)
-        self.assertIn("星海贝壳风铃", auto_p)
+        self.assertIn("贝壳丝带风铃", auto_p)
 
         # Mock astrbot_plugin_image_generation for optional rendered craft share
         fake_craft_png = self.root / "windchime.png"
@@ -137,7 +137,7 @@ class TestV12Crafting(unittest.TestCase):
         # Decor is automatically placed onto windowsill with provenance citing contributors!
         placed = self.store.get_placed_items("windowsill")
         self.assertEqual(len(placed), 1)
-        self.assertEqual(placed[0].display_name, "星海贝壳风铃")
+        self.assertEqual(placed[0].display_name, "贝壳丝带风铃")
         self.assertIn("小鱼", placed[0].provenance)
         self.assertIn("主人", placed[0].provenance)
 

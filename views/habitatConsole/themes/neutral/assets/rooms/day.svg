@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1568 1003" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="sky_day" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7ec8fb"/>
+      <stop offset="55%" stop-color="#b9e4fe"/>
+      <stop offset="100%" stop-color="#e8f7ff"/>
+    </linearGradient>
+    <linearGradient id="sea_day" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <linearGradient id="fl_day" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7ecdc"/>
+      <stop offset="100%" stop-color="#ead6bc"/>
+    </linearGradient>
+    <radialGradient id="lp_day" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#fef9c3" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="win_clip_day">
+      <path d="M120 495 L120 270 Q218 185 335 235 L335 450 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Floating Isometric Loft Base Shadow & Trim -->
+  <polygon points="784,968 1480,680 1480,715 784,995 88,715 88,680" fill="#9f7f67" opacity="0.88"/>
+  <polygon points="784,965 1478,678 784,415 90,678" fill="url(#fl_day)" stroke="#9f7f67" stroke-width="5"/>
+
+  <!-- Left & Back-Left Architectural Wall -->
+  <polygon points="90,678 784,415 784,68 90,320" fill="#f5efe6" stroke="#9f7f67" stroke-width="4"/>
+  <!-- Right Architectural Wall -->
+  <polygon points="784,415 1478,678 1478,320 784,68" fill="#ebe1d5" stroke="#9f7f67" stroke-width="4"/>
+
+  <!-- Arched Window @ (13.5%, 35%) -->
+  <g clip-path="url(#win_clip_day)">
+    <rect x="115" y="180" width="230" height="325" fill="url(#sky_day)"/>
+    <rect x="115" y="395" width="230" height="110" fill="url(#sea_day)"/>
+    <circle cx="295" cy="230" r="24" fill="#fef08a" opacity="0.92"/>
+    
+  </g>
+  <path d="M120 495 L120 270 Q218 185 335 235 L335 450 Z" fill="none" stroke="#9f7f67" stroke-width="7"/>
+  <line x1="228" y1="220" x2="228" y2="472" stroke="#9f7f67" stroke-width="4"/>
+  <line x1="120" y1="365" x2="335" y2="332" stroke="#9f7f67" stroke-width="4"/>
+  <!-- Window Sunlight/Moonlight Floor Cast -->
+  <polygon points="120,495 335,450 560,610 265,675" fill="url(#lp_day)" opacity="0.65"/>
+
+  <!-- Kitchen Counter & Mini Fridge @ (31.5%, 35%) -->
+  <g stroke="#9f7f67" stroke-width="3">
+    <rect x="385" y="255" width="84" height="205" rx="14" fill="#93c5fd" opacity="0.92"/>
+    <line x1="385" y1="322" x2="469" y2="322" stroke="#9f7f67" stroke-width="3"/>
+    <polygon points="480,452 630,395 630,300 480,355" fill="#fef3c7" opacity="0.88"/>
+    <rect x="498" y="205" width="122" height="75" rx="6" fill="#fffbeb" opacity="0.82"/>
+    <circle cx="558" cy="182" r="16" fill="#fef9c3" opacity="0.22"/>
+  </g>
+
+  <!-- Bookshelf @ (51.5%, 27%) -->
+  <g stroke="#9f7f67" stroke-width="3">
+    <polygon points="675,382 918,288 918,95 675,186" fill="#b08968" opacity="0.88"/>
+    <line x1="675" y1="248" x2="918" y2="156"/>
+    <line x1="675" y1="314" x2="918" y2="222"/>
+    <rect x="705" y="192" width="16" height="42" rx="3" fill="#60a5fa"/>
+    <rect x="725" y="185" width="14" height="44" rx="3" fill="#f472b6"/>
+    <rect x="744" y="178" width="18" height="42" rx="3" fill="#fbbf24"/>
+    <circle cx="835" cy="212" r="20" fill="url(#lp_day)" stroke="#bae6fd"/>
+  </g>
+
+  <!-- Polaroid Bond Wall @ (66%, 23%) & Switch Box @ (66%, 36%) -->
+  <g stroke="#9f7f67" stroke-width="2.5">
+    <polygon points="955,290 1105,348 1105,185 955,126" fill="#fffdf8" opacity="0.85"/>
+    <rect x="975" y="160" width="44" height="48" rx="4" fill="#bfdbfe"/>
+    <rect x="1032" y="182" width="48" height="52" rx="4" fill="#fde68a"/>
+    <rect x="1008" y="340" width="48" height="56" rx="7" fill="#cbd5e1"/>
+    <circle cx="1032" cy="368" r="6" fill="#38bdf8"/>
+  </g>
+
+  <!-- Wardrobe & Full-Length Mirror @ (85.5%, 31%) -->
+  <g stroke="#9f7f67" stroke-width="3">
+    <polygon points="1185,480 1358,548 1358,295 1185,228" fill="#e6ccb2" opacity="0.92"/>
+    <line x1="1272" y1="262" x2="1272" y2="514"/>
+    <ellipse cx="1410" cy="445" rx="36" ry="96" fill="url(#sky_day)" stroke="#9f7f67" stroke-width="5"/>
+  </g>
+
+  <!-- Round Rug, Tea & Board Game Table @ (41%, 62%) -->
+  <ellipse cx="645" cy="650" rx="220" ry="125" fill="#bfdbfe" fill-opacity="0.44" stroke="#93c5fd" stroke-width="4"/>
+  <ellipse cx="645" cy="625" rx="115" ry="66" fill="#d4a373" stroke="#9f7f67" stroke-width="4"/>
+  <ellipse cx="645" cy="616" rx="115" ry="62" fill="#e6ccb2" stroke="#9f7f67" stroke-width="3"/>
+  <rect x="645" y="592" width="48" height="34" rx="4" fill="#fef3c7" stroke="#9f7f67" stroke-width="2"/>
+  <circle cx="605" cy="618" r="12" fill="#ffffff" stroke="#9f7f67" stroke-width="2"/>
+
+  <!-- Cozy Cushioned Bed Nook & Nightlight @ (85.5%, 64%) -->
+  <g stroke="#9f7f67" stroke-width="3">
+    <polygon points="995,705 1235,802 1425,705 1185,610" fill="#dbeafe" opacity="0.90"/>
+    <polygon points="1035,682 1225,758 1385,678 1195,605" fill="#eff6ff"/>
+    <ellipse cx="1225" cy="650" rx="38" ry="22" fill="#93c5fd"/>
+    <circle cx="1408" cy="615" r="24" fill="#fef9c3" opacity="0.94"/>
+    <circle cx="1408" cy="615" r="95" fill="url(#lp_day)" stroke="none"/>
+  </g>
+</svg>

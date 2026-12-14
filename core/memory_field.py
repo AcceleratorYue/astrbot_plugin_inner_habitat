@@ -657,12 +657,12 @@ class MemoryFieldStore:
             "小空间补给站",
             "空间补给站",
             "控制台玩家",
-            "主人（维c）",
+            "operator",
         }:
             return True
         if n == actor_id or n.isdigit():
             return True
-        if n.startswith("主人（") and n.endswith("）"):
+        if (n.startswith("主人（") or n.startswith("管理员（") or n.startswith("控制台（")) and n.endswith("）"):
             return True
         return False
 
@@ -1606,7 +1606,7 @@ class MemoryFieldStore:
             ts=now_ts,
             kind="self",
             actor_id="self",
-            actor_name="星澜",
+            actor_name="self",
             source_umo="space:craft",
             trust_tier="self",
             item_key=make_id("citem")[:16],
@@ -1621,7 +1621,7 @@ class MemoryFieldStore:
             "servings_remaining": max(1, servings),
             "storable": storable,
             "provenance": provenance,
-            "sensory": f"星澜亲手制作的{display_name}",
+            "sensory": f"亲手制作的{display_name}",
             "freshness_half_life_sec": 14 * 86400 if storable else 7200,
         }
         if tags:
@@ -1750,13 +1750,13 @@ class MemoryFieldStore:
             return {}
 
     def advance_home_state(
-        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None
+        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None, config: Any = None
     ) -> HomeState:
         now_ts = float(now if now is not None else time.time())
         prev = self.get_home_state()
         bio = self.get_biorhythm_state()
         phys = self.get_physiology()
-        ws = weather_snap or self.get_effective_weather(now=now_ts)
+        ws = weather_snap or self.get_effective_weather(config, now=now_ts)
         nxt = HomeSpaceEngine.advance(prev, now=now_ts, bio=bio, phys=phys, weather_snap=ws)
         self.save_home_state(nxt)
         return nxt

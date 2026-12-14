@@ -22,6 +22,7 @@ try:
     from ..core.config_utils import (
         cfg_bool,
         cfg_get,
+        cfg_int,
         is_session_blacklisted,
         list_host_chat_provider_ids,
         normalize_blacklist_entries,
@@ -43,6 +44,7 @@ try:
     from ..core.item_catalog import ItemProfile, check_forbidden_contraband
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
+    from ..core.theme_manager import ThemeManager
     from ..core.weather_engine import fetch_open_meteo_weather
     from ..core.supply_scheduler import SupplyScheduler, preset_supply_rules
     from ..core.wardrobe import OutfitPreset, WardrobeEngine
@@ -50,6 +52,7 @@ except ImportError:  # pragma: no cover
     from core.config_utils import (  # type: ignore[no-redef]
         cfg_bool,
         cfg_get,
+        cfg_int,
         is_session_blacklisted,
         list_host_chat_provider_ids,
         normalize_blacklist_entries,
@@ -71,6 +74,7 @@ except ImportError:  # pragma: no cover
     from core.item_catalog import ItemProfile, check_forbidden_contraband  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
+    from core.theme_manager import ThemeManager  # type: ignore[no-redef]
     from core.weather_engine import fetch_open_meteo_weather  # type: ignore[no-redef]
     from core.supply_scheduler import SupplyScheduler, preset_supply_rules  # type: ignore[no-redef]
     from core.wardrobe import OutfitPreset, WardrobeEngine  # type: ignore[no-redef]
@@ -251,6 +255,7 @@ class HabitatWebApi:
             return
         routes = (
             ("overview", self.get_overview, ["GET"], "InnerHabitat 概览与内景状态"),
+            ("theme", self.get_theme, ["GET"], "InnerHabitat 主题包清单与箱庭配置"),
             ("home", self.get_home, ["GET"], "InnerHabitat 小屋五角落拓扑、摆件溯源、茶水角与定时补给"),
             ("space", self.get_space, ["GET"], "InnerHabitat 生活空间、桌面物件、日记与刻痕"),
             ("evaluations", self.get_evaluations, ["GET"], "InnerHabitat 双轨评估摘要、CAS审计与会话隔离"),
@@ -293,6 +298,23 @@ class HabitatWebApi:
         snap = store.get_committed_snapshot()
         phys = store.get_physiology()
         weather_snap = store.get_effective_weather(self.plugin._config, now=now)
+        # If Open-Meteo cache is stale (> 15 min) or city config changed, trigger background refresh
+        w_mode = str(cfg_get(self.plugin._config, "weather_mode", "auto") or "auto")
+        w_city = str(cfg_get(self.plugin._config, "weather_city", "") or "").strip()
+        w_lat = float(cfg_get(self.plugin._config, "weather_lat", 0.0) or 0.0)
+        w_lon = float(cfg_get(self.plugin._config, "weather_lon", 0.0) or 0.0)
+        if w_mode != "pure_sim" and (w_city or w_lat != 0.0 or w_lon != 0.0):
+            last_w_ts = float(store.get_runtime_meta("last_open_meteo_ts", "0") or 0.0)
+            last_q_city = store.get_runtime_meta("last_weather_query_city", "")
+            sync_fn = getattr(self.plugin, "_sync_weather_if_needed", None)
+            track_fn = getattr(self.plugin, "_track_task", None)
+            if callable(sync_fn) and callable(track_fn) and (last_q_city != w_city or (now - last_w_ts) >= 900.0):
+                track_fn(sync_fn(force=(last_q_city != w_city)))
+        refresher = getattr(self.plugin, "_refresh_extractor_health", None)
+        if callable(refresher) and (
+            self.plugin._extractor_health is None or not self.plugin._extractor_health.available
+        ):
+            refresher(force=True)
         h = self.plugin._extractor_health
         brk = self.plugin._breaker.status_dict(now=now)
         glance_txt = gm.glance_file.read_text(encoding="utf-8") if gm.glance_file.is_file() else ""
@@ -357,8 +379,19 @@ class HabitatWebApi:
         pat_rem = max(0, int(pat_until - now))
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
+        p_prof = getattr(self.plugin, "_persona", None)
+        persona_nm = str(getattr(p_prof, "name", "") or cfg_get(self.plugin._config, "persona_name", "") or getattr(gm, "persona_name", "星伴") or "星伴")
+        world_nm = str(getattr(getattr(p_prof, "terms", None), "world_name", "") or cfg_get(self.plugin._config, "world_name", "") or getattr(gm, "world_name", "") or f"{persona_nm}的生活小屋")
+        op_title = str(getattr(p_prof, "operator_title", "") or cfg_get(self.plugin._config, "operator_title", "管理员") or "管理员")
+        caps_obj = getattr(self.plugin, "_capabilities", None)
+
         return {
-            "version": getattr(self.plugin, "_version", "0.5.0"),
+            "version": getattr(self.plugin, "_version", "0.21.6-beta.1"),
+            "persona_name": persona_nm,
+            "world_name": world_nm,
+            "operator_title": op_title,
+            "theme_id": str(cfg_get(self.plugin._config, "theme_id", "neutral") or "neutral"),
+            "capabilities": caps_obj.to_dict() if caps_obj is not None else {},
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -373,6 +406,7 @@ class HabitatWebApi:
                 "sleep_behavior_mode": str(cfg_get(self.plugin._config, "sleep_behavior_mode", "adaptive") or "adaptive"),
                 "home_space_enabled": cfg_bool(self.plugin._config, "home_space_enabled", True),
                 "wardrobe_image_sync": cfg_bool(self.plugin._config, "wardrobe_image_sync", True),
+                "bridge_companion_plugins": cfg_bool(self.plugin._config, "bridge_companion_plugins", True),
                 "visual_interaction_enabled": cfg_bool(self.plugin._config, "visual_interaction_enabled", True),
                 "supply_scheduler_enabled": cfg_bool(self.plugin._config, "supply_scheduler_enabled", True),
                 "game_use_light_model": cfg_bool(self.plugin._config, "game_use_light_model", True),
@@ -818,6 +852,9 @@ class HabitatWebApi:
             if key == "wardrobe_image_sync":
                 self.plugin._save_cfg_flag("wardrobe_image_sync", val)
                 return True, f"已将衣柜×生图联动切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
+            if key == "bridge_companion_plugins":
+                self.plugin._save_cfg_flag("bridge_companion_plugins", val)
+                return True, f"已将生态伴随插件兼容桥接切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
             if key == "game_use_light_model":
                 self.plugin._save_cfg_flag("game_use_light_model", val)
                 return True, f"已将游戏轻量模型路由切换为 {'ON' if val else 'OFF'}", {"key": key, "value": val}
@@ -915,7 +952,8 @@ class HabitatWebApi:
             nxt = HomeSpaceEngine.move_corner(cur, corner, activity=activity, now=now_ts)
             self.plugin._store.save_home_state(nxt)
             self.plugin._space_gm.rebuild_projections(now=now_ts)
-            return True, f"星澜走到了{HOME_CORNERS[corner]['name']}（{nxt.activity}）", nxt.to_dict()
+            p_nm = str(getattr(getattr(self.plugin, "_persona", None), "name", "") or getattr(self.plugin._space_gm, "persona_name", "星伴"))
+            return True, f"{p_nm}走到了{HOME_CORNERS[corner]['name']}（{nxt.activity}）", nxt.to_dict()
 
         if action == "webui_head_pat":
             now_ts = time.time()
@@ -931,13 +969,15 @@ class HabitatWebApi:
                 )
             admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
             admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
+            op_title = str(getattr(getattr(self.plugin, "_persona", None), "operator_title", "") or cfg_get(self.plugin._config, "operator_title", "管理员") or "管理员")
+            op_actor = f"控制台（{op_title}）"
             eid = make_id("pat")
             ev = SpaceEvent(
                 event_id=eid,
                 ts=now_ts,
                 kind="act",
                 actor_id=admin_qq,
-                actor_name="主人（维C）",
+                actor_name=op_actor,
                 source_umo=admin_umo,
                 trust_tier="admin",
                 item_key="webui_head_pat",
@@ -945,10 +985,11 @@ class HabitatWebApi:
                 payload={"raw_text": "[箱庭摸头互动]", "channel": "webui"},
                 idempotency_key=f"webpat:{eid}",
             )
+            world_nm = str(getattr(getattr(self.plugin, "_persona", None), "terms", None) and getattr(self.plugin._persona.terms, "world_name", "") or getattr(self.plugin._space_gm, "world_name", "生活小屋"))
             self.plugin._space_gm.record_external_event(
                 ev,
                 physiology_delta={
-                    "touch_trace": "刚才主人（维C）透过海畔小屋轻轻摸了摸你的头，暖暖的",
+                    "touch_trace": f"刚才{op_title}透过{world_nm}轻轻摸了摸你的头，暖暖的",
                     "touch_ttl_sec": 900.0,
                 },
             )
@@ -1123,8 +1164,8 @@ class HabitatWebApi:
 
             admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
             admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
-            # Mark direct WebUI offerings cleanly as 主人（维C） instead of 'WebUI控制台'
-            admin_label = "主人（维C）"
+            op_title = str(getattr(getattr(self.plugin, "_persona", None), "operator_title", "") or cfg_get(self.plugin._config, "operator_title", "管理员") or "管理员")
+            admin_label = f"控制台（{op_title}）"
             eid = make_id("evt")
             ev = SpaceEvent(
                 event_id=eid,
@@ -1425,18 +1466,35 @@ class HabitatWebApi:
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
         if action == "gm_model_set":
-            pid = str(payload.get("provider_id") or "").strip()
+            pid = str(payload.get("provider_id") if "provider_id" in payload else cfg_get(self.plugin._config, "gm_provider_id", "") or "").strip()
             saver = getattr(self.plugin, "_save_cfg_value", None)
             if callable(saver):
                 saver("gm_provider_id", pid)
             else:
                 self.plugin._config["gm_provider_id"] = pid
+            if "max_steps" in payload and payload.get("max_steps") not in (None, ""):
+                ms = max(4, min(40, int(payload["max_steps"])))
+                if callable(saver):
+                    saver("gm_max_steps", ms)
+                else:
+                    self.plugin._config["gm_max_steps"] = ms
+            if "tool_call_timeout" in payload and payload.get("tool_call_timeout") not in (None, ""):
+                tt = max(10, min(120, int(payload["tool_call_timeout"])))
+                if callable(saver):
+                    saver("gm_tool_call_timeout", tt)
+                else:
+                    self.plugin._config["gm_tool_call_timeout"] = tt
             gm_h = (
                 self.plugin._refresh_gm_provider()
                 if callable(getattr(self.plugin, "_refresh_gm_provider", None))
                 else resolve_gm_provider(getattr(self.plugin, "context", None), self.plugin._config, getattr(self.plugin, "_extractor_health", None))
             )
-            return True, f"已更新 GM 模型为：{gm_h.provider_id or '(未可用)'}（{gm_h.source}）", {"provider_id": gm_h.provider_id, "source": gm_h.source}
+            eff_steps = max(4, min(40, int(cfg_int(self.plugin._config, "gm_max_steps", 16) or 16)))
+            return (
+                True,
+                f"已保存 GM 配置：模型 {gm_h.provider_id or '(未可用)'} · 单轮工具上限 {eff_steps} 步",
+                {"provider_id": gm_h.provider_id, "source": gm_h.source, "max_steps": eff_steps},
+            )
 
         if action == "gm_chat":
             msg = str(payload.get("message") or "").strip()
@@ -1585,9 +1643,22 @@ class HabitatWebApi:
                     self.plugin._store.save_weather_cache(ws, new_geo)
                     self.plugin._store.set_runtime_meta("last_open_meteo_ts", str(int(now_ts)))
             ws_now = self.plugin._store.get_effective_weather(self.plugin._config, now=now_ts)
-            self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now)
+            self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now, config=self.plugin._config)
             self.plugin._space_gm.rebuild_projections(now=now_ts)
             return True, msg_w, ws_now.to_dict()
+
+        if action == "weather_sync":
+            now_ts = time.time()
+            sync_fn = getattr(self.plugin, "_sync_weather_if_needed", None)
+            ws = await sync_fn(force=True) if callable(sync_fn) else None
+            ws_now = ws or self.plugin._store.get_effective_weather(self.plugin._config, now=now_ts)
+            self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now, config=self.plugin._config)
+            self.plugin._space_gm.rebuild_projections(now=now_ts)
+            return (
+                True,
+                f"已同步气象：{ws_now.city_label} · {ws_now.temp_c}°C · {ws_now.weather_label}",
+                ws_now.to_dict(),
+            )
 
         if action == "gm_sandbox_replay":
             res = CounterfactualSandbox.replay_recent(
@@ -1600,14 +1671,39 @@ class HabitatWebApi:
             )
             return True, f"已完成 {res.get('turns_replayed', 0)} 轮历史沙盒反事实回放对比。", res
 
+        if action == "theme_set":
+            tid = str(payload.get("theme_id") or "neutral").strip() or "neutral"
+            saver = getattr(self.plugin, "_save_cfg_value", None)
+            if callable(saver):
+                saver("theme_id", tid)
+            else:
+                self.plugin._config["theme_id"] = tid
+            data = self.build_theme_payload(theme_id=tid)
+            return True, f"已切换主题包：{data.get('id')}", data
+
         return False, f"未知操作：{action}", {}
+
+    def _theme_manager(self) -> ThemeManager:
+        builtin_root = Path(__file__).resolve().parents[1] / "views" / "habitatConsole" / "themes"
+        data_dir = getattr(self.plugin, "_data_dir", None)
+        user_root = Path(data_dir) / "themes" if data_dir else None
+        return ThemeManager(builtin_root=builtin_root, user_root=user_root)
+
+    def build_theme_payload(self, theme_id: str | None = None) -> dict[str, Any]:
+        self.plugin._ensure_ready()
+        tid = str(theme_id or cfg_get(self.plugin._config, "theme_id", "neutral") or "neutral")
+        p_nm = str(getattr(getattr(self.plugin, "_persona", None), "name", "") or cfg_get(self.plugin._config, "persona_name", "") or getattr(self.plugin._space_gm, "persona_name", "星伴") or "星伴")
+        return self._theme_manager().build_theme_payload(tid, persona_name=p_nm)
+
+    async def get_theme(self):
+        return astrbot_web.json_response({"status": "ok", "data": self.build_theme_payload()})
 
     def build_home_payload(self) -> dict[str, Any]:
         self.plugin._ensure_ready()
         now = time.time()
         store = self.plugin._store
         weather_snap = store.get_effective_weather(self.plugin._config, now=now)
-        home = store.advance_home_state(now=now, weather_snap=weather_snap)
+        home = store.advance_home_state(now=now, weather_snap=weather_snap, config=self.plugin._config)
         phys = store.get_physiology()
         active_items = store.get_active_items()
         placed_items = store.get_placed_items()
@@ -1849,7 +1945,7 @@ class HabitatWebApi:
         issues_rows, issues_total = store.list_gm_issues(status=issue_status, severity=issue_severity, limit=30, offset=0)
         for iss in issues_rows:
             iss["last_seen_str"] = datetime.fromtimestamp(iss["last_seen_at"]).strftime("%Y-%m-%d %H:%M:%S")
-        dialog = store.get_gm_dialog_history(session_id="default", limit=30)
+        dialog = store.get_gm_dialog_history(session_id="default", limit=60)
         for d in dialog:
             d["time_str"] = datetime.fromtimestamp(d["created_at"]).strftime("%H:%M:%S")
         obs_md_p = self.plugin._gm_obs_md_path() if callable(getattr(self.plugin, "_gm_obs_md_path", None)) else None
@@ -1862,6 +1958,8 @@ class HabitatWebApi:
                 "available": gm_h.available,
                 "warning": gm_h.warning,
                 "available_providers": list_host_chat_provider_ids(ctx),
+                "max_steps": max(4, min(40, int(cfg_int(self.plugin._config, "gm_max_steps", 16) or 16))),
+                "tool_call_timeout": max(10, min(120, int(cfg_int(self.plugin._config, "gm_tool_call_timeout", 30) or 30))),
             },
             "patrol_enabled": cfg_bool(self.plugin._config, "gm_patrol_enabled", True),
             "patrol_hour": int(cfg_get(self.plugin._config, "gm_patrol_hour", 23) or 23),
@@ -1927,11 +2025,14 @@ class HabitatWebApi:
         is_allowed = (str(target) in recorded_paths or raw_p in recorded_paths) or any(
             target.is_relative_to(r) for r in allowed_roots
         )
-        if not is_allowed or target.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
+        if not is_allowed or target.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}:
             return astrbot_web.error_response("拒绝访问非空间媒体文件", status_code=403)
 
-        mime, _ = mimetypes.guess_type(str(target))
-        mime = mime or "image/png"
+        if target.suffix.lower() == ".svg":
+            mime = "image/svg+xml"
+        else:
+            mime, _ = mimetypes.guess_type(str(target))
+            mime = mime or "image/png"
         b64 = base64.b64encode(target.read_bytes()).decode("ascii")
         return astrbot_web.json_response(
             {"status": "ok", "data": {"data_url": f"data:{mime};base64,{b64}", "name": target.name}}

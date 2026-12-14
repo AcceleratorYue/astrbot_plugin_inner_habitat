@@ -47,6 +47,9 @@
     evaluations: null,
     relations: null,
     gm: null,
+    theme: null,
+    themeAppliedId: "",
+    themeMediaCache: {},
     activeObj: "",
     kitchenSub: "pantry", // pantry | craft | supply | catalog
     mossSub: "telemetry", // telemetry | sandbox | cot | issues
@@ -54,10 +57,13 @@
     journalSub: "diaries", // diaries | dreams | scars | timeline
     todOverride: "auto",
     seasonOverride: "auto",
+    weatherOverride: "auto",
     craftSlots: [],
     editingCatalogKey: "",
     sandboxResult: null,
     gmBusy: false,
+    gmChatPinBottom: true,
+    gmActiveTurnIdx: 0,
     gmExportBrief: "",
     calActorId: "",
     patUntilMs: 0,
@@ -156,6 +162,38 @@
     }
   }
 
+  function groupGmTurns(dialog) {
+    const turns = [];
+    let cur = null;
+    for (const m of dialog || []) {
+      const role = String(m.role || "user");
+      if (role === "user" || !cur) {
+        cur = {
+          idx: turns.length + 1,
+          timeStr: m.time_str || "",
+          preview: String(m.content || "").replace(/\s+/g, " ").trim().slice(0, 22) || "对话轮次",
+          messages: [m],
+        };
+        turns.push(cur);
+      } else {
+        cur.messages.push(m);
+        if (!cur.timeStr && m.time_str) cur.timeStr = m.time_str;
+      }
+    }
+    return turns;
+  }
+
+  function formatTraceSummary(traces) {
+    if (!Array.isArray(traces) || !traces.length) return "";
+    const names = [];
+    for (const tr of traces) {
+      const n = String((tr && (tr.tool || tr.name)) || "").trim();
+      if (n && !names.includes(n)) names.push(n);
+    }
+    const detail = names.length ? `：${names.slice(0, 4).join(" / ")}${names.length > 4 ? " 等" : ""}` : "";
+    return `🔧 本轮调取工具 ${traces.length} 步${detail}`;
+  }
+
   function pagerHtml(key, pg, label = "条") {
     const page = Number(pg?.page || 1);
     const pages = Math.max(1, Number(pg?.pages || 1));
@@ -174,12 +212,15 @@
   }
 
   // =========================================================================
-  // 1. Dynamic Atmosphere Engine (4 Time Nodes + 4 Seasonal Particles)
+  // 1. Dynamic 16-Backdrop (4 Seasons x 4 Time Nodes) + 5 Weather FX Engine
   // =========================================================================
   const canvas = $("weather-canvas");
   const ctx = canvas ? canvas.getContext("2d") : null;
   let particles = [];
-  let activeSeasonVisual = "winter";
+  let splashes = [];
+  let lightningBolts = [];
+  let nextLightningAt = 0;
+  let activeWeatherVisual = "";
 
   function resizeCanvas() {
     if (!canvas) return;
@@ -189,93 +230,313 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
+  function inferWeatherKindFromText(lbl, isRainSnow) {
+    const t = String(lbl || "");
+    if (/[雷电雹]/.test(t)) return "thunder";
+    if (/[雪霰霜]/.test(t)) return "snow";
+    if (/雨/.test(t)) return "rain";
+    if (/[阴多云薄云雾蒸]/.test(t)) return "cloudy";
+    if (isRainSnow) return "rain";
+    return "clear";
+  }
+
   function resolveEffectiveAtmo() {
     const ov = state.overview || {};
     const w = ov.weather || {};
     const tod = state.todOverride !== "auto" ? state.todOverride : (ov.tod_node || "night");
+
     let season = state.seasonOverride;
     if (season === "auto") {
       const sZh = String(w.season_zh || "");
-      if (w.is_rain_or_snow) {
-        season = String(w.weather_label || "").includes("雪") ? "winter" : "autumn";
-      } else if (sZh === "春") season = "spring";
+      if (sZh === "春") season = "spring";
       else if (sZh === "夏") season = "summer";
       else if (sZh === "秋") season = "autumn";
       else season = "winter";
     }
-    return { tod, season };
+
+    let weather = state.weatherOverride;
+    if (weather === "auto") {
+      weather = w.weather_kind || inferWeatherKindFromText(w.weather_label, w.is_rain_or_snow);
+    }
+    return { tod, season, weather };
   }
 
-  function initParticles(season) {
+  function initParticles(weather) {
     particles = [];
-    const count = season === "autumn" ? 110 : season === "winter" ? 70 : 42;
+    splashes = [];
+    lightningBolts = [];
+    let count = 34;
+    if (weather === "rain") count = 165;
+    else if (weather === "thunder") count = 230;
+    else if (weather === "snow") count = 95;
+    else if (weather === "cloudy") count = 18;
+
     for (let i = 0; i < count; i++) {
-      particles.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        r: season === "winter" ? 1.5 + Math.random() * 2.6 : 2.1 + Math.random() * 3.0,
-        vx: season === "autumn" ? -2.3 : (Math.random() - 0.5) * 0.65,
-        vy: season === "autumn" ? 9 + Math.random() * 5 : season === "summer" ? -0.35 - Math.random() * 0.45 : 0.7 + Math.random() * 1.1,
-        alpha: 0.28 + Math.random() * 0.62,
-        phase: Math.random() * Math.PI * 2,
-      });
+      if (weather === "rain" || weather === "thunder") {
+        const heavy = weather === "thunder";
+        particles.push({
+          x: Math.random() * (window.innerWidth + 160),
+          y: Math.random() * window.innerHeight,
+          len: heavy ? 18 + Math.random() * 18 : 13 + Math.random() * 12,
+          vx: heavy ? -4.2 - Math.random() * 1.6 : -2.6 - Math.random() * 1.0,
+          vy: heavy ? 15 + Math.random() * 7 : 11 + Math.random() * 5,
+          alpha: heavy ? 0.35 + Math.random() * 0.45 : 0.28 + Math.random() * 0.42,
+        });
+      } else if (weather === "snow") {
+        particles.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          r: 1.6 + Math.random() * 2.8,
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: 0.75 + Math.random() * 1.25,
+          alpha: 0.35 + Math.random() * 0.58,
+          phase: Math.random() * Math.PI * 2,
+        });
+      } else if (weather === "cloudy") {
+        particles.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight * 0.55,
+          r: 80 + Math.random() * 140,
+          vx: 0.25 + Math.random() * 0.35,
+          vy: 0,
+          alpha: 0.03 + Math.random() * 0.04,
+          phase: Math.random() * Math.PI * 2,
+        });
+      } else {
+        // clear: floating sun-motes (day) or twinkling night stars (night)
+        particles.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          r: 1.1 + Math.random() * 2.0,
+          vx: (Math.random() - 0.5) * 0.24,
+          vy: -0.18 - Math.random() * 0.25,
+          alpha: 0.24 + Math.random() * 0.58,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    }
+    if (weather === "thunder") {
+      nextLightningAt = performance.now() + 900 + Math.random() * 2200;
     }
   }
 
-  function animateParticles() {
+  function triggerLightningStrike() {
+    const W = canvas ? canvas.width : window.innerWidth;
+    const H = canvas ? canvas.height : window.innerHeight;
+    const startX = W * (0.14 + Math.random() * 0.72);
+    const pts = [{ x: startX, y: 0 }];
+    let cx = startX;
+    let cy = 0;
+    const steps = 8 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < steps; i++) {
+      cx += (Math.random() - 0.5) * 72;
+      cy += (H * 0.58) / steps;
+      pts.push({ x: cx, y: cy });
+    }
+    const branch = [];
+    if (pts.length > 4) {
+      const b0 = pts[Math.floor(pts.length * 0.45)];
+      branch.push({ x: b0.x, y: b0.y });
+      branch.push({ x: b0.x + (Math.random() > 0.5 ? 55 : -55), y: b0.y + 65 });
+      branch.push({ x: b0.x + (Math.random() > 0.5 ? 90 : -90), y: b0.y + 130 });
+    }
+    lightningBolts.push({ pts, branch, life: 1.0 });
+
+    const flashEl = $("fx-lightning-flash");
+    if (flashEl) {
+      flashEl.classList.add("strike");
+      setTimeout(() => flashEl.classList.remove("strike"), 95);
+      setTimeout(() => {
+        if (activeWeatherVisual === "thunder") {
+          flashEl.classList.add("strike");
+          setTimeout(() => flashEl.classList.remove("strike"), 75);
+        }
+      }, 160);
+    }
+  }
+
+  function animateParticles(nowMs) {
     if (ctx && canvas) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      for (const pt of particles) {
-        pt.phase += 0.03;
-        pt.x += pt.vx + (activeSeasonVisual === "winter" || activeSeasonVisual === "spring" ? Math.sin(pt.phase) * 0.45 : 0);
-        pt.y += pt.vy;
-        if (pt.y > canvas.height + 20) { pt.y = -15; pt.x = Math.random() * canvas.width; }
-        if (pt.y < -20) { pt.y = canvas.height + 15; pt.x = Math.random() * canvas.width; }
-        if (pt.x < -20) pt.x = canvas.width + 15;
-        if (pt.x > canvas.width + 20) pt.x = -15;
+      const { tod } = resolveEffectiveAtmo();
 
-        if (activeSeasonVisual === "autumn") {
-          ctx.strokeStyle = `rgba(186, 230, 253, ${pt.alpha * 0.65})`;
-          ctx.lineWidth = 1.2;
+      if (activeWeatherVisual === "thunder" && nowMs >= nextLightningAt) {
+        triggerLightningStrike();
+        nextLightningAt = nowMs + 2600 + Math.random() * 4400;
+      }
+
+      for (const pt of particles) {
+        if (activeWeatherVisual === "rain" || activeWeatherVisual === "thunder") {
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          if (pt.y > canvas.height + 10) {
+            if (Math.random() < 0.24 && splashes.length < 35) {
+              splashes.push({ x: pt.x, y: canvas.height - 6 - Math.random() * 26, r: 1.5, a: 0.55 });
+            }
+            pt.y = -20;
+            pt.x = Math.random() * (canvas.width + 180);
+          }
+          if (pt.x < -30) pt.x = canvas.width + 140;
+          ctx.strokeStyle = activeWeatherVisual === "thunder"
+            ? `rgba(203, 213, 225, ${pt.alpha})`
+            : `rgba(186, 230, 253, ${pt.alpha})`;
+          ctx.lineWidth = activeWeatherVisual === "thunder" ? 1.5 : 1.15;
           ctx.beginPath();
           ctx.moveTo(pt.x, pt.y);
-          ctx.lineTo(pt.x - 4, pt.y + 14);
+          ctx.lineTo(pt.x + pt.vx * 1.4, pt.y + pt.len);
           ctx.stroke();
-        } else if (activeSeasonVisual === "spring") {
-          ctx.save();
-          ctx.translate(pt.x, pt.y);
-          ctx.rotate(pt.phase);
-          ctx.fillStyle = `rgba(244, 143, 177, ${pt.alpha * 0.85})`;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, pt.r * 1.4, pt.r * 0.8, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else if (activeSeasonVisual === "summer") {
-          const pulse = 0.45 + 0.55 * Math.sin(pt.phase * 1.8);
-          ctx.fillStyle = `rgba(253, 224, 71, ${pt.alpha * pulse})`;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.r * 0.9, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
+        } else if (activeWeatherVisual === "snow") {
+          pt.phase += 0.028;
+          pt.x += pt.vx + Math.sin(pt.phase) * 0.52;
+          pt.y += pt.vy;
+          if (pt.y > canvas.height + 16) { pt.y = -12; pt.x = Math.random() * canvas.width; }
+          if (pt.x < -16) pt.x = canvas.width + 12;
+          if (pt.x > canvas.width + 16) pt.x = -12;
           ctx.fillStyle = `rgba(240, 249, 255, ${pt.alpha})`;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
           ctx.fill();
+        } else if (activeWeatherVisual === "cloudy") {
+          pt.x += pt.vx;
+          if (pt.x - pt.r > canvas.width) pt.x = -pt.r;
+          const grad = ctx.createRadialGradient(pt.x, pt.y, pt.r * 0.1, pt.x, pt.y, pt.r);
+          grad.addColorStop(0, `rgba(203, 213, 225, ${pt.alpha})`);
+          grad.addColorStop(1, "rgba(203, 213, 225, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // clear: floating sun-motes or moonlight starlight
+          pt.phase += 0.035;
+          pt.x += pt.vx + Math.sin(pt.phase) * 0.16;
+          pt.y += pt.vy;
+          if (pt.y < -15) { pt.y = canvas.height + 12; pt.x = Math.random() * canvas.width; }
+          const pulse = 0.4 + 0.6 * Math.sin(pt.phase * 1.6);
+          ctx.fillStyle = tod === "night"
+            ? `rgba(224, 242, 254, ${pt.alpha * pulse})`
+            : `rgba(254, 240, 138, ${pt.alpha * pulse})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
         }
+      }
+
+      // Rain splash ripples
+      for (let i = splashes.length - 1; i >= 0; i--) {
+        const sp = splashes[i];
+        sp.r += 0.9;
+        sp.a -= 0.035;
+        if (sp.a <= 0) { splashes.splice(i, 1); continue; }
+        ctx.strokeStyle = `rgba(186, 230, 253, ${sp.a})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, sp.r * 2.2, sp.r * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Forked lightning bolts
+      for (let i = lightningBolts.length - 1; i >= 0; i--) {
+        const b = lightningBolts[i];
+        b.life -= 0.075;
+        if (b.life <= 0) { lightningBolts.splice(i, 1); continue; }
+        ctx.save();
+        ctx.strokeStyle = `rgba(224, 242, 254, ${b.life})`;
+        ctx.shadowColor = "#7dd3fc";
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 2.6 * b.life;
+        ctx.beginPath();
+        b.pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+        if (b.branch.length > 1) {
+          ctx.lineWidth = 1.4 * b.life;
+          ctx.beginPath();
+          b.branch.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
     requestAnimationFrame(animateParticles);
   }
   requestAnimationFrame(animateParticles);
 
+  async function resolveThemeAssetSrc(theme, rel) {
+    if (!theme || !rel) return "";
+    const entry = (theme.__assets || {})[rel];
+    if (!entry) return "";
+    if (entry.kind === "url") return entry.url || "";
+    if (entry.kind === "bridge_media" && entry.path) {
+      if (state.themeMediaCache[entry.path]) return state.themeMediaCache[entry.path];
+      try {
+        const res = await apiGet("media", { path: entry.path });
+        if (res && res.data_url) {
+          state.themeMediaCache[entry.path] = res.data_url;
+          return res.data_url;
+        }
+      } catch (_e) {}
+    }
+    return "";
+  }
+
+  async function applyActiveTheme(theme) {
+    if (!theme || theme.id === state.themeAppliedId) return;
+    state.themeAppliedId = theme.id || "";
+    const rooms = theme.rooms || {};
+    await Promise.all(["dawn", "day", "dusk", "night"].map(async (tod) => {
+      const el = $(`room-${tod}`);
+      const rel = rooms[tod]?.image;
+      if (el && rel) {
+        const u = await resolveThemeAssetSrc(theme, rel);
+        if (u) el.src = u;
+      }
+    }));
+    const idleRel = theme.character?.states?.idle?.image;
+    const patRel = theme.character?.states?.pat?.image;
+    if (idleRel && $("xinglan-sprite-idle")) {
+      const u = await resolveThemeAssetSrc(theme, idleRel);
+      if (u) $("xinglan-sprite-idle").src = u;
+    }
+    if (patRel && $("xinglan-sprite-pat")) {
+      const u = await resolveThemeAssetSrc(theme, patRel);
+      if (u) $("xinglan-sprite-pat").src = u;
+    }
+    const gmRel = theme.extras?.gm_terminal?.image;
+    if (gmRel && $("moss-sprite-img")) {
+      const u = await resolveThemeAssetSrc(theme, gmRel);
+      if (u) $("moss-sprite-img").src = u;
+    }
+    if (Array.isArray(theme.corners)) {
+      theme.corners.forEach((c) => {
+        if (c && c.id && CORNER_POS[c.id] && typeof c.x === "number" && typeof c.y === "number") {
+          CORNER_POS[c.id].left = `${(c.x * 100).toFixed(1)}%`;
+          CORNER_POS[c.id].top = `${(c.y * 100).toFixed(1)}%`;
+        }
+      });
+    }
+    if (Array.isArray(theme.hotspots)) {
+      theme.hotspots.forEach((h) => {
+        const anchor = document.querySelector(`.hotspot-anchor[data-obj="${h.drawer}"]`);
+        if (anchor && typeof h.x === "number" && typeof h.y === "number") {
+          anchor.style.left = `${(h.x * 100).toFixed(1)}%`;
+          anchor.style.top = `${(h.y * 100).toFixed(1)}%`;
+          const lblEl = anchor.querySelector(".hotspot-label");
+          if (lblEl && h.label) lblEl.textContent = h.label;
+        }
+      });
+    }
+  }
+
   function syncAtmosphereUI() {
-    const { tod, season } = resolveEffectiveAtmo();
-    if (season !== activeSeasonVisual || particles.length === 0) {
-      activeSeasonVisual = season;
-      initParticles(season);
+    const { tod, season, weather } = resolveEffectiveAtmo();
+    if (weather !== activeWeatherVisual || particles.length === 0) {
+      activeWeatherVisual = weather;
+      initParticles(weather);
     }
     document.documentElement.setAttribute("data-tod", tod);
     document.documentElement.setAttribute("data-season", season);
+    document.documentElement.setAttribute("data-weather", weather);
+
     ["dawn", "day", "dusk", "night"].forEach((k) => {
       const el = $(`room-${k}`);
       if (el) el.classList.toggle("active", k === tod);
@@ -285,6 +546,9 @@
     });
     document.querySelectorAll("[data-set-season]").forEach((b) => {
       b.classList.toggle("active-atmo", b.getAttribute("data-set-season") === state.seasonOverride);
+    });
+    document.querySelectorAll("[data-set-weather]").forEach((b) => {
+      b.classList.toggle("active-atmo", b.getAttribute("data-set-weather") === state.weatherOverride);
     });
   }
 
@@ -447,11 +711,23 @@
     const loads = phys.substance_load || {};
     const cues = phys.cues || [];
 
-    if ($("version-badge")) $("version-badge").textContent = `v${ov.version || "0.21.0"}`;
+    if ($("version-badge")) $("version-badge").textContent = `v${ov.version || "0.21.5-alpha"}`;
     const ext = ov.extractor || {};
-    if ($("health-dot")) $("health-dot").className = ext.available ? "dot ok" : "dot err";
+    const presProto = ((ov.presence || {}).protocol) || {};
+    const protoStatus = String(presProto.status || "online");
+    const protoOnline = protoStatus !== "offline";
+    const healthDot = $("health-dot");
+    if (healthDot) {
+      healthDot.className = protoOnline ? "dot ok" : "dot err";
+      healthDot.title = `${protoOnline ? "QQ协议端在线" : "QQ协议端离线"} (${presProto.detail || protoStatus}) · ${ext.available ? `CoT评估正常(${ext.provider_id})` : `CoT评估未就绪(${ext.warning || ext.source})`}`;
+    }
     if ($("sync-pill")) $("sync-pill").textContent = ov.now_str ? `同步 ${ov.now_str.slice(11, 16)}` : "在线";
-    if ($("extractor-label")) $("extractor-label").textContent = ext.available ? `CoT:${ext.provider_id}` : "CoT降级";
+    const extLabel = $("extractor-label");
+    if (extLabel) {
+      extLabel.textContent = ext.available ? `CoT:${ext.provider_id}` : "⚠️ CoT未就绪";
+      extLabel.classList.toggle("warn-txt", !ext.available);
+      extLabel.title = ext.available ? `评估模型正常 (${ext.source})` : (ext.warning || "辅助评估模型不可用");
+    }
 
     if ($("hud-stomach")) $("hud-stomach").textContent = `${Math.round(Number(phys.stomach_load || 0) * 100)}%`;
     if ($("hud-hydro")) $("hud-hydro").textContent = `${Math.round(Number(phys.hydration || 0) * 100)}%`;
@@ -471,9 +747,14 @@
         $("hud-fav-pill").textContent = `💛 ${shortName} (${fav.stage})`;
         $("hud-fav-pill").title = `${rawName} · ${fav.stage}`;
       } else {
-        $("hud-fav-pill").textContent = "💛 星海伙伴";
+        $("hud-fav-pill").textContent = "💛 暂无亲密羁绊";
       }
     }
+
+    const personaName = ov.persona_name || "星伴";
+    const worldName = ov.world_name || `${personaName}的生活小屋`;
+    if ($("brand-title-text")) $("brand-title-text").textContent = worldName;
+    if ($("doc-title")) $("doc-title").textContent = `InnerHabitat · ${worldName}`;
 
     const corner = h.current_corner || "bed_nook";
     const pos = CORNER_POS[corner] || CORNER_POS.bed_nook;
@@ -482,12 +763,15 @@
       actor.style.left = pos.left;
       actor.style.top = pos.top;
     }
-    if ($("actor-loc-tag")) $("actor-loc-tag").textContent = `★ 星澜 · ${pos.name}`;
+    if ($("actor-loc-tag")) $("actor-loc-tag").textContent = `★ ${personaName} · ${pos.name}`;
 
     const todMap = { dawn: "🌅 清晨", day: "☀️ 白日", dusk: "🌇 黄昏", night: "🌙 夜间" };
-    const { tod } = resolveEffectiveAtmo();
+    const seasonLabelMap = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
+    const weatherIconMap = { clear: "☀️ 晴", cloudy: "☁️ 阴", rain: "🌧️ 雨", thunder: "⛈️ 雷雨", snow: "❄️ 雪" };
+    const { tod, season, weather } = resolveEffectiveAtmo();
     if ($("top-subtitle")) {
-      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${w.weather_label || ""} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
+      const wTag = w.weather_label || weatherIconMap[weather] || "";
+      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.city_label || "晴风湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
     }
 
     const hp = ov.head_pat || {};
@@ -736,8 +1020,9 @@
         ${kBody}
       `;
     } else if (key === "moss") {
-      titleEl.textContent = "🔴 550W / MOSS · 空间观测与调度终端";
-      const mossSrc = $("moss-sprite-img")?.src || "./assets/moss_550w_official.png";
+      titleEl.textContent = "🔴 GM · 空间观测与调度终端";
+      const gmSrc = $("moss-sprite-img")?.src || "./themes/neutral/assets/gm_terminal.svg";
+      const opTitle = ov.operator_title || "管理员";
       const tele = gm.telemetry || {};
       const inj = tele.inject || {};
       const aff24 = tele.affect_24h || {};
@@ -752,6 +1037,11 @@
 
       let tabBody = "";
       if (state.mossSub === "telemetry") {
+        const turns = groupGmTurns(dialog);
+        const curSteps = Number(gmm.max_steps || 16);
+        const stepOpts = Array.from(new Set([8, 12, 16, 24, 32, 40, curSteps])).sort((a, b) => a - b);
+        const activeIdx = state.gmActiveTurnIdx && state.gmActiveTurnIdx <= turns.length ? state.gmActiveTurnIdx : turns.length;
+
         tabBody = `
           <div class="sub-glass">
             <h4><span>24h 情感轨迹 & 方向分布</span><span class="glass-pill mini">截断 ${Math.round((inj.trim_rate || 0) * 100)}% · LOG ${logs.error_count || 0}错</span></h4>
@@ -761,34 +1051,66 @@
 
           <div class="sub-glass">
             <h4>
-              <span>🧠 MOSS 顾问对谈 (11 工具)</span>
+              <span>🧠 GM 顾问对谈 (11 工具 · 上限 ${curSteps} 步)</span>
               <div class="form-row">
                 <button class="glass-btn small" id="btn-gm-patrol" type="button">立即体检</button>
                 <button class="glass-btn small" id="btn-gm-clear" type="button">清空</button>
               </div>
             </h4>
             <div class="form-row" style="margin-bottom:6px;">
-              <select id="gm-model-sel" style="flex:1;">
+              <select id="gm-model-sel" style="flex:1;min-width:130px;">
                 <option value="">跟随评估器 (${esc(gmm.active_provider_id || "未设")})</option>
                 ${(gmm.available_providers || []).map((p) => `<option value="${esc(p)}" ${p === gmm.configured_provider_id ? "selected" : ""}>${esc(p)}</option>`).join("")}
               </select>
-              <button class="glass-btn small" id="btn-gm-model-save" type="button">设模型</button>
+              <select id="gm-steps-sel" title="单轮工具调用最大步数上限 (gm_max_steps)" style="width:94px;">
+                ${stepOpts.map((n) => `<option value="${n}" ${n === curSteps ? "selected" : ""}>上限 ${n} 步</option>`).join("")}
+              </select>
+              <button class="glass-btn small" id="btn-gm-model-save" type="button">保存设置</button>
             </div>
             <div style="margin-bottom:6px;">
               ${["排查近24小时的截断率和正负向情绪比例", "模拟此刻对管理员私聊会注入什么内景块", "查最近日志有没有报错或异常"].map((pr) => `<button class="chip-act" data-gm-preset="${esc(pr)}" type="button">${esc(pr.slice(0, 10))}…</button>`).join("")}
             </div>
-            <div class="gm-chat-box" id="gm-chat-box">
-              ${dialog.map((m) => `<div class="gm-msg"><strong>${m.role === "user" ? "维C" : "550W MOSS"}</strong> · ${esc(m.time_str || "")}\n${esc(m.content)}</div>`).join("") || '<div class="muted-txt">向 MOSS 提问：排查注入截断、CoT 评估或发起运维提案。</div>'}
+            ${turns.length ? `
+              <div class="gm-turn-bar">
+                <button class="glass-btn small" id="btn-gm-prev-turn" type="button" title="上一轮">↑</button>
+                <select id="gm-turn-jump">
+                  ${turns.map((t) => `<option value="${t.idx}" ${t.idx === activeIdx ? "selected" : ""}>第 ${t.idx}/${turns.length} 轮 · ${esc(t.timeStr)} · ${esc(t.preview)}</option>`).join("")}
+                </select>
+                <button class="glass-btn small" id="btn-gm-next-turn" type="button" title="下一轮">↓</button>
+                <button class="glass-btn small cta" id="btn-gm-bottom" type="button" title="跳到最新消息">↓ 最新</button>
+              </div>` : ""}
+            <div class="gm-chat-stage">
+              <div class="gm-chat-viewport">
+                <div class="gm-chat-box" id="gm-chat-box">
+                  ${turns.map((t) => `
+                    <div class="gm-turn" id="gm-turn-${t.idx}" data-turn-idx="${t.idx}">
+                      <div class="gm-turn-tag">
+                        <span>第 ${t.idx} 轮对话</span>
+                        <span>${esc(t.timeStr || "")}</span>
+                      </div>
+                      ${t.messages.map((m) => {
+                        const traceTxt = m.role === "user" ? "" : formatTraceSummary(m.tool_traces);
+                        return `<div class="gm-msg ${m.role === "user" ? "user" : "assistant"}"><strong>${m.role === "user" ? esc(opTitle) : "GM 观测终端"}</strong> · ${esc(m.time_str || "")}\n${esc(m.content)}${traceTxt ? `<div class="gm-trace-badge">${esc(traceTxt)}</div>` : ""}</div>`;
+                      }).join("")}
+                    </div>
+                  `).join("") || '<div class="muted-txt">向 GM 观测终端提问：排查注入截断、CoT 评估或发起运维提案。</div>'}
+                </div>
+                ${turns.length ? `<button class="gm-float-bottom hidden" id="btn-gm-float-bottom" type="button">↓ 回到底端</button>` : ""}
+              </div>
+              ${turns.length ? `
+                <nav class="gm-turn-rail" id="gm-turn-rail" aria-label="对话轮次定位条">
+                  ${turns.map((t) => `<button class="gm-rail-dot ${t.idx === activeIdx ? "active" : ""}" data-rail-turn="${t.idx}" title="第 ${t.idx} 轮 (${esc(t.timeStr)}): ${esc(t.preview)}" type="button">${t.idx}</button>`).join("")}
+                </nav>` : ""}
             </div>
             <div class="form-row" style="margin-top:8px;">
-              <input type="text" id="gm-chat-input" placeholder="问 MOSS 任何运行状况或参数建议…" style="flex:1;" ${state.gmBusy ? "disabled" : ""} />
+              <input type="text" id="gm-chat-input" placeholder="问 GM 观测终端任何运行状况或参数建议…" style="flex:1;" ${state.gmBusy ? "disabled" : ""} />
               <button class="glass-btn small cta" id="btn-gm-send" type="button" ${state.gmBusy ? "disabled" : ""}>${state.gmBusy ? "算力推演中…" : "发送"}</button>
             </div>
           </div>
 
           ${proposals.length ? `
           <div class="sub-glass">
-            <h4><span>Phase 3 · 550W 受控提案确认卡</span></h4>
+            <h4><span>Phase 3 · GM 受控提案确认卡</span></h4>
             ${proposals.slice(0, 6).map((pr) => `
               <div class="item-row" style="flex-direction:column;align-items:stretch;">
                 <div><strong>${esc(pr.title)}</strong> <span class="muted-txt">[${esc(pr.status)}]</span></div>
@@ -917,9 +1239,9 @@
 
       bodyEl.innerHTML = `
         <div class="moss-header">
-          <img src="${mossSrc}" draggable="false" alt="550W MOSS" />
+          <img src="${esc(gmSrc)}" draggable="false" alt="GM 观测终端" />
           <div>
-            <strong>550W / MOSS · 量子内景观测终端</strong>
+            <strong>GM 观测终端 · 内景与空间调度中心</strong>
             <p>正负比 ${Math.round((aff24.pos_ratio || 0) * 100)}% / ${Math.round((aff24.neg_ratio || 0) * 100)}% · 24h 评估 ${aff24.eval_total || 0} 轮 · 0 阻断异常</p>
           </div>
         </div>
@@ -982,8 +1304,14 @@
       const placedWin = winCorner.placed_items || [];
       bodyEl.innerHTML = `
         <div class="sub-glass">
-          <h4><span>实时气候：${esc(w.city_label || "星海湾四季模拟")}</span><span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C</span></h4>
-          <div class="muted-txt" style="margin-bottom:8px;">${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 整洁度：${esc(h.tidiness || "整洁")}</div>
+          <h4>
+            <span>实时气候：${esc(w.city_label || "晴风湾四季模拟")}</span>
+            <div class="form-row">
+              <span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C</span>
+              <button class="glass-btn small" id="btn-w-sync" type="button">🔄 立即同步</button>
+            </div>
+          </h4>
+          <div class="muted-txt" style="margin-bottom:8px;">天气类型：${esc(w.weather_kind || "clear")} · ${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 整洁度：${esc(h.tidiness || "整洁")}</div>
           <div class="form-row">
             <select id="w-mode">
               <option value="auto" ${w.source === "open_meteo" ? "selected" : ""}>自动（填城市连 Open-Meteo）</option>
@@ -1083,7 +1411,7 @@
           <button class="chip-act ${state.journalSub === "timeline" ? "on" : ""}" data-j-sub="timeline" type="button">时空账本 (${pg.timeline?.total || tl.length})</button>
         </div>
         ${shelfPlaced.length ? `<div class="sub-glass"><h4><span>✨ 书架摆件 (${shelfPlaced.length})</span></h4>${shelfPlaced.map((p) => `<div><strong>${esc(p.display_name)}</strong> · <span class="muted-txt">${esc(p.provenance)}</span></div>`).join("")}</div>` : ""}
-        ${skills.length ? `<div class="sub-glass"><h4><span>🧩 星澜自写技能 (${skills.length})</span></h4><div class="muted-txt">${skills.map((sk) => esc(sk)).join(" · ")}</div></div>` : ""}
+        ${skills.length ? `<div class="sub-glass"><h4><span>🧩 自主空间技能 (${skills.length})</span></h4><div class="muted-txt">${skills.map((sk) => esc(sk)).join(" · ")}</div></div>` : ""}
         ${jHtml}
       `;
     } else if (key === "game_desk") {
@@ -1102,7 +1430,7 @@
               <option value="blackjack">21点 (Blackjack)</option>
             </select>
             <select id="gm-mode-diff">
-              <option value="vs_xinglan:hard">和星澜对战</option>
+              <option value="vs_xinglan:hard">和${esc(ov.persona_name || "角色")}对战</option>
               <option value="vs_bot:normal">和脚本对战 · 普通</option>
               <option value="vs_bot:hard" ${defDiff === "hard" ? "selected" : ""}>和脚本对战 · 进阶</option>
               <option value="vs_bot:master" ${defDiff === "master" ? "selected" : ""}>和脚本对战 · 大师</option>
@@ -1158,14 +1486,19 @@
         ["visual_interaction_enabled", "图片/表情包空间互动识别"],
         ["supply_scheduler_enabled", "定时空间补给排班"],
         ["wardrobe_image_sync", "衣柜×原生生图联动"],
+        ["bridge_companion_plugins", "生态伴随插件兼容桥接"],
         ["game_use_light_model", "棋牌独立轻量模型路由"],
         ["presence_monitor_enabled", "掉线与整机休眠连续性监测"],
         ["napcat_offline_block_outbound", "断线拦截自主外发"],
-        ["gm_patrol_enabled", "550W MOSS 每日体检总结"],
+        ["gm_patrol_enabled", "GM 观测终端每日体检总结"],
       ];
+      const packs = state.theme?.available_packs || [];
+      const curThemeId = state.theme?.id || ov.theme_id || "neutral";
+      const capsDict = ov.capabilities?.capabilities || {};
+      const capKeys = Object.keys(capsDict);
       bodyEl.innerHTML = `
         <div class="sub-glass">
-          <h4><span>核心开关总闸 (12项)</span><button class="glass-btn small" id="btn-rebuild" type="button">重建投影</button></h4>
+          <h4><span>核心开关总闸 (13项)</span><button class="glass-btn small" id="btn-rebuild" type="button">重建投影</button></h4>
           ${swItems.map(([sk, lb]) => `
             <div class="item-row">
               <span>${esc(lb)}</span>
@@ -1179,7 +1512,22 @@
               <option value="deep_rest_gate" ${sws.sleep_behavior_mode === "deep_rest_gate" ? "selected" : ""}>深睡静默拦截 (deep_rest_gate)</option>
             </select>
           </div>
+          <div class="item-row">
+            <span>箱庭主题包 (Theme Pack)</span>
+            <select id="theme-set-sel">
+              ${(packs.length ? packs : [{ id: curThemeId, title: { "zh-CN": curThemeId }, scope: "builtin" }]).map((pk) => `<option value="${esc(pk.id)}" ${pk.id === curThemeId ? "selected" : ""}>${esc(pk.title?.["zh-CN"] || pk.id)} (${esc(pk.scope)})</option>`).join("")}
+            </select>
+          </div>
         </div>
+        ${capKeys.length ? `<div class="sub-glass">
+          <h4><span>🧩 宿主能力探测矩阵</span><span class="glass-pill mini">${esc(ov.capabilities?.astrbot_version || "")}</span></h4>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${capKeys.map((ck) => {
+              const c = capsDict[ck];
+              return `<span class="glass-pill mini ${c.ok ? "ok" : ""}" title="${esc(c.ok ? c.detail : c.fallback)}">${c.ok ? "✓" : "○"} ${esc(ck)}</span>`;
+            }).join("")}
+          </div>
+        </div>` : ""}
         <div class="sub-glass">
           <h4><span>🔇 会话黑名单 (${bl.length}) & quiet_hours 门控</span></h4>
           <div class="form-row" style="margin-bottom:6px;">
@@ -1258,6 +1606,9 @@
 
   function openDrawer(key) {
     state.activeObj = key;
+    if (key === "moss") {
+      state.gmChatPinBottom = true;
+    }
     document.querySelectorAll(".hotspot-anchor").forEach((n) => {
       n.classList.toggle("selected", n.getAttribute("data-obj") === key);
     });
@@ -1434,9 +1785,13 @@
       if (ok) state.editingCatalogKey = "";
     });
 
-    // MOSS Sub-tabs & Actions
+    // GM Terminal Sub-tabs & Actions
     bodyEl.querySelectorAll("[data-moss-sub]").forEach((b) => {
-      b.addEventListener("click", () => { state.mossSub = b.getAttribute("data-moss-sub"); renderDrawer(); });
+      b.addEventListener("click", () => {
+        state.mossSub = b.getAttribute("data-moss-sub");
+        if (state.mossSub === "telemetry") state.gmChatPinBottom = true;
+        renderDrawer();
+      });
     });
     bodyEl.querySelectorAll("[data-cot-sub]").forEach((b) => {
       b.addEventListener("click", () => { state.cotSub = b.getAttribute("data-cot-sub"); renderDrawer(); });
@@ -1446,18 +1801,115 @@
 
     $("btn-gm-patrol")?.addEventListener("click", () => runAction({ action: "gm_patrol_now", force_llm: true }));
     $("btn-gm-clear")?.addEventListener("click", () => runAction({ action: "gm_chat_clear" }));
-    $("btn-gm-model-save")?.addEventListener("click", () => runAction({ action: "gm_model_set", provider_id: $("gm-model-sel")?.value || "" }));
+    $("btn-gm-model-save")?.addEventListener("click", () => runAction({
+      action: "gm_model_set",
+      provider_id: $("gm-model-sel")?.value || "",
+      max_steps: Number($("gm-steps-sel")?.value || 16),
+    }));
     bodyEl.querySelectorAll("[data-gm-preset]").forEach((b) => {
       b.addEventListener("click", () => { const i = $("gm-chat-input"); if (i) { i.value = b.getAttribute("data-gm-preset"); i.focus(); } });
     });
+
+    // Agent-style GM Terminal chat scroll-to-latest + turn locator rail + jump-to-bottom button
+    const chatBox = $("gm-chat-box");
+    const floatBottom = $("btn-gm-float-bottom");
+    const turnJump = $("gm-turn-jump");
+    const turnRail = $("gm-turn-rail");
+    if (chatBox) {
+      const turnNodes = Array.from(chatBox.querySelectorAll(".gm-turn"));
+      const updateActiveTurnIndicator = (idx) => {
+        state.gmActiveTurnIdx = idx;
+        if (turnJump && turnJump.value !== String(idx)) turnJump.value = String(idx);
+        turnRail?.querySelectorAll("[data-rail-turn]").forEach((btn) => {
+          btn.classList.toggle("active", Number(btn.getAttribute("data-rail-turn")) === idx);
+        });
+      };
+      const syncFloatBottom = () => {
+        const dist = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight;
+        const atBottom = dist <= 28;
+        state.gmChatPinBottom = atBottom;
+        if (floatBottom) floatBottom.classList.toggle("hidden", atBottom || chatBox.scrollHeight <= chatBox.clientHeight + 16);
+      };
+      const scrollToBottom = (smooth = true) => {
+        state.gmChatPinBottom = true;
+        if (smooth && typeof chatBox.scrollTo === "function") {
+          chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: "smooth" });
+        } else {
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+        if (turnNodes.length) updateActiveTurnIndicator(turnNodes.length);
+        if (floatBottom) floatBottom.classList.add("hidden");
+      };
+      const jumpToTurn = (idx) => {
+        const target = chatBox.querySelector(`#gm-turn-${idx}`);
+        if (!target) return;
+        state.gmChatPinBottom = idx >= turnNodes.length;
+        const offset = Math.max(0, target.offsetTop - chatBox.offsetTop - 4);
+        if (typeof chatBox.scrollTo === "function") {
+          chatBox.scrollTo({ top: offset, behavior: "smooth" });
+        } else {
+          chatBox.scrollTop = offset;
+        }
+        target.classList.remove("flash");
+        void target.offsetWidth;
+        target.classList.add("flash");
+        setTimeout(() => target.classList.remove("flash"), 850);
+        updateActiveTurnIndicator(idx);
+        setTimeout(syncFloatBottom, 260);
+      };
+
+      if (state.gmChatPinBottom) {
+        chatBox.style.scrollBehavior = "auto";
+        chatBox.scrollTop = chatBox.scrollHeight;
+        if (turnNodes.length) updateActiveTurnIndicator(turnNodes.length);
+        requestAnimationFrame(() => {
+          chatBox.scrollTop = chatBox.scrollHeight;
+          chatBox.style.scrollBehavior = "smooth";
+          syncFloatBottom();
+        });
+      } else {
+        syncFloatBottom();
+      }
+
+      chatBox.addEventListener("scroll", () => {
+        syncFloatBottom();
+        if (!turnNodes.length) return;
+        const viewMid = chatBox.scrollTop + chatBox.clientHeight * 0.35;
+        let curIdx = 1;
+        for (const tn of turnNodes) {
+          if ((tn.offsetTop - chatBox.offsetTop) <= viewMid) {
+            curIdx = Number(tn.getAttribute("data-turn-idx") || curIdx);
+          }
+        }
+        updateActiveTurnIndicator(curIdx);
+      });
+
+      $("btn-gm-bottom")?.addEventListener("click", () => scrollToBottom(true));
+      floatBottom?.addEventListener("click", () => scrollToBottom(true));
+      turnJump?.addEventListener("change", (e) => jumpToTurn(Number(e.target.value || 1)));
+      turnRail?.querySelectorAll("[data-rail-turn]").forEach((btn) => {
+        btn.addEventListener("click", () => jumpToTurn(Number(btn.getAttribute("data-rail-turn") || 1)));
+      });
+      $("btn-gm-prev-turn")?.addEventListener("click", () => {
+        const cur = state.gmActiveTurnIdx || turnNodes.length || 1;
+        jumpToTurn(Math.max(1, cur - 1));
+      });
+      $("btn-gm-next-turn")?.addEventListener("click", () => {
+        const cur = state.gmActiveTurnIdx || 1;
+        jumpToTurn(Math.min(turnNodes.length || 1, cur + 1));
+      });
+    }
+
     const sendGm = async () => {
       const inp = $("gm-chat-input");
       const msg = (inp?.value || "").trim();
       if (!msg || state.gmBusy) return;
       state.gmBusy = true;
+      state.gmChatPinBottom = true;
       renderDrawer();
       try {
         await apiPost("action", { action: "gm_chat", message: msg });
+        state.gmChatPinBottom = true;
         await loadAll(true);
       } catch (err) {
         showToast(err.message || String(err), true);
@@ -1533,6 +1985,7 @@
 
     // Window Weather & Tidy
     $("btn-w-save")?.addEventListener("click", () => runAction({ action: "weather_set", weather_mode: $("w-mode")?.value || "auto", weather_city: ($("w-city")?.value || "").trim() }));
+    $("btn-w-sync")?.addEventListener("click", () => runAction({ action: "weather_sync" }));
     $("btn-tidy")?.addEventListener("click", () => runAction({ action: "tidy_home" }));
 
     // Relations & Calibration
@@ -1625,6 +2078,10 @@
       b.addEventListener("click", () => runAction({ action: "toggle_switch", key: b.getAttribute("data-toggle"), value: b.getAttribute("data-next") === "true" }));
     });
     $("sleep-mode-sel")?.addEventListener("change", (e) => runAction({ action: "set_sleep_mode", mode: e.target.value }));
+    $("theme-set-sel")?.addEventListener("change", async (e) => {
+      state.themeAppliedId = "";
+      await runAction({ action: "theme_set", theme_id: e.target.value });
+    });
     $("btn-bl-add")?.addEventListener("click", () => {
       const val = ($("bl-add-val")?.value || "").trim();
       if (val) runAction({ action: "blacklist_add", entry: val });
@@ -1657,7 +2114,7 @@
   async function loadAll(refreshDrawer = true) {
     try {
       const q = state.query;
-      const [ov, hm, sp, ev, rel, gmData] = await Promise.all([
+      const [ov, hm, sp, ev, rel, gmData, themeData] = await Promise.all([
         apiGet("overview"),
         apiGet("home"),
         apiGet("space", {
@@ -1685,6 +2142,7 @@
         }),
         apiGet("relations", { q: q.rel_query, page: q.rel_page, page_size: 10 }),
         apiGet("gm", { issue_status: q.gm_issue_status, obs_page: q.gm_obs_page, obs_size: 6 }),
+        apiGet("theme").catch(() => null),
       ]);
       state.overview = ov;
       state.home = hm;
@@ -1692,6 +2150,10 @@
       state.evaluations = ev;
       state.relations = rel;
       state.gm = gmData;
+      if (themeData) {
+        state.theme = themeData;
+        await applyActiveTheme(themeData);
+      }
 
       syncAtmosphereUI();
       syncHudAndSticker();
@@ -1707,7 +2169,10 @@
     $("zoom-in")?.addEventListener("click", () => zoomAt(1.18));
     $("zoom-out")?.addEventListener("click", () => zoomAt(0.85));
     $("zoom-reset")?.addEventListener("click", () => { scale = 1.0; panX = 0; panY = 0; applyTransform(true); });
-    $("btn-refresh")?.addEventListener("click", () => loadAll(true));
+    $("btn-refresh")?.addEventListener("click", async () => {
+      try { await apiPost("action", { action: "weather_sync" }); } catch (_e) {}
+      await loadAll(true);
+    });
     $("btn-wake")?.addEventListener("click", () => runAction({ action: "wake_once" }));
     $("btn-open-moss")?.addEventListener("click", () => openDrawer("moss"));
     $("drawer-close")?.addEventListener("click", closeDrawer);
@@ -1736,7 +2201,10 @@
       b.addEventListener("click", () => { state.todOverride = b.getAttribute("data-set-tod"); syncAtmosphereUI(); syncHudAndSticker(); });
     });
     document.querySelectorAll("[data-set-season]").forEach((b) => {
-      b.addEventListener("click", () => { state.seasonOverride = b.getAttribute("data-set-season"); syncAtmosphereUI(); });
+      b.addEventListener("click", () => { state.seasonOverride = b.getAttribute("data-set-season"); syncAtmosphereUI(); syncHudAndSticker(); });
+    });
+    document.querySelectorAll("[data-set-weather]").forEach((b) => {
+      b.addEventListener("click", () => { state.weatherOverride = b.getAttribute("data-set-weather"); syncAtmosphereUI(); syncHudAndSticker(); });
     });
 
     $("lb-close")?.addEventListener("click", closeLightbox);

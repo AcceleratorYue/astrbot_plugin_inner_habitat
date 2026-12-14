@@ -8,16 +8,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .config_utils import cfg_bool, cfg_get, cfg_int, normalize_blacklist_entries
+from .config_utils import call_llm_with_safe_fallback, cfg_bool, cfg_get, cfg_int, normalize_blacklist_entries
 from .memory_field import MemoryFieldStore
 from .models import ExtractorHealth, make_id
 
-GM_PATROL_SYSTEM_PROMPT = """你是 InnerHabitat（星澜内生情感与虚拟生活空间插件）的幕后世界管家与系统观测员（GM）。
+GM_PATROL_SYSTEM_PROMPT = """你是 InnerHabitat（内生情感与虚拟生活空间插件）的幕后世界管家与系统观测员（GM）。
 现在你需要审阅过去一段时间的插件运行遥测快照、配置概览与告警日志，输出一份冷静、客观、工程师视角的系统体检报告与隐患提案。
 
 【严格原则】
 1. 只陈述有明确遥测数据或日志支撑的事实，严禁凭空猜测或夸大故障。
-2. 严禁使用角色扮演口吻或替星澜说话；你是系统架构旁观者与运维参谋。
+2. 严禁使用角色扮演口吻或替虚拟角色说话；你是系统架构旁观者与运维参谋。
 3. 若各项指标健康，允许 issues 为空数组，只写简明结论即可，不要为了凑数强行找茬。
 4. 每个 issue 必须给出稳定的英文 snake_case `fingerprint`（用于去重）、`severity`（info/warn/bug）、具体证据及可执行建议。
 
@@ -376,7 +376,7 @@ def write_gm_observation_markdown(
         "# InnerHabitat GM 运行观察日志（仅管理员/开发者可见）",
         "",
         f"> 生成时间：{datetime.fromtimestamp(now_ts).strftime('%Y-%m-%d %H:%M:%S')} | 累计观察记录：{obs_total} 条 | 活跃提案/隐患：{iss_total} 条",
-        "> 说明：本文件存放于 `plugin_data`，与星澜自主工作区完全物理隔离。",
+        "> 说明：本文件存放于 `plugin_data`，与角色自主工作区完全物理隔离。",
         "",
         "## 一、活跃 Issue 提案箱",
         "",
@@ -510,56 +510,53 @@ class GMObserver:
         health_level = tele["health_level"]
         llm_analyzed = False
 
-        if should_call_llm:
-            llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-                context, "llm_generate", None
-            )
-            if callable(llm_fn):
-                try:
-                    prompt = (
-                        "以下是 InnerHabitat 插件最近 24 小时的确定性运行遥测快照，请进行系统级巡检归纳：\n"
-                        + json.dumps(tele, ensure_ascii=False, indent=2)
-                    )
-                    resp = await llm_fn(
-                        chat_provider_id=gm_health.provider_id,
-                        prompt=prompt,
-                        system_prompt=GM_PATROL_SYSTEM_PROMPT,
-                        fallback_provider_ids=gm_health.fallback_ids or None,
-                    )
-                    parsed = _extract_json_block(str(getattr(resp, "completion_text", "") or ""))
-                    if parsed:
-                        llm_analyzed = True
-                        hl_rank = {"healthy": 0, "attention": 1, "degraded": 2}
-                        hl_v = str(parsed.get("health_level") or health_level).strip()
-                        if hl_v in hl_rank and hl_rank[hl_v] > hl_rank.get(health_level, 0):
-                            health_level = hl_v
-                        if str(parsed.get("summary_md") or "").strip():
-                            summary_md = str(parsed["summary_md"]).strip()[:800]
-                        if isinstance(parsed.get("highlights"), list):
-                            highlights = [str(x).strip()[:60] for x in parsed["highlights"] if str(x).strip()][:4]
-                        for iss in (parsed.get("issues") or [])[:4]:
-                            if not isinstance(iss, dict):
-                                continue
-                            fp = str(iss.get("fingerprint") or "").strip()
-                            ttl = str(iss.get("title") or "").strip()
-                            diag = str(iss.get("diagnosis") or "").strip()
-                            if not fp or not ttl or not diag:
-                                continue
-                            iid, is_new = store.upsert_gm_issue(
-                                fingerprint=fp,
-                                severity=str(iss.get("severity") or "info"),
-                                category=str(iss.get("category") or "config"),
-                                title=ttl,
-                                diagnosis=diag,
-                                evidence={"ts": tele["ts_str"]},
-                                suggested_action=iss.get("suggested_action") if isinstance(iss.get("suggested_action"), dict) else {},
-                                source="auto_patrol",
-                                now=now_ts,
-                            )
-                            if is_new and iid not in new_issue_ids:
-                                new_issue_ids.append(iid)
-                except Exception:
-                    pass
+        if should_call_llm and context is not None:
+            try:
+                prompt = (
+                    "以下是 InnerHabitat 插件最近 24 小时的确定性运行遥测快照，请进行系统级巡检归纳：\n"
+                    + json.dumps(tele, ensure_ascii=False, indent=2)
+                )
+                resp = await call_llm_with_safe_fallback(
+                    context,
+                    chat_provider_id=gm_health.provider_id,
+                    prompt=prompt,
+                    system_prompt=GM_PATROL_SYSTEM_PROMPT,
+                    fallback_provider_ids=gm_health.fallback_ids or None,
+                )
+                parsed = _extract_json_block(str(getattr(resp, "completion_text", "") or ""))
+                if parsed:
+                    llm_analyzed = True
+                    hl_rank = {"healthy": 0, "attention": 1, "degraded": 2}
+                    hl_v = str(parsed.get("health_level") or health_level).strip()
+                    if hl_v in hl_rank and hl_rank[hl_v] > hl_rank.get(health_level, 0):
+                        health_level = hl_v
+                    if str(parsed.get("summary_md") or "").strip():
+                        summary_md = str(parsed["summary_md"]).strip()[:800]
+                    if isinstance(parsed.get("highlights"), list):
+                        highlights = [str(x).strip()[:60] for x in parsed["highlights"] if str(x).strip()][:4]
+                    for iss in (parsed.get("issues") or [])[:4]:
+                        if not isinstance(iss, dict):
+                            continue
+                        fp = str(iss.get("fingerprint") or "").strip()
+                        ttl = str(iss.get("title") or "").strip()
+                        diag = str(iss.get("diagnosis") or "").strip()
+                        if not fp or not ttl or not diag:
+                            continue
+                        iid, is_new = store.upsert_gm_issue(
+                            fingerprint=fp,
+                            severity=str(iss.get("severity") or "info"),
+                            category=str(iss.get("category") or "config"),
+                            title=ttl,
+                            diagnosis=diag,
+                            evidence={"ts": tele["ts_str"]},
+                            suggested_action=iss.get("suggested_action") if isinstance(iss.get("suggested_action"), dict) else {},
+                            source="auto_patrol",
+                            now=now_ts,
+                        )
+                        if is_new and iid not in new_issue_ids:
+                            new_issue_ids.append(iid)
+            except Exception:
+                pass
 
         obs_id = make_id("obs")
         store.insert_gm_observation(

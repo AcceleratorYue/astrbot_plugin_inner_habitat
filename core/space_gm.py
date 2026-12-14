@@ -84,14 +84,23 @@ def _sanitize_untrusted(text: str, max_len: int = 240) -> str:
 class SpaceGM:
     """
     Space Game Master (Concordia GM pattern):
-    - Owns physical world layout and idempotent derived projections under D:\\XingLan_Space
+    - Owns physical world layout and idempotent derived projections under plugin space directory
     - Never touches Agent-owned files (EXTRA_PROMPT.md, skills/, 日记/, 刻痕.jsonl, existing workspace folders)
     - Rebuilds GLANCE.md / 桌面.md / 身体与节律.json / 物件/ / 信箱/ / 人.json / 念头池.md cleanly from SSOT
     """
 
-    def __init__(self, space_root: Path, store: MemoryFieldStore) -> None:
+    def __init__(
+        self,
+        space_root: Path,
+        store: MemoryFieldStore,
+        *,
+        persona_name: str = "星伴",
+        world_name: str = "生活小屋",
+    ) -> None:
         self.root = Path(space_root)
         self.store = store
+        self.persona_name = (persona_name or "星伴").strip()
+        self.world_name = (world_name or "生活小屋").strip()
         self._io_lock = threading.RLock()
 
         # Layer 2 & 3 plugin-managed paths
@@ -165,7 +174,7 @@ class SpaceGM:
         entry = f"\n## {dt:%H:%M:%S}\n\n{content.strip()}\n"
         with self._io_lock:
             if not diary_file.exists():
-                header = f"# 星澜日记 · {dt:%Y-%m-%d}\n"
+                header = f"# {self.persona_name}日记 · {dt:%Y-%m-%d}\n"
                 diary_file.write_text(header + entry, encoding="utf-8", newline="\n")
             else:
                 with diary_file.open("a", encoding="utf-8", newline="\n") as fh:
@@ -328,7 +337,7 @@ class SpaceGM:
                 ts=now,
                 kind="self",
                 actor_id="self",
-                actor_name="星澜",
+                actor_name="self",
                 source_umo="space:self",
                 trust_tier="self",
                 item_key=target_item.item_key,
@@ -470,7 +479,7 @@ class SpaceGM:
 
             # 4. 生活/桌面.md & 生活/房间总览.md
             desk_lines = [
-                "# 星澜的桌面与茶水角（实时衍生投影）",
+                f"# {self.persona_name}的桌面与茶水角（实时衍生投影）",
                 "",
                 f"> 更新时间：{datetime.fromtimestamp(now):%Y-%m-%d %H:%M:%S}",
                 "",
@@ -516,7 +525,7 @@ class SpaceGM:
 
             c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
             home_lines = [
-                "# 星澜的小屋总览（实时居家投影）",
+                f"# {self.world_name}总览（实时居家投影）",
                 "",
                 f"- 当前位置：**{c_info['name']}**（{home.activity}）",
                 f"- 窗外天气与光影：{home.weather} · {home.lighting}",
@@ -548,7 +557,7 @@ class SpaceGM:
             blk_lines = [
                 "# 离线与休眠记录（时间连续性 & 认知盲区留档）",
                 "",
-                "> 以下记录为整机停摆休眠与 NapCat 协议端断线的客观历史。处于以下时段内，星澜对 QQ 与外界发生的事件无从知晓。",
+                f"> 以下记录为整机停摆休眠与 NapCat 协议端断线的客观历史。处于以下时段内，{self.persona_name}对 QQ 与外界发生的事件无从知晓。",
                 "",
             ]
             if not blk_rows:
@@ -576,7 +585,7 @@ class SpaceGM:
             )
 
             # 6. 内景/念头池.md
-            thought_lines = ["# 星澜的念头池（未说出/挂在心上的事）", ""]
+            thought_lines = [f"# {self.persona_name}的念头池（未说出/挂在心上的事）", ""]
             if not thoughts:
                 thought_lines.append("- （此刻脑子里还算清静）")
             else:

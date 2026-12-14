@@ -39,7 +39,7 @@ class BiorhythmState:
     sleep_pressure: float = 0.20        # Process S in [0, 1]
     circadian_drive: float = 0.35       # Process C in [-1, +1] (positive = alert/bright)
     sleep_inertia: float = 0.0          # Process W in [0, 1]
-    social_energy: float = 0.85         # Mira bright/dark social battery in [0, 1]
+    social_energy: float = 0.85         # Bright/dark phase social battery in [0, 1]
     sleep_fragmentation: float = 0.0    # [0, 1] penalty from repeated nocturnal disruptions
     is_sleeping: bool = False
     phase: str = "morning_clear"        # deep_sleep | wind_down | wake_inertia | morning_clear | afternoon_dip | evening_bright | dark_phase_rest

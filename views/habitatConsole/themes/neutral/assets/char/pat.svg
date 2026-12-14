@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="sp_body_p" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="sp_hair_p" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#93c5fd"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="300" cy="735" rx="145" ry="24" fill="#0f172a" opacity="0.22"/>
+  <path d="M205 420 Q300 390 395 420 L440 670 Q300 712 160 670 Z" fill="url(#sp_body_p)" stroke="#e0f2fe" stroke-width="6"/>
+  <path d="M250 430 Q300 465 350 430 L368 625 Q300 648 232 625 Z" fill="#ffffff" opacity="0.90"/>
+  <path d="M185 186 L215 102 L265 156 Z" fill="url(#sp_hair_p)" stroke="#e0f2fe" stroke-width="5"/>
+  <path d="M415 186 L385 102 L335 156 Z" fill="url(#sp_hair_p)" stroke="#e0f2fe" stroke-width="5"/>
+  <circle cx="300" cy="280" r="126" fill="#fff7ed" stroke="#93c5fd" stroke-width="6"/>
+  <path d="M174 270 Q195 145 300 145 Q405 145 426 270 Q365 210 300 230 Q235 210 174 270 Z" fill="url(#sp_hair_p)"/>
+  <!-- Happy closed eyes -->
+  <path d="M235 292 Q256 270 276 292" stroke="#312e81" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M324 292 Q345 270 365 292" stroke="#312e81" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <ellipse cx="222" cy="318" rx="20" ry="10" fill="#fb7185" opacity="0.72"/>
+  <ellipse cx="378" cy="318" rx="20" ry="10" fill="#fb7185" opacity="0.72"/>
+  <path d="M282 328 Q300 352 318 328 Z" fill="#fb7185" stroke="#312e81" stroke-width="5"/>
+  <!-- Sparkle hearts -->
+  <text x="115" y="170" font-size="58" fill="#fb7185">💛</text>
+  <text x="435" y="160" font-size="48" fill="#fde047">✨</text>
+  <polygon points="365,180 373,200 395,200 378,213 384,233 365,221 346,233 352,213 335,200 357,200" fill="#fde047" stroke="#f59e0b" stroke-width="3"/>
+</svg>

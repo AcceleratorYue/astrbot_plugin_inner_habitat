@@ -46,22 +46,27 @@ class _MockPlugin:
 
 
 class TestV21DioramaWebUIAndHeadPat(unittest.TestCase):
-    def test_01_all_7_diorama_png_assets_exist_and_nonempty(self) -> None:
-        assets_dir = PLUGIN_ROOT / "views" / "habitatConsole" / "assets"
+    def test_01_neutral_theme_pack_and_logo_exist(self) -> None:
+        view_dir = PLUGIN_ROOT / "views" / "habitatConsole"
+        logo = view_dir / "assets" / "logo.png"
+        self.assertTrue(logo.is_file(), "Missing logo.png")
+        self.assertGreater(logo.stat().st_size, 5_000)
+
+        neutral_dir = view_dir / "themes" / "neutral"
         required = (
-            "room_dawn.png",
-            "room_day.png",
-            "room_dusk.png",
-            "room_night.png",
-            "xinglan_chibi_idle.png",
-            "xinglan_chibi_pat.png",
-            "moss_550w_official.png",
-            "logo.png",
+            "theme.json",
+            "assets/rooms/dawn.svg",
+            "assets/rooms/day.svg",
+            "assets/rooms/dusk.svg",
+            "assets/rooms/night.svg",
+            "assets/char/idle.svg",
+            "assets/char/pat.svg",
+            "assets/gm_terminal.svg",
         )
         for fn in required:
-            p = assets_dir / fn
-            self.assertTrue(p.is_file(), f"Missing asset: {fn}")
-            self.assertGreater(p.stat().st_size, 50_000, f"Asset too small: {fn}")
+            p = neutral_dir / fn
+            self.assertTrue(p.is_file(), f"Missing neutral theme asset: {fn}")
+            self.assertGreater(p.stat().st_size, 300, f"Neutral theme asset empty: {fn}")
 
     def test_02_webui_head_pat_records_touch_trace_and_enforces_cooldown(self) -> None:
         with tempfile.TemporaryDirectory() as td:

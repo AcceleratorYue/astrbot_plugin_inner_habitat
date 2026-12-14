@@ -23,7 +23,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.21.4"
+        self._version = "0.21.6-beta.1"
         self._config = {
             "enable": True,
             "inject_enabled": True,
@@ -114,7 +114,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             eid = data["event_id"]
 
             ov = self.api.build_overview_payload()
-            self.assertEqual(ov["version"], "0.21.4")
+            self.assertEqual(ov["version"], "0.21.6-beta.1")
             self.assertIn("weather", ov)
             self.assertIn("charts", ov)
             hm_p = self.api.build_home_payload()
@@ -180,7 +180,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
                 {"action": "craft_execute", "recipe_id": "hot_milk_tea", "render_image": False}
             )
             self.assertTrue(ok_cr, msg_cr)
-            self.assertIn("星澜现煮暖香奶茶", msg_cr)
+            self.assertIn("现煮暖香奶茶", msg_cr)
             ok_wc, _, _ = await self.api.execute_action({"action": "wardrobe_change", "outfit_id": "cozy_sea_salt_pajamas"})
             self.assertTrue(ok_wc)
             self.assertEqual(self.api.build_home_payload()["wardrobe"]["current_outfit_id"], "cozy_sea_salt_pajamas")
@@ -204,7 +204,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             self.assertEqual(len(sp["items"]), 2)
             names_on_desk = [it["display_name"] for it in sp["items"]]
             self.assertIn("蓝莓蛋糕", names_on_desk)
-            self.assertIn("星澜现煮暖香奶茶", names_on_desk)
+            self.assertIn("现煮暖香奶茶", names_on_desk)
             self.assertIn("pagination", sp)
             self.assertEqual(sp["pagination"]["items"]["total"], 2)
 
@@ -236,8 +236,8 @@ class TestWebUIApiAndAssets(unittest.TestCase):
             self.assertEqual(cal_d["relationship_label"], "偏爱主人")
             rel_empty = self.api.build_relations_payload(query="NOT_EXIST", page=1, page_size=5)
             self.assertEqual(rel_empty["pagination"]["total"], 0)
-            # WebUI feed provenance shows 主人（维C） instead of WebUI控制台
-            self.assertTrue(any("主人（维C）" in it["provenance"] for it in self.api.build_home_payload()["desk_items"]))
+            # WebUI feed provenance shows 控制台（管理员） instead of raw WebUI控制台
+            self.assertTrue(any("控制台（管理员）" in it["provenance"] for it in self.api.build_home_payload()["desk_items"]))
 
             ok2, _, _ = await self.api.execute_action(
                 {"action": "consume_item", "event_id": eid, "consume_action": "eat"}

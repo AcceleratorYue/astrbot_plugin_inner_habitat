@@ -61,7 +61,7 @@ def preset_supply_rules() -> list[SupplyRule]:
             location="pantry",
             max_stock=8,
             sender_name="小空间补给站",
-            note="星澜最爱的耐放咸甜小点心",
+            note="最受欢迎的耐放咸甜小点心",
             enabled=True,
             created_at=now,
         ),

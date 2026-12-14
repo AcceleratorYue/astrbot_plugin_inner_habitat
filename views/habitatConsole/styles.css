@@ -151,7 +151,24 @@ body {
   inset: 0;
   z-index: 0;
   background: var(--sky-grad);
-  transition: background 1s ease;
+  transition: background 1s ease, filter 0.8s ease;
+}
+
+/* Weather visual mood toning on sky & diorama stage */
+html[data-weather="cloudy"] .sky-backdrop {
+  filter: brightness(0.76) saturate(0.68) contrast(0.95);
+}
+
+html[data-weather="rain"] .sky-backdrop {
+  filter: brightness(0.70) saturate(0.74) contrast(1.02);
+}
+
+html[data-weather="thunder"] .sky-backdrop {
+  filter: brightness(0.54) saturate(0.66) contrast(1.08);
+}
+
+html[data-weather="snow"] .sky-backdrop {
+  filter: brightness(0.88) saturate(0.80) hue-rotate(-6deg);
 }
 
 .aurora {
@@ -160,8 +177,94 @@ body {
   filter: blur(95px);
   pointer-events: none;
   z-index: 1;
-  transition: background 1s ease;
+  opacity: 0.72;
+  transition: background 1s ease, opacity 0.8s ease;
   animation: driftOrb 16s ease-in-out infinite alternate;
+}
+
+.weather-fx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 1. Clear Daytime Volumetric Sunbeams */
+.fx-sunbeams {
+  position: absolute;
+  inset: -15% -10%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.9s ease;
+  background:
+    radial-gradient(ellipse 46% 36% at 18% 12%, rgba(254, 243, 199, 0.56) 0%, rgba(253, 224, 71, 0.16) 45%, transparent 74%),
+    repeating-linear-gradient(
+      118deg,
+      rgba(255, 248, 214, 0.0) 0px,
+      rgba(255, 248, 214, 0.15) 48px,
+      rgba(255, 248, 214, 0.0) 115px
+    );
+  animation: sunSweep 14s ease-in-out infinite alternate;
+}
+
+html[data-weather="clear"]:not([data-tod="night"]) .fx-sunbeams {
+  opacity: 0.92;
+}
+
+@keyframes sunSweep {
+  0% { transform: translate(-2%, -2%) scale(1); }
+  100% { transform: translate(2.5%, 1.5%) scale(1.04); }
+}
+
+/* 2. Clear Nighttime Volumetric Moonlight */
+.fx-moonbeams {
+  position: absolute;
+  inset: -15% -10%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.9s ease;
+  background:
+    radial-gradient(ellipse 38% 34% at 72% 16%, rgba(224, 242, 254, 0.44) 0%, rgba(147, 197, 253, 0.18) 42%, transparent 72%),
+    repeating-linear-gradient(
+      235deg,
+      rgba(191, 219, 254, 0.0) 0px,
+      rgba(191, 219, 254, 0.11) 54px,
+      rgba(191, 219, 254, 0.0) 130px
+    );
+  animation: sunSweep 18s ease-in-out infinite alternate-reverse;
+}
+
+html[data-weather="clear"][data-tod="night"] .fx-moonbeams {
+  opacity: 0.95;
+}
+
+/* 3. Overcast & Storm Dimming Veil */
+.fx-cloudy-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.42) 0%, rgba(71, 85, 105, 0.28) 55%, rgba(15, 23, 42, 0.34) 100%);
+  backdrop-filter: saturate(0.84) brightness(0.92);
+}
+
+html[data-weather="cloudy"] .fx-cloudy-veil { opacity: 0.92; }
+html[data-weather="rain"] .fx-cloudy-veil { opacity: 0.72; }
+html[data-weather="thunder"] .fx-cloudy-veil { opacity: 0.96; background: linear-gradient(180deg, rgba(15, 23, 42, 0.56) 0%, rgba(30, 41, 59, 0.42) 100%); }
+
+/* 4. Thunderstorm Lightning Screen Flash */
+.fx-lightning-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 60% 18%, rgba(224, 242, 254, 0.92) 0%, rgba(186, 230, 253, 0.45) 45%, rgba(255, 255, 255, 0.16) 100%);
+  transition: opacity 0.08s ease-out;
+}
+
+.fx-lightning-flash.strike {
+  opacity: 0.86;
+  transition: opacity 0.03s linear;
 }
 
 .aurora.a1 {
@@ -200,7 +303,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 2;
+  z-index: 14;
   pointer-events: none;
 }
 
@@ -279,6 +382,7 @@ body {
 
 .brand-orb .dot.ok { background: #22c55e; }
 .brand-orb .dot.err { background: #ef4444; }
+.warn-txt { color: #f59e0b !important; font-weight: 700; }
 
 .brand-text {
   min-width: 0;
@@ -379,9 +483,9 @@ body {
   left: 50%;
   top: 52%;
   width: 1100px;
-  height: 704px;
+  height: 703.6px;
   margin-left: -550px;
-  margin-top: -352px;
+  margin-top: -351.8px;
   transform-origin: center center;
   will-change: transform;
 }
@@ -798,12 +902,65 @@ textarea {
 .meter-track { height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .meter-fill { height: 100%; border-radius: 999px; }
 
+.gm-turn-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.gm-turn-bar select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.gm-chat-stage {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.gm-chat-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
 .gm-chat-box {
-  max-height: 220px;
+  height: 285px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding-right: 4px;
+  scroll-behavior: smooth;
+}
+
+.gm-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  transition: border-color 0.25s, background 0.25s;
+}
+
+.gm-turn.flash {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(56, 189, 248, 0.10);
+}
+
+.gm-turn-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--drawer-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .gm-msg {
@@ -812,8 +969,85 @@ textarea {
   background: var(--subglass-bg);
   border: 1px solid var(--subglass-border);
   font-size: 12px;
-  line-height: 1.48;
+  line-height: 1.5;
   white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.gm-msg.user {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.38);
+}
+
+.gm-trace-badge {
+  margin-top: 5px;
+  font-size: 10.8px;
+  color: var(--drawer-muted);
+  padding-top: 4px;
+  border-top: 1px dashed var(--subglass-border);
+}
+
+.gm-turn-rail {
+  width: 30px;
+  max-height: 285px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--subglass-border);
+  flex-shrink: 0;
+}
+
+.gm-rail-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.12s, background 0.12s;
+}
+
+.gm-rail-dot:hover { transform: scale(1.08); }
+
+.gm-rail-dot.active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.92), rgba(124, 58, 237, 0.90));
+  border-color: rgba(255, 255, 255, 0.85);
+  color: #fff;
+}
+
+.gm-float-bottom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 6;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.92), rgba(124, 58, 237, 0.90));
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
+  transition: opacity 0.16s, transform 0.16s;
+}
+
+.gm-float-bottom.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
 }
 
 .lightbox-backdrop {

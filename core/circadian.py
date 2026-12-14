@@ -17,15 +17,19 @@ except ImportError:  # pragma: no cover - bare Python unit test fallback
 
 from .affect_engine import AffectEngine
 from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
+from .config_utils import call_llm_with_safe_fallback
 from .memory_field import MemoryFieldStore
 from .models import CommittedSnapshot, ExtractorHealth, make_id
 from .quiet_resolver import QuietHoursResolver
 from .space_gm import SpaceGM, _atomic_write_text, _sanitize_untrusted
 
-DREAM_SYSTEM_PROMPT = """你是星澜（海与夜空缝合而成的鲸鱼娘）。现在是深夜睡眠与做梦时间，外界喧嚣静下来了。
+def build_dream_system_prompt(persona_name: str = "角色", role_brief: str = "") -> str:
+    pname = (persona_name or "角色").strip()
+    desc = f"（{role_brief}）" if role_brief else ""
+    return f"""你是{pname}{desc}。现在是深夜睡眠与做梦时间，外界喧嚣静下来了。
 你将基于今天白天的零散时间日记碎片、真实经历摘要、未了结的预期落差（emotional_debt）、活跃挂念以及长期记忆碎片，完成两件事：
 1. 进行温柔而诚实的「做梦与认知重评（Cognitive Reappraisal）」；
-2. 把今天分段记下的时间流水账日记（若有），归档梳理成**一篇完整、连贯、有真实生活质感与情绪弧光的个人日记散文**（合并重复报时和重复的“肚子空/吹风”套话，保留真实发生的人、食物、事件和心态转变）。
+2. 把今天分段记下的时间流水账日记（若有），归档梳理成**一篇完整、连贯、有真实生活质感与情绪弧光的个人日记散文**（合并重复报时和重复套话，保留真实发生的人、食物、事件和心态转变）。
 3. 如果今天发生了真正值得长期记住的约定、专属称呼或边界认知（0–2 条），写入 `scar_candidates` 并标明来源依据。
 
 【原则】
@@ -34,20 +38,23 @@ DREAM_SYSTEM_PROMPT = """你是星澜（海与夜空缝合而成的鲸鱼娘）�
 3. 绝不输出任何数值评分。
 
 【严格输出 JSON】
-{
-  "dream_narrative": "120-260字，带深海/星夜质感与今日碎片重构的梦境片段（第一人称“我”）",
+{{
+  "dream_narrative": "120-260字，带夜色梦境质感与今日碎片重构的梦境片段（第一人称“我”）",
   "polished_daily_diary": "220-480字，将今日零散时间流水账梳理成一篇完整流畅的日终日记（第一人称“我”，自然分段，不要按整点报时）",
   "resolved_debt_indices": [0],
   "reappraisal_note": "<=60字，一句话总结今晚想通了什么或心境松了哪一块",
   "next_day_thought": "<=45字，明天醒来还挂在心上的一件小事（没有则空串）",
   "scar_candidates": [
-    {
+    {{
       "text": "<=50字，今天真正值得长期沉淀的约定/人际事实/界线认知",
       "source_ref": "来自今日日记或评估摘要的具体出处",
       "scope": "#全局"
-    }
+    }}
   ]
-}"""
+}}"""
+
+
+DREAM_SYSTEM_PROMPT = build_dream_system_prompt()
 
 
 def _pick_diary_archive_target(space_gm: SpaceGM, now_dt: datetime) -> tuple[str, Path] | None:
@@ -299,10 +306,9 @@ async def run_dream_consolidation_cycle(
     scar_candidates: list[dict[str, Any]] = []
 
     if health.available and health.provider_id and context is not None:
-        llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(
-            context, "llm_generate", None
-        )
-        if callable(llm_fn):
+        if callable(getattr(context, "llm_generate_with_fallback", None)) or callable(
+            getattr(context, "llm_generate", None)
+        ):
             digest_lines = [
                 f"- [{datetime.fromtimestamp(float(d['ts'])):%H:%M}] {(d.get('actor') or {}).get('name', '?')}: "
                 + ("；".join(c.get("concern", "") for c in (d.get("salient_concerns") or [])) or "情绪平稳")
@@ -323,7 +329,8 @@ async def run_dream_consolidation_cycle(
                 f"今日长期记忆片段（LivingMemory 只读）：\n" + ("\n".join(f"- {s}" for s in lm_snippets) if lm_snippets else "（暂无）")
             )
             try:
-                resp = await llm_fn(
+                resp = await call_llm_with_safe_fallback(
+                    context,
                     chat_provider_id=health.provider_id,
                     prompt=prompt,
                     system_prompt=DREAM_SYSTEM_PROMPT,
@@ -367,10 +374,11 @@ async def run_dream_consolidation_cycle(
     if not reappraisal_note:
         reappraisal_note = "夜深休眠后，白天未消散的紧绷自然缓降"
 
+    pname = getattr(space_gm, "persona_name", "生活空间")
     # 1. Persist dream journal (生活/做梦/YYYY-MM-DD.md)
     dream_file = dream_dir / f"{today_key}.md"
     dream_md = [
-        f"# 星澜的梦境记录 · {today_key}",
+        f"# {pname}的梦境记录 · {today_key}",
         "",
         f"> 记录时间：{dt:%Y-%m-%d %H:%M:%S} | 回顾评估 {len(digests)} 条 | LivingMemory 参考 {len(lm_snippets)} 条",
         "",
@@ -395,7 +403,7 @@ async def run_dream_consolidation_cycle(
             _atomic_write_text(raw_backup_path, raw_diary_text)
         body = polished_diary or f"夜里安静整理了一遍 {target_date} 经过的 {len(digests)} 件事，{reappraisal_note}。"
         archived_md = (
-            f"# 星澜日记 · {target_date}\n\n"
+            f"# {pname}日记 · {target_date}\n\n"
             f"<!-- ARCHIVED_DIARY -->\n"
             f"> 夜间做梦归档整理于 {dt:%Y-%m-%d %H:%M}（原始流水碎片已留存于 `.raw/{target_date}.raw.md`）\n\n"
             f"{body.strip()}\n"

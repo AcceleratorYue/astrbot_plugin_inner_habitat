@@ -25,14 +25,17 @@ from .core.config_utils import (
     resolve_game_provider,
     resolve_gm_provider,
 )
+from .core.capabilities import CapabilityMatrix
 from .core.continuity_monitor import ContinuityMonitor, format_duration_zh
 from .core.cot_extractor import (
     ExtractorCircuitBreaker,
+    build_extraction_system_prompt,
     collect_turn_evidence,
     run_appraisal_extraction,
 )
 from .core.gm_advisor import GMAdvisor, GMAdvisorTools
 from .core.gm_observer import GMObserver, export_issue_developer_brief
+from .core.guide_card import render_guide_card_image
 from .core.item_catalog import infer_item_profile_via_gm, match_catalog_profile
 from .core.memory_field import MemoryFieldStore
 from .core.models import ExtractorHealth, SpaceEvent, SupplyRule, TurnEvidence, make_id
@@ -57,6 +60,7 @@ from .core.nl_interaction import (
     record_parsed_interaction,
     verify_nl_spatial_action,
 )
+from .core.profile import PersonaProfile, resolve_persona_profile_async, resolve_persona_profile_sync
 from .core.projector import Projector, strip_habitat_parts
 from .core.quiet_resolver import QuietHoursResolver
 from .core.space_gm import SpaceGM
@@ -67,7 +71,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.4"
+VERSION = "0.21.6-beta.1"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -164,9 +168,12 @@ class InnerHabitatPlugin(Star):
         self._visual_dedup = VisualDedupCache(ttl_sec=600.0, max_size=256)
         self._supply_scheduler: SupplyScheduler | None = None
         self._version = VERSION
+        self._persona: PersonaProfile = PersonaProfile()
+        self._capabilities: CapabilityMatrix | None = None
         self._extractor_health: ExtractorHealth | None = None
         self._game_health: ExtractorHealth | None = None
         self._gm_health: ExtractorHealth | None = None
+        self._last_ext_retry_ts: float = 0.0
         self._continuity = ContinuityMonitor()
         self._hooked_napcat_bots: set[int] = set()
         self._breaker = ExtractorCircuitBreaker(failure_threshold=3, cooldown_sec=600.0)
@@ -271,10 +278,19 @@ class InnerHabitatPlugin(Star):
         if self._initialized and self._store is not None and self._space_gm is not None:
             return
         self._data_dir = self._resolve_data_dir()
+        self._capabilities = CapabilityMatrix.probe(self.context)
+        self._persona = resolve_persona_profile_sync(
+            context=self.context, config=self._config, data_dir=self._data_dir
+        )
         self._store = MemoryFieldStore(self._data_dir / "habitat.db")
         raw_space = str(cfg_get(self._config, "space_root", "") or "").strip()
         space_root = Path(raw_space) if raw_space else (self._data_dir / "space")
-        self._space_gm = SpaceGM(space_root, self._store)
+        self._space_gm = SpaceGM(
+            space_root,
+            self._store,
+            persona_name=self._persona.name,
+            world_name=self._persona.terms.world_name,
+        )
         self._space_gm.ensure_dirs_and_agent_files()
 
         # Reconcile whole-host hibernation gap BEFORE overwriting last_alive_at
@@ -295,7 +311,7 @@ class InnerHabitatPlugin(Star):
                             ts=hib_win.ended_at or time.time(),
                             kind="self",
                             actor_id="self",
-                            actor_name="星澜",
+                            actor_name="self",
                             source_umo="space:hibernation",
                             trust_tier="self",
                             item_key="hibernation_resume",
@@ -319,6 +335,8 @@ class InnerHabitatPlugin(Star):
             self._store,
             self._space_gm,
             livingmemory_db_path=self._resolve_livingmemory_db(),
+            persona_name=self._persona.name,
+            appearance_anchor=self._persona.appearance_anchor,
         )
         self._rate_limiter = InteractionRateLimiter(
             cooldown_sec=cfg_int(self._config, "nl_cooldown_seconds", 60),
@@ -411,6 +429,35 @@ class InnerHabitatPlugin(Star):
         return self._is_blacklisted(
             umo=ident.source_umo, group_id=ident.group_id, actor_id=ident.actor_id
         )
+
+    def _refresh_extractor_health(self, *, force: bool = False) -> ExtractorHealth:
+        if (
+            not force
+            and self._extractor_health is not None
+            and self._extractor_health.available
+        ):
+            return self._extractor_health
+        now_ts = time.time()
+        if (
+            not force
+            and self._extractor_health is not None
+            and (now_ts - self._last_ext_retry_ts) < 10.0
+        ):
+            return self._extractor_health
+        self._last_ext_retry_ts = now_ts
+        prev_ok = bool(self._extractor_health and self._extractor_health.available)
+        h = resolve_extractor_provider(self.context, self._config)
+        self._extractor_health = h
+        if h.available:
+            self._game_health = resolve_game_provider(self.context, self._config)
+            self._gm_health = resolve_gm_provider(self.context, self._config, h)
+            if self._autonomous is not None:
+                self._autonomous.extractor_health = h
+            if not prev_ok:
+                logger.info(
+                    f"{LOG} 辅助评估器已完成就绪恢复 | provider={h.provider_id} ({h.source})"
+                )
+        return h
 
     def _refresh_game_provider(self) -> ExtractorHealth:
         self._game_health = resolve_game_provider(self.context, self._config)
@@ -546,8 +593,9 @@ class InnerHabitatPlugin(Star):
             assert self._store is not None
             snap = self._store.get_committed_snapshot()
             mood = (snap.mood_summary_text or "平常心情").strip()
+            pname = self._persona.name
             prompt = (
-                f"你现在是星澜（心情：{mood}），正和「{actor_name}」在游戏角玩 {game_type}。\n"
+                f"你现在是{pname}（心情：{mood}），正和「{actor_name}」在游戏角玩 {game_type}。\n"
                 f"刚发生的棋牌结算/落子结果：{base_msg}\n"
                 "请用第一人称口吻回一句自然鲜活的话（<=32字，带点此刻心情或吐槽），不要重复多余格式。"
             )
@@ -557,7 +605,7 @@ class InnerHabitatPlugin(Star):
             )
             txt = str(getattr(resp, "completion_text", "") or "").strip()
             if txt and len(txt) <= 120:
-                return f"{base_msg}\n星澜：{txt}"
+                return f"{base_msg}\n{pname}：{txt}"
         except Exception:
             pass
         return base_msg
@@ -648,6 +696,67 @@ class InnerHabitatPlugin(Star):
         task.add_done_callback(self._bg_tasks.discard)
         return task
 
+    @_optional_filter_hook("on_plugin_loaded")
+    async def on_all_plugins_loaded(self, *_args: Any, **_kwargs: Any) -> None:
+        if self._shutting_down or not self._initialized:
+            return
+        try:
+            self._capabilities = CapabilityMatrix.probe(self.context)
+            self._persona = await resolve_persona_profile_async(
+                context=self.context, config=self._config, data_dir=self._data_dir
+            )
+            if self._space_gm is not None:
+                self._space_gm.persona_name = self._persona.name
+                self._space_gm.world_name = self._persona.terms.world_name
+            if self._tools_svc is not None:
+                self._tools_svc.persona_name = self._persona.name
+                self._tools_svc.appearance_anchor = self._persona.appearance_anchor
+        except Exception:
+            pass
+        self._refresh_extractor_health(force=True)
+        self._attach_napcat_passive_hooks()
+        self._track_task(self._sync_weather_if_needed(force=True))
+
+    async def _sync_weather_if_needed(self, *, force: bool = False) -> Any:
+        if self._shutting_down or self._store is None or self._space_gm is None:
+            return None
+        w_mode = str(cfg_get(self._config, "weather_mode", "auto") or "auto")
+        w_city = str(cfg_get(self._config, "weather_city", "") or "").strip()
+        w_lat = float(cfg_get(self._config, "weather_lat", 0.0) or 0.0)
+        w_lon = float(cfg_get(self._config, "weather_lon", 0.0) or 0.0)
+        if w_mode == "pure_sim" or (not w_city and w_lat == 0.0 and w_lon == 0.0):
+            return None
+        now_ts = time.time()
+        last_w_ts = float(self._store.get_runtime_meta("last_open_meteo_ts", "0") or 0.0)
+        last_q_city = self._store.get_runtime_meta("last_weather_query_city", "")
+        if not force and last_q_city == w_city and (now_ts - last_w_ts) < 900.0:
+            return None
+        try:
+            from .core.weather_engine import fetch_open_meteo_weather
+
+            ws, new_geo, msg_w = await fetch_open_meteo_weather(
+                city=w_city,
+                lat=w_lat,
+                lon=w_lon,
+                geo_cache=self._store.get_weather_geo_cache(),
+                now=now_ts,
+            )
+            if ws is not None:
+                self._store.save_weather_cache(ws, new_geo)
+                self._store.set_runtime_meta("last_open_meteo_ts", str(int(now_ts)))
+                self._store.set_runtime_meta("last_weather_query_city", w_city)
+                self._store.advance_home_state(now=now_ts, weather_snap=ws, config=self._config)
+                self._space_gm.rebuild_projections(now=now_ts)
+                if cfg_bool(self._config, "debug_log", True):
+                    logger.info(
+                        f"{LOG} 实时天气已同步 | {ws.city_label} {ws.temp_c}°C {ws.weather_label} ({ws.weather_kind})"
+                    )
+                return ws
+            logger.debug(f"{LOG} Open-Meteo 同步未返回新快照: {msg_w}")
+        except Exception as exc:
+            logger.debug(f"{LOG} Open-Meteo 天气同步跳过: {exc}")
+        return None
+
     async def _run_nl_verification(
         self,
         *,
@@ -656,6 +765,7 @@ class InnerHabitatPlugin(Star):
     ) -> bool:
         if self._shutting_down or self._space_gm is None or self._rate_limiter is None:
             return False
+        self._refresh_extractor_health()
         if self._extractor_health is None or not self._extractor_health.available:
             return False
         res = await verify_nl_spatial_action(
@@ -749,6 +859,7 @@ class InnerHabitatPlugin(Star):
     ) -> bool:
         if self._shutting_down or self._space_gm is None or self._rate_limiter is None:
             return False
+        self._refresh_extractor_health()
         if self._extractor_health is None:
             return False
         res = await run_visual_l2_extraction(
@@ -854,6 +965,8 @@ class InnerHabitatPlugin(Star):
                     prev_expectation=prev_exp,
                     relation_summary=rel_summary,
                     active_open_loops=loop_texts,
+                    persona_name=self._persona.name,
+                    role_brief=self._persona.role_brief,
                 )
                 if not appraisal.valid:
                     tripped = self._breaker.record_failure(appraisal.reject_reason)
@@ -979,7 +1092,7 @@ class InnerHabitatPlugin(Star):
                         "turn_seq": ev.turn_seq,
                         "state_version": new_ver,
                         "umo": "space:self" if ev.is_autonomous else ev.umo,
-                        "actor": {"id": "self" if ev.is_autonomous else ev.actor_id, "name": "星澜" if ev.is_autonomous else ev.actor_name},
+                        "actor": {"id": "self" if ev.is_autonomous else ev.actor_id, "name": self._persona.name if ev.is_autonomous else ev.actor_name},
                         "evidence_mode": ev.evidence_mode,
                         "is_autonomous": ev.is_autonomous,
                         "cot_sha1": ev.cot_sha1,
@@ -1064,7 +1177,7 @@ class InnerHabitatPlugin(Star):
 
             if clean_text.startswith("%"):
                 pc_head = clean_text.split(maxsplit=1)[0].strip().lower()
-                if pc_head in {"%互动说明", "%星澜说明书", "%怎么玩", "%空间说明", "%说明书"}:
+                if pc_head in {"%互动说明", "%怎么玩", "%空间说明", "%说明书"}:
                     await self._send_guide_card_event(event)
                     event.stop_event()
                     return
@@ -1136,7 +1249,7 @@ class InnerHabitatPlugin(Star):
 
             is_urgent = _is_emergency_or_task(clean_text)
             bio = self._advance_biorhythm_now(chat_turn_occurred=False)
-            if bio is not None:
+            if bio is not None and cfg_bool(self._config, "bridge_companion_plugins", True):
                 event.set_extra("_habitat_biorhythm_phase", bio.phase)
                 event.set_extra("_habitat_reply_desire", bio.reply_desire)
                 event.set_extra(
@@ -1167,7 +1280,7 @@ class InnerHabitatPlugin(Star):
             if self._extractor_health is None or not self._extractor_health.available:
                 return
 
-            bot_names = list(cfg_get(self._config, "bot_names", []) or [])
+            bot_names = list(dict.fromkeys([*self._persona.all_call_names, *(cfg_get(self._config, "bot_names", []) or [])]))
             nl_triggered = False
             if clean_text and cfg_bool(self._config, "nl_interaction_enabled", True):
                 if l1_prescreen(
@@ -1347,7 +1460,7 @@ class InnerHabitatPlugin(Star):
                     "run_id": make_id("run"),
                     "base_state_version": base_ver,
                     "actor_id": "self" if is_auto else ident.actor_id,
-                    "actor_name": "星澜" if is_auto else ident.actor_name,
+                    "actor_name": self._persona.name if is_auto else ident.actor_name,
                     "is_group": False if is_auto else ident.is_group,
                     "umo": umo,
                     "user_text": user_text,
@@ -1467,7 +1580,14 @@ class InnerHabitatPlugin(Star):
         try:
             rc = getattr(resp, "reasoning_content", None)
             if isinstance(rc, str) and rc.strip():
-                event.set_extra("_habitat_resp_cot", rc.strip())
+                clean_rc = rc.strip()
+                chunks = event.get_extra("_habitat_resp_cot_chunks")
+                if not isinstance(chunks, list):
+                    chunks = []
+                if not any(clean_rc in x or x in clean_rc for x in chunks):
+                    chunks.append(clean_rc)
+                event.set_extra("_habitat_resp_cot_chunks", chunks)
+                event.set_extra("_habitat_resp_cot", "\n---\n".join(chunks))
         except Exception:
             pass
 
@@ -1523,7 +1643,7 @@ class InnerHabitatPlugin(Star):
                     "run_id": make_id("run"),
                     "base_state_version": self._store.get_committed_snapshot().state_version,
                     "actor_id": "self" if is_auto else sender_id,
-                    "actor_name": "星澜" if is_auto else sender_name,
+                    "actor_name": self._persona.name if is_auto else sender_name,
                     "is_group": False if is_auto else is_group,
                     "umo": str(getattr(event, "unified_msg_origin", "") or ""),
                     "user_text": str(getattr(event, "message_str", "") or ""),
@@ -1570,6 +1690,7 @@ class InnerHabitatPlugin(Star):
 
             if not self._should_extract_turn(ev):
                 return
+            self._refresh_extractor_health()
             if self._extractor_health is None or not self._extractor_health.available:
                 return
             self._track_task(self._process_turn_appraisal(ev))
@@ -1577,7 +1698,7 @@ class InnerHabitatPlugin(Star):
             logger.exception(f"{LOG} on_agent_done 派发评估失败（不影响主流程）")
 
     # ------------------------------------------------------------------
-    # M2 通道 C：星澜自主空间工具（LLM Tools）
+    # M2 通道 C：自主空间工具（LLM Tools）
     # ------------------------------------------------------------------
 
     @filter.llm_tool(name="space_interact")
@@ -1697,7 +1818,7 @@ class InnerHabitatPlugin(Star):
         preset: str = "",
         aspect_ratio: str = "3:4",
     ) -> str:
-        """【星澜当前穿搭自拍 / 小屋近照专用】当用户想看你现在穿着什么、此刻在小屋里干嘛、或要求用当前衣柜穿搭拍生活照/随手拍时，请显式调用本工具。
+        """【当前穿搭自拍 / 小屋近照专用】当用户想看你现在穿着什么、此刻在小屋里干嘛、或要求用当前衣柜穿搭拍生活照/随手拍时，请显式调用本工具。
         若用户提供了参考图/引用图改图、指定其他特定服装（如星空裙/汉服）、或一般自由创意画图，请直接调用通用 `generate_image`，不要使用本工具。
 
         Args:
@@ -1786,15 +1907,15 @@ class InnerHabitatPlugin(Star):
         difficulty: str = "",
         bj_mode: str = "",
     ) -> str:
-        """在星澜游戏角陪对方或群友玩视觉棋牌游戏：五子棋支持和星澜对战(vs_xinglan)/和脚本对战(vs_bot三档)/和群友对战(pvp)；黑白棋支持与星澜对战(vs_xinglan)/与群友对战(pvp)；21点支持1v1(solo_1v1)/星澜坐庄多人桌(multi_xinglan_dealer)/星澜GM发牌抽庄多人桌(multi_gm_player_dealer)。支持战术提示与查规则，每次操作均实时生成棋盘/牌桌画面并随回复发出。
+        """在空间游戏角陪对方或群友玩视觉棋牌游戏：五子棋支持与你对战(vs_xinglan)/和脚本对战(vs_bot三档)/和群友对战(pvp)；黑白棋支持与你对战(vs_xinglan)/与群友对战(pvp)；21点支持1v1(solo_1v1)/坐庄多人桌(multi_xinglan_dealer)/荷官发牌抽庄多人桌(multi_gm_player_dealer)。支持战术提示与查规则，每次操作均实时生成棋盘/牌桌画面并随回复发出。
 
         Args:
             action(string): 要执行的动作，必须是 start_or_move、start、move、hint、restart、status、rules 之一
             game_type(string): 游戏类型，必须是 gomoku（五子棋）、reversi（黑白棋）、blackjack（21点）之一
             move(string): 落子坐标或牌桌操作（五子棋/黑白棋填如 H8/D3/应战/摆擂；21点填 上桌/发牌/要牌/停牌/开牌）
-            mode(string): 可选，棋类模式：vs_xinglan（和星澜对战）、vs_bot（和脚本对战）、pvp（和群友对战，星澜裁判）
+            mode(string): 可选，棋类模式：vs_xinglan（与AI角色对战）、vs_bot（和脚本对战）、pvp（和群友对战，AI当裁判）
             difficulty(string): 可选，五子棋脚本对战(vs_bot)难度：normal（普通）、hard（进阶）、master（大师）
-            bj_mode(string): 可选，21点模式：solo_1v1（1v1）、multi_xinglan_dealer（星澜坐庄多人）、multi_gm_player_dealer（星澜GM发牌抽庄多人）
+            bj_mode(string): 可选，21点模式：solo_1v1（1v1）、multi_xinglan_dealer（AI坐庄多人）、multi_gm_player_dealer（AI发牌抽庄多人）
         """
         self._ensure_ready()
         assert self._tools_svc is not None
@@ -1982,7 +2103,7 @@ class InnerHabitatPlugin(Star):
             if isinstance(lp, dict) and str(lp.get("summary") or "").strip()
         ]
         lines = [
-            f"星澜当前内景快照 (v{snap.state_version} / seq={snap.last_committed_turn_seq})",
+            f"{self._persona.name}当前内景快照 (v{snap.state_version} / seq={snap.last_committed_turn_seq})",
             f"- 心境余韵：{snap.mood_summary_text or '平稳无明显波澜'}",
             f"- 活跃关切：{'；'.join(active_dirs) if active_dirs else '暂无'}",
             f"- 未了挂念：{'；'.join(loops) if loops else '暂无'}",
@@ -2264,7 +2385,7 @@ class InnerHabitatPlugin(Star):
         phys = self._store.get_physiology()
         rhythm_line, pace_line = BiorhythmEngine.render_non_numeric_cues(bio, phys)
         lines = [
-            f"星澜实时生物钟状态（phase={bio.phase} | sleeping={bio.is_sleeping}）",
+            f"{self._persona.name}实时生物钟状态（phase={bio.phase} | sleeping={bio.is_sleeping}）",
             f"- 睡眠压力 S={bio.sleep_pressure:.2f} | 昼夜节律 C={bio.circadian_drive:+.2f} | 起床惯性 W={bio.sleep_inertia:.2f} | 社交电量={bio.social_energy:.2f}",
             f"- 调制参数：reply_desire={bio.reply_desire:.2f} | 篇幅缩放={bio.budget_scale:.2f}x | 群插话阈值偏移={bio.attention_threshold_offset:+.2f} | 沉默倾向={bio.silence_tendency}",
             f"- 睡眠模式={cfg_get(self._config, 'sleep_behavior_mode', 'adaptive')} | 睡中叫醒次数={bio.woken_turns_during_sleep} | 睡眠碎片={bio.sleep_fragmentation:.2f}",
@@ -2276,7 +2397,7 @@ class InnerHabitatPlugin(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("home")
     async def cmd_home(self, event: AstrMessageEvent):
-        """[Admin] 查看星澜小屋五角落布局、天气光影、摆件溯源与茶水角余量。"""
+        """[Admin] 查看生活小屋五角落布局、天气光影、摆件溯源与茶水角余量。"""
         self._ensure_ready()
         assert self._space_gm is not None
         self._space_gm.rebuild_projections()
@@ -2435,7 +2556,7 @@ class InnerHabitatPlugin(Star):
                 f"- [{st}] {r.title} (`{r.rule_id}`) | {r.trigger_type}={r.trigger_value} → {r.display_name}×{r.servings} ({r.location}, 上限{r.max_stock})"
             )
         if not rules:
-            lines.append("- （暂无规则；发送 `/habitat supply preset` 可一键导入推荐补给方案，或在 WebUI「星澜的小屋」可视化配置）")
+            lines.append("- （暂无规则；发送 `/habitat supply preset` 可一键导入推荐补给方案，或在 WebUI「生活小屋」可视化配置）")
         yield event.plain_result("\n".join(lines))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
@@ -2476,36 +2597,38 @@ class InnerHabitatPlugin(Star):
             f"M0 测试事件写入{'成功' if created else '幂等复用'}：{real_eid}（{item_name}），已同步更新 GLANCE 与桌面投影。"
         )
 
-    @staticmethod
-    def _guide_card_path() -> Path:
-        return Path(__file__).resolve().parent / "assets" / "xinglan_guide_card.png"
+    def _guide_card_path(self) -> Path | None:
+        out_dir = self._data_dir or self._resolve_data_dir()
+        return render_guide_card_image(self._persona, out_dir)
 
     async def _send_guide_card_event(self, event: AstrMessageEvent) -> None:
         from astrbot.api.message_components import Plain
 
         p = self._guide_card_path()
-        caption = "哒哒～这是星澜亲手整理的小屋互动说明书，点开大图看看平时在群里都能怎么找我玩呀✨"
-        if p.is_file():
+        pname = self._persona.name
+        caption = f"哒哒～这是{pname}整理的小屋互动说明书，点开大图看看平时在群里都能怎么找我玩呀✨"
+        if p is not None and p.is_file():
             await event.send(event.chain_result([MsgImage.fromFileSystem(str(p)), Plain(caption)]))
         else:
             await event.send(
                 event.plain_result(
-                    "唔…说明书卡片图好像刚好没放到 assets 目录里！平时可以 @星澜 给我投喂吃的喝的、摸摸头，或者用 `%喂` / `%五子棋` / `%黑白棋` / `%21点` / `%空间` 来找我玩呀～"
+                    f"平时可以在群里呼唤「{pname}」给我投喂吃的喝的、摸摸头，或者用 `%喂` / `%五子棋` / `%黑白棋` / `%21点` / `%空间` 来找我玩呀～"
                 )
             )
 
     @habitat.command("guide")
     async def cmd_guide(self, event: AstrMessageEvent):
-        """查看面向群友的星澜小屋互动说明书图文卡片"""
+        """查看面向群友的生活空间互动说明书图文卡片"""
         from astrbot.api.message_components import Plain
 
         p = self._guide_card_path()
-        caption = "哒哒～这是星澜亲手整理的小屋互动说明书，点开大图看看平时在群里都能怎么找我玩呀✨"
-        if p.is_file():
+        pname = self._persona.name
+        caption = f"哒哒～这是{pname}整理的小屋互动说明书，点开大图看看平时在群里都能怎么找我玩呀✨"
+        if p is not None and p.is_file():
             yield event.chain_result([MsgImage.fromFileSystem(str(p)), Plain(caption)])
         else:
             yield event.plain_result(
-                "平时可以在群里 @星澜 给我投喂零食饮品、摸摸头，或发 `%喂` / `%摸头` / `%五子棋` / `%黑白棋` / `%21点` / `%空间` 来找我玩呀～"
+                f"平时可以在群里呼唤「{pname}」给我投喂零食饮品、摸摸头，或发 `%喂` / `%摸头` / `%五子棋` / `%黑白棋` / `%21点` / `%空间` 来找我玩呀～"
             )
 
     @habitat.command("说明书")

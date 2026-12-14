@@ -172,11 +172,23 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
         cw.mkdir(parents=True, exist_ok=True)
         os.chdir(cw)
         try:
+            import types
+
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
+            if PLUGIN_ROOT.name != "astrbot_plugin_inner_habitat":
+                pkg = types.ModuleType("astrbot_plugin_inner_habitat")
+                pkg.__path__ = [str(PLUGIN_ROOT)]  # type: ignore[attr-defined]
+                pkg.__file__ = str(PLUGIN_ROOT / "__init__.py")
+                sys.modules["astrbot_plugin_inner_habitat"] = pkg
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.21.4")
-            self.assertTrue(mod.InnerHabitatPlugin._guide_card_path().is_file())
+            self.assertEqual(mod.VERSION, "0.21.6-beta.1")
+            from astrbot_plugin_inner_habitat.core.guide_card import render_guide_card_image
+            from astrbot_plugin_inner_habitat.core.profile import PersonaProfile
+
+            gc = render_guide_card_image(PersonaProfile(), self.root / "guide_out")
+            self.assertIsNotNone(gc)
+            assert gc is not None and gc.is_file()
 
             # Verify GM 7-tool FunctionTool + ToolSet exports cleanly under real AstrBot v4.30+ schemas
             # AND _GMReadOnlyEvent passes real AstrMessageEvent + AstrAgentContext Pydantic validation!
@@ -268,7 +280,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.21.4")
+            self.assertEqual(meta["version"], "0.21.6-beta.1")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])

@@ -4,6 +4,51 @@
     "type": "bool",
     "default": true
   },
+  "persona_name": {
+    "description": "角色主称呼（留空时自动读取 AstrBot 宿主人格名称；未配置时回退为「星伴」）",
+    "type": "string",
+    "default": ""
+  },
+  "persona_aliases": {
+    "description": "角色额外呼唤别名列表（用于群聊自然语言互动唤醒；留空自动合并 bot_names）",
+    "type": "list",
+    "default": []
+  },
+  "world_name": {
+    "description": "虚拟生活空间展示名称（如「海畔小屋」；留空自动命名为「<角色名>的生活小屋」）",
+    "type": "string",
+    "default": ""
+  },
+  "operator_title": {
+    "description": "控制台与管理者称谓（用于 WebUI 直接投喂/摸头溯源署名，默认「管理员」）",
+    "type": "string",
+    "default": "管理员"
+  },
+  "appearance_anchor": {
+    "description": "可选：角色英文外貌视觉锚点（供衣柜穿搭与生图联动使用；留空不做固定外貌覆盖）",
+    "type": "text",
+    "default": ""
+  },
+  "bind_host_persona": {
+    "description": "优先自动从 AstrBot 宿主人格管理器读取角色名称与简介",
+    "type": "bool",
+    "default": true
+  },
+  "bind_persona_id": {
+    "description": "可选：指定绑定的 AstrBot 人格 ID（留空时读取默认人格）",
+    "type": "string",
+    "default": ""
+  },
+  "theme_id": {
+    "description": "WebUI 箱庭主题包 ID（默认内置极简轻量 neutral 主题；可在 plugin_data/.../themes/ 放入自定义主题包）",
+    "type": "string",
+    "default": "neutral"
+  },
+  "bridge_companion_plugins": {
+    "description": "可选向兼容的生态伴随插件（attention_gate / reply_budget / suanle_bushuo）广播生物钟调制信号；关闭或未装时使用自带内建门控",
+    "type": "bool",
+    "default": true
+  },
   "inject_enabled": {
     "description": "启用对主对话的临时体感注入（A/B 对照开关）",
     "type": "bool",
@@ -140,7 +185,7 @@
     "default": true
   },
   "wardrobe_image_sync": {
-    "description": "启用衣柜与生图插件同步（同步星澜_换装底模与穿搭预设，供 take_wardrobe_photo / wardrobe_action 显式拍照使用，不再被动拦截改写通用 generate_image）",
+    "description": "启用衣柜与生图插件同步（同步 <角色名>_换装底模 与穿搭预设，供 take_wardrobe_photo / wardrobe_action 显式拍照使用，不再被动拦截改写通用 generate_image）",
     "type": "bool",
     "default": true
   },
@@ -153,7 +198,7 @@
     "description": "群聊图片/表情包触发规则",
     "type": "string",
     "options": ["directed_only", "off"],
-    "hint": "directed_only=群内仅@机器人、呼唤星澜或伴随互动文本时识别（防止刷屏斗图与游戏截图误判）；off=仅私聊识别图片",
+    "hint": "directed_only=群内仅@机器人、呼唤角色别名或伴随互动文本时识别（防止刷屏斗图与游戏截图误判）；off=仅私聊识别图片",
     "default": "directed_only"
   },
   "supply_scheduler_enabled": {
@@ -227,6 +272,16 @@
     "description": "GM 每日例行健康体检总结的本地小时（0~23，默认 23 点）",
     "type": "int",
     "default": 23
+  },
+  "gm_max_steps": {
+    "description": "内置 GM 顾问子智能体单轮最大工具调用步数上限（默认 16，建议 8~32；也可在 GM 观测终端窗口内实时调整）",
+    "type": "int",
+    "default": 16
+  },
+  "gm_tool_call_timeout": {
+    "description": "内置 GM 子智能体单次工具调用超时秒数（默认 30，建议 15~90）",
+    "type": "int",
+    "default": 30
   },
   "weather_mode": {
     "description": "气候天气系统模式（auto=填写城市/经纬度后同步 Open-Meteo 实时天气，否则运行纯函数四季昼夜温差模拟；pure_sim=强制纯模拟）",

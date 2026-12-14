@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-tod="night" data-season="winter">
+<html lang="zh-CN" data-tod="night" data-season="winter" data-weather="clear">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>InnerHabitat · 星澜的海畔星穹阁楼</title>
+    <title id="doc-title">InnerHabitat · 虚拟生活空间控制台</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -11,6 +11,13 @@
     <div class="aurora a1"></div>
     <div class="aurora a2"></div>
     <div class="aurora a3"></div>
+    <!-- Dynamic Atmospheric Light & Weather Overlays -->
+    <div class="weather-fx-overlay" aria-hidden="true">
+      <div class="fx-cloudy-veil" id="fx-cloudy-veil"></div>
+      <div class="fx-sunbeams" id="fx-sunbeams"></div>
+      <div class="fx-moonbeams" id="fx-moonbeams"></div>
+      <div class="fx-lightning-flash" id="fx-lightning-flash"></div>
+    </div>
     <canvas id="weather-canvas"></canvas>
 
     <!-- Floating Liquid-Glass Top Bar -->
@@ -22,11 +29,11 @@
         </div>
         <div class="brand-text">
           <h1>
-            <span>星澜的海畔阁楼</span>
-            <span class="glass-pill mini" id="version-badge">v0.21.4</span>
+            <span id="brand-title-text">虚拟生活空间控制台</span>
+            <span class="glass-pill mini" id="version-badge">v0.21.6-beta.1</span>
             <span class="glass-pill mini ok" id="sync-pill">同步中…</span>
           </h1>
-          <p id="top-subtitle">正在同步星海湾空间实景与气候…</p>
+          <p id="top-subtitle">正在同步空间实景与气候…</p>
         </div>
       </div>
 
@@ -39,9 +46,9 @@
       </div>
 
       <div class="pill-row">
-        <button class="glass-btn" id="btn-move-xinglan" type="button">🐾 唤她逛逛</button>
+        <button class="glass-btn" id="btn-move-xinglan" type="button">🐾 唤TA逛逛</button>
         <button class="glass-btn" id="btn-wake" type="button">✨ 唤醒自主</button>
-        <button class="glass-btn cta" id="btn-open-moss" type="button">🔴 连线 550W MOSS</button>
+        <button class="glass-btn cta" id="btn-open-moss" type="button">🔴 打开 GM 观测终端</button>
       </div>
     </header>
 
@@ -49,20 +56,20 @@
     <main class="pan-zoom-viewport" id="viewport">
       <div class="world-transform" id="world-transform">
         <div class="island-stage" id="island-stage">
-          <!-- 4 Seamless Crossfading Time-of-Day Architectural Paintings -->
-          <img class="room-layer" id="room-dawn" src="./assets/room_dawn.png" draggable="false" alt="清晨小屋" />
-          <img class="room-layer" id="room-day" src="./assets/room_day.png" draggable="false" alt="白日小屋" />
-          <img class="room-layer" id="room-dusk" src="./assets/room_dusk.png" draggable="false" alt="黄昏小屋" />
-          <img class="room-layer active" id="room-night" src="./assets/room_night.png" draggable="false" alt="夜间小屋" />
+          <!-- 4 Seamless Crossfading Time-of-Day Architectural Rooms (Theme Pack driven) -->
+          <img class="room-layer" id="room-dawn" src="./themes/neutral/assets/rooms/dawn.svg" draggable="false" alt="清晨小屋" />
+          <img class="room-layer" id="room-day" src="./themes/neutral/assets/rooms/day.svg" draggable="false" alt="白日小屋" />
+          <img class="room-layer" id="room-dusk" src="./themes/neutral/assets/rooms/dusk.svg" draggable="false" alt="黄昏小屋" />
+          <img class="room-layer active" id="room-night" src="./themes/neutral/assets/rooms/night.svg" draggable="false" alt="夜间小屋" />
 
-          <!-- Authentic Wandering Earth 2 550W/MOSS Wall Unit -->
-          <img class="moss-mounted" id="moss-sprite-img" src="./assets/moss_550w_official.png" draggable="false" alt="550W MOSS" />
+          <!-- Theme-driven GM Telemetry Terminal Unit -->
+          <img class="moss-mounted" id="moss-sprite-img" src="./themes/neutral/assets/gm_terminal.svg" draggable="false" alt="GM Terminal" />
           <div class="moss-red-pulse"></div>
 
           <!-- Precision-Mapped Physical Furniture Hotspots -->
           <div class="hotspot-anchor" data-obj="window" style="left:13.5%;top:35%;">
             <div class="hotspot-ring">🪟</div>
-            <div class="hotspot-label">海天窗台 · 气候与风铃</div>
+            <div class="hotspot-label">晴风窗台 · 气候与风铃</div>
           </div>
           <div class="hotspot-anchor" data-obj="kitchen" style="left:31.5%;top:35%;">
             <div class="hotspot-ring">🍳</div>
@@ -78,11 +85,11 @@
           </div>
           <div class="hotspot-anchor" data-obj="switches" style="left:66.0%;top:36%;">
             <div class="hotspot-ring">⚡</div>
-            <div class="hotspot-label">电闸 · 开关与黑名单</div>
+            <div class="hotspot-label">电闸 · 开关、主题与黑名单</div>
           </div>
           <div class="hotspot-anchor moss-node" data-obj="moss" style="left:76.2%;top:11.5%;">
             <div class="hotspot-ring">🔴</div>
-            <div class="hotspot-label">550W · MOSS 终端</div>
+            <div class="hotspot-label">GM · 观测与调度终端</div>
           </div>
           <div class="hotspot-anchor" data-obj="wardrobe" style="left:85.5%;top:31%;">
             <div class="hotspot-ring">👗</div>
@@ -97,39 +104,47 @@
             <div class="hotspot-label">软垫小窝 · 节律与内景</div>
           </div>
 
-          <!-- Real Preloaded Dual-Sprite Chibi XingLan Sticker -->
-          <div class="xinglan-actor" id="xinglan-actor" style="left:69%;top:68%;" title="点击摸摸星澜的头（写入真实触感并带冷却）">
+          <!-- Dual-Sprite Companion Actor (Theme Pack driven) -->
+          <div class="xinglan-actor" id="xinglan-actor" style="left:69%;top:68%;" title="点击摸摸TA的头（写入真实触感并带冷却）">
             <div class="actor-bubble" id="actor-bubble">
-              正在推开阁楼小窗看看外面的天气……
+              正在推开小屋窗户看看外面的天气……
             </div>
             <div class="sprite-stack">
-              <img class="sprite-img" id="xinglan-sprite-idle" src="./assets/xinglan_chibi_idle.png" draggable="false" alt="星澜" />
-              <img class="sprite-img hidden" id="xinglan-sprite-pat" src="./assets/xinglan_chibi_pat.png" draggable="false" alt="摸头开心星澜" />
+              <img class="sprite-img" id="xinglan-sprite-idle" src="./themes/neutral/assets/char/idle.svg" draggable="false" alt="伴侣" />
+              <img class="sprite-img hidden" id="xinglan-sprite-pat" src="./themes/neutral/assets/char/pat.svg" draggable="false" alt="摸头开心" />
             </div>
             <div class="actor-shadow"></div>
-            <div class="actor-tag" id="actor-loc-tag">★ 星澜 · 软垫小窝</div>
+            <div class="actor-tag" id="actor-loc-tag">★ 星伴 · 软垫小窝</div>
             <div class="pat-cooldown-pill" id="pat-cd-pill" style="display:none;"></div>
           </div>
         </div>
       </div>
     </main>
 
-    <!-- Bottom Floating Capsules: 4 Time Nodes + Season Weather + Zoom -->
+    <!-- Bottom Floating Capsules: 4 Time Nodes x 4 Seasons + 5 Weather FX + Zoom -->
     <footer class="hud-float-bottom">
-      <div class="liquid-glass bottom-capsule">
-        <span class="cap-lbl">时段光影：</span>
-        <button class="glass-btn" data-set-tod="auto" type="button">🕰️ 跟随实时</button>
+      <div class="liquid-glass bottom-capsule atmo-capsule">
+        <span class="cap-lbl">时段：</span>
+        <button class="glass-btn" data-set-tod="auto" type="button">🕰️ 实时</button>
         <button class="glass-btn" data-set-tod="dawn" type="button">🌅 清晨</button>
         <button class="glass-btn" data-set-tod="day" type="button">☀️ 白日</button>
         <button class="glass-btn" data-set-tod="dusk" type="button">🌇 黄昏</button>
         <button class="glass-btn" data-set-tod="night" type="button">🌙 夜间</button>
         <span class="cap-sep">|</span>
+        <span class="cap-lbl">季节：</span>
+        <button class="glass-btn" data-set-season="auto" type="button">🌿 实时</button>
+        <button class="glass-btn" data-set-season="spring" type="button">🌸 春</button>
+        <button class="glass-btn" data-set-season="summer" type="button">🌻 夏</button>
+        <button class="glass-btn" data-set-season="autumn" type="button">🍁 秋</button>
+        <button class="glass-btn" data-set-season="winter" type="button">❄️ 冬</button>
+        <span class="cap-sep">|</span>
         <span class="cap-lbl">天气：</span>
-        <button class="glass-btn" data-set-season="auto" type="button">🌐 实时</button>
-        <button class="glass-btn" data-set-season="spring" type="button">🌸 春花</button>
-        <button class="glass-btn" data-set-season="summer" type="button">✨ 夏萤</button>
-        <button class="glass-btn" data-set-season="autumn" type="button">🌧️ 秋雨</button>
-        <button class="glass-btn" data-set-season="winter" type="button">❄️ 冬雪</button>
+        <button class="glass-btn" data-set-weather="auto" type="button">🌐 实时</button>
+        <button class="glass-btn" data-set-weather="clear" type="button">☀️ 晴天</button>
+        <button class="glass-btn" data-set-weather="cloudy" type="button">☁️ 阴天</button>
+        <button class="glass-btn" data-set-weather="rain" type="button">🌧️ 雨天</button>
+        <button class="glass-btn" data-set-weather="thunder" type="button">⛈️ 雷阵雨</button>
+        <button class="glass-btn" data-set-weather="snow" type="button">❄️ 雪天</button>
       </div>
 
       <div class="liquid-glass bottom-capsule">

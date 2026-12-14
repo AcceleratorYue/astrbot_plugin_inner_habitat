@@ -18,21 +18,17 @@ except ImportError:  # pragma: no cover
     logger = logging.getLogger("inner_habitat.wardrobe")
 
 
-# Canonical character appearance anchor WITHOUT hardcoded dress, so wardrobe outfits render cleanly
-XINGLAN_BASE_IDENTITY_PROMPT = (
-    "Xinglan (Hoshiumi Mira), an anime whale girl. Fluffy wavy long hair with a blue-to-violet gradient, "
-    "waist-length, curled ends, and an ahoge on top. Head wear: deep blue-violet cat ears shaped like whale fins, "
-    "bound with a white lace hairband, plus a pair of small fin-ears beside her face. On the left side of her bangs, "
-    "a GOLD Gemini zodiac glyph hair clip (♊, astrological symbol, NOT a Roman numeral), linked to a star-shaped "
-    "pendant chain, with a blue ribbon bow on each side. Eyes: heterochromatic and strictly directional — "
-    "HER LEFT EYE (viewer's right) is clear bright blue with a starburst highlight; HER RIGHT EYE (viewer's left) "
-    "is vivid violet with a starburst highlight. A smooth deep blue-violet whale tail with small spots trails behind her.\n\n"
-    "Rendering contract for every image: she is always a 2D anime character — cel-shaded, clean crisp lineart, "
-    "flat vibrant colors, anime proportions and simplified facial features. Never photorealistic, never a photograph, never a 3D render."
-)
+# Neutral character appearance anchor (populated from PersonaProfile.appearance_anchor when configured)
+DEFAULT_BASE_IDENTITY_PROMPT = ""
+XINGLAN_BASE_IDENTITY_PROMPT = DEFAULT_BASE_IDENTITY_PROMPT
 
-WARDROBE_BASE_PERSONA_NAME = "星澜_换装底模"
+WARDROBE_BASE_PERSONA_NAME = "星伴_换装底模"
 WARDROBE_PRESET_PREFIX = "穿搭·"
+
+
+def wardrobe_base_persona_name(persona_name: str = "星伴") -> str:
+    pname = (persona_name or "星伴").strip()
+    return f"{pname}_换装底模"
 
 _CORNER_SCENE_EN = {
     "windowsill": "sitting near a cozy sunlit/moonlit seaside windowsill overlooking ocean waves and starry horizon, tiny shells and glass trinkets on the sill",
@@ -110,17 +106,16 @@ def default_outfits() -> list[OutfitPreset]:
     return [
         OutfitPreset(
             outfit_id="default_star_sea",
-            name="星海常服",
-            description_zh="标志性的深蓝紫露腰星空短裙配白色荷叶边泡泡袖、金色星星腰链与厚底玛丽珍鞋。",
+            name="晴风日常服",
+            description_zh="清爽合身的日常居家轻便装，简洁舒适、百搭好看。",
             outfit_prompt=(
-                "bare-midriff deep blue-violet starry mini dress with a cross halter neckline and white frilled edges, "
-                "detached white frilled bubble sleeves, gold waist chain, large bow on the back with a four-pointed star pendant, "
-                "star-shaped thigh ring on HER RIGHT leg, white frilled ankle socks, blue-violet platform Mary Jane shoes"
+                "comfortable casual everyday outfit with soft pastel blue accents, neat layered top and skirt or trousers, "
+                "relaxed cozy anime style"
             ),
             suitable_phases=["morning_clear", "daytime_steady", "evening_bright"],
             image_gen_preset="自拍",
             unlocked=True,
-            provenance="本命常服",
+            provenance="默认常服",
             created_at=now,
         ),
         OutfitPreset(
@@ -297,9 +292,15 @@ class WardrobeEngine:
         return " ".join(parts).strip()
 
     @staticmethod
-    def sync_to_image_generation(context: Any, wardrobe: WardrobeState) -> tuple[bool, str]:
+    def sync_to_image_generation(
+        context: Any,
+        wardrobe: WardrobeState,
+        *,
+        persona_name: str = "星伴",
+        appearance_anchor: str = "",
+    ) -> tuple[bool, str]:
         """
-        Safely sync unlocked outfits and the dress-free base persona (`星澜_换装底模`)
+        Safely sync unlocked outfits and the dress-free base persona (`<persona>_换装底模`)
         into astrbot_plugin_image_generation without breaking existing presets/personas.
         """
         if context is None or not callable(getattr(context, "get_registered_star", None)):
@@ -318,22 +319,28 @@ class WardrobeEngine:
             personas = list(pt.get("personas") or [])
             presets = list(pt.get("preset_templates") or [])
 
-            # Inherit reference images from existing '星澜' persona if configured
+            pname = (persona_name or "星伴").strip()
+            base_name = wardrobe_base_persona_name(pname)
+            anchor_prompt = (appearance_anchor or "").strip() or (
+                f"2D anime character portrait of {pname}, clean crisp lineart, flat vibrant colors, consistent facial features and hairstyle."
+            )
+
+            # Inherit reference images from existing persona entry if configured
             ref_imgs: list[str] = []
             for p in personas:
-                if isinstance(p, dict) and str(p.get("persona_name") or "").strip() == "星澜":
+                if isinstance(p, dict) and str(p.get("persona_name") or "").strip() == pname:
                     ref_imgs = [str(x) for x in (p.get("persona_image") or []) if str(x)]
                     break
 
             base_entry = {
                 "__template_key": "persona",
-                "persona_name": WARDROBE_BASE_PERSONA_NAME,
-                "persona_prompt": XINGLAN_BASE_IDENTITY_PROMPT,
+                "persona_name": base_name,
+                "persona_prompt": anchor_prompt,
                 "persona_image": ref_imgs,
             }
             replaced_base = False
             for idx, p in enumerate(personas):
-                if isinstance(p, dict) and str(p.get("persona_name") or "").strip() == WARDROBE_BASE_PERSONA_NAME:
+                if isinstance(p, dict) and str(p.get("persona_name") or "").strip() == base_name:
                     personas[idx] = base_entry
                     replaced_base = True
                     break
@@ -345,11 +352,11 @@ class WardrobeEngine:
             for o in wardrobe.outfits:
                 if not o.unlocked:
                     continue
-                pname = f"{WARDROBE_PRESET_PREFIX}{o.name}"
-                synced_names.add(pname)
+                preset_nm = f"{WARDROBE_PRESET_PREFIX}{o.name}"
+                synced_names.add(preset_nm)
                 entry = {
                     "__template_key": "preset",
-                    "preset_name": pname,
+                    "preset_name": preset_nm,
                     "preset_prompt": f"Outfit: {o.outfit_prompt}.",
                     "preset_aspect_ratio": "不指定",
                     "preset_resolution": "不指定",
@@ -357,7 +364,7 @@ class WardrobeEngine:
                 }
                 found = False
                 for idx, pr in enumerate(presets):
-                    if isinstance(pr, dict) and str(pr.get("preset_name") or "").strip() == pname:
+                    if isinstance(pr, dict) and str(pr.get("preset_name") or "").strip() == preset_nm:
                         presets[idx] = entry
                         found = True
                         break
@@ -368,7 +375,7 @@ class WardrobeEngine:
             pt["preset_templates"] = presets
             full_cfg["prompt_templates"] = pt
             cfg_mgr.save_full_config(full_cfg)
-            return True, f"已同步底模「{WARDROBE_BASE_PERSONA_NAME}」与 {len(synced_names)} 套衣柜穿搭至生图插件。"
+            return True, f"已同步底模「{base_name}」与 {len(synced_names)} 套衣柜穿搭至生图插件。"
         except Exception as exc:
             logger.warning(f"[InnerHabitat] 同步衣柜到生图插件失败: {exc}")
             return False, f"同步失败：{exc}"

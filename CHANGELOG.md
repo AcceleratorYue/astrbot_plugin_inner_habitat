@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.21.6-beta.1 (2026-12-14)
+**公开通用发行版首次合流上线（原版 AstrBot v4.30.2+ 零补丁开箱可用 + 角色解耦 + 轻量主题包架构，并同步合入 v0.21.5 / v0.21.6 全量修复）**：
+- **原生 AstrBot 零补丁兼容性（第一批）**：
+  - `providers.py` 自动回退至宿主可用聊天 Provider 链，并内置 `call_llm_with_safe_fallback` 串行回退重试；
+  - 新增 `requirements.txt`（`Pillow>=10.0.0`）与跨平台中文字体查找（Linux `NotoSansCJK`/`WenQuanYi`/macOS/Windows/Pillow 默认兜底）；
+  - 优先采用 `Context.get_db()`，保留多步工具回合 `reasoning_content` 接力累计；
+  - 新增 `core/capabilities.py`（`CapabilityMatrix` 运行时能力探测）与 `core/integrations.py`（Ports & Adapters：`BuiltinAttentionModulator`、`SafeImageGenBridge`、内置睡眠门控 + 可选 `bridge_companion_plugins` 开关，零伴随插件也能自足闭环）。
+- **角色人格与词库全抽离（第二批）**：
+  - 新增 `core/profile.py`（`PersonaProfile` 4 级解析：自动读取宿主 `persona_manager` 默认人格 → 插件配置 `persona_name`/`world_name`/`appearance_anchor` → `profiles/default.json` → 通用默认「星伴」）；
+  - 新增 `core/lexicon.py` 外置动作与边界词库，`core/guide_card.py` 按当前人格与世界观运行时动态渲染 `%互动说明` / `/habitat guide` 海报图；
+  - 全部 7 组提示词、空间投影标题、游戏角裁决/棋盘图片、衣柜底模与生图同步全面解除固定角色与外貌硬编码。
+- **轻量 `neutral` 主题包与完整换肤引擎（第三批）**：
+  - 主仓库彻底剥离 ~17 MB 私人插画及特定 IP 资产，打包体积缩小至极轻量化；
+  - 新增 `core/theme_manager.py` 与 `/theme`、`theme_set` 接口，内置 `views/habitatConsole/themes/neutral/` 等轴测建筑 SVG 四时光影套件，并支持用户在 `plugin_data/astrbot_plugin_inner_habitat/themes/<id>/` 放入自定义 `theme.json` 主题包（经 `bridge.apiGet("media")` 安全 `data_url` 通道穿透沙盒 iframe 加载）；
+  - 保留全部 9 处家具抽屉、52 项后端动作与 5 大天象物理特效层（晴天阳光/月光、阴天云雾、雨天涟漪、雷阵雨闪电、雪天飘雪）。
+- **同步合入 `v0.21.5` & `v0.21.6` 关键优化修复**：
+  - 冷启动时序自愈（`_refresh_extractor_health` + `on_plugin_loaded` 异步补刷 + 静默 `inst_map` 检查）；顶栏健康绿点与 CoT 状态徽标解耦；
+  - 新增可配 `gm_max_steps`（默认 `16`，上限 `40`）与 `gm_tool_call_timeout`（默认 `30s`），上线 Agent 级 GM 顾问对话视图（默认自动置底、轮次导航轨、浮动「↓ 回到底端」按钮），并修复 Open-Meteo 实时天气 15 分钟自动与 `weather_sync` 手动同步。
+
 ## 0.21.4 (2026-12-13)
 修复顶栏视觉重叠与天气状态被截断问题：
 - 顶栏图标正式替换为专属设计的 `logo.png`（复制至 `views/habitatConsole/assets/logo.png`，消除纯文字「星」字头像）；

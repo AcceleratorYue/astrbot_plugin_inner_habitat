@@ -17,6 +17,7 @@ try:
         WARDROBE_BASE_PERSONA_NAME,
         OutfitPreset,
         WardrobeEngine,
+        wardrobe_base_persona_name,
     )
 except ImportError:  # pragma: no cover - direct package-root import fallback
     from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
@@ -29,6 +30,7 @@ except ImportError:  # pragma: no cover - direct package-root import fallback
         WARDROBE_BASE_PERSONA_NAME,
         OutfitPreset,
         WardrobeEngine,
+        wardrobe_base_persona_name,
     )
 
 
@@ -41,10 +43,14 @@ class SpaceToolsService:
         space_gm: SpaceGM,
         *,
         livingmemory_db_path: Path | None = None,
+        persona_name: str = "",
+        appearance_anchor: str = "",
     ) -> None:
         self.store = store
         self.space_gm = space_gm
         self.livingmemory_db_path = livingmemory_db_path
+        self.persona_name = (persona_name or getattr(space_gm, "persona_name", "") or "星伴").strip()
+        self.appearance_anchor = (appearance_anchor or "").strip()
 
     def space_interact(
         self,
@@ -279,7 +285,7 @@ class SpaceToolsService:
 
         if act == "change_outfit":
             if not outfit_name.strip():
-                return "请指定要换上的穿搭名称（如：软绵海盐睡衣、星海常服、午后软针织开衫）。"
+                return "请指定要换上的穿搭名称（如：软绵海盐睡衣、晴风日常服、午后软针织开衫）。"
             ok, msg, _ = self.store.change_wardrobe_outfit(outfit_name, now=now_ts)
             return msg
 
@@ -295,7 +301,7 @@ class SpaceToolsService:
                 outfit_prompt=prompt_en,
                 image_gen_preset=(preset or "自拍").strip() or "自拍",
                 unlocked=True,
-                provenance="星澜自定穿搭",
+                provenance=f"{self.persona_name}自定穿搭",
                 created_at=now_ts,
             )
             self.store.add_wardrobe_outfit(preset_obj)
@@ -345,14 +351,20 @@ class SpaceToolsService:
         home = self.store.advance_home_state(now=now_ts)
         desk_items = [it for it in self.store.get_active_items() if it.location != "pantry"]
 
-        # Ensure dress-free base persona exists when synced; else safely fallback to '星澜'
-        WardrobeEngine.sync_to_image_generation(context, wardrobe)
+        # Ensure dress-free base persona exists when synced; else safely fallback to active persona_name
+        WardrobeEngine.sync_to_image_generation(
+            context,
+            wardrobe,
+            persona_name=self.persona_name,
+            appearance_anchor=self.appearance_anchor,
+        )
         cfg_mgr = getattr(img_plugin, "config_manager", None)
         personas_map = getattr(cfg_mgr, "personas", {}) if cfg_mgr is not None else {}
+        base_nm = wardrobe_base_persona_name(self.persona_name)
         persona_name = (
-            WARDROBE_BASE_PERSONA_NAME
-            if WARDROBE_BASE_PERSONA_NAME in personas_map
-            else ("星澜" if "星澜" in personas_map else "")
+            base_nm
+            if base_nm in personas_map
+            else (self.persona_name if self.persona_name in personas_map else "")
         )
         chosen_preset = (preset or outfit.image_gen_preset or "自拍").strip()
         if chosen_preset and getattr(cfg_mgr, "presets", None) and chosen_preset not in cfg_mgr.presets:
@@ -565,7 +577,7 @@ class SpaceToolsService:
             )
             img_note = f"；成品效果图已渲染（{'将随本轮回复可选发出' if (ok_img and share_in_reply and event is not None) else img_msg}）"
 
-        provenance = f"由星澜亲手合成（原料：{used_desc}）"
+        provenance = f"由{self.persona_name}亲手合成（原料：{used_desc}）"
         ok_rec, eid = self.store.record_crafted_artifact(
             display_name=chosen_recipe.output_item_name,
             craft_kind=chosen_recipe.craft_kind,
@@ -646,7 +658,7 @@ class SpaceToolsService:
             servings=chosen_recipe.output_servings,
             storable=chosen_recipe.output_storable,
             location=chosen_recipe.output_location,
-            provenance=f"星澜槽位手调（{used_desc}）",
+            provenance=f"{self.persona_name}槽位手调（{used_desc}）",
             item_profile=inherited_prof,
             now=now_ts,
         )
@@ -703,7 +715,7 @@ class SpaceToolsService:
         lobby_only = False
         force_restart = act in {"restart", "new"} or mv_low in {"重开", "新局", "重新开始", "new", "restart"}
 
-        if mv_low in {"星澜", "vs_xinglan"}:
+        if mv_low in {self.persona_name.lower(), "角色", "vs_companion", "vs_xinglan"}:
             eff_mode, force_restart, mv = "vs_xinglan", True, ""
         elif mv_low.startswith("脚本"):
             eff_mode, force_restart = "vs_bot", True
@@ -725,9 +737,9 @@ class SpaceToolsService:
             eff_mode, force_restart, mv = "pvp", True, ""
         elif mv_low in {"1v1", "单挑", "solo"} and gt == "blackjack":
             eff_bj, lobby_only, force_restart, mv = "solo_1v1", False, True, ""
-        elif mv_low in {"多人", "multi", "星澜坐庄"} and gt == "blackjack":
+        elif mv_low in {"多人", "multi", "坐庄", f"{self.persona_name.lower()}坐庄"} and gt == "blackjack":
             eff_bj, lobby_only, force_restart, mv = "multi_xinglan_dealer", True, True, ""
-        elif mv_low in {"抽庄", "gm", "gm抽庄", "星澜发牌"} and gt == "blackjack":
+        elif mv_low in {"抽庄", "gm", "gm抽庄", f"{self.persona_name.lower()}发牌"} and gt == "blackjack":
             eff_bj, lobby_only, force_restart, mv = "multi_gm_player_dealer", True, True, ""
         elif act == "start":
             if eff_mode == "pvp" and existing is not None and existing.status == "waiting_p2":
@@ -762,6 +774,7 @@ class SpaceToolsService:
                 player2_id=player2_id,
                 player2_name=_sanitize_untrusted(player2_name, 20),
                 lobby_only=lobby_only,
+                persona_name=self.persona_name,
             )
             self.store.save_game_session(sess)
             self._attach_game_img(event, sess.last_image_path)
@@ -786,6 +799,7 @@ class SpaceToolsService:
                 player2_id=player2_id,
                 player2_name=_sanitize_untrusted(player2_name, 20),
                 lobby_only=lobby_only,
+                persona_name=self.persona_name,
             )
             if not mv or act == "start":
                 self.store.save_game_session(sess)

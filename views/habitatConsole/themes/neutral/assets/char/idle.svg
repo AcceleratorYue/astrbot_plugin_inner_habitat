@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="sp_body" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="sp_hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#93c5fd"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="300" cy="735" rx="135" ry="24" fill="#0f172a" opacity="0.22"/>
+  <!-- Soft floating cloak & dress -->
+  <path d="M210 420 Q300 390 390 420 L435 670 Q300 710 165 670 Z" fill="url(#sp_body)" stroke="#e0f2fe" stroke-width="6"/>
+  <path d="M250 430 Q300 465 350 430 L368 625 Q300 648 232 625 Z" fill="#ffffff" opacity="0.88"/>
+  <!-- Companion head & ears -->
+  <path d="M185 180 L215 95 L265 150 Z" fill="url(#sp_hair)" stroke="#e0f2fe" stroke-width="5"/>
+  <path d="M415 180 L385 95 L335 150 Z" fill="url(#sp_hair)" stroke="#e0f2fe" stroke-width="5"/>
+  <circle cx="300" cy="275" r="126" fill="#fff7ed" stroke="#93c5fd" stroke-width="6"/>
+  <path d="M174 265 Q195 140 300 140 Q405 140 426 265 Q365 205 300 225 Q235 205 174 265 Z" fill="url(#sp_hair)"/>
+  <!-- Eyes & smile -->
+  <circle cx="255" cy="290" r="17" fill="#312e81"/>
+  <circle cx="250" cy="284" r="6" fill="#ffffff"/>
+  <circle cx="345" cy="290" r="17" fill="#312e81"/>
+  <circle cx="340" cy="284" r="6" fill="#ffffff"/>
+  <ellipse cx="228" cy="316" rx="16" ry="8" fill="#fda4af" opacity="0.6"/>
+  <ellipse cx="372" cy="316" rx="16" ry="8" fill="#fda4af" opacity="0.6"/>
+  <path d="M286 330 Q300 344 314 330" stroke="#312e81" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <!-- Star hairclip -->
+  <polygon points="365,175 373,195 395,195 378,208 384,228 365,216 346,228 352,208 335,195 357,195" fill="#fde047" stroke="#f59e0b" stroke-width="3"/>
+</svg>

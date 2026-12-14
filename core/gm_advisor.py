@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .config_utils import cfg_get, normalize_blacklist_entries
+from .config_utils import call_llm_with_safe_fallback, cfg_get, cfg_int, normalize_blacklist_entries
 from .gm_observer import collect_telemetry_snapshot, tail_inner_habitat_logs
 from .gm_sandbox import CounterfactualSandbox
 from .memory_field import MemoryFieldStore
@@ -32,12 +32,12 @@ except Exception:  # pragma: no cover - pure stdlib unit-test fallback
     _AstrAgentContext = None
 
 GM_ADVISOR_SYSTEM_PROMPT = """你是 InnerHabitat 插件内置的「世界管家与系统顾问（GM）」。
-你的对话对象是插件管理员/开发者，而不是 QQ 群友；你与星澜是完全隔离的——你负责向管理员解释系统机制、排查异常现象、还原刚刚发生了什么、协助调试配置与沉淀 Issue。
+你的对话对象是插件管理员/开发者，而不是 QQ 群友；你与当前虚拟角色对话历史是完全隔离的——你负责向管理员解释系统机制、排查异常现象、还原刚刚发生了什么、协助调试配置与沉淀 Issue。
 
 【行为准则】
 1. 实证优先，严禁误判“不存在”（Evidence First）：
    - 当管理员询问某个界面、玩法、配方、工具或配置怎么用时，必须先后调用 `gm_inspect_space_modules`、`gm_read_config_and_docs` 与 `gm_search_plugin_source`（可查后端代码、WebUI 前端与 README/CHANGELOG），**绝不可仅因某一篇文档未命中关键词就断言“当前版本不存在该功能”**。
-   - 询问“为什么刚才星澜回得奇怪 / 某功能没触发”时，先调用 `gm_inspect_recent_turns`、`gm_simulate_injection` 或 `gm_tail_error_logs` 取证。
+   - 询问“为什么刚才角色回得奇怪 / 某功能没触发”时，先调用 `gm_inspect_recent_turns`、`gm_simulate_injection` 或 `gm_tail_error_logs` 取证。
 2. 配置与规则不瞎编：解释参数、配方格式或操作步骤时，严格依据工具查到的真实字段名、标签名与代码逻辑，不脑补不存在的参数。
 3. 安全边界（两阶段确认执行）：
    - 你可以只读诊断与 Issue 留档；若管理员明确想改配置、校准某人关系、清理异常残留或重建投影，可调用 `gm_propose_action` 生成一张**受控提案确认卡片**（仅限安全白名单参数，严禁触碰 `admin_qq`/`admin_umo`/`space_root`/`enable`），等管理员在 WebUI 点击「确认应用」后才会真正落地！
@@ -223,7 +223,7 @@ class GMAdvisorTools:
             ),
             (
                 "gm_simulate_injection",
-                "无副作用复现：按此刻真实状态模拟某人发消息时星澜实际会收到的完整内景块文本、字符长度及是否发生截断。",
+                "无副作用复现：按此刻真实状态模拟某人发消息时角色实际会收到的完整内景块文本、字符长度及是否发生截断。",
                 {
                     "type": "object",
                     "properties": {
@@ -409,7 +409,7 @@ class GMAdvisorTools:
                     "客厅圆桌(五子棋/黑白棋/21点)",
                     "软垫小窝(节律/PKPD代谢/内景)",
                     "墙面电闸(总闸开关/黑名单/连续性)",
-                    "550W MOSS壁挂摄像头(遥测/顾问/双轨CoT/沙盒)",
+                    "GM 观测终端(遥测/顾问/双轨CoT/沙盒)",
                 ],
                 "craft_recipes_count": len(recipes),
                 "wardrobe_outfits_count": len(ward.outfits),
@@ -827,6 +827,8 @@ class GMAdvisor:
         store: MemoryFieldStore,
         user_message: str,
         session_id: str = "default",
+        max_steps: int | None = None,
+        tool_call_timeout: int | None = None,
     ) -> dict[str, Any]:
         msg = (user_message or "").strip()
         if not msg:
@@ -837,6 +839,9 @@ class GMAdvisor:
                 "reply": f"GM 模型当前不可用：{gm_health.warning or '请在设置中配置 gm_provider_id 或 extractor_provider_id'}",
                 "tool_traces": [],
             }
+
+        eff_steps = max(4, min(40, int(max_steps if max_steps is not None else cfg_int(tools_svc.config, "gm_max_steps", 16))))
+        eff_timeout = max(10, min(120, int(tool_call_timeout if tool_call_timeout is not None else cfg_int(tools_svc.config, "gm_tool_call_timeout", 30))))
 
         history = store.get_gm_dialog_history(session_id=session_id, limit=12)
         contexts = [{"role": h["role"], "content": h["content"]} for h in history]
@@ -862,26 +867,33 @@ class GMAdvisor:
                     system_prompt=GM_ADVISOR_SYSTEM_PROMPT,
                     tools=toolset,
                     contexts=contexts,
-                    max_steps=8,
-                    tool_call_timeout=20,
+                    max_steps=eff_steps,
+                    tool_call_timeout=eff_timeout,
                     agent_context=agent_ctx,
                 )
                 reply_text = str(getattr(resp, "completion_text", "") or "").strip()
+                if len(traces) >= eff_steps:
+                    hint = f"\n\n（注：本轮已触发工具调用步数上限 {eff_steps}，可在 GM 观测窗口「单轮步数」或插件配置 `gm_max_steps` 上调，最高 40 步。）"
+                    if f"{eff_steps}" not in reply_text and "上限" not in reply_text:
+                        reply_text = (reply_text + hint).strip()
             except Exception as exc:
                 reply_text = f"GM 子智能体工具循环执行异常（{type(exc).__name__}: {exc}）"
         else:
             # Graceful single-turn fallback for environments without tool_loop_agent
-            llm_fn = getattr(context, "llm_generate_with_fallback", None) or getattr(context, "llm_generate", None)
-            if callable(llm_fn):
+            if context is not None:
                 snap_json = tools_svc.gm_get_system_snapshot()
-                resp = await llm_fn(
-                    chat_provider_id=gm_health.provider_id,
-                    prompt=f"[系统快照参考]\n{snap_json[:2500]}\n\n[管理员提问]\n{msg}",
-                    system_prompt=GM_ADVISOR_SYSTEM_PROMPT,
-                    contexts=contexts,
-                    fallback_provider_ids=gm_health.fallback_ids or None,
-                )
-                reply_text = str(getattr(resp, "completion_text", "") or "").strip()
+                try:
+                    resp = await call_llm_with_safe_fallback(
+                        context,
+                        chat_provider_id=gm_health.provider_id,
+                        prompt=f"[系统快照参考]\n{snap_json[:2500]}\n\n[管理员提问]\n{msg}",
+                        system_prompt=GM_ADVISOR_SYSTEM_PROMPT,
+                        contexts=contexts,
+                        fallback_provider_ids=gm_health.fallback_ids or None,
+                    )
+                    reply_text = str(getattr(resp, "completion_text", "") or "").strip()
+                except Exception as exc:
+                    reply_text = f"GM 单轮回退调用异常（{exc}）"
 
         if not reply_text:
             reply_text = "（GM 未生成有效文本回复，请检查模型健康度或重试）"
