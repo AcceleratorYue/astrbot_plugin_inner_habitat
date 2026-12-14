@@ -241,8 +241,10 @@ def resolve_incoming_item(
             prof.shelf_life_hours = max(prof.shelf_life_hours, 720.0)
 
     # Whimsical / abstract non-food entities -> curio:* isolated in dimension_vault!
-    is_curio = prof.category == "keepsake" or (
-        prof.inedible and prof.category not in {"ingredient", "decor", "outfit"}
+    is_curio = (
+        prof.category == "keepsake" and prof.item_key != "star_sand"
+    ) or (
+        prof.inedible and prof.category not in {"ingredient", "decor", "outfit", "keepsake"}
     )
     if (
         not is_explicit_ing
@@ -254,7 +256,7 @@ def resolve_incoming_item(
         prof.category = "keepsake"
         prof.inedible = True
 
-    cat = "curio" if is_curio else prof.category
+    cat = "curio" if is_curio else ("ingredient" if is_explicit_ing else prof.category)
     ns_id, tags = _infer_namespace_and_tags(
         item_key=prof.item_key,
         category=cat if not is_curio else "keepsake",
@@ -648,14 +650,14 @@ def _builtin_profiles() -> list[ItemProfile]:
         },
         {
             "item_key": "star_sand",
-            "display_aliases": ["星砂玻璃瓶", "星砂", "夜光石", "小水晶", "许愿瓶", "star_sand"],
-            "category": "keepsake",
+            "display_aliases": ["星砂玻璃瓶", "星砂", "夜光石", "小水晶", "许愿瓶", "星砂瓶", "star_sand"],
+            "category": "ingredient",
             "culinary_values": {"star_sand": 1.0, "craft_material": 1.0, "inedible": 1.0},
             "mood_effects": {"comfort": 0.30, "care_delta": 0.05, "approach_delta": 0.04},
             "craft_role": "craft_material",
             "shelf_life_hours": 87600.0,
             "inedible": True,
-            "gm_reasoning": "寄托浪漫微光的星砂素材/摆件，摆在窗台能持续带来被惦记的安心感。",
+            "gm_reasoning": "寄托浪漫微光的星砂素材，可用于合成夜灯与星砂瓶摆件。",
         },
         {
             "item_key": "crafted_keepsake_decor",

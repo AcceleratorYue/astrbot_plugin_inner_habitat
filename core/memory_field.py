@@ -487,7 +487,7 @@ class MemoryFieldStore:
 
     def _run_v22_storage_migration_once(self) -> None:
         """Idempotent v0.22.0 migration: backfill item_codex & isolate legacy desk curios into dimension_vault."""
-        if self.get_runtime_meta("v22_storage_migrated", "") == "1":
+        if self.get_runtime_meta("v22_storage_migrated_v2", "") == "1":
             return
         from .item_catalog import resolve_incoming_item
 
@@ -495,6 +495,10 @@ class MemoryFieldStore:
         cat = self.list_item_catalog()
         with self._lock:
             conn = self._connect()
+            # Ensure builtin star_sand category upgrade takes effect on existing DB rows
+            conn.execute(
+                "UPDATE item_catalog SET category = 'ingredient' WHERE item_key = 'star_sand' AND source = 'builtin'"
+            )
             rows = conn.execute("SELECT * FROM items_state ORDER BY received_at ASC").fetchall()
             codex_agg: dict[str, dict[str, Any]] = {}
             updates: list[tuple[str, str, str, str]] = []
@@ -507,7 +511,7 @@ class MemoryFieldStore:
                 st = str(r["status"] or "seen")
                 ns_id = str(props.get("namespace_id") or "").strip()
                 tags = list(props.get("tags") or [])
-                if not ns_id:
+                if (not ns_id) or ns_id == "curio:star_sand":
                     spec = resolve_incoming_item(
                         dname,
                         catalog=cat,
@@ -525,8 +529,9 @@ class MemoryFieldStore:
                         new_loc = "dimension_vault" if st in {"unseen", "seen", "stale"} else loc
                         new_aff = spec.affordances
                     else:
+                        props.pop("curio", None)
                         new_loc = loc
-                        new_aff = json.loads(r["affordances_json"] or "[]")
+                        new_aff = spec.affordances if ns_id.startswith("ingredient:") else json.loads(r["affordances_json"] or "[]")
                     updates.append((json.dumps(props, ensure_ascii=False), json.dumps(new_aff, ensure_ascii=False), new_loc, str(r["item_id"])))
                 qty = max(1, int(props.get("servings_total", 1) or 1))
                 rec = codex_agg.setdefault(
@@ -577,8 +582,9 @@ class MemoryFieldStore:
                             float(c["last_seen_at"]),
                         ),
                     )
+                conn.execute("DELETE FROM item_codex WHERE namespace_id = 'curio:star_sand'")
                 conn.execute(
-                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v22_storage_migrated', '1')"
+                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v22_storage_migrated_v2', '1')"
                 )
                 conn.execute("COMMIT;")
             except Exception:
