@@ -527,7 +527,7 @@ class AutonomousController:
                 w_lon = float(cfg_get(self.config, "weather_lon", 0.0) or 0.0)
                 if w_mode != "pure_sim" and (w_city or (w_lat != 0.0 and w_lon != 0.0)):
                     last_w_ts = float(self.store.get_runtime_meta("last_open_meteo_ts", "0") or 0)
-                    if (now - last_w_ts) >= 2700.0:
+                    if (now - last_w_ts) >= 900.0:
                         from .weather_engine import fetch_open_meteo_weather
 
                         ws, new_geo, _ = await fetch_open_meteo_weather(

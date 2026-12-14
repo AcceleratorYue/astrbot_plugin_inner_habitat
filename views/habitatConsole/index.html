@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-tod="night" data-season="winter">
+<html lang="zh-CN" data-tod="night" data-season="winter" data-weather="clear">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,9 +8,21 @@
   </head>
   <body>
     <div class="sky-backdrop"></div>
+    <!-- 16 Locked-Perspective Panoramic Backdrops (4 seasons x 4 time phases) -->
+    <div class="backdrop-stage" id="backdrop-stage">
+      <img class="scene-bg active" id="bg-layer-a" src="./assets/bg_winter_night.webp" draggable="false" alt="" />
+      <img class="scene-bg" id="bg-layer-b" src="./assets/bg_winter_night.webp" draggable="false" alt="" />
+    </div>
     <div class="aurora a1"></div>
     <div class="aurora a2"></div>
     <div class="aurora a3"></div>
+    <!-- Dynamic Atmospheric Light & Weather Overlays -->
+    <div class="weather-fx-overlay" aria-hidden="true">
+      <div class="fx-cloudy-veil" id="fx-cloudy-veil"></div>
+      <div class="fx-sunbeams" id="fx-sunbeams"></div>
+      <div class="fx-moonbeams" id="fx-moonbeams"></div>
+      <div class="fx-lightning-flash" id="fx-lightning-flash"></div>
+    </div>
     <canvas id="weather-canvas"></canvas>
 
     <!-- Floating Liquid-Glass Top Bar -->
@@ -23,7 +35,7 @@
         <div class="brand-text">
           <h1>
             <span>星澜的海畔阁楼</span>
-            <span class="glass-pill mini" id="version-badge">v0.21.6-alpha</span>
+            <span class="glass-pill mini" id="version-badge">v0.21.7-alpha</span>
             <span class="glass-pill mini ok" id="sync-pill">同步中…</span>
           </h1>
           <p id="top-subtitle">正在同步星海湾空间实景与气候…</p>
@@ -114,22 +126,30 @@
       </div>
     </main>
 
-    <!-- Bottom Floating Capsules: 4 Time Nodes + Season Weather + Zoom -->
+    <!-- Bottom Floating Capsules: 4 Time Nodes x 4 Seasons + 5 Weather FX + Zoom -->
     <footer class="hud-float-bottom">
-      <div class="liquid-glass bottom-capsule">
-        <span class="cap-lbl">时段光影：</span>
-        <button class="glass-btn" data-set-tod="auto" type="button">🕰️ 跟随实时</button>
+      <div class="liquid-glass bottom-capsule atmo-capsule">
+        <span class="cap-lbl">时段：</span>
+        <button class="glass-btn" data-set-tod="auto" type="button">🕰️ 实时</button>
         <button class="glass-btn" data-set-tod="dawn" type="button">🌅 清晨</button>
         <button class="glass-btn" data-set-tod="day" type="button">☀️ 白日</button>
         <button class="glass-btn" data-set-tod="dusk" type="button">🌇 黄昏</button>
         <button class="glass-btn" data-set-tod="night" type="button">🌙 夜间</button>
         <span class="cap-sep">|</span>
+        <span class="cap-lbl">季节：</span>
+        <button class="glass-btn" data-set-season="auto" type="button">🌿 实时</button>
+        <button class="glass-btn" data-set-season="spring" type="button">🌸 春</button>
+        <button class="glass-btn" data-set-season="summer" type="button">🌻 夏</button>
+        <button class="glass-btn" data-set-season="autumn" type="button">🍁 秋</button>
+        <button class="glass-btn" data-set-season="winter" type="button">❄️ 冬</button>
+        <span class="cap-sep">|</span>
         <span class="cap-lbl">天气：</span>
-        <button class="glass-btn" data-set-season="auto" type="button">🌐 实时</button>
-        <button class="glass-btn" data-set-season="spring" type="button">🌸 春花</button>
-        <button class="glass-btn" data-set-season="summer" type="button">✨ 夏萤</button>
-        <button class="glass-btn" data-set-season="autumn" type="button">🌧️ 秋雨</button>
-        <button class="glass-btn" data-set-season="winter" type="button">❄️ 冬雪</button>
+        <button class="glass-btn" data-set-weather="auto" type="button">🌐 实时</button>
+        <button class="glass-btn" data-set-weather="clear" type="button">☀️ 晴天</button>
+        <button class="glass-btn" data-set-weather="cloudy" type="button">☁️ 阴天</button>
+        <button class="glass-btn" data-set-weather="rain" type="button">🌧️ 雨天</button>
+        <button class="glass-btn" data-set-weather="thunder" type="button">⛈️ 雷阵雨</button>
+        <button class="glass-btn" data-set-weather="snow" type="button">❄️ 雪天</button>
       </div>
 
       <div class="liquid-glass bottom-capsule">

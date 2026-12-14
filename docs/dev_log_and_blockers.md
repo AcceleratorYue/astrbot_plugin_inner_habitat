@@ -467,3 +467,11 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **问题回答与优化**：查明原先 `GMAdvisor` 硬编码 `max_steps=8, tool_call_timeout=20`；现将 `gm_max_steps`（默认提高至 `16`，支持 `4~40`）与 `gm_tool_call_timeout`（默认 `30s`）接入配置表与 MOSS 终端快捷下拉。同时重做 MOSS 对话窗：默认滚动置底最新轮次，新增轮次分组、顶部轮次跳转框/上下步进、右侧竖向定位轨（带 Scroll-Spy）与悬浮「↓ 回到底端」按钮。
 - **验证与发布**：全库 **101 / 101**（95 单元 + 6 集成）通过，Playwright 实机验证默认置底与控件正常，热重载并发布 `v0.21.6-alpha` Pre-Release。
+
+---
+
+## 四十一、v0.21.7-alpha 16 张实景大背景、5 种天气特效与实时天气同步修复（2026-12-14 10:20）
+
+- **问题根因**：纯 CSS 渐变背景单调；且原 `app.js` 把季节与天气混为 4 个桶（导致如天津实测冬季晴朗仍飘雪花），同时 `Open-Meteo` 仅在自主环每 45 分钟轮询一次，且 `advance_home_state` 漏传 `config` 导致同步不及时。
+- **核心交付**：基于 `gpt-image-2.6-sunburst` 锁定透视生成 `4季节 × 4时段` 共 16 张 WebP 海湾实景大背景（约 4.4MB）；新增 `weather_kind`（`clear/cloudy/rain/thunder/snow`）及启动/WebUI 15 分钟节流与 `weather_sync` 同步动作；前端实装白天阳光/夜晚月光、阴天压暗蒙版、雨天水花、雷阵雨随机分支闪电与雪天特效，底栏改为时段×季节×天气三轴独立控制。
+- **验证与发布**：全库 **104 / 104**（98 单元 + 6 集成）通过；Playwright 实机验证 WebP 大背景 200 加载与天象切换正常，热重载上线并发布 `v0.21.7-alpha` Pre-Release。

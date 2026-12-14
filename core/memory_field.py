@@ -1750,13 +1750,13 @@ class MemoryFieldStore:
             return {}
 
     def advance_home_state(
-        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None
+        self, *, now: float | None = None, weather_snap: WeatherSnapshot | None = None, config: Any = None
     ) -> HomeState:
         now_ts = float(now if now is not None else time.time())
         prev = self.get_home_state()
         bio = self.get_biorhythm_state()
         phys = self.get_physiology()
-        ws = weather_snap or self.get_effective_weather(now=now_ts)
+        ws = weather_snap or self.get_effective_weather(config, now=now_ts)
         nxt = HomeSpaceEngine.advance(prev, now=now_ts, bio=bio, phys=phys, weather_snap=ws)
         self.save_home_state(nxt)
         return nxt

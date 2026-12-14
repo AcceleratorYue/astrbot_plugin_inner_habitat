@@ -154,14 +154,141 @@ body {
   transition: background 1s ease;
 }
 
+.backdrop-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  transition: filter 0.9s ease;
+}
+
+.scene-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.02);
+  opacity: 0;
+  transition: opacity 0.9s ease, transform 6s ease;
+}
+
+.scene-bg.active {
+  opacity: 0.96;
+}
+
+/* Weather visual mood toning on scenic backdrop */
+html[data-weather="cloudy"] .backdrop-stage {
+  filter: brightness(0.76) saturate(0.68) contrast(0.95);
+}
+
+html[data-weather="rain"] .backdrop-stage {
+  filter: brightness(0.70) saturate(0.74) contrast(1.02);
+}
+
+html[data-weather="thunder"] .backdrop-stage {
+  filter: brightness(0.56) saturate(0.66) contrast(1.08);
+}
+
+html[data-weather="snow"] .backdrop-stage {
+  filter: brightness(0.88) saturate(0.80) hue-rotate(-6deg);
+}
+
 .aurora {
   position: fixed;
   border-radius: 50%;
   filter: blur(95px);
   pointer-events: none;
-  z-index: 1;
-  transition: background 1s ease;
+  z-index: 2;
+  opacity: 0.35;
+  transition: background 1s ease, opacity 0.8s ease;
   animation: driftOrb 16s ease-in-out infinite alternate;
+}
+
+.weather-fx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 1. Clear Daytime Volumetric Sunbeams */
+.fx-sunbeams {
+  position: absolute;
+  inset: -15% -10%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.9s ease;
+  background:
+    radial-gradient(ellipse 46% 36% at 18% 12%, rgba(254, 243, 199, 0.56) 0%, rgba(253, 224, 71, 0.16) 45%, transparent 74%),
+    repeating-linear-gradient(
+      118deg,
+      rgba(255, 248, 214, 0.0) 0px,
+      rgba(255, 248, 214, 0.15) 48px,
+      rgba(255, 248, 214, 0.0) 115px
+    );
+  animation: sunSweep 14s ease-in-out infinite alternate;
+}
+
+html[data-weather="clear"]:not([data-tod="night"]) .fx-sunbeams {
+  opacity: 0.92;
+}
+
+@keyframes sunSweep {
+  0% { transform: translate(-2%, -2%) scale(1); }
+  100% { transform: translate(2.5%, 1.5%) scale(1.04); }
+}
+
+/* 2. Clear Nighttime Volumetric Moonlight */
+.fx-moonbeams {
+  position: absolute;
+  inset: -15% -10%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.9s ease;
+  background:
+    radial-gradient(ellipse 38% 34% at 72% 16%, rgba(224, 242, 254, 0.44) 0%, rgba(147, 197, 253, 0.18) 42%, transparent 72%),
+    repeating-linear-gradient(
+      235deg,
+      rgba(191, 219, 254, 0.0) 0px,
+      rgba(191, 219, 254, 0.11) 54px,
+      rgba(191, 219, 254, 0.0) 130px
+    );
+  animation: sunSweep 18s ease-in-out infinite alternate-reverse;
+}
+
+html[data-weather="clear"][data-tod="night"] .fx-moonbeams {
+  opacity: 0.95;
+}
+
+/* 3. Overcast & Storm Dimming Veil */
+.fx-cloudy-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.42) 0%, rgba(71, 85, 105, 0.28) 55%, rgba(15, 23, 42, 0.34) 100%);
+  backdrop-filter: saturate(0.84) brightness(0.92);
+}
+
+html[data-weather="cloudy"] .fx-cloudy-veil { opacity: 0.92; }
+html[data-weather="rain"] .fx-cloudy-veil { opacity: 0.72; }
+html[data-weather="thunder"] .fx-cloudy-veil { opacity: 0.96; background: linear-gradient(180deg, rgba(15, 23, 42, 0.56) 0%, rgba(30, 41, 59, 0.42) 100%); }
+
+/* 4. Thunderstorm Lightning Screen Flash */
+.fx-lightning-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 60% 18%, rgba(224, 242, 254, 0.92) 0%, rgba(186, 230, 253, 0.45) 45%, rgba(255, 255, 255, 0.16) 100%);
+  transition: opacity 0.08s ease-out;
+}
+
+.fx-lightning-flash.strike {
+  opacity: 0.86;
+  transition: opacity 0.03s linear;
 }
 
 .aurora.a1 {
@@ -200,7 +327,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 2;
+  z-index: 14;
   pointer-events: none;
 }
 

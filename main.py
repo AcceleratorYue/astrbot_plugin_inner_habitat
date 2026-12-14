@@ -67,7 +67,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.6-alpha"
+VERSION = "0.21.7-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -684,6 +684,47 @@ class InnerHabitatPlugin(Star):
             return
         self._refresh_extractor_health(force=True)
         self._attach_napcat_passive_hooks()
+        self._track_task(self._sync_weather_if_needed(force=True))
+
+    async def _sync_weather_if_needed(self, *, force: bool = False) -> Any:
+        if self._shutting_down or self._store is None or self._space_gm is None:
+            return None
+        w_mode = str(cfg_get(self._config, "weather_mode", "auto") or "auto")
+        w_city = str(cfg_get(self._config, "weather_city", "") or "").strip()
+        w_lat = float(cfg_get(self._config, "weather_lat", 0.0) or 0.0)
+        w_lon = float(cfg_get(self._config, "weather_lon", 0.0) or 0.0)
+        if w_mode == "pure_sim" or (not w_city and w_lat == 0.0 and w_lon == 0.0):
+            return None
+        now_ts = time.time()
+        last_w_ts = float(self._store.get_runtime_meta("last_open_meteo_ts", "0") or 0.0)
+        last_q_city = self._store.get_runtime_meta("last_weather_query_city", "")
+        if not force and last_q_city == w_city and (now_ts - last_w_ts) < 900.0:
+            return None
+        try:
+            from .core.weather_engine import fetch_open_meteo_weather
+
+            ws, new_geo, msg_w = await fetch_open_meteo_weather(
+                city=w_city,
+                lat=w_lat,
+                lon=w_lon,
+                geo_cache=self._store.get_weather_geo_cache(),
+                now=now_ts,
+            )
+            if ws is not None:
+                self._store.save_weather_cache(ws, new_geo)
+                self._store.set_runtime_meta("last_open_meteo_ts", str(int(now_ts)))
+                self._store.set_runtime_meta("last_weather_query_city", w_city)
+                self._store.advance_home_state(now=now_ts, weather_snap=ws, config=self._config)
+                self._space_gm.rebuild_projections(now=now_ts)
+                if cfg_bool(self._config, "debug_log", True):
+                    logger.info(
+                        f"{LOG} 实时天气已同步 | {ws.city_label} {ws.temp_c}°C {ws.weather_label} ({ws.weather_kind})"
+                    )
+                return ws
+            logger.debug(f"{LOG} Open-Meteo 同步未返回新快照: {msg_w}")
+        except Exception as exc:
+            logger.debug(f"{LOG} Open-Meteo 天气同步跳过: {exc}")
+        return None
 
     async def _run_nl_verification(
         self,

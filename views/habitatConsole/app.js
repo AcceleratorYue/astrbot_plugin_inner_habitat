@@ -54,6 +54,9 @@
     journalSub: "diaries", // diaries | dreams | scars | timeline
     todOverride: "auto",
     seasonOverride: "auto",
+    weatherOverride: "auto",
+    activeBgSlot: "a",
+    activeBgKey: "",
     craftSlots: [],
     editingCatalogKey: "",
     sandboxResult: null,
@@ -208,12 +211,15 @@
   }
 
   // =========================================================================
-  // 1. Dynamic Atmosphere Engine (4 Time Nodes + 4 Seasonal Particles)
+  // 1. Dynamic 16-Backdrop (4 Seasons x 4 Time Nodes) + 5 Weather FX Engine
   // =========================================================================
   const canvas = $("weather-canvas");
   const ctx = canvas ? canvas.getContext("2d") : null;
   let particles = [];
-  let activeSeasonVisual = "winter";
+  let splashes = [];
+  let lightningBolts = [];
+  let nextLightningAt = 0;
+  let activeWeatherVisual = "";
 
   function resizeCanvas() {
     if (!canvas) return;
@@ -223,93 +229,270 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
+  function inferWeatherKindFromText(lbl, isRainSnow) {
+    const t = String(lbl || "");
+    if (/[雷电雹]/.test(t)) return "thunder";
+    if (/[雪霰霜]/.test(t)) return "snow";
+    if (/雨/.test(t)) return "rain";
+    if (/[阴多云薄云雾蒸]/.test(t)) return "cloudy";
+    if (isRainSnow) return "rain";
+    return "clear";
+  }
+
   function resolveEffectiveAtmo() {
     const ov = state.overview || {};
     const w = ov.weather || {};
     const tod = state.todOverride !== "auto" ? state.todOverride : (ov.tod_node || "night");
+
     let season = state.seasonOverride;
     if (season === "auto") {
       const sZh = String(w.season_zh || "");
-      if (w.is_rain_or_snow) {
-        season = String(w.weather_label || "").includes("雪") ? "winter" : "autumn";
-      } else if (sZh === "春") season = "spring";
+      if (sZh === "春") season = "spring";
       else if (sZh === "夏") season = "summer";
       else if (sZh === "秋") season = "autumn";
       else season = "winter";
     }
-    return { tod, season };
+
+    let weather = state.weatherOverride;
+    if (weather === "auto") {
+      weather = w.weather_kind || inferWeatherKindFromText(w.weather_label, w.is_rain_or_snow);
+    }
+    return { tod, season, weather };
   }
 
-  function initParticles(season) {
+  function initParticles(weather) {
     particles = [];
-    const count = season === "autumn" ? 110 : season === "winter" ? 70 : 42;
+    splashes = [];
+    lightningBolts = [];
+    let count = 34;
+    if (weather === "rain") count = 165;
+    else if (weather === "thunder") count = 230;
+    else if (weather === "snow") count = 95;
+    else if (weather === "cloudy") count = 18;
+
     for (let i = 0; i < count; i++) {
-      particles.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        r: season === "winter" ? 1.5 + Math.random() * 2.6 : 2.1 + Math.random() * 3.0,
-        vx: season === "autumn" ? -2.3 : (Math.random() - 0.5) * 0.65,
-        vy: season === "autumn" ? 9 + Math.random() * 5 : season === "summer" ? -0.35 - Math.random() * 0.45 : 0.7 + Math.random() * 1.1,
-        alpha: 0.28 + Math.random() * 0.62,
-        phase: Math.random() * Math.PI * 2,
-      });
+      if (weather === "rain" || weather === "thunder") {
+        const heavy = weather === "thunder";
+        particles.push({
+          x: Math.random() * (window.innerWidth + 160),
+          y: Math.random() * window.innerHeight,
+          len: heavy ? 18 + Math.random() * 18 : 13 + Math.random() * 12,
+          vx: heavy ? -4.2 - Math.random() * 1.6 : -2.6 - Math.random() * 1.0,
+          vy: heavy ? 15 + Math.random() * 7 : 11 + Math.random() * 5,
+          alpha: heavy ? 0.35 + Math.random() * 0.45 : 0.28 + Math.random() * 0.42,
+        });
+      } else if (weather === "snow") {
+        particles.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          r: 1.6 + Math.random() * 2.8,
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: 0.75 + Math.random() * 1.25,
+          alpha: 0.35 + Math.random() * 0.58,
+          phase: Math.random() * Math.PI * 2,
+        });
+      } else if (weather === "cloudy") {
+        particles.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight * 0.55,
+          r: 80 + Math.random() * 140,
+          vx: 0.25 + Math.random() * 0.35,
+          vy: 0,
+          alpha: 0.03 + Math.random() * 0.04,
+          phase: Math.random() * Math.PI * 2,
+        });
+      } else {
+        // clear: floating sun-motes (day) or twinkling night stars (night)
+        particles.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          r: 1.1 + Math.random() * 2.0,
+          vx: (Math.random() - 0.5) * 0.24,
+          vy: -0.18 - Math.random() * 0.25,
+          alpha: 0.24 + Math.random() * 0.58,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    }
+    if (weather === "thunder") {
+      nextLightningAt = performance.now() + 900 + Math.random() * 2200;
     }
   }
 
-  function animateParticles() {
+  function triggerLightningStrike() {
+    const W = canvas ? canvas.width : window.innerWidth;
+    const H = canvas ? canvas.height : window.innerHeight;
+    const startX = W * (0.14 + Math.random() * 0.72);
+    const pts = [{ x: startX, y: 0 }];
+    let cx = startX;
+    let cy = 0;
+    const steps = 8 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < steps; i++) {
+      cx += (Math.random() - 0.5) * 72;
+      cy += (H * 0.58) / steps;
+      pts.push({ x: cx, y: cy });
+    }
+    const branch = [];
+    if (pts.length > 4) {
+      const b0 = pts[Math.floor(pts.length * 0.45)];
+      branch.push({ x: b0.x, y: b0.y });
+      branch.push({ x: b0.x + (Math.random() > 0.5 ? 55 : -55), y: b0.y + 65 });
+      branch.push({ x: b0.x + (Math.random() > 0.5 ? 90 : -90), y: b0.y + 130 });
+    }
+    lightningBolts.push({ pts, branch, life: 1.0 });
+
+    const flashEl = $("fx-lightning-flash");
+    if (flashEl) {
+      flashEl.classList.add("strike");
+      setTimeout(() => flashEl.classList.remove("strike"), 95);
+      setTimeout(() => {
+        if (activeWeatherVisual === "thunder") {
+          flashEl.classList.add("strike");
+          setTimeout(() => flashEl.classList.remove("strike"), 75);
+        }
+      }, 160);
+    }
+  }
+
+  function animateParticles(nowMs) {
     if (ctx && canvas) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      for (const pt of particles) {
-        pt.phase += 0.03;
-        pt.x += pt.vx + (activeSeasonVisual === "winter" || activeSeasonVisual === "spring" ? Math.sin(pt.phase) * 0.45 : 0);
-        pt.y += pt.vy;
-        if (pt.y > canvas.height + 20) { pt.y = -15; pt.x = Math.random() * canvas.width; }
-        if (pt.y < -20) { pt.y = canvas.height + 15; pt.x = Math.random() * canvas.width; }
-        if (pt.x < -20) pt.x = canvas.width + 15;
-        if (pt.x > canvas.width + 20) pt.x = -15;
+      const { tod } = resolveEffectiveAtmo();
 
-        if (activeSeasonVisual === "autumn") {
-          ctx.strokeStyle = `rgba(186, 230, 253, ${pt.alpha * 0.65})`;
-          ctx.lineWidth = 1.2;
+      if (activeWeatherVisual === "thunder" && nowMs >= nextLightningAt) {
+        triggerLightningStrike();
+        nextLightningAt = nowMs + 2600 + Math.random() * 4400;
+      }
+
+      for (const pt of particles) {
+        if (activeWeatherVisual === "rain" || activeWeatherVisual === "thunder") {
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          if (pt.y > canvas.height + 10) {
+            if (Math.random() < 0.24 && splashes.length < 35) {
+              splashes.push({ x: pt.x, y: canvas.height - 6 - Math.random() * 26, r: 1.5, a: 0.55 });
+            }
+            pt.y = -20;
+            pt.x = Math.random() * (canvas.width + 180);
+          }
+          if (pt.x < -30) pt.x = canvas.width + 140;
+          ctx.strokeStyle = activeWeatherVisual === "thunder"
+            ? `rgba(203, 213, 225, ${pt.alpha})`
+            : `rgba(186, 230, 253, ${pt.alpha})`;
+          ctx.lineWidth = activeWeatherVisual === "thunder" ? 1.5 : 1.15;
           ctx.beginPath();
           ctx.moveTo(pt.x, pt.y);
-          ctx.lineTo(pt.x - 4, pt.y + 14);
+          ctx.lineTo(pt.x + pt.vx * 1.4, pt.y + pt.len);
           ctx.stroke();
-        } else if (activeSeasonVisual === "spring") {
-          ctx.save();
-          ctx.translate(pt.x, pt.y);
-          ctx.rotate(pt.phase);
-          ctx.fillStyle = `rgba(244, 143, 177, ${pt.alpha * 0.85})`;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, pt.r * 1.4, pt.r * 0.8, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else if (activeSeasonVisual === "summer") {
-          const pulse = 0.45 + 0.55 * Math.sin(pt.phase * 1.8);
-          ctx.fillStyle = `rgba(253, 224, 71, ${pt.alpha * pulse})`;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.r * 0.9, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
+        } else if (activeWeatherVisual === "snow") {
+          pt.phase += 0.028;
+          pt.x += pt.vx + Math.sin(pt.phase) * 0.52;
+          pt.y += pt.vy;
+          if (pt.y > canvas.height + 16) { pt.y = -12; pt.x = Math.random() * canvas.width; }
+          if (pt.x < -16) pt.x = canvas.width + 12;
+          if (pt.x > canvas.width + 16) pt.x = -12;
           ctx.fillStyle = `rgba(240, 249, 255, ${pt.alpha})`;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
           ctx.fill();
+        } else if (activeWeatherVisual === "cloudy") {
+          pt.x += pt.vx;
+          if (pt.x - pt.r > canvas.width) pt.x = -pt.r;
+          const grad = ctx.createRadialGradient(pt.x, pt.y, pt.r * 0.1, pt.x, pt.y, pt.r);
+          grad.addColorStop(0, `rgba(203, 213, 225, ${pt.alpha})`);
+          grad.addColorStop(1, "rgba(203, 213, 225, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // clear: floating sun-motes or moonlight starlight
+          pt.phase += 0.035;
+          pt.x += pt.vx + Math.sin(pt.phase) * 0.16;
+          pt.y += pt.vy;
+          if (pt.y < -15) { pt.y = canvas.height + 12; pt.x = Math.random() * canvas.width; }
+          const pulse = 0.4 + 0.6 * Math.sin(pt.phase * 1.6);
+          ctx.fillStyle = tod === "night"
+            ? `rgba(224, 242, 254, ${pt.alpha * pulse})`
+            : `rgba(254, 240, 138, ${pt.alpha * pulse})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
         }
+      }
+
+      // Rain splash ripples
+      for (let i = splashes.length - 1; i >= 0; i--) {
+        const sp = splashes[i];
+        sp.r += 0.9;
+        sp.a -= 0.035;
+        if (sp.a <= 0) { splashes.splice(i, 1); continue; }
+        ctx.strokeStyle = `rgba(186, 230, 253, ${sp.a})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, sp.r * 2.2, sp.r * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Forked lightning bolts
+      for (let i = lightningBolts.length - 1; i >= 0; i--) {
+        const b = lightningBolts[i];
+        b.life -= 0.075;
+        if (b.life <= 0) { lightningBolts.splice(i, 1); continue; }
+        ctx.save();
+        ctx.strokeStyle = `rgba(224, 242, 254, ${b.life})`;
+        ctx.shadowColor = "#7dd3fc";
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 2.6 * b.life;
+        ctx.beginPath();
+        b.pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+        if (b.branch.length > 1) {
+          ctx.lineWidth = 1.4 * b.life;
+          ctx.beginPath();
+          b.branch.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
     requestAnimationFrame(animateParticles);
   }
   requestAnimationFrame(animateParticles);
 
+  function updateSceneBackdrop(season, tod) {
+    const key = `${season}_${tod}`;
+    if (key === state.activeBgKey) return;
+    state.activeBgKey = key;
+    const url = `./assets/bg_${key}.webp`;
+    const nextSlot = state.activeBgSlot === "a" ? "b" : "a";
+    const nextImg = $(`bg-layer-${nextSlot}`);
+    const prevImg = $(`bg-layer-${state.activeBgSlot}`);
+    if (!nextImg || !prevImg) return;
+    nextImg.onload = () => {
+      nextImg.classList.add("active");
+      prevImg.classList.remove("active");
+      state.activeBgSlot = nextSlot;
+    };
+    nextImg.src = url;
+    if (nextImg.complete) {
+      nextImg.classList.add("active");
+      prevImg.classList.remove("active");
+      state.activeBgSlot = nextSlot;
+    }
+  }
+
   function syncAtmosphereUI() {
-    const { tod, season } = resolveEffectiveAtmo();
-    if (season !== activeSeasonVisual || particles.length === 0) {
-      activeSeasonVisual = season;
-      initParticles(season);
+    const { tod, season, weather } = resolveEffectiveAtmo();
+    if (weather !== activeWeatherVisual || particles.length === 0) {
+      activeWeatherVisual = weather;
+      initParticles(weather);
     }
     document.documentElement.setAttribute("data-tod", tod);
     document.documentElement.setAttribute("data-season", season);
+    document.documentElement.setAttribute("data-weather", weather);
+    updateSceneBackdrop(season, tod);
+
     ["dawn", "day", "dusk", "night"].forEach((k) => {
       const el = $(`room-${k}`);
       if (el) el.classList.toggle("active", k === tod);
@@ -319,6 +502,9 @@
     });
     document.querySelectorAll("[data-set-season]").forEach((b) => {
       b.classList.toggle("active-atmo", b.getAttribute("data-set-season") === state.seasonOverride);
+    });
+    document.querySelectorAll("[data-set-weather]").forEach((b) => {
+      b.classList.toggle("active-atmo", b.getAttribute("data-set-weather") === state.weatherOverride);
     });
   }
 
@@ -531,9 +717,12 @@
     if ($("actor-loc-tag")) $("actor-loc-tag").textContent = `★ 星澜 · ${pos.name}`;
 
     const todMap = { dawn: "🌅 清晨", day: "☀️ 白日", dusk: "🌇 黄昏", night: "🌙 夜间" };
-    const { tod } = resolveEffectiveAtmo();
+    const seasonLabelMap = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
+    const weatherIconMap = { clear: "☀️ 晴", cloudy: "☁️ 阴", rain: "🌧️ 雨", thunder: "⛈️ 雷雨", snow: "❄️ 雪" };
+    const { tod, season, weather } = resolveEffectiveAtmo();
     if ($("top-subtitle")) {
-      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${w.weather_label || ""} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
+      const wTag = w.weather_label || weatherIconMap[weather] || "";
+      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.city_label || "星海湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
     }
 
     const hp = ov.head_pat || {};
@@ -1065,8 +1254,14 @@
       const placedWin = winCorner.placed_items || [];
       bodyEl.innerHTML = `
         <div class="sub-glass">
-          <h4><span>实时气候：${esc(w.city_label || "星海湾四季模拟")}</span><span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C</span></h4>
-          <div class="muted-txt" style="margin-bottom:8px;">${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 整洁度：${esc(h.tidiness || "整洁")}</div>
+          <h4>
+            <span>实时气候：${esc(w.city_label || "星海湾四季模拟")}</span>
+            <div class="form-row">
+              <span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C</span>
+              <button class="glass-btn small" id="btn-w-sync" type="button">🔄 立即同步</button>
+            </div>
+          </h4>
+          <div class="muted-txt" style="margin-bottom:8px;">天气类型：${esc(w.weather_kind || "clear")} · ${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 整洁度：${esc(h.tidiness || "整洁")}</div>
           <div class="form-row">
             <select id="w-mode">
               <option value="auto" ${w.source === "open_meteo" ? "selected" : ""}>自动（填城市连 Open-Meteo）</option>
@@ -1720,6 +1915,7 @@
 
     // Window Weather & Tidy
     $("btn-w-save")?.addEventListener("click", () => runAction({ action: "weather_set", weather_mode: $("w-mode")?.value || "auto", weather_city: ($("w-city")?.value || "").trim() }));
+    $("btn-w-sync")?.addEventListener("click", () => runAction({ action: "weather_sync" }));
     $("btn-tidy")?.addEventListener("click", () => runAction({ action: "tidy_home" }));
 
     // Relations & Calibration
@@ -1894,7 +2090,10 @@
     $("zoom-in")?.addEventListener("click", () => zoomAt(1.18));
     $("zoom-out")?.addEventListener("click", () => zoomAt(0.85));
     $("zoom-reset")?.addEventListener("click", () => { scale = 1.0; panX = 0; panY = 0; applyTransform(true); });
-    $("btn-refresh")?.addEventListener("click", () => loadAll(true));
+    $("btn-refresh")?.addEventListener("click", async () => {
+      try { await apiPost("action", { action: "weather_sync" }); } catch (_e) {}
+      await loadAll(true);
+    });
     $("btn-wake")?.addEventListener("click", () => runAction({ action: "wake_once" }));
     $("btn-open-moss")?.addEventListener("click", () => openDrawer("moss"));
     $("drawer-close")?.addEventListener("click", closeDrawer);
@@ -1923,7 +2122,10 @@
       b.addEventListener("click", () => { state.todOverride = b.getAttribute("data-set-tod"); syncAtmosphereUI(); syncHudAndSticker(); });
     });
     document.querySelectorAll("[data-set-season]").forEach((b) => {
-      b.addEventListener("click", () => { state.seasonOverride = b.getAttribute("data-set-season"); syncAtmosphereUI(); });
+      b.addEventListener("click", () => { state.seasonOverride = b.getAttribute("data-set-season"); syncAtmosphereUI(); syncHudAndSticker(); });
+    });
+    document.querySelectorAll("[data-set-weather]").forEach((b) => {
+      b.addEventListener("click", () => { state.weatherOverride = b.getAttribute("data-set-weather"); syncAtmosphereUI(); syncHudAndSticker(); });
     });
 
     $("lb-close")?.addEventListener("click", closeLightbox);

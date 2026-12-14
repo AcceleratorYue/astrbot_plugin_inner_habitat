@@ -38,6 +38,50 @@ WMO_CODE_ZH: dict[int, tuple[str, bool]] = {
     99: ("强雷雨", True),
 }
 
+WMO_WEATHER_KIND: dict[int, str] = {
+    0: "clear",
+    1: "clear",
+    2: "cloudy",
+    3: "cloudy",
+    45: "cloudy",
+    48: "cloudy",
+    51: "rain",
+    53: "rain",
+    55: "rain",
+    61: "rain",
+    63: "rain",
+    65: "rain",
+    71: "snow",
+    73: "snow",
+    75: "snow",
+    77: "snow",
+    80: "rain",
+    81: "rain",
+    82: "rain",
+    85: "snow",
+    86: "snow",
+    95: "thunder",
+    96: "thunder",
+    99: "thunder",
+}
+
+
+def infer_weather_kind(weather_label: str = "", is_rain_or_snow: bool = False, *, wmo_code: int | None = None) -> str:
+    if wmo_code is not None and wmo_code in WMO_WEATHER_KIND:
+        return WMO_WEATHER_KIND[wmo_code]
+    lbl = str(weather_label or "")
+    if any(k in lbl for k in ("雷", "电", "雹")):
+        return "thunder"
+    if any(k in lbl for k in ("雪", "霰", "霜")):
+        return "snow"
+    if any(k in lbl for k in ("雨",)):
+        return "rain"
+    if any(k in lbl for k in ("阴", "多云", "薄云", "雾", "蒸暑")):
+        return "cloudy"
+    if is_rain_or_snow:
+        return "rain"
+    return "clear"
+
 
 @dataclass(slots=True)
 class WeatherSnapshot:
@@ -47,6 +91,7 @@ class WeatherSnapshot:
     temp_c: float = 12.0
     apparent_temp_c: float = 11.0
     weather_label: str = "晴朗微风"
+    weather_kind: str = "clear"  # clear | cloudy | rain | thunder | snow
     lighting_label: str = "晴朗日光"
     is_rain_or_snow: bool = False
     is_day: bool = True
@@ -79,6 +124,7 @@ class WeatherSnapshot:
             "apparent_temp_c": round(float(self.apparent_temp_c), 1),
             "temp_band_zh": self.temp_band_zh(),
             "weather_label": self.weather_label,
+            "weather_kind": self.weather_kind or infer_weather_kind(self.weather_label, self.is_rain_or_snow),
             "lighting_label": self.lighting_label,
             "is_rain_or_snow": bool(self.is_rain_or_snow),
             "is_day": bool(self.is_day),
@@ -91,15 +137,21 @@ class WeatherSnapshot:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "WeatherSnapshot":
+        w_lbl = str(data.get("weather_label") or "晴朗微风")
+        rain_snow = bool(data.get("is_rain_or_snow", False))
+        w_kind = str(data.get("weather_kind") or "").strip().lower()
+        if w_kind not in {"clear", "cloudy", "rain", "thunder", "snow"}:
+            w_kind = infer_weather_kind(w_lbl, rain_snow)
         return cls(
             source=str(data.get("source") or "pure_seasonal_sim"),
             city_label=str(data.get("city_label") or "星海湾四季模拟"),
             season_zh=str(data.get("season_zh") or "冬"),
             temp_c=float(data.get("temp_c", 12.0)),
             apparent_temp_c=float(data.get("apparent_temp_c", data.get("temp_c", 12.0))),
-            weather_label=str(data.get("weather_label") or "晴朗微风"),
+            weather_label=w_lbl,
+            weather_kind=w_kind,
             lighting_label=str(data.get("lighting_label") or "晴朗日光"),
-            is_rain_or_snow=bool(data.get("is_rain_or_snow", False)),
+            is_rain_or_snow=rain_snow,
             is_day=bool(data.get("is_day", True)),
             precip_mm=float(data.get("precip_mm", 0.0)),
             wind_kmh=float(data.get("wind_kmh", 8.0)),
@@ -161,34 +213,36 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
 
     if season == "冬":
         if roll < 0.42:
-            w_lbl, rain_snow, amp_mul, t_bias = "冬日晴冷", False, 1.05, 0.0
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "冬日晴冷", "clear", False, 1.05, 0.0
         elif roll < 0.72:
-            w_lbl, rain_snow, amp_mul, t_bias = "多云微寒", False, 0.75, -0.5
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "多云微寒", "cloudy", False, 0.75, -0.5
         elif roll < 0.88:
-            w_lbl, rain_snow, amp_mul, t_bias = "阴冷北风", False, 0.65, -1.8
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "阴冷北风", "cloudy", False, 0.65, -1.8
         else:
-            w_lbl, rain_snow, amp_mul, t_bias = "小雪轻飘", True, 0.50, -2.5
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "小雪轻飘", "snow", True, 0.50, -2.5
     elif season == "春":
         if roll < 0.45:
-            w_lbl, rain_snow, amp_mul, t_bias = "春和晴朗", False, 1.05, 0.8
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "春和晴朗", "clear", False, 1.05, 0.8
         elif roll < 0.75:
-            w_lbl, rain_snow, amp_mul, t_bias = "微风多云", False, 0.85, 0.0
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "微风多云", "cloudy", False, 0.85, 0.0
         else:
-            w_lbl, rain_snow, amp_mul, t_bias = "绵绵春雨", True, 0.55, -1.5
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "绵绵春雨", "rain", True, 0.55, -1.5
     elif season == "夏":
-        if roll < 0.48:
-            w_lbl, rain_snow, amp_mul, t_bias = "晴热微风", False, 1.05, 1.2
-        elif roll < 0.78:
-            w_lbl, rain_snow, amp_mul, t_bias = "夏云蒸暑", False, 0.85, 0.5
+        if roll < 0.46:
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "晴热微风", "clear", False, 1.05, 1.2
+        elif roll < 0.74:
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "夏云蒸暑", "cloudy", False, 0.85, 0.5
+        elif roll < 0.88:
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "夏雨阵阵", "rain", True, 0.60, -2.5
         else:
-            w_lbl, rain_snow, amp_mul, t_bias = "夏雨阵阵", True, 0.60, -2.5
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "夏末雷阵雨", "thunder", True, 0.50, -3.0
     else:  # 秋
         if roll < 0.52:
-            w_lbl, rain_snow, amp_mul, t_bias = "秋高气爽", False, 1.10, 0.4
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "秋高气爽", "clear", False, 1.10, 0.4
         elif roll < 0.82:
-            w_lbl, rain_snow, amp_mul, t_bias = "薄云微凉", False, 0.85, -0.4
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "薄云微凉", "cloudy", False, 0.85, -0.4
         else:
-            w_lbl, rain_snow, amp_mul, t_bias = "秋雨清寒", True, 0.60, -2.0
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "秋雨清寒", "rain", True, 0.60, -2.0
 
     # Seasonal mean + diurnal curve (minimum at 03:30, maximum at 15:30)
     annual_mean = 14.2 - 12.8 * math.cos(2.0 * math.pi * (doy - 20) / 365.0)
@@ -205,6 +259,7 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
         temp_c=round(temp_c, 1),
         apparent_temp_c=round(apparent, 1),
         weather_label=w_lbl,
+        weather_kind=w_kind,
         lighting_label=lighting,
         is_rain_or_snow=rain_snow,
         is_day=is_day,
@@ -284,6 +339,7 @@ async def fetch_open_meteo_weather(
         wmo = int(cur.get("weather_code", 0) or 0)
         is_day_api = bool(int(cur.get("is_day", 1) or 0))
         w_lbl, rain_snow = WMO_CODE_ZH.get(wmo, ("微风多云", precip > 0.1))
+        w_kind = infer_weather_kind(w_lbl, rain_snow, wmo_code=wmo)
 
         dt = datetime.fromtimestamp(now_ts)
         hour_f = dt.hour + dt.minute / 60.0
@@ -312,6 +368,7 @@ async def fetch_open_meteo_weather(
             temp_c=round(temp_c, 1),
             apparent_temp_c=round(app_c, 1),
             weather_label=w_lbl,
+            weather_kind=w_kind,
             lighting_label=lighting,
             is_rain_or_snow=rain_snow,
             is_day=is_day_api,

@@ -5,13 +5,13 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.21.6--alpha-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.21.7--alpha-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-95%20passing-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-98%20passing-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 > **分支与版本规范**：
-> - **`xinglan` 分支（`-alpha` 系列，当前 `v0.21.6-alpha`）**：面向自用定制环境的完整版，包含星澜专属海畔阁楼美术资产、550W/MOSS 壁挂终端与深度插件生态耦合；
+> - **`xinglan` 分支（`-alpha` 系列，当前 `v0.21.7-alpha`）**：面向自用定制环境的完整版，包含星澜专属海畔阁楼美术资产、16 张四时四季实景大背景、550W/MOSS 壁挂终端与深度插件生态耦合；
 > - **`main` 分支（未来 `-beta.x` 系列）**：预留用于去定制化、零第三方 IP 资产、开箱即用可换皮的公共通用发行版。
 
 </div>
@@ -162,7 +162,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 离线单元测试（95 项；棋牌画图与缩略图测试依赖 requirements.txt 声明的 Pillow>=10.0.0）
+# 1. 离线单元测试（98 项；棋牌画图与缩略图测试依赖 requirements.txt 声明的 Pillow>=10.0.0）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

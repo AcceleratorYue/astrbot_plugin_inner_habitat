@@ -295,6 +295,18 @@ class HabitatWebApi:
         snap = store.get_committed_snapshot()
         phys = store.get_physiology()
         weather_snap = store.get_effective_weather(self.plugin._config, now=now)
+        # If Open-Meteo cache is stale (> 15 min) or city config changed, trigger background refresh
+        w_mode = str(cfg_get(self.plugin._config, "weather_mode", "auto") or "auto")
+        w_city = str(cfg_get(self.plugin._config, "weather_city", "") or "").strip()
+        w_lat = float(cfg_get(self.plugin._config, "weather_lat", 0.0) or 0.0)
+        w_lon = float(cfg_get(self.plugin._config, "weather_lon", 0.0) or 0.0)
+        if w_mode != "pure_sim" and (w_city or w_lat != 0.0 or w_lon != 0.0):
+            last_w_ts = float(store.get_runtime_meta("last_open_meteo_ts", "0") or 0.0)
+            last_q_city = store.get_runtime_meta("last_weather_query_city", "")
+            sync_fn = getattr(self.plugin, "_sync_weather_if_needed", None)
+            track_fn = getattr(self.plugin, "_track_task", None)
+            if callable(sync_fn) and callable(track_fn) and (last_q_city != w_city or (now - last_w_ts) >= 900.0):
+                track_fn(sync_fn(force=(last_q_city != w_city)))
         refresher = getattr(self.plugin, "_refresh_extractor_health", None)
         if callable(refresher) and (
             self.plugin._extractor_health is None or not self.plugin._extractor_health.available
@@ -1609,9 +1621,22 @@ class HabitatWebApi:
                     self.plugin._store.save_weather_cache(ws, new_geo)
                     self.plugin._store.set_runtime_meta("last_open_meteo_ts", str(int(now_ts)))
             ws_now = self.plugin._store.get_effective_weather(self.plugin._config, now=now_ts)
-            self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now)
+            self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now, config=self.plugin._config)
             self.plugin._space_gm.rebuild_projections(now=now_ts)
             return True, msg_w, ws_now.to_dict()
+
+        if action == "weather_sync":
+            now_ts = time.time()
+            sync_fn = getattr(self.plugin, "_sync_weather_if_needed", None)
+            ws = await sync_fn(force=True) if callable(sync_fn) else None
+            ws_now = ws or self.plugin._store.get_effective_weather(self.plugin._config, now=now_ts)
+            self.plugin._store.advance_home_state(now=now_ts, weather_snap=ws_now, config=self.plugin._config)
+            self.plugin._space_gm.rebuild_projections(now=now_ts)
+            return (
+                True,
+                f"已同步气象：{ws_now.city_label} · {ws_now.temp_c}°C · {ws_now.weather_label}",
+                ws_now.to_dict(),
+            )
 
         if action == "gm_sandbox_replay":
             res = CounterfactualSandbox.replay_recent(
@@ -1631,7 +1656,7 @@ class HabitatWebApi:
         now = time.time()
         store = self.plugin._store
         weather_snap = store.get_effective_weather(self.plugin._config, now=now)
-        home = store.advance_home_state(now=now, weather_snap=weather_snap)
+        home = store.advance_home_state(now=now, weather_snap=weather_snap, config=self.plugin._config)
         phys = store.get_physiology()
         active_items = store.get_active_items()
         placed_items = store.get_placed_items()
