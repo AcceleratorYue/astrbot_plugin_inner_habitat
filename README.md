@@ -37,7 +37,13 @@
 
 ---
 
-## 整体架构
+## 整体架构与模块化子系统树
+
+<p align="center">
+  <img src="docs/assets/system_architecture.svg" alt="InnerHabitat 分支子系统与模块化架构树" width="100%" />
+</p>
+
+> 完整模块化拆解、依赖约束与阶段路线图见 **[docs/subsystem_architecture_and_roadmap.md](docs/subsystem_architecture_and_roadmap.md)**。
 
 ```text
   用户消息 / 显式指令(/ %) / 自然语言动作解析 (L1 本地预筛 + L2 四否决)
@@ -150,6 +156,9 @@ astrbot_plugin_inner_habitat/
 ## 文档导航（完整证据链与运行手册）
 
 - **完整运行与运维手册**：[docs/operations_manual.md](docs/operations_manual.md)（部署、配置表、指令/工具速查、WebUI 使用、排障与回滚）
+- **模块化子系统架构与演进路线图**：[docs/subsystem_architecture_and_roadmap.md](docs/subsystem_architecture_and_roadmap.md)（`S0` 内核 + `S1`–`S8` 八大业务域边界与架构树）
+- **外部气象感知 × 室内微气候调控耦合方案**：[docs/weather_and_indoor_climate_design.md](docs/weather_and_indoor_climate_design.md)（室外湿度/云量 + 室内 HVAC/窗控 RC 热平衡 + 服装热阻 `clo` 联动）
+- **统一物品、合成、食物、挂件与图鉴管理系统方案**：[docs/unified_item_management_design.md](docs/unified_item_management_design.md)（五分域入库防刷 + 堆叠配额治理 + 挂件加成 + `item_codex` 图鉴）
 - **仿生物钟与多维体感调研及设计方案**：[docs/biorhythm_survey_and_design.md](docs/biorhythm_survey_and_design.md)（Borbély 双过程/TPMA 理论基线、24h 实机作息采样与四插件耦合设计）
 - **家感虚拟生活空间升级方案（v0.10.0）**：[docs/home_living_space_survey_and_design.md](docs/home_living_space_survey_and_design.md)（MOOLLM/Sims/Unpacking/Spirit City 调研、5 角落居家拓扑、多份茶水角、定时补给与图片互动设计）
 - **进阶升级规划（衣柜生图 × 合成工坊 × Pillow 游戏角）**：[docs/home_advanced_upgrade_design.md](docs/home_advanced_upgrade_design.md)（WebUI 整合、衣柜换装联动、原料合成与效果图分享、实时棋盘渲染方案）
