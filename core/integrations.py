@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import Any
 
-from .memory_field import MemoryFieldStore
+from astrbot.api import logger
 
-logger = logging.getLogger("astrbot_plugin_inner_habitat.integrations")
+from .memory_field import MemoryFieldStore
 
 
 @dataclass(slots=True)

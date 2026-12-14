@@ -8,12 +8,7 @@ from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 from typing import Any
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover
-    import logging
-
-    logger = logging.getLogger("inner_habitat.quiet")
+from astrbot.api import logger
 
 _TIME_RE = re.compile(r"^\s*(\d{1,2})\s*[:：]\s*(\d{1,2})\s*$")
 

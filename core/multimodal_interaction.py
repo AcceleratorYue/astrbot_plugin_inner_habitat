@@ -20,12 +20,7 @@ from .nl_interaction import (
 )
 from .space_gm import SpaceGM
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover
-    import logging
-
-    logger = logging.getLogger("inner_habitat.multimodal")
+from astrbot.api import logger
 
 
 # Known QQ system Face IDs carrying direct spatial/affection/food meaning

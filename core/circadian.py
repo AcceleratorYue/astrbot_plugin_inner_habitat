@@ -8,12 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover - bare Python unit test fallback
-    import logging
-
-    logger = logging.getLogger("inner_habitat")
+from astrbot.api import logger
 
 from .affect_engine import AffectEngine
 from .biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState

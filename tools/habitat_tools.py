@@ -690,17 +690,32 @@ class SpaceToolsService:
     ) -> tuple[bool, str, str]:
         """Execute a board/card game action, render Pillow PNG, and optionally attach it to event."""
         act = (action or "start_or_move").strip().lower()
-        gt_raw = (game_type or "gomoku").strip().lower()
+        gt_raw = (game_type or "").strip().lower()
+        if act == "rules":
+            return True, get_rules_text(gt_raw if game_type else "", persona_name=self.persona_name), ""
+        if act == "history":
+            stats = self.store.get_game_stats()
+            hist = self.store.list_game_history(limit=8)
+            lines = [
+                f"【棋牌战绩统计】总计 {stats['played']} 局（玩家胜 {stats['player_wins']} / AI胜 {stats['bot_wins']} / 平 {stats['draws']} / PVP {stats.get('pvp_finished', 0)}）"
+            ]
+            for h in hist:
+                gt_n = {"gomoku": "五子棋", "reversi": "黑白棋", "blackjack": "21点"}.get(h.get("game_type", ""), h.get("game_type", ""))
+                lines.append(f"- [{h.get('time_str', '')}] {gt_n} ({h.get('status', '')}) · {h.get('opponent_name', '朋友')} | {h.get('summary', '')}")
+            if not hist:
+                lines.append("- （暂无已完结的历史对局记录）")
+            return True, "\n".join(lines), ""
+
         gt = (
             "reversi"
             if gt_raw in {"reversi", "othello", "黑白棋"}
             else ("blackjack" if gt_raw in {"blackjack", "21点", "二十一点", "牌桌"} else "gomoku")
         )
-        if act == "rules":
-            return True, get_rules_text(gt_raw if game_type else ""), ""
 
         render_dir = self.store.db_path.parent / "game_renders"
-        existing = self.store.get_game_session(umo, gt)
+        existing = self.store.get_game_session(umo, gt) if game_type else self.store.get_active_game_for_umo(umo)
+        if act == "status" and not game_type and existing is not None:
+            gt = existing.game_type
         snap = self.store.get_committed_snapshot()
         mood_txt = snap.mood_summary_text or ""
         slow_dirs = [str(x.get("direction") or "") for x in (snap.slow_mood or []) if isinstance(x, dict)]
@@ -715,7 +730,7 @@ class SpaceToolsService:
         lobby_only = False
         force_restart = act in {"restart", "new"} or mv_low in {"重开", "新局", "重新开始", "new", "restart"}
 
-        if mv_low in {self.persona_name.lower(), "角色", "vs_companion", "vs_xinglan"}:
+        if mv_low in {self.persona_name.lower(), "角色", "单人", "ai", "vs_companion", "vs_xinglan"}:
             eff_mode, force_restart, mv = "vs_xinglan", True, ""
         elif mv_low.startswith("脚本"):
             eff_mode, force_restart = "vs_bot", True
@@ -741,6 +756,10 @@ class SpaceToolsService:
             eff_bj, lobby_only, force_restart, mv = "multi_xinglan_dealer", True, True, ""
         elif mv_low in {"抽庄", "gm", "gm抽庄", f"{self.persona_name.lower()}发牌"} and gt == "blackjack":
             eff_bj, lobby_only, force_restart, mv = "multi_gm_player_dealer", True, True, ""
+        elif mv_low in {"状态", "status", "盘面", "查看"}:
+            act, mv = "status", ""
+        elif mv_low in {"历史", "战绩", "history"}:
+            return self.play_board_game(action="history", game_type=gt, umo=umo)
         elif act == "start":
             if eff_mode == "pvp" and existing is not None and existing.status == "waiting_p2":
                 force_restart = False
@@ -828,6 +847,18 @@ class SpaceToolsService:
         if ok_mv and updated.status in {"player_win", "bot_win", "draw", "finished"}:
             stats = self.store.record_game_outcome(updated.status)
             gt_zh = {"gomoku": "五子棋", "reversi": "黑白棋", "blackjack": "21点"}.get(gt, gt)
+            self.store.record_game_history(
+                {
+                    "game_type": gt,
+                    "mode": str((updated.state or {}).get("mode") or (updated.state or {}).get("bj_mode") or ""),
+                    "status": updated.status,
+                    "opponent_name": updated.opponent_name,
+                    "p2_name": str((updated.state or {}).get("p2_name") or ""),
+                    "umo": umo,
+                    "summary": msg_mv,
+                    "ts": time.time(),
+                }
+            )
             self.space_gm.append_timeline_event(
                 SpaceEvent(
                     event_id=make_id("game"),

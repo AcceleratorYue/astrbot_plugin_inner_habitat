@@ -16,12 +16,7 @@ except Exception:  # pragma: no cover
     ImageDraw = None  # type: ignore[assignment]
     ImageFont = None  # type: ignore[assignment]
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover
-    import logging
-
-    logger = logging.getLogger("inner_habitat.game")
+from astrbot.api import logger
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +87,7 @@ def render_game_rules_md(persona_name: str = "星伴") -> str:
 | **五子棋 (15×15)** | ① **和{pname}对战**（{pname}亲手下并伴聊）<br>② **和脚本对战**（普通/进阶/大师三档）<br>③ **和群友对战**（PVP擂台，{pname}裁判） | `%五子棋 角色`<br>`%五子棋 脚本 [普通\\|进阶\\|大师]`<br>`%五子棋 摆擂` → `%五子棋 应战`<br>`%下棋 H8` / `%下棋 提示` | 「{pname}来下五子棋，你亲自下」<br>「开一盘大师脚本五子棋」<br>「我和某某下五子棋，{pname}裁判」 |
 | **黑白棋 (8×8)** | ① **与{pname}对战**<br>② **与群友对战**（PVP擂台） | `%黑白棋` / `%黑白棋 D3`<br>`%黑白棋 摆擂` → `%黑白棋 应战` | 「来盘黑白棋，我落D3」 |
 | **21 点牌桌** | ① **和{pname} 1v1 对战**<br>② **{pname}坐庄的多人对战**<br>③ **{pname}做GM发牌抽庄的多人对战** | `%21点`（1v1）<br>`%21点 多人` → `%21点 上桌` → `%21点 发牌`<br>`%21点 抽庄` → `%21点 上桌` → `%21点 发牌` | 「来局1v1 21点」<br>「开一桌{pname}坐庄的多人21点」<br>「开一局抽庄21点，{pname}发牌」 |
-| **规则查询** | 全游戏明文细则 | `%游戏规则`（或 `%游戏规则 五子棋\\|黑白棋\\|21点`） | 「{pname}，游戏角怎么玩？」 |
+| **规则与查询** | 全游戏规范指令速查 | `%游戏规则 [五子棋\\|黑白棋\\|21点]`<br>`%棋牌状态` / `%棋牌历史` | 「{pname}，游戏角怎么玩？」 |
 
 ---
 
@@ -148,11 +143,11 @@ def get_rules_text(game_type: str = "", persona_name: str = "星伴") -> str:
             f"③ {pname}发牌抽庄多人桌：`%21点 抽庄` → 至少2人 `%21点 上桌` → `%21点 发牌`"
         )
     return (
-        f"【{pname}游戏角总览】\n"
-        f"1. 五子棋（3模式）：`%五子棋 角色` / `%五子棋 脚本 [普通|进阶|大师]` / `%五子棋 摆擂`\n"
-        f"2. 黑白棋（2模式）：`%黑白棋`（战{pname}） / `%黑白棋 摆擂`（战群友）\n"
-        f"3. 21点（3模式）：`%21点`（1v1） / `%21点 多人`（{pname}坐庄） / `%21点 抽庄`（GM发牌）\n"
-        f"明文规则已存档在空间 `生活/游戏角规则.md`，发 `%游戏规则 五子棋|黑白棋|21点` 可看细则。"
+        f"【{pname}游戏角规范指令总览】\n"
+        f"1. 五子棋：`%五子棋 角色` / `%五子棋 [普通|进阶|大师]` / `%五子棋 摆擂` → `%五子棋 应战` / `%下棋 H8` / `%下棋 提示`\n"
+        f"2. 黑白棋：`%黑白棋 角色` / `%黑白棋 摆擂` → `%黑白棋 应战` / `%黑白棋 D3` / `%黑白棋 提示`\n"
+        f"3. 21点：`%21点 单挑` / `%21点 多人` / `%21点 抽庄` → `%21点 上桌` → `%21点 发牌` → `要牌|停牌|开牌`\n"
+        f"4. 查询与管理：`%棋牌状态`、`%棋牌历史`、`%游戏规则 [五子棋|黑白棋|21点]`（规则已同步至 `生活/游戏角规则.md`）。"
     )
 
 
@@ -1166,7 +1161,7 @@ class GameCornerEngine:
             coord = _fmt_coord(pt[0], pt[1])
             _, _, _ = _gomoku_point_detail(board, pt[0], pt[1], opp)
             danger = _gomoku_combo_point_score(board, pt[0], pt[1], opp) >= 10_000
-            if playful_tease and st.get("mode") == "pve":
+            if playful_tease and st.get("mode") in {"pve", "vs_xinglan", "vs_companion"}:
                 return f"哼，明明在跟我对弈还要问提示呀……呐，{coord} 那边看着挺关键的，自己决定下不下哦。"
             if danger:
                 return f"盯紧一点！对面在 {coord} 附近已经攒出威胁棋型了，建议先落 {coord} 守住或反先~"

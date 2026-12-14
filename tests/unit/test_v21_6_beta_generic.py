@@ -26,7 +26,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path, config: dict | None = None) -> None:
-        self._version = "0.21.6-beta.2"
+        self._version = "0.21.6-beta.3"
         self.context = None
         self._config = config or {"enable": True, "theme_id": "neutral", "persona_name": "小橘"}
         self._data_dir = root / "pdata"
@@ -191,6 +191,75 @@ class TestV216BetaGenericRelease(unittest.TestCase):
         assert fx_m and cv_m and vp_m
         self.assertLess(int(fx_m.group(1)), int(vp_m.group(1)))
         self.assertLess(int(cv_m.group(1)), int(vp_m.group(1)))
+
+    def test_06_astrbot_market_compliance_selfie_dedup_and_game_history(self) -> None:
+        import yaml
+        from core.nl_interaction import parse_game_percent_command
+        from tools.habitat_tools import SpaceToolsService
+
+        # 1. Zero `import logging` / `logging.getLogger` / `urllib.request` across ALL repo .py files!
+        for sub in ("main.py", "core", "tools", "plugin_api"):
+            t = PLUGIN_ROOT / sub
+            files = [t] if t.is_file() else list(t.rglob("*.py"))
+            for fp in files:
+                src = fp.read_text(encoding="utf-8")
+                self.assertFalse(
+                    re.search(r"\bimport logging\b|logging\.getLogger|urllib\.request", src),
+                    f"Compliance issue in {fp}",
+                )
+
+        # 2. metadata.yaml conforms strictly to AstrBot Market validation
+        meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(meta["name"], "astrbot_plugin_inner_habitat")
+        self.assertEqual(meta["version"], "0.21.6-beta.3")
+        self.assertIn("desc", meta)
+        self.assertNotIn("description", meta)
+        self.assertEqual(meta.get("category"), "ai_context")
+
+        # 3. Selfie saved strictly once + normalized game commands & history
+        with tempfile.TemporaryDirectory() as td:
+            plg = _MockPlugin(Path(td))
+            try:
+                fake_img = Path(td) / "selfie.png"
+                fake_img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+
+                class _FakePublicApi:
+                    async def generate_image_files(self, **kw):
+                        return type("Res", (), {"ok": True, "paths": [str(fake_img)], "error": ""})()
+
+                img_star = type("ImgStar", (), {"public_api": _FakePublicApi(), "config_manager": None})()
+                plg.context = type(
+                    "Ctx",
+                    (),
+                    {
+                        "get_registered_star": lambda _s, n: (
+                            type("M", (), {"activated": True, "star_cls": img_star})()
+                            if n == "astrbot_plugin_image_generation"
+                            else None
+                        )
+                    },
+                )()
+                plg._tools_svc = SpaceToolsService(plg._store, plg._space_gm, persona_name=plg._persona.name)
+                api = HabitatWebApi(plg)
+
+                async def run():
+                    ok_p, msg_p, _ = await api.execute_action({"action": "wardrobe_photo"})
+                    self.assertTrue(ok_p, msg_p)
+                    self.assertEqual(len(plg._store.get_wardrobe_state().recent_photos), 1)
+
+                asyncio.run(run())
+
+                self.assertEqual(parse_game_percent_command("%棋牌状态"), ("status", "", ""))
+                self.assertEqual(parse_game_percent_command("%棋牌历史"), ("history", "", ""))
+                self.assertEqual(parse_game_percent_command("%21点 抽庄"), ("start_or_move", "blackjack", "抽庄"))
+                plg._tools_svc.play_board_game(action="start_or_move", game_type="gomoku", move="H8", umo="g:1")
+                ok_st, msg_st, _ = plg._tools_svc.play_board_game(action="status", game_type="", umo="g:1")
+                self.assertTrue(ok_st, msg_st)
+                hm = api.build_home_payload()
+                self.assertIn("history", hm["game_corner"])
+                self.assertIn("pvp_finished", hm["game_corner"]["stats"])
+            finally:
+                plg._store.close()
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.6-beta.2"
+VERSION = "0.21.6-beta.3"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1202,7 +1202,7 @@ class InnerHabitatPlugin(Star):
                         actor_name=identity.actor_name,
                         event=None,
                     )
-                    if ok_g and g_act != "rules":
+                    if ok_g and g_act not in {"rules", "status", "history"}:
                         msg_g = await self._generate_light_game_commentary(
                             base_msg=msg_g, game_type=g_type, actor_name=identity.actor_name
                         )
@@ -2478,13 +2478,27 @@ class InnerHabitatPlugin(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("game")
     async def cmd_game(self, event: AstrMessageEvent, game_type: str = "rules", move: str = ""):
-        """[Admin] 游玩/测试游戏角与查看明文规则：/habitat game rules | gomoku [H8] | reversi [D3] | blackjack [要牌/停牌]"""
+        """[Admin] 棋牌角状态、战绩、规则与测试：/habitat game [rules|status|history|gomoku|reversi|blackjack] [参数]"""
         self._ensure_ready()
         assert self._tools_svc is not None
         gt = (game_type or "rules").strip().lower()
         ident = extract_platform_identity(event)
         if gt in {"rules", "规则"}:
             yield event.plain_result(self._tools_svc.play_board_game(action="rules", game_type=move)[1])
+            return
+        if gt in {"status", "状态"}:
+            ok, msg, img_p = self._tools_svc.play_board_game(
+                action="status", game_type=move, umo=ident.source_umo or "space:admin"
+            )
+            if img_p and Path(img_p).is_file():
+                from astrbot.api.message_components import Plain
+                yield event.chain_result([MsgImage.fromFileSystem(img_p), Plain(msg)])
+            else:
+                yield event.plain_result(msg)
+            return
+        if gt in {"history", "历史", "战绩"}:
+            _, msg, _ = self._tools_svc.play_board_game(action="history", game_type=move)
+            yield event.plain_result(msg)
             return
         ok, msg, img_p = self._tools_svc.play_board_game(
             action="start_or_move",

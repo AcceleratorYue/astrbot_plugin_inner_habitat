@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.6-beta.3 (2026-12-14)
+AstrBot 插件市场全面合规整改、通用 `neutral` 等轴测 SVG 箱庭精细重绘、游戏角规范升级与自拍重复入库修复：
+- **AstrBot 插件市场合规性全改**：
+  - 彻底移除全插件代码（`core/`、`tools/`、`plugin_api/`、`main.py`）内全部 `import logging` 与 `logging.getLogger` 回退分支（11 处），严格统一使用 `from astrbot.api import logger`（单元测试零侵入由 `tests/unit/__init__.py` 纯净桩提供）；
+  - `core/weather_engine.py` 改用原生异步 **`aiohttp.ClientSession`** 发起 Open-Meteo 气象请求，消除阻塞网络库；`metadata.yaml` 补全 `category: ai_context` 与引号合规 `version` / `astrbot_version`；
+- **WebUI 游戏角升级为「棋牌状态、战绩与规则观察台」& 指令规范化**：
+  - 新增 `record_game_history` / `list_game_history` 持久化对局战绩与 PVP 完结计数；WebUI 客厅圆桌抽屉拆分为「当前牌桌 / 历史战绩 / 规则与指令」三栏，聚焦查看牌面、战绩与清档/轻量模型配置，消除旧版 WebUI 映射错位；
+  - 规范 `%五子棋` / `%黑白棋` / `%21点` 与 `/habitat game` 模式触发指令，新增 **`%棋牌状态`**、**`%棋牌历史`** 与 **`/habitat game status|history`**；顺手修复 `GameCornerEngine.get_hint` 模式判断遗漏 `vs_xinglan` 的问题；
+- **通用版 `neutral` 等轴测 SVG 主题包精绘升级**：重绘 `dawn`/`day`/`dusk`/`night` 建筑细节（木地板拼接线、护墙板、窗外灯塔云海波纹、绑带窗帘与吊挂风铃、复古小冰箱与铜锅、绿萝书架与星砂瓶、彩灯照片墙、椭圆鎏金全身镜、波斯纹圆毯与棋茶桌、月亮床头灯）与全新 Q 版动漫比例精绘 SVG 角色；
+- **修复试衣镜自拍重复保存两次 Bug**：移除 `plugin_api/web_api.py` `wardrobe_photo` 冗余重复写入，并在 `MemoryFieldStore.record_wardrobe_photo` 增加按 `path` 去重；同步修补 `autonomous_loop.py` `advance_wardrobe_state` 漏传实况天气及文档仓库清理。
+
 ## 0.21.6-beta.2 (2026-12-14)
 天气蒙版图层隔离与箱庭热区交互微调：
 - **实时天气蒙版与天象粒子严格隔离在背景层**：调整 `.weather-fx-overlay`（`z-index: 3`）与 `#weather-canvas`（`z-index: 4`）至小屋箱庭视口 `.pan-zoom-viewport`（`z-index: 10`）之后，使阴天压暗云翳、晴天光束、雨雪粒子与雷暴闪电仅作用于天空背景，彻底避免遮蔽或压暗室内家具图层；

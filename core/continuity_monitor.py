@@ -9,12 +9,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .memory_field import MemoryFieldStore
 
-try:
-    from astrbot.api import logger
-except ImportError:  # pragma: no cover
-    import logging
-
-    logger = logging.getLogger("inner_habitat.continuity")
+from astrbot.api import logger
 
 
 _RETROSPECTIVE_KW = (
