@@ -85,6 +85,20 @@ def _bigram_jaccard(a: str, b: str) -> float:
     return len(sa & sb) / float(len(sa | sb))
 
 
+def _loops_overlap(a: str, b: str, *, jaccard_thr: float = 0.45) -> bool:
+    if not a or not b:
+        return False
+    if a == b or a in b or b in a or _bigram_jaccard(a, b) >= jaccard_thr:
+        return True
+    # Also detect shared >=7-char core tail/subclause (e.g., "...；续挂待维C回音（问候+考试）")
+    if len(a) >= 7 and len(b) >= 7:
+        for i in range(0, len(a) - 6):
+            sub = a[i : i + 7]
+            if sub in b:
+                return True
+    return False
+
+
 def _update_open_loops(
     existing: list[dict[str, Any]],
     action: dict[str, str],
@@ -105,8 +119,7 @@ def _update_open_loops(
         s_txt = str(x.get("summary") or "").strip()
         if not s_txt:
             continue
-        # Deduplicate similar historical rewrites on maintenance pass
-        if any(s_txt == str(k.get("summary") or "") or _bigram_jaccard(s_txt, str(k.get("summary") or "")) >= 0.50 for k in loops):
+        if any(_loops_overlap(s_txt, str(k.get("summary") or ""), jaccard_thr=0.45) for k in loops):
             continue
         loops.append(dict(x))
 
@@ -115,7 +128,7 @@ def _update_open_loops(
     if op == "add":
         for i, item in enumerate(loops):
             old_s = str(item.get("summary") or "")
-            if old_s == summary or summary in old_s or old_s in summary or _bigram_jaccard(old_s, summary) >= 0.45:
+            if _loops_overlap(old_s, summary, jaccard_thr=0.42):
                 item["summary"] = summary
                 item["updated_at"] = now
                 if i > 0:
@@ -127,9 +140,7 @@ def _update_open_loops(
         loops = [
             item
             for item in loops
-            if summary not in str(item.get("summary", ""))
-            and str(item.get("summary", "")) not in summary
-            and _bigram_jaccard(summary, str(item.get("summary", ""))) < 0.40
+            if not _loops_overlap(summary, str(item.get("summary", "")), jaccard_thr=0.38)
             and not any(tok in str(item.get("summary", "")) for tok in key_tokens)
         ]
     elif op == "revise":

@@ -610,7 +610,7 @@ class MemoryFieldStore:
 
     def _run_v22_2_emotion_cleanup_once(self) -> None:
         """Idempotent v0.22.2 cleanup: expire overdue thoughts, dedup stuck open_loops & settle stock supply events."""
-        if self.get_runtime_meta("v22_2_emotion_cleaned", "") == "1":
+        if self.get_runtime_meta("v22_2_emotion_cleaned_v2", "") == "1":
             return
         from .affect_engine import _update_open_loops
 
@@ -676,7 +676,7 @@ class MemoryFieldStore:
                     (now_ts,),
                 )
                 conn.execute(
-                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v22_2_emotion_cleaned', '1')"
+                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v22_2_emotion_cleaned_v2', '1')"
                 )
                 conn.execute("COMMIT;")
             except Exception:
