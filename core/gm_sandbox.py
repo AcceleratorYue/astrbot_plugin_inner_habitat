@@ -180,7 +180,7 @@ class WorldCausalDirector:
             return []
 
         created_notes: list[str] = []
-        existing_thoughts = {str(t.get("content") or "") for t in store.get_thought_pool(limit=20)}
+        existing_thoughts = {str(t.get("content") or "") for t in store.get_thought_pool(limit=20, now=now_ts)}
 
         # 1. Link recent crafted artifacts or newly taken photos to high-stage bonds (挚友/偏爱)
         rels = store.get_all_relations()
@@ -194,12 +194,14 @@ class WorldCausalDirector:
         recent_craft = next(
             (
                 it for it in active_items
-                if str(it.event_id).startswith("craft_") and (now_ts - it.received_at) <= 48 * 3600.0
+                if str(it.event_id).startswith("craft_")
+                and (now_ts - it.received_at) <= 48 * 3600.0
+                and not store.has_thought_for_source_event(str(it.event_id))
             ),
             None,
         )
         if recent_craft is not None and fav_peers:
-            _, p_info = fav_peers[0]
+            fav_aid, p_info = fav_peers[0]
             pname = str(p_info.get("称呼") or "朋友")[:12]
             txt = f"刚亲手做好了「{recent_craft.display_name}」，下次和{pname}聊天时可以顺口分享一下"
             if txt not in existing_thoughts:
@@ -208,6 +210,9 @@ class WorldCausalDirector:
                     content=txt,
                     urge_reason="世界因果导演：手作分享契机",
                     source="director",
+                    target_actor_id=fav_aid,
+                    source_event_id=str(recent_craft.event_id),
+                    now=now_ts,
                 )
                 created_notes.append(txt)
 

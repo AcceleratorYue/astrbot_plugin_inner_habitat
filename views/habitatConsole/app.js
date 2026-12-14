@@ -1731,8 +1731,16 @@
         </div>
         <div class="sub-glass">
           <h4><span>💭 念头池 (${thoughts.length}) & 待看消息 (${unconsumed.length})</span></h4>
-          ${thoughts.slice(0, 6).map((t) => `<div class="item-row"><div><strong>${esc(t.content)}</strong><div class="muted-txt">${esc(t.urge_reason || "")} · ${esc(t.age || "")}</div></div></div>`).join("") || '<div class="muted-txt">暂无滞留念头</div>'}
-          ${unconsumed.slice(0, 4).map((u) => `<div class="muted-txt">• [${esc(u.kind)}] ${esc(u.display_name || u.actor_name)} (${esc(u.age || "")})</div>`).join("")}
+          ${thoughts.slice(0, 8).map((t) => `
+            <div class="item-row" style="align-items:flex-start;gap:8px;">
+              <div style="flex:1;">
+                <strong>${esc(t.content)}</strong>
+                <div class="muted-txt">${esc(t.urge_reason || "")} · ${esc(t.age || "")}${t.ttl_label ? ` · ${esc(t.ttl_label)}` : ""}${t.target_actor_id ? ` · 指向 ${esc(t.target_actor_id)}` : ""}</div>
+              </div>
+              <button class="glass-btn small" data-th-resolve="${esc(t.thought_id)}" type="button" title="划掉此念头">× 划掉</button>
+            </div>
+          `).join("") || '<div class="muted-txt">暂无滞留念头</div>'}
+          ${unconsumed.slice(0, 6).map((u) => `<div class="muted-txt">• [${esc(u.kind)}] ${esc(u.display_name || u.actor_name)} (${esc(u.age || "")})</div>`).join("")}
         </div>
         <div class="sub-glass">
           <h4><span>📄 GLANCE.md 衍生投影预览</span></h4>
@@ -2237,6 +2245,9 @@
     $("btn-pres-ack-all")?.addEventListener("click", () => runAction({ action: "presence_ack", window_id: "" }));
     bodyEl.querySelectorAll("[data-pres-ack]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "presence_ack", window_id: b.getAttribute("data-pres-ack") }));
+    });
+    bodyEl.querySelectorAll("[data-th-resolve]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "thought_resolve", thought_id: b.getAttribute("data-th-resolve") }));
     });
 
     // Lightbox zoom on any media thumbnail

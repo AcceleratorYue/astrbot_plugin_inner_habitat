@@ -199,7 +199,11 @@ class MemoryFieldStore:
                         content TEXT NOT NULL,
                         urge_reason TEXT NOT NULL,
                         status TEXT NOT NULL,
-                        ttl_at REAL
+                        ttl_at REAL,
+                        target_actor_id TEXT NOT NULL DEFAULT '',
+                        target_umo TEXT NOT NULL DEFAULT '',
+                        source_event_id TEXT NOT NULL DEFAULT '',
+                        metadata_json TEXT NOT NULL DEFAULT '{}'
                     );
 
                     CREATE TABLE IF NOT EXISTS relation_evidence (
@@ -372,6 +376,17 @@ class MemoryFieldStore:
                 conn.execute(
                     "ALTER TABLE state_physiology ADD COLUMN active_buffs_json TEXT NOT NULL DEFAULT '{}'"
                 )
+            th_cols = {
+                r[1] for r in conn.execute("PRAGMA table_info(thought_pool)").fetchall()
+            }
+            for col_name, col_ddl in (
+                ("target_actor_id", "TEXT NOT NULL DEFAULT ''"),
+                ("target_umo", "TEXT NOT NULL DEFAULT ''"),
+                ("source_event_id", "TEXT NOT NULL DEFAULT ''"),
+                ("metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ):
+                if col_name not in th_cols:
+                    conn.execute(f"ALTER TABLE thought_pool ADD COLUMN {col_name} {col_ddl}")
             conn.execute("BEGIN IMMEDIATE;")
             try:
                 now = time.time()
@@ -467,6 +482,58 @@ class MemoryFieldStore:
                 )
                 if conn.in_transaction:
                     conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+            self._run_v21_7_emotion_cleanup_once()
+
+    def _run_v21_7_emotion_cleanup_once(self) -> None:
+        """Idempotent v0.21.7-beta.1 cleanup: expire overdue thoughts, dedup open_loops & settle stock supply events."""
+        if self.get_runtime_meta("v21_7_emotion_cleaned", "") == "1":
+            return
+        from .affect_engine import _update_open_loops
+
+        now_ts = time.time()
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    "UPDATE thought_pool SET status='expired', updated_at=? WHERE status='active' AND ttl_at IS NOT NULL AND ttl_at <= ?",
+                    (now_ts, now_ts),
+                )
+                arow = conn.execute("SELECT open_loops_json, committed_snapshot_json FROM affect_state WHERE id=1").fetchone()
+                if arow is not None:
+                    raw_loops = json.loads(arow["open_loops_json"] or "[]")
+                    cleaned = _update_open_loops(raw_loops, {"op": "none", "summary": ""}, now_ts)
+                    snap_d = json.loads(arow["committed_snapshot_json"] or "{}")
+                    if isinstance(snap_d, dict):
+                        snap_d["open_loops"] = cleaned
+                    conn.execute(
+                        "UPDATE affect_state SET open_loops_json=?, committed_snapshot_json=? WHERE id=1",
+                        (json.dumps(cleaned, ensure_ascii=False), json.dumps(snap_d, ensure_ascii=False)),
+                    )
+                conn.execute(
+                    """
+                    UPDATE event_consumption
+                    SET status='consumed',
+                        consumed_at=COALESCE(consumed_at, ?),
+                        consumed_action=COALESCE(consumed_action, 'stocked')
+                    WHERE status IN ('unseen', 'seen_in_prompt')
+                      AND event_id IN (
+                        SELECT i.event_id FROM items_state i
+                        JOIN space_events e ON e.event_id = i.event_id
+                        WHERE i.location = 'ingredient_box'
+                           OR (e.source_umo = 'space:supply' AND i.location IN ('pantry', 'ingredient_box'))
+                      )
+                    """,
+                    (now_ts,),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v21_7_emotion_cleaned', '1')"
+                )
+                conn.execute("COMMIT;")
             except Exception:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
@@ -929,11 +996,20 @@ class MemoryFieldStore:
                                 (row["event_id"],),
                             )
                         changed_items += 1
+                exp_th = conn.execute(
+                    """
+                    UPDATE thought_pool
+                    SET status = 'expired', updated_at = ?
+                    WHERE status = 'active' AND ttl_at IS NOT NULL AND ttl_at <= ?
+                    """,
+                    (now, now),
+                )
+                expired_thoughts = int(exp_th.rowcount or 0)
                 conn.execute("COMMIT;")
             except Exception:
                 conn.execute("ROLLBACK;")
                 raise
-        return {"changed_items": changed_items}
+        return {"changed_items": changed_items, "expired_thoughts": expired_thoughts}
 
     def mark_events_seen(self, event_ids: list[str], now: float | None = None) -> None:
         if not event_ids:
@@ -1093,6 +1169,15 @@ class MemoryFieldStore:
                         WHERE event_id=?
                         """,
                         (json.dumps(props, ensure_ascii=False), now, event_id),
+                    )
+                elif action == "stocked":
+                    conn.execute(
+                        """
+                        UPDATE event_consumption
+                        SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                        WHERE event_id=?
+                        """,
+                        (now, action, note, event_id),
                     )
                 else:
                     conn.execute(
@@ -2012,8 +2097,11 @@ class MemoryFieldStore:
                 SELECT e.*, c.status AS consumption_status, c.seen_count
                 FROM space_events e
                 JOIN event_consumption c ON e.event_id = c.event_id
+                LEFT JOIN items_state i ON e.event_id = i.event_id
                 WHERE c.status IN ('unseen', 'seen_in_prompt')
                   AND e.kind != 'act'
+                  AND COALESCE(i.location, 'desk') != 'ingredient_box'
+                  AND NOT (e.source_umo = 'space:supply' AND COALESCE(i.location, '') IN ('pantry', 'ingredient_box'))
                 ORDER BY e.ts DESC
                 LIMIT ?
                 """,
@@ -2037,19 +2125,50 @@ class MemoryFieldStore:
                 for r in rows
             ]
 
-    def get_thought_pool(self, limit: int = 20) -> list[dict[str, Any]]:
+    def get_thought_pool(self, limit: int = 20, *, now: float | None = None) -> list[dict[str, Any]]:
+        now_ts = float(now if now is not None else time.time())
         with self._lock:
             conn = self._connect()
             rows = conn.execute(
                 """
                 SELECT * FROM thought_pool
                 WHERE status = 'active'
+                  AND (ttl_at IS NULL OR ttl_at > ?)
                 ORDER BY updated_at DESC
                 LIMIT ?
                 """,
-                (limit,),
+                (now_ts, limit),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def expire_stale_thoughts(self, *, now: float | None = None) -> int:
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    "UPDATE thought_pool SET status='expired', updated_at=? WHERE status='active' AND ttl_at IS NOT NULL AND ttl_at <= ?",
+                    (now_ts, now_ts),
+                )
+                conn.execute("COMMIT;")
+                return int(cur.rowcount or 0)
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def has_thought_for_source_event(self, source_event_id: str) -> bool:
+        seid = (source_event_id or "").strip()
+        if not seid:
+            return False
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                "SELECT 1 FROM thought_pool WHERE source_event_id = ? LIMIT 1",
+                (seid,),
+            ).fetchone()
+            return row is not None
 
     def get_relation_bond(self, actor_id: str) -> RelationshipBond | None:
         if not actor_id:
@@ -2552,29 +2671,84 @@ class MemoryFieldStore:
     def add_thought(
         self,
         *,
-        thought_id: str,
+        thought_id: str = "",
         content: str,
         urge_reason: str = "",
         source: str = "self",
         ttl_hours: float = 48.0,
+        target_actor_id: str = "",
+        target_umo: str = "",
+        source_event_id: str = "",
+        metadata: dict[str, Any] | None = None,
         now: float | None = None,
     ) -> str:
+        from .affect_engine import _bigram_jaccard
+
         now = float(now if now is not None else time.time())
+        tid_new = (thought_id or "").strip() or make_id("th")
         ttl_at = now + ttl_hours * 3600.0 if ttl_hours > 0 else None
+        clean_cnt = (content or "").strip()
+        seid = (source_event_id or "").strip()
+        taid = (target_actor_id or "").strip()
+        tumo = (target_umo or "").strip()
+        meta_json = json.dumps(metadata or {}, ensure_ascii=False)
         with self._lock:
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE;")
             try:
+                if seid:
+                    old_ev = conn.execute(
+                        "SELECT thought_id FROM thought_pool WHERE source_event_id = ? LIMIT 1",
+                        (seid,),
+                    ).fetchone()
+                    if old_ev is not None:
+                        conn.execute("COMMIT;")
+                        return str(old_ev["thought_id"])
+
+                active_rows = conn.execute(
+                    "SELECT thought_id, content, target_actor_id FROM thought_pool WHERE status = 'active' AND (ttl_at IS NULL OR ttl_at > ?)",
+                    (now,),
+                ).fetchall()
+                for ar in active_rows:
+                    oc = str(ar["content"] or "").strip()
+                    same_target = (not taid) or (not str(ar["target_actor_id"] or "")) or (str(ar["target_actor_id"]) == taid)
+                    if same_target and (oc == clean_cnt or _bigram_jaccard(oc, clean_cnt) >= 0.68):
+                        conn.execute(
+                            """
+                            UPDATE thought_pool
+                            SET updated_at = ?, ttl_at = COALESCE(?, ttl_at),
+                                target_actor_id = COALESCE(NULLIF(target_actor_id, ''), ?),
+                                target_umo = COALESCE(NULLIF(target_umo, ''), ?)
+                            WHERE thought_id = ?
+                            """,
+                            (now, ttl_at, taid, tumo, str(ar["thought_id"])),
+                        )
+                        conn.execute("COMMIT;")
+                        return str(ar["thought_id"])
+
                 conn.execute(
                     """
                     INSERT INTO thought_pool
-                    (thought_id, created_at, updated_at, source, content, urge_reason, status, ttl_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 'active', ?)
+                    (thought_id, created_at, updated_at, source, content, urge_reason, status, ttl_at,
+                     target_actor_id, target_umo, source_event_id, metadata_json)
+                    VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
                     """,
-                    (thought_id, now, now, source, content, urge_reason, ttl_at),
+                    (
+                        tid_new,
+                        now,
+                        now,
+                        source,
+                        clean_cnt,
+                        urge_reason,
+                        ttl_at,
+                        taid,
+                        tumo,
+                        seid,
+                        meta_json,
+                    ),
                 )
                 conn.execute("COMMIT;")
-                return thought_id
+                return tid_new
             except Exception:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
@@ -2582,6 +2756,9 @@ class MemoryFieldStore:
 
     def resolve_thought(self, thought_id: str, *, now: float | None = None) -> bool:
         now = float(now if now is not None else time.time())
+        tid = (thought_id or "").strip()
+        if not tid:
+            return False
         with self._lock:
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE;")
@@ -2592,14 +2769,96 @@ class MemoryFieldStore:
                     SET status = 'resolved', updated_at = ?
                     WHERE thought_id = ? AND status = 'active'
                     """,
-                    (now, thought_id),
+                    (now, tid),
                 )
+                if int(cur.rowcount or 0) == 0 and len(tid) >= 4:
+                    rows = conn.execute(
+                        "SELECT thought_id, content FROM thought_pool WHERE status = 'active' AND (ttl_at IS NULL OR ttl_at > ?)",
+                        (now,),
+                    ).fetchall()
+                    for r in rows:
+                        rc = str(r["content"] or "")
+                        if tid in rc or rc in tid:
+                            cur = conn.execute(
+                                "UPDATE thought_pool SET status='resolved', updated_at=? WHERE thought_id=?",
+                                (now, str(r["thought_id"])),
+                            )
+                            break
                 conn.execute("COMMIT;")
                 return int(cur.rowcount or 0) > 0
             except Exception:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
                 raise
+
+    def resolve_matching_thoughts(
+        self,
+        *,
+        actor_id: str = "",
+        umo: str = "",
+        source_event_id: str = "",
+        text_hint: str = "",
+        force_actor_match: bool = False,
+        now: float | None = None,
+    ) -> list[str]:
+        """Auto-resolve active thoughts fulfilled by item consumption or matching conversation reply."""
+        import re as _re
+
+        now_ts = float(now if now is not None else time.time())
+        aid = (actor_id or "").strip()
+        u = (umo or "").strip()
+        seid = (source_event_id or "").strip()
+        hint = (text_hint or "").strip()
+        resolved_ids: list[str] = []
+
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                "SELECT * FROM thought_pool WHERE status = 'active' AND (ttl_at IS NULL OR ttl_at > ?)",
+                (now_ts,),
+            ).fetchall()
+            for r in rows:
+                tid = str(r["thought_id"])
+                r_seid = str(r["source_event_id"] or "")
+                r_aid = str(r["target_actor_id"] or "")
+                r_umo = str(r["target_umo"] or "")
+                r_cnt = str(r["content"] or "")
+                hit = False
+                if seid and r_seid and r_seid == seid:
+                    hit = True
+                elif (aid and r_aid == aid) or (u and r_umo == u):
+                    if force_actor_match:
+                        hit = True
+                    elif hint:
+                        quoted = _re.findall(r"[「“\"]([^」”\"]{2,16})[」”\"]", r_cnt)
+                        cjk_chunks = _re.findall(r"[\u4e00-\u9fff]{2,}", r_cnt)
+                        skip_words = {"下次", "聊天", "可以", "顺口", "分享", "一下", "亲手", "做好", "提醒", "记得", "刚才", "那个", "还没", "当面", "白天", "碰见", "补上", "主人"}
+                        tokens = quoted + [
+                            c[i : i + 2]
+                            for c in cjk_chunks
+                            if c not in skip_words and len(c) >= 2
+                            for i in range(0, min(len(c) - 1, 6), 2)
+                        ]
+                        matched_toks = [t for t in dict.fromkeys(tokens) if len(t) >= 2 and t not in skip_words and t in hint]
+                        if len(matched_toks) >= (1 if quoted and any(q in hint for q in quoted) else 2):
+                            hit = True
+                if hit:
+                    resolved_ids.append(tid)
+
+            if resolved_ids:
+                conn.execute("BEGIN IMMEDIATE;")
+                try:
+                    for tid in resolved_ids:
+                        conn.execute(
+                            "UPDATE thought_pool SET status='resolved', updated_at=? WHERE thought_id=? AND status='active'",
+                            (now_ts, tid),
+                        )
+                    conn.execute("COMMIT;")
+                except Exception:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK;")
+                    raise
+        return resolved_ids
 
     def get_runtime_meta(self, key: str, default: str = "") -> str:
         with self._lock:

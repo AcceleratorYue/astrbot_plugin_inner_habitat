@@ -381,7 +381,7 @@ class HabitatWebApi:
         caps_obj = getattr(self.plugin, "_capabilities", None)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.21.6-beta.5"),
+            "version": getattr(self.plugin, "_version", "0.21.7-beta.1"),
             "persona_name": persona_nm,
             "world_name": world_nm,
             "operator_title": op_title,
@@ -567,13 +567,17 @@ class HabitatWebApi:
             }
             for ev in store.get_unconsumed_events(limit=30)
         ]
-        thoughts = [
-            {
-                **th,
-                "age": _age_label(float(th["updated_at"]), now),
-            }
-            for th in store.get_thought_pool(limit=30)
-        ]
+        thoughts = []
+        for th in store.get_thought_pool(limit=30, now=now):
+            ttl_at = th.get("ttl_at")
+            ttl_rem_h = max(0, int((float(ttl_at) - now) // 3600)) if ttl_at else None
+            thoughts.append(
+                {
+                    **th,
+                    "age": _age_label(float(th["updated_at"]), now),
+                    "ttl_label": (f"剩{ttl_rem_h}h" if ttl_rem_h is not None else "长期"),
+                }
+            )
 
         # Timeline months + paginated slice
         dt_now = datetime.fromtimestamp(now)
@@ -1420,6 +1424,15 @@ class HabitatWebApi:
                 + (f"（{bond.relationship_label}）" if bond.relationship_label else ""),
                 bond.to_legacy_dict(),
             )
+
+        if action == "thought_resolve":
+            tid = str(payload.get("thought_id") or "").strip()
+            if not tid:
+                return False, "缺少 thought_id", {}
+            ok = self.plugin._store.resolve_thought(tid)
+            if ok:
+                self.plugin._space_gm.rebuild_projections()
+            return ok, f"已划掉念头 {tid}。" if ok else f"未找到活跃念头 {tid}。", {"thought_id": tid}
 
         if action == "gm_patrol_now":
             runner = getattr(self.plugin, "run_gm_patrol_now", None)

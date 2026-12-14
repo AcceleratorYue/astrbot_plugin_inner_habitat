@@ -258,6 +258,9 @@ class SupplyScheduler:
             idempotency_key=idem_key or make_id("idem_sup"),
             now=now_ts,
         )
+        # Routine ingredient_box or pantry stock replenishment isn't a pending peer letter
+        if created and loc in {"ingredient_box", "pantry"}:
+            self.store.consume_event(eid, action="stocked", note="定时补给自动入库", now=now_ts)
         self.store.mark_supply_rule_fired(rule.rule_id, date_key=today_key, fired_at=now_ts)
         if not created:
             return False, f"幂等跳过：{eid}"

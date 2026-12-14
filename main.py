@@ -71,7 +71,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.6-beta.5"
+VERSION = "0.21.7-beta.1"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -922,10 +922,11 @@ class InnerHabitatPlugin(Star):
             if self._shutting_down:
                 return
             try:
-                # Never inflate admin relation counters on autonomous turns or synthetic System/group-id events!
+                # Never inflate relation counters on passive group kept_silent spectating, autonomous turns, or synthetic System/group-id events!
                 if (
                     ev.actor_id
                     and not ev.is_autonomous
+                    and not (ev.is_group and ev.kept_silent)
                     and str(ev.actor_name or "").strip().lower() != "system"
                     and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
                 ):
@@ -1036,8 +1037,10 @@ class InnerHabitatPlugin(Star):
 
                 if not ev.is_autonomous:
                     peer_loops = list((peer_ctx or {}).get("open_loops") or [])
-                    if not is_global_loop:
+                    if not is_global_loop and not (ev.is_group and ev.kept_silent):
                         peer_loops = update_open_loops(peer_loops, appraisal.open_loop_action, now)
+                    else:
+                        peer_loops = update_open_loops(peer_loops, {"op": "none", "summary": ""}, now)
                     self._store.upsert_peer_context(
                         umo=ev.umo,
                         actor_id=ev.actor_id,
@@ -1047,8 +1050,18 @@ class InnerHabitatPlugin(Star):
                         open_loops=peer_loops,
                         updated_at=now,
                     )
+                    if not ev.kept_silent and ev.assistant_text:
+                        ol_sum = str((appraisal.open_loop_action or {}).get("summary") or "") if str((appraisal.open_loop_action or {}).get("op") or "") == "resolve" else ""
+                        hint_txt = f"{ev.assistant_text} {ev.user_text} {ol_sum}".strip()
+                        self._store.resolve_matching_thoughts(
+                            actor_id=ev.actor_id,
+                            umo=ev.umo,
+                            text_hint=hint_txt,
+                            now=now,
+                        )
                     if (
                         ev.actor_id
+                        and not (ev.is_group and ev.kept_silent and appraisal.is_emotionally_neutral)
                         and str(ev.actor_name or "").strip().lower() != "system"
                         and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
                     ):
@@ -1411,6 +1424,7 @@ class InnerHabitatPlugin(Star):
                     source="protocol_offline_outbox",
                     content=f"想对 {target_session} 说的话暂时发不出去（{preview}）",
                     urge_reason=f"{lbl} 协议端离线，先暂存进念头池等重连后再决定",
+                    target_umo=target_session,
                     ttl_hours=24.0,
                 )
             logger.warning(

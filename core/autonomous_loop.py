@@ -132,7 +132,7 @@ def detect_endogenous_impulses(
         impulses.append(f"异稳态调节策略[{snap.allostatic_policy or 'self_care'}]：{snap.allostatic_drive}")
     if snap.emotional_debt:
         impulses.append(f"心里还留着 {len(snap.emotional_debt)} 件落差或未清的情绪余波")
-    if store.get_thought_pool(limit=5):
+    if store.get_thought_pool(limit=5, now=now):
         impulses.append("念头池里有挂着的事还没决定要不要做或说")
 
     open_proto = store.get_open_protocol_blackout()
@@ -188,7 +188,7 @@ def build_autonomous_prompt(
     snap = store.get_committed_snapshot()
     phys = store.get_physiology()
     items = store.get_active_items()
-    thoughts = store.get_thought_pool(limit=8)
+    thoughts = store.get_thought_pool(limit=8, now=now)
     relations = store.get_all_relations()
     recent_sessions = store.get_recent_active_sessions(limit=8)
     glance_txt = (

@@ -182,7 +182,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
                 pkg.__file__ = str(PLUGIN_ROOT / "__init__.py")
                 sys.modules["astrbot_plugin_inner_habitat"] = pkg
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.21.6-beta.5")
+            self.assertEqual(mod.VERSION, "0.21.7-beta.1")
             from astrbot_plugin_inner_habitat.core.guide_card import render_guide_card_image
             from astrbot_plugin_inner_habitat.core.profile import PersonaProfile
 
@@ -280,7 +280,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.21.6-beta.5")
+            self.assertEqual(meta["version"], "0.21.7-beta.1")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])

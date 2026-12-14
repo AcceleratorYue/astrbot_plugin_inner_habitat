@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.7-beta.1 (2026-12-15)
+全面排查并统一修复「念头池 (`thought_pool`)」与「情绪动力学 / 关系 / 待看消息」链路的多处失效与漂移问题（**仅合入 Bug 修复，不含自用版新气候与储物系统**）：
+- **念头池（`thought_pool`）真实 TTL、精准对话影响与自动结账闭环**：
+  - `get_thought_pool` 与 `advance_time` 正式按 `ttl_at` 执行过期过滤与 `status='expired'` 状态迁移，消除超期数天的死念头残留；
+  - 为 `thought_pool` 增量新增 `target_actor_id` / `target_umo` / `source_event_id` 锚点字段：`Projector` 现在会在命中目标对象/会话时把顺口惦记（附 `thought_id`）精准带入日常真实对话（同时严格防跨群串场）；
+  - 双轨评估提交后（`on_agent_done`）以及 `space_interact` 吃完/丢弃对应物件时，通过 `resolve_matching_thoughts` 自动将已聊到或已消耗的念头划掉结账；WebUI「软垫小窝 → 念头池」同步新增 **剩余有效期标签** 与 **「× 划掉」** 快捷按钮；
+  - `WorldCausalDirector` 改为按 `source_event_id` 全状态幂等去重，不再对已划掉的旧手作重复投递分享念头；
+- **修复「待看消息」被原料箱与定时补给占用 (`core/memory_field.py`, `core/supply_scheduler.py`)**：
+  - `get_unconsumed_events` 排除 `ingredient_box` 原料与 `space:supply` 常备补给入库事件，防止常备原料反复假冒未读来信触发自主唤醒；
+- **全面修复情绪动力学 & 关系链路 (`core/affect_engine.py`, `core/relationship_engine.py`, `main.py`)**：
+  - **`open_loops` 防重复堆积与全局消解打通**：引入 `72h` 过期与二元组 Jaccard 相似度 + 7 字共享核心尾句合并，修复日常聊天 `resolve` 无法划掉全局 `open_loops`、以及群聊旁观者把全局追查塞进个人 `peer_loops` 的 Bug；做梦重评同步整理过期/重复 `open_loops`；
+  - **`slow_mood` 防中性回合自激励与实时时间投影**：中性无刺激回合只允许 `slow_mood` 自然衰减而不再拿残留 `fast_tensions` 重复推高；新增 `AffectEngine.project_decayed_view()` 在 `Projector` 注入前先按实际离线/睡眠时间惰性衰减情绪，并抑制对初见/`tone_only` 场景泛化输出“想靠近他”底色；
+  - **旁观沉默防误涨关系次数 & `strained` 长期平稳冷却**：群聊旁观静默不再无效累加 `interact_count`；`strained` 关系经过 48h+ 平稳互动后可自然过渡至 `repairing -> steady`。
+
 ## 0.21.6-beta.5 (2026-12-14) — 问题修复
 仅同步关键问题修复至公开通用版（暂不合入自用版新气候与储物系统）：
 - **修复 WebUI「Issue 提案 → 导出简报」点击无效问题 (`views/habitatConsole/app.js`)**：

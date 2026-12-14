@@ -311,14 +311,18 @@ class RelationshipEngine:
             bond.arc_reason = (appraisal.salient_concerns[0].concern if appraisal.salient_concerns else "觉得有点受委屈")[:40]
             bond.arc_updated_at = now
         elif bond.bond_arc == "strained":
-            if pos_gain > 0 or is_apology:
+            elapsed_strain = now - float(bond.arc_updated_at or now)
+            calm_cooldown = elapsed_strain >= 48 * 3600.0 and not ev.kept_silent
+            if pos_gain > 0 or is_apology or calm_cooldown:
                 bond.repair_progress += 1 + (1 if is_apology else 0)
                 if bond.repair_progress >= 2:
                     bond.bond_arc = "repairing"
                     bond.arc_reason = "正在慢慢消气回暖"
                     bond.arc_updated_at = now
         elif bond.bond_arc == "repairing":
-            if pos_gain > 0 or is_apology:
+            elapsed_rep = now - float(bond.arc_updated_at or now)
+            calm_cooldown = elapsed_rep >= 24 * 3600.0 and not ev.kept_silent
+            if pos_gain > 0 or is_apology or calm_cooldown:
                 bond.repair_progress += 1
                 if bond.repair_progress >= 4:
                     bond.bond_arc = "steady"

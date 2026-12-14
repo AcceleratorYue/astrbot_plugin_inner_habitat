@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from .affect_engine import AffectEngine
 from .biorhythm import BiorhythmEngine, BiorhythmState
 from .continuity_monitor import ContinuityMonitor, ProtocolHealthSnapshot
 from .home_space import HomeSpaceEngine
@@ -136,7 +137,14 @@ class Projector:
             self.store.advance_time(now)
             self._last_advance_ts = now
 
-        snap: CommittedSnapshot = self.store.get_committed_snapshot()
+        raw_snap: CommittedSnapshot = self.store.get_committed_snapshot()
+        bond = self.store.get_relation_bond(actor_id)
+        allow_slow = (bond is not None and bond.stage != "初见" and raw_snap.mention_policy != "tone_only")
+        snap: CommittedSnapshot = AffectEngine.project_decayed_view(
+            raw_snap,
+            now=now,
+            allow_slow_bias=allow_slow,
+        )
         phys = self.store.get_physiology()
         all_active = self.store.get_active_items()
         desk_items = [it for it in all_active if it.location not in {"pantry", "ingredient_box"}]
@@ -145,12 +153,36 @@ class Projector:
         salient_items = self._select_salient_items(
             desk_items, current_umo=current_umo, is_group=is_group
         )
-        bond = self.store.get_relation_bond(actor_id)
         peer_ctx = self.store.get_peer_context(current_umo, actor_id, max_age_sec=1800.0, now=now)
         peer_loop_ctx = (
             peer_ctx
             or self.store.get_peer_context(current_umo, actor_id, max_age_sec=4 * 3600.0, now=now)
         )
+
+        # Select at most 1 scoped active thought relevant to this peer/chat (never leak across unrelated groups!)
+        scoped_thought_line = ""
+        active_thoughts = self.store.get_thought_pool(limit=10, now=now)
+        targeted_th = [
+            th
+            for th in active_thoughts
+            if (actor_id and str(th.get("target_actor_id") or "") == actor_id)
+            or (current_umo and str(th.get("target_umo") or "") == current_umo)
+        ]
+        chosen_th = targeted_th[0] if targeted_th else None
+        if chosen_th is None and not is_group and bond is not None and bond.stage in {"挚友", "偏爱"}:
+            unbound = [
+                th
+                for th in active_thoughts
+                if not str(th.get("target_actor_id") or "")
+                and not str(th.get("target_umo") or "")
+                and str(th.get("source") or "") in {"dream", "self"}
+            ]
+            chosen_th = unbound[0] if unbound else None
+        if chosen_th is not None:
+            th_txt = _sanitize_untrusted(str(chosen_th.get("content") or ""), 64)
+            th_id = str(chosen_th.get("thought_id") or "")
+            if th_txt:
+                scoped_thought_line = f"· 顺口惦记：{th_txt}（若顺口提起或办完可用 inner_thought_manage 划掉 id={th_id}）"
 
         surfaced_event_ids = [it.event_id for it in salient_items]
 
@@ -267,7 +299,7 @@ class Projector:
         )
         self._last_surfaced_blackout_ids = surfaced_blk_ids
 
-        has_signal = bool(mood_line or open_loops_txt or body_line or peer_line or rhythm_line or home_lines or blackout_lines)
+        has_signal = bool(mood_line or open_loops_txt or scoped_thought_line or body_line or peer_line or rhythm_line or home_lines or blackout_lines)
         if not has_signal:
             if not self.inject_minimal_when_neutral:
                 return "", []
@@ -293,6 +325,8 @@ class Projector:
             optional_lines.append(("core", f"· 说话节奏：{pace_line}"))
         if open_loops_txt:
             optional_lines.append(("core", f"· 心里挂着：{open_loops_txt}"))
+        if scoped_thought_line:
+            optional_lines.append(("spatial", scoped_thought_line))
         if peer_line:
             optional_lines.append(("core", f"· 此刻对方与分寸：{peer_line}"))
         if body_line:
