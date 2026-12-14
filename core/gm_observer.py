@@ -366,7 +366,7 @@ def write_gm_observation_markdown(
 ) -> Path:
     """
     Write human-readable GM running observation journal strictly inside plugin_data/
-    (NEVER inside agent workspace D:\\XingLan_Space to preserve theater isolation).
+    (isolated from the character's workspace directory).
     """
     now_ts = float(now if now is not None else time.time())
     obs_list, obs_total = store.list_gm_observations(limit=10, offset=0)

@@ -716,11 +716,12 @@
     const ext = ov.extractor || {};
     const presProto = ((ov.presence || {}).protocol) || {};
     const protoStatus = String(presProto.status || "online");
-    const protoOnline = protoStatus !== "offline";
+    const protoOnline = !["ws_disconnected", "qq_offline", "adapter_error", "offline"].includes(protoStatus);
+    const protoLabel = String(presProto.adapter_label || presProto.platform_type || "协议端");
     const healthDot = $("health-dot");
     if (healthDot) {
       healthDot.className = protoOnline ? "dot ok" : "dot err";
-      healthDot.title = `${protoOnline ? "QQ协议端在线" : "QQ协议端离线"} (${presProto.detail || protoStatus}) · ${ext.available ? `CoT评估正常(${ext.provider_id})` : `CoT评估未就绪(${ext.warning || ext.source})`}`;
+      healthDot.title = `${protoLabel}${protoOnline ? "在线" : "离线"} (${presProto.detail || protoStatus}) · ${ext.available ? `CoT评估正常(${ext.provider_id})` : `CoT评估未就绪(${ext.warning || ext.source})`}`;
     }
     if ($("sync-pill")) $("sync-pill").textContent = ov.now_str ? `同步 ${ov.now_str.slice(11, 16)}` : "在线";
     const extLabel = $("extractor-label");
@@ -1334,7 +1335,7 @@
       const calTarget = state.calActorId ? list.find((x) => x.actor_id === state.calActorId) : null;
       bodyEl.innerHTML = `
         <div class="form-row">
-          <input type="text" id="rel-q" value="${esc(state.query.rel_query)}" placeholder="搜索人物称呼 / QQ / 阶段" style="flex:1;" />
+          <input type="text" id="rel-q" value="${esc(state.query.rel_query)}" placeholder="搜索人物称呼 / 用户ID / 阶段" style="flex:1;" />
           <button class="glass-btn small" id="btn-rel-search" type="button">搜索</button>
         </div>
         ${calTarget ? `
@@ -1580,7 +1581,7 @@
         <div class="sub-glass">
           <h4><span>🔇 会话黑名单 (${bl.length}) & quiet_hours 门控</span></h4>
           <div class="form-row" style="margin-bottom:6px;">
-            <input type="text" id="bl-add-val" placeholder="输入 UMO 或纯群号/QQ号" style="flex:1;" />
+            <input type="text" id="bl-add-val" placeholder="输入 UMO、群/频道号或用户 ID" style="flex:1;" />
             <button class="glass-btn small cta" id="btn-bl-add" type="button">拉黑隔离</button>
           </div>
           ${bl.map((e) => `<div class="item-row"><span>${esc(e)}</span><button class="glass-btn small" data-bl-del="${esc(e)}" type="button">移出</button></div>`).join("")}
@@ -1593,7 +1594,7 @@
         </div>
         <div class="sub-glass">
           <h4>
-            <span>📡 NapCat 与休眠连续性</span>
+            <span>📡 多协议端连通与休眠连续性</span>
             <div class="form-row">
               <button class="glass-btn small" id="btn-pres-probe" type="button">探测</button>
               <button class="glass-btn small" id="btn-pres-sim" type="button">模拟休眠2h</button>

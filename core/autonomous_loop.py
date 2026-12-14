@@ -92,7 +92,7 @@ class AutonomousSessionManager:
             except Exception:
                 pass
 
-        platform_id = self.admin_umo.split(":", 1)[0] if ":" in self.admin_umo else "napcat"
+        platform_id = self.admin_umo.split(":", 1)[0] if ":" in self.admin_umo else "webchat"
         conv = await db.create_conversation(
             user_id=self.admin_umo,
             platform_id=platform_id,
@@ -137,8 +137,9 @@ def detect_endogenous_impulses(
 
     open_proto = store.get_open_protocol_blackout()
     if open_proto is not None:
+        sc_lbl = open_proto.scope if open_proto.scope not in {"", "external"} else "外部消息"
         impulses.append(
-            f"QQ 协议端已断开约 {format_duration_zh(max(0.0, now - open_proto.started_at))}，暂时只能留在自己小屋里独处整理"
+            f"{sc_lbl} 协议端已断开约 {format_duration_zh(max(0.0, now - open_proto.started_at))}，暂时只能留在自己小屋里独处整理"
         )
     else:
         recent_resumes = store.get_active_surface_windows(now=now, min_turns=3)
@@ -340,8 +341,9 @@ def build_autonomous_prompt(
 
     open_proto = store.get_open_protocol_blackout()
     proto_offline_now = (open_proto is not None) or (protocol_snap is not None and protocol_snap.is_offline)
+    off_lbl = (protocol_snap.adapter_label if protocol_snap and protocol_snap.adapter_label else (open_proto.scope if open_proto and open_proto.scope else "外部协议端"))
     outbound_clause = (
-        "2. **QQ 协议端当前离线**：外部 QQ 通道已断开，**请勿尝试调用 `send_message_to_user` 向 QQ 发消息**（发不出去）；"
+        f"2. **外部通道当前离线（{off_lbl}）**：外部消息通道已断开，**请勿尝试调用 `send_message_to_user` 向离线通道发消息**（发不出去）；"
         "若有什么想等重连后对谁说的话，请先用 `inner_thought_manage` 放进念头池，或写进日记。\n"
         if proto_offline_now
         else (
@@ -431,7 +433,7 @@ class AutonomousController:
         self._presence_task = None
 
     async def _presence_loop(self) -> None:
-        """Lightweight 30s heartbeat & NapCat protocol link probe loop."""
+        """Lightweight 30s heartbeat & multi-platform protocol link probe loop."""
         while not self._stopped:
             interval = max(15, cfg_int(self.config, "napcat_probe_interval_seconds", 30))
             try:
@@ -445,7 +447,8 @@ class AutonomousController:
                 ContinuityMonitor.record_alive_pulse(self.store, now=now)
                 if not cfg_bool(self.config, "presence_monitor_enabled", True):
                     continue
-                probe = await self.continuity.probe_napcat_platform(self.context, now=now)
+                target_umo = str(cfg_get(self.config, "admin_umo", "") or "").strip()
+                probe = await self.continuity.probe_platforms(self.context, target_umo=target_umo, now=now)
                 surf_h = float(max(1, cfg_int(self.config, "blackout_surface_hours", 2)))
                 trans, win = self.continuity.step_protocol_state(
                     self.store,
@@ -454,11 +457,11 @@ class AutonomousController:
                     surface_hours=surf_h,
                 )
                 if trans == "entered_offline" and win is not None:
-                    logger.warning(f"[InnerHabitat] 检测到协议端离线 ({win.sub_reason}) | detail={probe.detail}")
+                    logger.warning(f"[InnerHabitat] 检测到协议端离线 ({probe.adapter_label or win.scope}: {win.sub_reason}) | detail={probe.detail}")
                     self.space_gm.rebuild_projections(now=now)
                 elif trans == "recovered" and win is not None:
                     logger.info(
-                        f"[InnerHabitat] QQ 协议端已重连恢复 | 离线持续 {format_duration_zh(win.duration_sec)}"
+                        f"[InnerHabitat] {probe.adapter_label or win.scope or '协议端'} 已重连恢复 | 离线持续 {format_duration_zh(win.duration_sec)}"
                     )
                     self.space_gm.rebuild_projections(now=now)
             except asyncio.CancelledError:

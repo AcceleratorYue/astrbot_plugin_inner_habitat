@@ -71,7 +71,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.6-beta.3"
+VERSION = "0.21.6-beta.4"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -192,13 +192,14 @@ class InnerHabitatPlugin(Star):
         if self._web_api is None:
             self._web_api = HabitatWebApi(self, PLUGIN_NAME)
         self._web_api.register()
-        self._attach_napcat_passive_hooks()
+        self._attach_platform_passive_hooks()
         if self._autonomous is not None:
             self._autonomous.start_clock()
-            # Initial non-blocking NapCat probe right after startup
+            # Initial non-blocking multi-platform probe right after startup
             try:
                 if cfg_bool(self._config, "presence_monitor_enabled", True):
-                    p = await self._continuity.probe_napcat_platform(self.context)
+                    target_umo = str(cfg_get(self._config, "admin_umo", "") or "").strip()
+                    p = await self._continuity.probe_platforms(self.context, target_umo=target_umo)
                     self._continuity.protocol_snap = p
             except Exception:
                 pass
@@ -364,8 +365,8 @@ class InnerHabitatPlugin(Star):
             self._eval_sem = asyncio.Semaphore(2)
         self._initialized = True
 
-    def _attach_napcat_passive_hooks(self) -> None:
-        """Passively listen to OneBot v11 meta_events (heartbeat / lifecycle) on aiocqhttp bot."""
+    def _attach_platform_passive_hooks(self) -> None:
+        """Passively listen to OneBot v11 meta_events on aiocqhttp adapters while remaining safe on other adapters."""
         try:
             pm = getattr(self.context, "platform_manager", None)
             if pm is None or not callable(getattr(pm, "get_insts", None)):
@@ -374,7 +375,7 @@ class InnerHabitatPlugin(Star):
                 meta = inst.meta() if callable(getattr(inst, "meta", None)) else None
                 m_name = str(getattr(meta, "name", "") or "").lower()
                 m_id = str(getattr(meta, "id", "") or "").lower()
-                if m_name != "aiocqhttp" and "napcat" not in m_id:
+                if m_name != "aiocqhttp" and not any(k in m_id for k in ("napcat", "onebot", "llonebot", "lagrange")):
                     continue
                 bot = getattr(inst, "bot", None)
                 if bot is None or id(bot) in self._hooked_napcat_bots:
@@ -389,15 +390,18 @@ class InnerHabitatPlugin(Star):
                         on_flag = st.get("online") if isinstance(st, dict) else None
                         good_flag = st.get("good") if isinstance(st, dict) else None
                         eff = False if (on_flag is False or good_flag is False) else True
-                        self._continuity.notify_passive_heartbeat(qq_online=eff)
+                        self._continuity.notify_passive_heartbeat(platform_online=eff)
 
                     @on_meta("lifecycle")
                     async def _on_lc(ev: Any) -> None:
                         sub = str(ev.get("sub_type") or "") if isinstance(ev, dict) else ""
                         if sub == "connect":
-                            self._continuity.notify_passive_heartbeat(qq_online=True)
+                            self._continuity.notify_passive_heartbeat(platform_online=True)
         except Exception:
-            logger.debug(f"{LOG} 挂载 NapCat meta_event 监听跳过", exc_info=True)
+            logger.debug(f"{LOG} 挂载适配器被动监听跳过", exc_info=True)
+
+    def _attach_napcat_passive_hooks(self) -> None:
+        self._attach_platform_passive_hooks()
 
     def _save_cfg_value(self, key: str, value: Any) -> None:
         if isinstance(self._config, dict):
@@ -648,7 +652,7 @@ class InnerHabitatPlugin(Star):
             return False
         try:
             q = self._quiet_resolver.resolve_target(
-                target_umo="napcat:FriendMessage:__circadian_probe__",
+                target_umo="*:*:__circadian_probe__",
                 caller_actor_id="__circadian_probe__",
                 now=now,
             )
@@ -714,7 +718,7 @@ class InnerHabitatPlugin(Star):
         except Exception:
             pass
         self._refresh_extractor_health(force=True)
-        self._attach_napcat_passive_hooks()
+        self._attach_platform_passive_hooks()
         self._track_task(self._sync_weather_if_needed(force=True))
 
     async def _sync_weather_if_needed(self, *, force: bool = False) -> Any:
@@ -1138,11 +1142,17 @@ class InnerHabitatPlugin(Star):
             except Exception:
                 pass
 
-            if identity.source_umo.startswith("napcat:") and self._store is not None:
-                closed_blk = self._continuity.notify_inbound_napcat_message(self._store)
+            if (
+                identity.source_umo
+                and not identity.source_umo.startswith(("webchat:", "space:"))
+                and self._store is not None
+            ):
+                closed_blk = self._continuity.notify_inbound_message(
+                    self._store, source_umo=identity.source_umo
+                )
                 if closed_blk is not None:
                     logger.info(
-                        f"{LOG} 收到 QQ 入站消息，自动解除协议端掉线状态 | 掉线持续 {format_duration_zh(closed_blk.duration_sec)}"
+                        f"{LOG} 收到 {identity.source_umo.split(':', 1)[0]} 入站消息，自动解除协议端掉线状态 | 掉线持续 {format_duration_zh(closed_blk.duration_sec)}"
                     )
                     self._space_gm.rebuild_projections()
 
@@ -1378,23 +1388,33 @@ class InnerHabitatPlugin(Star):
             )
             tool_args["messages"] = []
             return
-        # Block QQ outbound attempts cleanly when NapCat protocol link is offline, and park intent in thought_pool
+        # Block outbound attempts cleanly when the target external protocol link is offline, and park intent in thought_pool
+        ps_snap = self._continuity.protocol_snap
+        off_pid = (ps_snap.platform_id or "").strip().lower()
+        off_ptype = (ps_snap.platform_type or "").strip().lower()
+        t_prefix = target_session.split(":", 1)[0].strip().lower() if ":" in target_session else ""
+        target_matches_offline = (
+            (not target_session)
+            or (t_prefix and t_prefix in {off_pid, off_ptype})
+            or (t_prefix != "webchat" and off_ptype != "webchat")
+        )
         if (
             cfg_bool(self._config, "napcat_offline_block_outbound", True)
-            and self._continuity.protocol_snap.is_offline
-            and (not target_session or "napcat" in target_session.lower())
+            and ps_snap.is_offline
+            and target_matches_offline
         ):
             msgs = tool_args.get("messages") or []
             preview = str(msgs[0])[:60] if isinstance(msgs, list) and msgs else ""
+            lbl = ps_snap.adapter_label or ps_snap.platform_type or "外部协议端"
             if preview and self._store is not None:
                 self._store.add_thought(
                     source="protocol_offline_outbox",
                     content=f"想对 {target_session} 说的话暂时发不出去（{preview}）",
-                    urge_reason="NapCat 协议端离线，先暂存进念头池等重连后再决定",
+                    urge_reason=f"{lbl} 协议端离线，先暂存进念头池等重连后再决定",
                     ttl_hours=24.0,
                 )
             logger.warning(
-                f"{LOG} NapCat 协议端离线，已拦截自主环向 {target_session} 的无效发信并转存念头池"
+                f"{LOG} {lbl} 协议端离线，已拦截自主环向 {target_session} 的无效发信并转存念头池"
             )
             tool_args["messages"] = []
             return
@@ -2197,7 +2217,9 @@ class InnerHabitatPlugin(Star):
         elif ":" in q_arg:
             target_umo = q_arg
         else:
-            target_umo = f"napcat:GroupMessage:{q_arg}"
+            caller_umo = str(getattr(event, "unified_msg_origin", "") or "")
+            plat_pfx = caller_umo.split(":", 1)[0].strip() if ":" in caller_umo else "aiocqhttp"
+            target_umo = f"{plat_pfx}:GroupMessage:{q_arg}"
         caller_id = str(event.get_sender_id() or "")
         st_for_caller = self._quiet_resolver.resolve_target(
             target_umo=target_umo, caller_actor_id=caller_id
@@ -2216,18 +2238,20 @@ class InnerHabitatPlugin(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("presence")
     async def cmd_presence(self, event: AstrMessageEvent, sub: str = "status", arg: str = ""):
-        """[Admin] 查看 NapCat 连接与整机休眠记录：/habitat presence [status|probe|ack|sim_sleep <分钟>]"""
+        """[Admin] 查看多协议端连接状态与整机休眠记录：/habitat presence [status|probe|ack|sim_sleep <分钟>]"""
         self._ensure_ready()
         assert self._store is not None and self._space_gm is not None
         op = (sub or "status").strip().lower()
         if op == "probe":
-            probe = await self._continuity.probe_napcat_platform(self.context)
+            target_umo = str(cfg_get(self._config, "admin_umo", "") or getattr(event, "unified_msg_origin", "") or "").strip()
+            probe = await self._continuity.probe_platforms(self.context, target_umo=target_umo)
             trans, _ = self._continuity.step_protocol_state(
                 self._store, probe, surface_hours=float(max(1, cfg_int(self._config, "blackout_surface_hours", 2)))
             )
             self._space_gm.rebuild_projections()
+            lbl = probe.adapter_label or probe.platform_type or "协议端"
             yield event.plain_result(
-                f"NapCat 实时探测：{probe.status} | WS={probe.ws_connected} | QQ在线={probe.qq_online} | 状态变更={trans}\n详情：{probe.detail}"
+                f"{lbl} 实时探测：{probe.status} | 连接={probe.ws_connected} | 在线={probe.qq_online} | 状态变更={trans}\n详情：{probe.detail}"
             )
             return
         if op == "ack":
@@ -2247,9 +2271,10 @@ class InnerHabitatPlugin(Star):
 
         ps = self._continuity.protocol_snap
         wins = self._store.list_blackout_windows(limit=5)
+        lbl = ps.adapter_label or ps.platform_type or "外部协议端"
         lines = [
             "通信与时间连续性状态：",
-            f"- NapCat 协议端：{ps.status}（{ps.detail or '等待首轮探测'}）",
+            f"- {lbl}：{ps.status}（{ps.detail or '等待首轮探测'}）",
             f"- 本次连续运行：{format_duration_zh(time.time() - self._continuity.boot_ts)}",
             f"- 近期离线/休眠留档（共 {len(wins)} 条展示）：",
         ]

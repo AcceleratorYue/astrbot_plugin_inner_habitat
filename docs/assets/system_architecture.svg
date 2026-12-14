@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 916" width="100%" role="img" aria-label="InnerHabitat Modular Subsystem Architecture Tree">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 916" width="100%" role="img" aria-label="InnerHabitat Public Generic Edition Modular Subsystem Architecture">
   <defs>
     <linearGradient id="bg_grad" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0b1120"/>
@@ -16,22 +16,22 @@
 
   <!-- Root Banner -->
   <rect x="30" y="22" width="1220" height="82" rx="14" fill="url(#hdr_grad)" stroke="#60a5fa" stroke-opacity="0.55" stroke-width="1.5"/>
-  <text x="640" y="54" text-anchor="middle" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="22" font-weight="700" fill="#f8fafc">astrbot_plugin_inner_habitat · 分支子系统与模块化架构树</text>
-  <text x="640" y="82" text-anchor="middle" font-family="Segoe UI, 'Microsoft YaHei', sans-serif" font-size="13" fill="#cbd5e1">AstrBot v4.30.2+ 零补丁兼容  |  SQLite WAL 单一事实源 (SSOT)  |  9 大正交子系统（S0 内核底座 + S1~S8 业务域）</text>
+  <text x="640" y="54" text-anchor="middle" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="22" font-weight="700" fill="#f8fafc">astrbot_plugin_inner_habitat (通用发行版 v0.21.6-beta.4) · 模块化架构树</text>
+  <text x="640" y="82" text-anchor="middle" font-family="Segoe UI, 'Microsoft YaHei', sans-serif" font-size="13" fill="#cbd5e1">AstrBot v4.30.2+ 零补丁开箱即用  |  全协议端连通探测 (OneBot / Telegram / Discord / 飞书 / Satori / WebChat 等)  |  SQLite SSOT</text>
 
   <!-- S0 Kernel Spine Bar -->
   <rect x="30" y="124" width="1220" height="138" rx="14" fill="#131f3a" stroke="#94a3b8" stroke-opacity="0.45" stroke-width="1.5"/>
   <rect x="46" y="136" width="38" height="22" rx="6" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="1.2"/>
   <text x="65" y="151" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#38bdf8">S0</text>
-  <text x="94" y="152" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15.5" font-weight="700" fill="#f8fafc">内核底座与宿主适配层 (Host Kernel, SSOT Storage &amp; Compatibility Adapters)</text>
-  <text x="1232" y="151" text-anchor="end" font-family="Segoe UI, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#94a3b8">唯一数据权威 · 事件生命周期总控 · 原版零补丁回退</text>
+  <text x="94" y="152" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15.5" font-weight="700" fill="#f8fafc">内核底座与全宿主兼容层 (Host Kernel, SSOT Ledger &amp; Zero-Patch Compatibility Adapters)</text>
+  <text x="1232" y="151" text-anchor="end" font-family="Segoe UI, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#94a3b8">严格使用 astrbot.api.logger · 原版零补丁回退</text>
 
   <!-- S0 6 Horizontal Kernel Pills -->
   <g font-family="Consolas, monospace" font-size="11.5">
     <rect x="46"  y="172" width="188" height="72" rx="9" fill="#0f172a" stroke="#475569"/>
     <text x="140" y="196" text-anchor="middle" fill="#7dd3fc" font-weight="700">main.py</text>
     <text x="140" y="216" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#cbd5e1">生命周期 / @filter 钩子</text>
-    <text x="140" y="233" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94a3b8">指令与 LLM 工具入口</text>
+    <text x="140" y="233" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94a3b8">多协议端事件 &amp; 9 项工具</text>
 
     <rect x="246" y="172" width="188" height="72" rx="9" fill="#0f172a" stroke="#475569"/>
     <text x="340" y="196" text-anchor="middle" fill="#7dd3fc" font-weight="700">core/models.py</text>
@@ -41,12 +41,12 @@
     <rect x="446" y="172" width="188" height="72" rx="9" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.7"/>
     <text x="540" y="196" text-anchor="middle" fill="#38bdf8" font-weight="700">core/memory_field.py</text>
     <text x="540" y="216" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#cbd5e1">SQLite WAL SSOT 账本</text>
-    <text x="540" y="233" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94a3b8">CAS 状态提交 &amp; 仓库</text>
+    <text x="540" y="233" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94a3b8">CAS 状态提交 &amp; 棋牌战绩</text>
 
     <rect x="646" y="172" width="188" height="72" rx="9" fill="#0f172a" stroke="#475569"/>
     <text x="740" y="196" text-anchor="middle" fill="#7dd3fc" font-weight="700">core/capabilities.py</text>
     <text x="740" y="216" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#cbd5e1">CapabilityMatrix 探测</text>
-    <text x="740" y="233" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94a3b8">宿主/插件能力降级表</text>
+    <text x="740" y="233" text-anchor="middle" font-family="'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94a3b8">宿主/伴随插件降级自愈</text>
 
     <rect x="846" y="172" width="188" height="72" rx="9" fill="#0f172a" stroke="#475569"/>
     <text x="940" y="196" text-anchor="middle" fill="#7dd3fc" font-weight="700">core/config_utils.py</text>
@@ -72,7 +72,7 @@
     <text x="61" y="362" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#38bdf8">S1</text>
     <text x="88" y="362" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">认知评估与情绪动力学</text>
     <text x="44" y="384" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Appraisal &amp; Affect Dynamics</text>
-    <rect x="44" y="392" width="126" height="20" rx="9" fill="#38bdf8" fill-opacity="0.18"/>
+    <rect x="44" y="392" width="128" height="20" rx="9" fill="#38bdf8" fill-opacity="0.18"/>
     <text x="53" y="406" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#38bdf8">Core · 稳定运行</text>
     <rect x="44" y="419" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="1"/><text x="51" y="430" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/cot_extractor.py</text><rect x="44" y="438" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="1"/><text x="51" y="449" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/affect_engine.py</text><rect x="44" y="457" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="1"/><text x="51" y="468" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/projector.py</text>
     <text x="44" y="535" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">双轨 CoT/语境萃取 · 3 阶因果 ToM</text>
@@ -82,13 +82,13 @@
     <rect x="340" y="335" width="290" height="224" rx="14" fill="#361434" fill-opacity="0.94" stroke="#f472b6" stroke-width="1.8" stroke-opacity="0.74"/>
     <rect x="352" y="347" width="38" height="22" rx="6" fill="#f472b6" fill-opacity="0.22" stroke="#f472b6" stroke-width="1.2"/>
     <text x="371" y="362" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#f472b6">S2</text>
-    <text x="398" y="362" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">社会关系与互动门禁</text>
-    <text x="354" y="384" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Social Bonds &amp; NL/Visual Gate</text>
-    <rect x="354" y="392" width="126" height="20" rx="9" fill="#f472b6" fill-opacity="0.18"/>
-    <text x="363" y="406" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#f472b6">Core · 稳定运行</text>
+    <text x="398" y="362" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">社会关系与多端门禁</text>
+    <text x="354" y="384" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Social Bonds &amp; Multi-IM Gate</text>
+    <rect x="354" y="392" width="198" height="20" rx="9" fill="#f472b6" fill-opacity="0.18"/>
+    <text x="363" y="406" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#f472b6">Compat · 全平台 @/识图兼容</text>
     <rect x="354" y="419" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#f472b6" stroke-opacity="0.28" stroke-width="1"/><text x="361" y="430" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/relationship_engine.py</text><rect x="354" y="438" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#f472b6" stroke-opacity="0.28" stroke-width="1"/><text x="361" y="449" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/nl_interaction.py</text><rect x="354" y="457" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#f472b6" stroke-opacity="0.28" stroke-width="1"/><text x="361" y="468" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/multimodal_interaction.py</text><rect x="354" y="476" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#f472b6" stroke-opacity="0.28" stroke-width="1"/><text x="361" y="487" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/lexicon.py</text>
-    <text x="354" y="535" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">五阶关系 / 四维轴 / 冲突修复弧</text>
-    <text x="354" y="550" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">平台身份锚定 · L1/L2 自然语言与识图门禁</text>
+    <text x="354" y="535" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">五阶关系/四维轴 · 外置词库/违禁门禁</text>
+    <text x="354" y="550" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">跨平台 @/Image 组件适配 · L1/L2 防误触</text>
   </g>
   <g>
     <rect x="650" y="335" width="290" height="224" rx="14" fill="#291847" fill-opacity="0.94" stroke="#c084fc" stroke-width="1.8" stroke-opacity="0.74"/>
@@ -96,47 +96,47 @@
     <text x="681" y="362" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#c084fc">S3</text>
     <text x="708" y="362" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">人格、衣橱与自我表达</text>
     <text x="664" y="384" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Persona, Wardrobe &amp; Guide</text>
-    <rect x="664" y="392" width="137" height="20" rx="9" fill="#c084fc" fill-opacity="0.18"/>
-    <text x="673" y="406" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#c084fc">Core · 人格已解耦</text>
+    <rect x="664" y="392" width="172" height="20" rx="9" fill="#c084fc" fill-opacity="0.18"/>
+    <text x="673" y="406" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#c084fc">Generic · 人格零硬编码</text>
     <rect x="664" y="419" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#c084fc" stroke-opacity="0.28" stroke-width="1"/><text x="671" y="430" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/profile.py</text><rect x="664" y="438" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#c084fc" stroke-opacity="0.28" stroke-width="1"/><text x="671" y="449" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/wardrobe.py</text><rect x="664" y="457" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#c084fc" stroke-opacity="0.28" stroke-width="1"/><text x="671" y="468" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/guide_card.py</text>
     <text x="664" y="535" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">PersonaProfile 4 级解析 · 节律穿搭</text>
-    <text x="664" y="550" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">换装生图底模 &amp; 动态互动说明书海报</text>
+    <text x="664" y="550" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">换装生图同步 &amp; 动态人格互动说明书</text>
   </g>
   <g>
     <rect x="960" y="335" width="290" height="224" rx="14" fill="#1a204d" fill-opacity="0.94" stroke="#818cf8" stroke-width="1.8" stroke-opacity="0.74"/>
     <rect x="972" y="347" width="38" height="22" rx="6" fill="#818cf8" fill-opacity="0.22" stroke="#818cf8" stroke-width="1.2"/>
     <text x="991" y="362" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#818cf8">S4</text>
     <text x="1018" y="362" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">生理节律与睡眠重评</text>
-    <text x="974" y="384" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Biorhythm &amp; Circadian Cycle</text>
-    <rect x="974" y="392" width="126" height="20" rx="9" fill="#818cf8" fill-opacity="0.18"/>
-    <text x="983" y="406" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#818cf8">Core · 稳定运行</text>
+    <text x="974" y="384" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Biorhythm &amp; Quiet Resolver</text>
+    <rect x="974" y="392" width="151" height="20" rx="9" fill="#818cf8" fill-opacity="0.18"/>
+    <text x="983" y="406" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#818cf8">Core · 多域静默解析</text>
     <rect x="974" y="419" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#818cf8" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="430" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/biorhythm.py</text><rect x="974" y="438" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#818cf8" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="449" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/circadian.py</text><rect x="974" y="457" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#818cf8" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="468" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/quiet_resolver.py</text>
     <text x="974" y="535" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">Borbely 睡眠压力 S/C/W &amp; 社交电量</text>
-    <text x="974" y="550" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">夜间做梦认知重评 · 静默时段解析</text>
+    <text x="974" y="550" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">夜间做梦认知重评 · 群/频道静默适配</text>
   </g>
   <g>
     <rect x="30" y="598" width="290" height="224" rx="14" fill="#0d332d" fill-opacity="0.94" stroke="#34d399" stroke-width="1.8" stroke-opacity="0.74"/>
     <rect x="42" y="610" width="38" height="22" rx="6" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.2"/>
     <text x="61" y="625" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#34d399">S5</text>
-    <text x="88" y="625" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">微气候与虚拟生活空间</text>
-    <text x="44" y="647" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Environment, Climate &amp; Home</text>
-    <rect x="44" y="655" width="147" height="20" rx="9" fill="#34d399" fill-opacity="0.18"/>
-    <text x="53" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#34d399">Phase A · 已批待建</text>
+    <text x="88" y="625" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">气象、空间与连续性守卫</text>
+    <text x="44" y="647" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Climate, Home &amp; Continuity</text>
+    <rect x="44" y="655" width="223" height="20" rx="9" fill="#34d399" fill-opacity="0.18"/>
+    <text x="53" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#34d399">v0.21.6-beta.4 · 全协议端探测</text>
     <rect x="44" y="682" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#34d399" stroke-opacity="0.28" stroke-width="1"/><text x="51" y="693" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/weather_engine.py</text><rect x="44" y="701" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#34d399" stroke-opacity="0.28" stroke-width="1"/><text x="51" y="712" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/home_space.py</text><rect x="44" y="720" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#34d399" stroke-opacity="0.28" stroke-width="1"/><text x="51" y="731" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/space_gm.py</text><rect x="44" y="739" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#34d399" stroke-opacity="0.28" stroke-width="1"/><text x="51" y="750" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/continuity_monitor.py</text>
-    <text x="44" y="798" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">室内外热平衡(HVAC/窗控) · 雨露干湿</text>
-    <text x="44" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">饥荒/Cold Sweat 体感适应 · 腐坏速率耦合</text>
+    <text x="44" y="798" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">Open-Meteo aiohttp 气象 &amp; 5 角落空间</text>
+    <text x="44" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">18+ 适配器在线监测 · 休眠防幻觉盲区</text>
   </g>
   <g>
     <rect x="340" y="598" width="290" height="224" rx="14" fill="#3a250c" fill-opacity="0.94" stroke="#fbbf24" stroke-width="1.8" stroke-opacity="0.74"/>
     <rect x="352" y="610" width="38" height="22" rx="6" fill="#fbbf24" fill-opacity="0.22" stroke="#fbbf24" stroke-width="1.2"/>
     <text x="371" y="625" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#fbbf24">S6</text>
-    <text x="398" y="625" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">物品、存储、合成与补给</text>
-    <text x="354" y="647" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Items, Storage, Craft &amp; Supply</text>
-    <rect x="354" y="655" width="182" height="20" rx="9" fill="#fbbf24" fill-opacity="0.18"/>
-    <text x="363" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#fbbf24">Phase B · 沙盒化重构设计</text>
+    <text x="398" y="625" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">物性代谢、合成与补给</text>
+    <text x="354" y="647" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Catalog, Crafting &amp; Supply</text>
+    <rect x="354" y="655" width="165" height="20" rx="9" fill="#fbbf24" fill-opacity="0.18"/>
+    <text x="363" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#fbbf24">Core · 7 物质代谢闭环</text>
     <rect x="354" y="682" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#fbbf24" stroke-opacity="0.28" stroke-width="1"/><text x="361" y="693" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/item_catalog.py</text><rect x="354" y="701" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#fbbf24" stroke-opacity="0.28" stroke-width="1"/><text x="361" y="712" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/crafting.py</text><rect x="354" y="720" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#fbbf24" stroke-opacity="0.28" stroke-width="1"/><text x="361" y="731" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/supply_scheduler.py</text>
-    <text x="354" y="798" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">MC命名空间&amp;Tag注册 · 次元仓库/冰箱/垃圾桶</text>
-    <text x="354" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">消耗/合成/存储正交解耦 · 图鉴与防刷流控</text>
+    <text x="354" y="798" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">GM 物性辞典 &amp; 7 维度 PK/PD 半衰期</text>
+    <text x="354" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">仿饥荒 2~4 槽属性继承合成 · 定时补给</text>
   </g>
   <g>
     <rect x="650" y="598" width="290" height="224" rx="14" fill="#3c1324" fill-opacity="0.94" stroke="#fb7185" stroke-width="1.8" stroke-opacity="0.74"/>
@@ -144,27 +144,27 @@
     <text x="681" y="625" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#fb7185">S7</text>
     <text x="708" y="625" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">自主生活环与棋牌游戏角</text>
     <text x="664" y="647" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">Autonomous Loop &amp; Game Corner</text>
-    <rect x="664" y="655" width="137" height="20" rx="9" fill="#fb7185" fill-opacity="0.18"/>
-    <text x="673" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#fb7185">Core · 规范已升级</text>
+    <rect x="664" y="655" width="195" height="20" rx="9" fill="#fb7185" fill-opacity="0.18"/>
+    <text x="673" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#fb7185">Core · 断线转存 &amp; 规范指令</text>
     <rect x="664" y="682" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#fb7185" stroke-opacity="0.28" stroke-width="1"/><text x="671" y="693" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/autonomous_loop.py</text><rect x="664" y="701" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#fb7185" stroke-opacity="0.28" stroke-width="1"/><text x="671" y="712" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/game_corner.py</text><rect x="664" y="720" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#fb7185" stroke-opacity="0.28" stroke-width="1"/><text x="671" y="731" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">tools/habitat_tools.py</text>
-    <text x="664" y="798" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">wake_main_agent 隔离自主回合 &amp; 冲动</text>
-    <text x="664" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">五子棋/黑白棋/21 点绘盘 &amp; 9 项 Agent 工具</text>
+    <text x="664" y="798" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">隔离自主回合 · 离线外发拦截存念头池</text>
+    <text x="664" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">五子棋/黑白棋/21点绘盘 · 9 项 Agent 工具</text>
   </g>
   <g>
     <rect x="960" y="598" width="290" height="224" rx="14" fill="#112247" fill-opacity="0.94" stroke="#60a5fa" stroke-width="1.8" stroke-opacity="0.74"/>
     <rect x="972" y="610" width="38" height="22" rx="6" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.2"/>
     <text x="991" y="625" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#60a5fa">S8</text>
     <text x="1018" y="625" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" font-weight="700" fill="#f8fafc">GM 观测台与可换肤箱庭</text>
-    <text x="974" y="647" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">GM Copilot &amp; WebUI 3.0</text>
-    <rect x="974" y="655" width="137" height="20" rx="9" fill="#60a5fa" fill-opacity="0.18"/>
-    <text x="983" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#60a5fa">Core · 视图已精绘</text>
+    <text x="974" y="647" font-family="Segoe UI, sans-serif" font-size="11" fill="#94a3b8">GM Copilot &amp; Theme WebUI</text>
+    <rect x="974" y="655" width="204" height="20" rx="9" fill="#60a5fa" fill-opacity="0.18"/>
+    <text x="983" y="669" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" font-weight="600" fill="#60a5fa">Generic · Theme Pack SVG</text>
     <rect x="974" y="682" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#60a5fa" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="693" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/gm_observer.py</text><rect x="974" y="701" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#60a5fa" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="712" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/gm_advisor.py</text><rect x="974" y="720" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#60a5fa" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="731" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/gm_sandbox.py</text><rect x="974" y="739" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#60a5fa" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="750" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">core/theme_manager.py</text><rect x="974" y="758" width="262" height="15.5" rx="4" fill="#0f172a" fill-opacity="0.72" stroke="#60a5fa" stroke-opacity="0.28" stroke-width="1"/><text x="981" y="769" font-family="Consolas, 'Courier New', monospace" font-size="10.5" fill="#e2e8f0">plugin_api/ + views/</text>
     <text x="974" y="798" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">24h 遥测 / 11 工具顾问 / What-If 沙盒</text>
-    <text x="974" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">Theme Pack 换肤 · 9 抽屉 52 项全量交互</text>
+    <text x="974" y="813" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="10.5" fill="#cbd5e1">精绘 neutral SVG 主题包 · 棋牌观察台</text>
   </g>
 
   <!-- Footer Legend & Testing Spine -->
   <rect x="30" y="842" width="1220" height="52" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
-  <text x="52" y="864" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#e2e8f0">双轨质量守卫与双分支并行体系</text>
-  <text x="52" y="882" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="11" fill="#94a3b8">tests/unit/ (纯标准库 · 零 AstrBot 依赖) + tests/integration/ (真实宿主 SDK 联调)  |  main (公开通用发行版 -beta.x) · xinglan (私人定制版 -alpha)</text>
+  <text x="52" y="864" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12" font-weight="700" fill="#e2e8f0">公开通用版质量守卫与跨平台合规基线</text>
+  <text x="52" y="882" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="11" fill="#94a3b8">tests/unit/ (纯标准库 · 零 AstrBot 依赖) + tests/integration/ (宿主 SDK 联调)  ·  全插件仅使用 astrbot.api.logger 与异步 aiohttp</text>
 </svg>

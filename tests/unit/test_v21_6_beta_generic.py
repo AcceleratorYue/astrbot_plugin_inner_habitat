@@ -26,7 +26,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path, config: dict | None = None) -> None:
-        self._version = "0.21.6-beta.3"
+        self._version = "0.21.6-beta.4"
         self.context = None
         self._config = config or {"enable": True, "theme_id": "neutral", "persona_name": "小橘"}
         self._data_dir = root / "pdata"
@@ -211,10 +211,12 @@ class TestV216BetaGenericRelease(unittest.TestCase):
         # 2. metadata.yaml conforms strictly to AstrBot Market validation
         meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
         self.assertEqual(meta["name"], "astrbot_plugin_inner_habitat")
-        self.assertEqual(meta["version"], "0.21.6-beta.3")
+        self.assertEqual(meta["version"], "0.21.6-beta.4")
         self.assertIn("desc", meta)
         self.assertNotIn("description", meta)
         self.assertEqual(meta.get("category"), "ai_context")
+        self.assertIn("telegram", meta.get("support_platforms", []))
+        self.assertIn("discord", meta.get("support_platforms", []))
 
         # 3. Selfie saved strictly once + normalized game commands & history
         with tempfile.TemporaryDirectory() as td:
@@ -260,6 +262,88 @@ class TestV216BetaGenericRelease(unittest.TestCase):
                 self.assertIn("pvp_finished", hm["game_corner"]["stats"])
             finally:
                 plg._store.close()
+
+    def test_07_multi_platform_protocol_probe_and_cross_adapter_compat(self) -> None:
+        import time
+        import xml.etree.ElementTree as ET
+        from core.continuity_monitor import ContinuityMonitor
+        from core.multimodal_interaction import extract_visual_payload
+        from core.nl_interaction import extract_clean_body_and_targets
+        from core.quiet_resolver import _parse_umo_parts
+
+        now = time.time()
+        with tempfile.TemporaryDirectory() as td:
+            plg = _MockPlugin(Path(td))
+            try:
+                mon = ContinuityMonitor(boot_ts=now - 120.0)
+
+                # 1. Telegram running -> online; application.running=False -> ws_disconnected
+                tg_ok = type("TG", (), {
+                    "meta": lambda _s: type("M", (), {"id": "tg_main", "name": "telegram", "adapter_display_name": "Telegram"})(),
+                    "status": "running",
+                    "application": type("App", (), {"running": True})(),
+                })()
+                dc_closed = type("DC", (), {
+                    "meta": lambda _s: type("M", (), {"id": "dc_main", "name": "discord", "adapter_display_name": "Discord"})(),
+                    "status": "running",
+                    "client": type("C", (), {"is_closed": lambda _s: True, "is_ready": lambda _s: False})(),
+                })()
+                wc_only = type("WC", (), {
+                    "meta": lambda _s: type("M", (), {"id": "webchat", "name": "webchat", "adapter_display_name": "WebChat"})(),
+                    "status": "running",
+                })()
+
+                ctx_tg = type("Ctx", (), {"platform_manager": type("PM", (), {"get_insts": lambda _s: [wc_only, tg_ok]})()})()
+                s_tg = asyncio.run(mon.probe_platforms(ctx_tg, target_umo="tg_main:FriendMessage:u1", now=now))
+                self.assertEqual(s_tg.status, "online")
+                self.assertEqual(s_tg.platform_type, "telegram")
+
+                ctx_dc = type("Ctx", (), {"platform_manager": type("PM", (), {"get_insts": lambda _s: [wc_only, dc_closed]})()})()
+                s_dc = asyncio.run(mon.probe_platforms(ctx_dc, target_umo="dc_main:ChannelMessage:c1", now=now))
+                self.assertEqual(s_dc.status, "ws_disconnected")
+                self.assertEqual(s_dc.platform_type, "discord")
+
+                # Debounce enter offline then recover via generic Telegram inbound message!
+                mon.step_protocol_state(plg._store, s_dc, now=now)
+                tr2, w2 = mon.step_protocol_state(plg._store, s_dc, now=now + 30.0)
+                self.assertEqual(tr2, "entered_offline")
+                self.assertIsNotNone(w2)
+                closed = mon.notify_inbound_message(plg._store, source_umo="telegram:FriendMessage:999", now=now + 120.0)
+                self.assertIsNotNone(closed)
+
+                # WebChat-only setup stays online gracefully without complaining about missing NapCat
+                ctx_wc = type("Ctx", (), {"platform_manager": type("PM", (), {"get_insts": lambda _s: [wc_only]})()})()
+                s_wc = asyncio.run(mon.probe_platforms(ctx_wc, now=now))
+                self.assertEqual(s_wc.status, "online")
+                self.assertEqual(s_wc.platform_type, "webchat")
+            finally:
+                plg._store.close()
+
+        # 2. Cross-platform At(user_id=...) & Image(path=...) & Discord Channel UMO parsing
+        fake_ev = type("Ev", (), {
+            "get_self_id": lambda _s: "bot_888",
+            "get_messages": lambda _s: [
+                type("At", (), {"type": "at", "user_id": "bot_888"})(),
+                type("Plain", (), {"type": "plain", "text": "给你杯热茶"})(),
+                type("Image", (), {"type": "image", "path": "/tmp/tea.png"})(),
+            ],
+        })()
+        body, at_bot, foreign_at = extract_clean_body_and_targets(fake_ev)
+        self.assertTrue(at_bot)
+        self.assertFalse(foreign_at)
+        self.assertEqual(body, "给你杯热茶")
+        vp = extract_visual_payload(fake_ev)
+        self.assertIn("/tmp/tea.png", vp.image_urls)
+        self.assertEqual(_parse_umo_parts("discord:ChannelMessage:chan_123"), ("discord", True, "chan_123"))
+
+        # 3. Generic Edition SVG Architecture Tree exists, is valid XML, reflects v0.21.6-beta.4, and is linked in README.md
+        svg_path = PLUGIN_ROOT / "docs" / "assets" / "system_architecture.svg"
+        self.assertTrue(svg_path.is_file())
+        svg_txt = svg_path.read_text(encoding="utf-8")
+        ET.fromstring(svg_txt)
+        self.assertIn("v0.21.6-beta.4", svg_txt)
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("docs/assets/system_architecture.svg", readme)
 
 
 if __name__ == "__main__":

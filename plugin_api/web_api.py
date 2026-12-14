@@ -381,7 +381,7 @@ class HabitatWebApi:
         caps_obj = getattr(self.plugin, "_capabilities", None)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.21.6-beta.3"),
+            "version": getattr(self.plugin, "_version", "0.21.6-beta.4"),
             "persona_name": persona_nm,
             "world_name": world_nm,
             "operator_title": op_title,
@@ -1340,7 +1340,8 @@ class HabitatWebApi:
             cont = getattr(self.plugin, "_continuity", None)
             if cont is None:
                 return False, "连续性监控器未初始化", {}
-            probe = await cont.probe_napcat_platform(self.plugin.context)
+            target_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip()
+            probe = await cont.probe_platforms(self.plugin.context, target_umo=target_umo)
             surf_h = float(max(1, int(cfg_get(self.plugin._config, "blackout_surface_hours", 2) or 2)))
             trans, _ = cont.step_protocol_state(self.plugin._store, probe, surface_hours=surf_h)
             self.plugin._space_gm.rebuild_projections()

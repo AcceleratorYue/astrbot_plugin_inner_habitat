@@ -151,7 +151,12 @@ def extract_visual_payload(event: Any) -> VisualMediaPayload:
             if ctype == "reply":
                 continue
             if ctype == "image":
-                u = str(getattr(comp, "url", "") or getattr(comp, "file", "") or "").strip()
+                u = str(
+                    getattr(comp, "url", "")
+                    or getattr(comp, "file", "")
+                    or getattr(comp, "path", "")
+                    or ""
+                ).strip()
                 if u:
                     payload.image_urls.append(u)
                     payload.image_cache_keys.append(_image_key(u))

@@ -52,12 +52,14 @@ def _parse_weekdays(raw: str) -> set[int]:
 
 
 def _parse_umo_parts(umo: str) -> tuple[str, bool, str]:
-    """Return (platform, is_group, session_id) for e.g. napcat:GroupMessage:751966140."""
+    """Return (platform, is_group, session_id) for e.g. napcat:GroupMessage:751966140 or discord:ChannelMessage:c1."""
     parts = str(umo or "").split(":", 2)
     if len(parts) < 3:
         return "", False, str(umo or "").strip()
     plat, mtype, sid = parts[0], parts[1], parts[2].strip()
-    return plat, ("Group" in mtype), sid
+    m_low = mtype.lower()
+    is_grp = any(k in m_low for k in ("group", "channel", "guild", "supergroup"))
+    return plat, is_grp, sid
 
 
 class QuietHoursResolver:

@@ -124,7 +124,9 @@ def extract_platform_identity(event: Any, *, admin_qq: str = "") -> PlatformIden
     try:
         is_group = event.is_private_chat() is False
     except Exception:
-        is_group = bool(group_id)
+        mtype_fn = getattr(event, "get_message_type", None)
+        mtype_val = str(mtype_fn() or "").lower() if callable(mtype_fn) else ""
+        is_group = bool(group_id) or any(k in mtype_val for k in ("group", "channel", "guild"))
     try:
         fn_admin = getattr(event, "is_admin", None)
         if callable(fn_admin):
@@ -196,9 +198,14 @@ def extract_clean_body_and_targets(event: Any) -> tuple[str, bool, bool]:
                 # Explicitly ignore quoted message content to prevent hearsay false triggers
                 continue
             if cname == "At" or ctype.lower() == "at":
-                qq = str(getattr(comp, "qq", "") or "")
-                if qq:
-                    at_targets.append(qq)
+                at_uid = str(
+                    getattr(comp, "qq", "")
+                    or getattr(comp, "user_id", "")
+                    or getattr(comp, "id", "")
+                    or ""
+                ).strip()
+                if at_uid:
+                    at_targets.append(at_uid)
                 continue
             if cname == "Plain" or ctype.lower() == "plain":
                 txt = str(getattr(comp, "text", "") or "")

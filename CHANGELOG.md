@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.6-beta.4 (2026-12-14) — 兼容性更新
+**全协议端连通探测与跨平台适配器兼容性更新（OneBot/NapCat、Telegram、Discord、飞书、钉钉、企微、Satori、KOOK、Slack、QQ官方、WebChat 等全面适配）**：
+- **多协议端在线/离线连续性监测 (`core/continuity_monitor.py`)**：
+  - 将原先仅识别 `aiocqhttp`/`napcat` 的探针全面升级为 **`probe_platforms()`**：通过 AstrBot `PlatformManager` 遍历全部已启用的外部协议端，对 OneBot (`aiocqhttp`/`napcat`/`llonebot`/`lagrange`) 保留深层反向 WS 连接池 + `get_status()` RPC 探测，同时对 **Telegram、Discord、飞书、钉钉、企微、Satori、KOOK、Slack、QQ 官方、LINE、Mattermost、微信** 等 17+ 官方适配器读取 `Platform.status` / `last_error` 与客户端连接信号；纯 WebChat 部署自动平稳识别为在线，不再误报无适配器；
+  - 新增通用 **`notify_inbound_message()`**：任意非 `webchat:` / `space:` 外部入站消息即时解除对应协议端离线窗；自主外发拦截与提示文案全面去 NapCat/QQ 硬编码。
+- **跨平台交互组件与细节兼容修补**：
+  - `core/nl_interaction.py`：`At` 组件提取支持 `qq` / `user_id` / `id` 多属性兼容，`extract_platform_identity` 支持无 `is_private_chat()` 的适配器按 `get_message_type()` 判断群/频道域；
+  - `core/multimodal_interaction.py`：`Image` 组件支持 `url` / `file` / `path` 三属性回退解析；
+  - `core/quiet_resolver.py`：`_parse_umo_parts` 识别 `group` / `channel` / `guild` / `supergroup`（适配 Discord/KOOK/Slack/Telegram 群组频道）；
+  - `main.py`：`/habitat quiet` 支持自动沿用当前会话平台前缀，`/habitat presence` 与 WebUI 顶栏绿点修复（正确识别 `ws_disconnected` / `qq_offline` / `adapter_error` 并切换红灯）；`metadata.yaml` 补全 `support_platforms`（11 大主流适配器）与 `_conf_schema.json` 全协议端说明；
+- **通用版模块化架构树 SVG**：重绘并内置严格对应 `main` 通用发行版结构（`v0.21.6-beta.4` 9 大正交子系统 `S0`–`S8`）的 [`docs/assets/system_architecture.svg`](docs/assets/system_architecture.svg) 并内联嵌入 `README.md`。
+
 ## 0.21.6-beta.3 (2026-12-14)
 AstrBot 插件市场全面合规整改、通用 `neutral` 等轴测 SVG 箱庭精细重绘、游戏角规范升级与自拍重复入库修复：
 - **AstrBot 插件市场合规性全改**：
