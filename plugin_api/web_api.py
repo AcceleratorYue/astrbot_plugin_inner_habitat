@@ -386,7 +386,7 @@ class HabitatWebApi:
         caps_obj = getattr(self.plugin, "_capabilities", None)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.21.6-beta.1"),
+            "version": getattr(self.plugin, "_version", "0.21.6-beta.2"),
             "persona_name": persona_nm,
             "world_name": world_nm,
             "operator_title": op_title,

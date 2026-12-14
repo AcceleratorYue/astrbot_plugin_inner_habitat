@@ -5,13 +5,13 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.21.6--beta.1-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.21.6--beta.2-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-99%20passing-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-100%20passing-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 > **公开发行分支说明（`main` vs `xinglan`）**：
-> - **`main` 分支（当前 `v0.21.6-beta.1`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！零核心补丁硬依赖、零硬编码角色名/私人外观、零大体积二进制资源；自动读取宿主人格（`PersonaProfile`）并内置轻量级 `neutral` 极简箱庭主题包（支持 `plugin_data/.../themes/` 自由换肤）；
+> - **`main` 分支（当前 `v0.21.6-beta.2`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！零核心补丁硬依赖、零硬编码角色名/私人外观、零大体积二进制资源；自动读取宿主人格（`PersonaProfile`）并内置轻量级 `neutral` 极简箱庭主题包（支持 `plugin_data/.../themes/` 自由换肤）；
 > - **`xinglan` 分支（`-alpha` 系列）**：作者自用私人定制分支。
 
 </div>
@@ -141,7 +141,7 @@ astrbot_plugin_inner_habitat/
 │   └── habitatConsole/          # AstrBot 4.30+ WebUI 3.0（themes/neutral 等轴测轻量箱庭 + 5 天象特效 + charts.js）
 ├── docs/                        # 完整设计、证据、运维手册、标定消融报告与实测留档
 └── tests/
-    ├── unit/                    # 纯标准库单元测试（99 项，零 astrbot 依赖）
+    ├── unit/                    # 纯标准库单元测试（100 项，零 astrbot 依赖）
     └── integration/             # 宿主 SDK 联合集成测试（6 项，需 AstrBot >=4.30 环境）
 ```
 
@@ -166,7 +166,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 99 项；画图测试需 requirements.txt 声明的 Pillow>=10.0.0）
+# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 100 项；画图测试需 requirements.txt 声明的 Pillow>=10.0.0）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

@@ -26,7 +26,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path, config: dict | None = None) -> None:
-        self._version = "0.21.6-beta.1"
+        self._version = "0.21.6-beta.2"
         self.context = None
         self._config = config or {"enable": True, "theme_id": "neutral", "persona_name": "小橘"}
         self._data_dir = root / "pdata"
@@ -179,6 +179,18 @@ class TestV216BetaGenericRelease(unittest.TestCase):
         self.assertLess(total_view_bytes, 280_000, f"views/ too heavy: {total_view_bytes} bytes")
         self.assertIn("theme_id", DEFAULTS)
         self.assertTrue(build_contraband_regex().search("槟榔"))
+
+    def test_05_weather_fx_strictly_behind_room_diorama_layer(self) -> None:
+        css = (PLUGIN_ROOT / "views" / "habitatConsole" / "styles.css").read_text(encoding="utf-8")
+        fx_m = re.search(r"\.weather-fx-overlay\s*\{[^}]*z-index:\s*(\d+)", css)
+        cv_m = re.search(r"#weather-canvas\s*\{[^}]*z-index:\s*(\d+)", css)
+        vp_m = re.search(r"\.pan-zoom-viewport\s*\{[^}]*z-index:\s*(\d+)", css)
+        self.assertIsNotNone(fx_m)
+        self.assertIsNotNone(cv_m)
+        self.assertIsNotNone(vp_m)
+        assert fx_m and cv_m and vp_m
+        self.assertLess(int(fx_m.group(1)), int(vp_m.group(1)))
+        self.assertLess(int(cv_m.group(1)), int(vp_m.group(1)))
 
 
 if __name__ == "__main__":
