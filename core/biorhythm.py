@@ -158,6 +158,8 @@ class BiorhythmEngine:
         turn_intensity: float = 1.0,
         is_emergency_or_task: bool = False,
         consumed_food_or_drink: bool = False,
+        home: Any = None,
+        weather_snap: Any = None,
     ) -> BiorhythmState:
         dt = max(0.0, now - (prev.updated_at or now))
         # Clamp extreme offline gaps smoothly to max 48h step
@@ -354,6 +356,19 @@ class BiorhythmEngine:
         if postprandial_dip > 0 and phase not in {"deep_sleep"}:
             budget_scale = max(0.60, budget_scale * 0.88)
             threshold_offset = min(1.50, threshold_offset + 0.15)
+
+        # Climate & Wetness subtle modulation (Don't Starve rain dampness / clear sunshine)
+        if home is not None:
+            wet_val = float(getattr(home, "wetness", 0.0) or 0.0)
+            comfort = str(getattr(home, "climate_comfort", "comfortable") or "comfortable")
+            if wet_val >= 40.0 or comfort in {"freezing", "muggy"}:
+                reply_desire = _clamp(reply_desire - 0.05, 0.05, 1.0)
+        if weather_snap is not None and not sleeping:
+            w_kind = str(getattr(weather_snap, "weather_kind", "clear") or "clear")
+            if w_kind == "clear" and bool(getattr(weather_snap, "is_day", True)):
+                reply_desire = _clamp(reply_desire + 0.03, 0.05, 1.0)
+            elif w_kind in {"rain", "thunder"}:
+                threshold_offset = min(1.50, threshold_offset + 0.06)
 
         return BiorhythmState(
             sleep_pressure=round(s, 4),

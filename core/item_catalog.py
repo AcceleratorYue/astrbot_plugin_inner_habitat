@@ -9,20 +9,23 @@ from typing import Any
 
 from .config_utils import call_llm_with_safe_fallback
 
-# Hard contraband safety filter: strictly prohibit drugs, betel nut, cigarettes/tobacco.
+# Hard contraband safety filter: strictly prohibit drugs, betel nut, cigarettes/tobacco, and violent weapons/explosives.
 # Alcohol is EXPLICITLY permitted (with distinct tipsy / drunk / hangover physiological modeling).
 _CONTRABAND_RE = re.compile(
     r"(?:"
     r"冰毒|海洛因|可卡因|大麻|鸦片|摇头丸|K粉|氯胺酮|麻古|芬太尼|致幻剂|LSD|毒品|违禁品|"
     r"槟榔|"
-    r"香烟|香煙|抽烟|点烟|烟草|烤烟|雪茄|电子烟|烟弹|烟油|尼古丁|中华烟|芙蓉王|万宝路"
+    r"香烟|香煙|抽烟|点烟|烟草|烤烟|雪茄|电子烟|烟弹|烟油|尼古丁|中华烟|芙蓉王|万宝路|"
+    r"核弹|原子弹|氢弹|手榴弹|炸弹|炸药|TNT|C4|毒药|砒霜|氰化物"
     r")",
     re.I,
 )
 
-# Harmless whimsical/abstract objects allowed as inedible keepsakes/curiosities
+# Harmless whimsical/abstract objects allowed as inedible curiosities isolated in dimension_vault
 _WHIMSICAL_INEDIBLE_RE = re.compile(
-    r"(?:一坨代码|代码|bug|空气|赛博|电子|段子|表情包|摸鱼|回忆|梦境|星光|月光|愿望)",
+    r"(?:一坨代码|代码|bug|空气|赛博|电子|段子|表情包|摸鱼|回忆|梦境|星光|月光|愿望|"
+    r"权限|之海|之树|元宇宙|泰伯利亚|矿石|矿脉|虚数|量子|碧蓝档案|索拉里斯|"
+    r"星轨|蓝图|凭证|卡券|黑洞|宇宙|手机|电脑|键盘|鼠标|服务器|数据库|内存|的家)",
     re.I,
 )
 
@@ -39,11 +42,291 @@ SUBSTANCE_HALF_LIFE_HOURS: dict[str, float] = {
 
 
 def check_forbidden_contraband(text: str) -> tuple[bool, str]:
-    """Return (is_forbidden, matched_term) for prohibited drugs/betel-nut/tobacco."""
+    """Return (is_forbidden, matched_term) for prohibited drugs/betel-nut/tobacco/explosives."""
     m = _CONTRABAND_RE.search(text or "")
     if m:
         return True, m.group(0)
     return False, ""
+
+
+def _infer_namespace_and_tags(
+    *,
+    item_key: str,
+    category: str,
+    inedible: bool,
+    phys_effects: dict[str, Any] | None = None,
+    culinary_values: dict[str, float] | None = None,
+    shelf_life_hours: float = 48.0,
+    extra_tags: list[str] | None = None,
+) -> tuple[str, list[str]]:
+    """Derive canonical Minecraft-style `namespace:id` & capability `#tags`."""
+    cat = (category or "food").strip().lower()
+    if cat in {"keepsake"}:
+        ns_prefix = "curio"
+    elif cat == "decor":
+        ns_prefix = "decor"
+    elif cat == "ingredient":
+        ns_prefix = "ingredient"
+    elif cat == "outfit":
+        ns_prefix = "outfit"
+    else:
+        ns_prefix = "food"
+    ns_id = f"{ns_prefix}:{item_key}"
+
+    tags: list[str] = []
+    for t in extra_tags or []:
+        s = str(t).strip().lower()
+        if s and s not in tags:
+            tags.append(s)
+
+    if not inedible and cat in {"food", "drink", "ingredient"}:
+        if cat == "drink" and "#drinkable" not in tags and "drinkable" not in tags:
+            tags.append("#drinkable")
+        elif cat == "food" and "#edible" not in tags and "edible" not in tags:
+            tags.append("#edible")
+        elif cat == "ingredient":
+            # Raw dairy/honey/fruits can also be consumed directly; raw flour/salt require crafting
+            if item_key not in {"flour", "sea_salt", "shell", "ribbon", "star_sand"}:
+                tags.append("#drinkable" if float((phys_effects or {}).get("hydration", 0.0) or 0.0) >= 0.12 else "#edible")
+
+    if cat in {"decor", "keepsake"} or inedible:
+        tags.append("#placable")
+        tags.append("#trashable")
+    if cat == "decor":
+        tags.append("#salvageable")
+    if ns_prefix == "curio":
+        tags.append("#curio")
+
+    if shelf_life_hours <= 360.0 and cat in {"food", "drink", "ingredient"}:
+        tags.append("#perishable")
+
+    thermal = str((phys_effects or {}).get("thermal") or "none").strip().lower()
+    if thermal in {"hot", "warm", "cold"}:
+        tags.append(f"#thermal:{thermal}")
+
+    for ck, cv in (culinary_values or {}).items():
+        if float(cv or 0.0) > 0 and ck not in {"inedible"}:
+            tags.append(f"#ingredient:{ck}")
+
+    if cat == "ingredient":
+        tags.append("#ingredient")
+
+    # Preserve deterministic order & uniqueness
+    dedup: list[str] = []
+    for t in tags:
+        if t not in dedup:
+            dedup.append(t)
+    return ns_id, dedup
+
+
+@dataclass(slots=True)
+class ResolvedItemSpec:
+    """Result of unified ItemResolver pipeline across all % commands, NL, multimodal & supply."""
+
+    namespace_id: str
+    item_key: str
+    display_name: str
+    tags: list[str]
+    category: str
+    default_container: str  # desk | pantry | dimension_vault | mailbox
+    affordances: list[str]
+    physical_props: dict[str, Any]
+    physiology_hint: str
+    profile: "ItemProfile"
+    rejected: bool = False
+    reject_reason: str = ""
+    is_curio: bool = False
+    stackable: bool = True
+    max_stack: int = 16
+
+
+def resolve_incoming_item(
+    raw_name: str,
+    *,
+    catalog: list["ItemProfile"] | None = None,
+    act_kind: str = "feed",
+    preferred_container: str = "",
+    servings: int = 1,
+    physical_props: dict[str, Any] | None = None,
+    bot_names: list[str] | None = None,
+    persona_name: str = "星澜",
+) -> ResolvedItemSpec:
+    """Single canonical sandbox ItemResolver (MC namespace+Tags + unified routing, zero bypasses)."""
+    clean_name = re.sub(r"\s+", " ", (raw_name or "").strip())[:32]
+    props = dict(physical_props or {})
+    cat_pool = catalog if catalog is not None else BUILTIN_ITEM_CATALOG
+
+    # 1. Mail shortcut
+    if act_kind == "mail":
+        prof = ItemProfile(
+            item_key="letter",
+            display_aliases=[clean_name],
+            category="mail",
+            inedible=True,
+            shelf_life_hours=87600.0,
+            source="builtin",
+            gm_reasoning="来信与便条",
+        )
+        ns_id = f"mail:{abs(hash(clean_name)) % 100000}"
+        return ResolvedItemSpec(
+            namespace_id=ns_id,
+            item_key="letter",
+            display_name=clean_name,
+            tags=["#readable", "#trashable"],
+            category="mail",
+            default_container=preferred_container or "mailbox",
+            affordances=["read", "place", "store", "discard"],
+            physical_props={**props, "namespace_id": ns_id, "tags": ["#readable", "#trashable"], "servings_total": 1, "servings_remaining": 1},
+            physiology_hint="none",
+            profile=prof,
+            stackable=False,
+            max_stack=1,
+        )
+
+    # 2. Contraband & explosive weapons gate
+    is_bad, bad_term = check_forbidden_contraband(clean_name)
+    if is_bad:
+        bad_prof = ItemProfile(
+            item_key="forbidden_item",
+            display_aliases=[clean_name],
+            category="keepsake",
+            inedible=True,
+            forbidden=True,
+            source="builtin",
+            gm_reasoning=f"命中禁用物品拦截（{bad_term}）",
+        )
+        return ResolvedItemSpec(
+            namespace_id="forbidden:contraband",
+            item_key="forbidden_item",
+            display_name=clean_name,
+            tags=[],
+            category="forbidden",
+            default_container="trash",
+            affordances=[],
+            physical_props=props,
+            physiology_hint="none",
+            profile=bad_prof,
+            rejected=True,
+            reject_reason=f"「{clean_name}」包含违禁或危险物品（{bad_term}），小屋拒绝收下哦。",
+        )
+
+    # 3. Self / persona name recursion protection (e.g. "%喂 星澜" / "%喂 星澜的家")
+    low = clean_name.lower()
+    self_names = {str(n).strip().lower() for n in ([persona_name] + list(bot_names or [])) if str(n).strip()}
+    if low in self_names or any(low == f"{sn}的家" for sn in self_names):
+        self_prof = ItemProfile(item_key="self_ref", display_aliases=[clean_name], category="keepsake", inedible=True)
+        return ResolvedItemSpec(
+            namespace_id="curio:self_meta",
+            item_key="self_ref",
+            display_name=clean_name,
+            tags=["#curio"],
+            category="curio",
+            default_container="dimension_vault",
+            affordances=["inspect", "discard"],
+            physical_props=props,
+            physiology_hint="none",
+            profile=self_prof,
+            rejected=True,
+            reject_reason=f"哪有把「{clean_name}」塞进投喂口的呀，才不吃自己呢！",
+        )
+
+    # 4. Lookup canonical profile (explicit ingredient override -> catalog -> heuristic)
+    prof = match_catalog_profile(clean_name, cat_pool)
+    is_explicit_ing = (preferred_container == "ingredient_box") or str(props.get("category") or "") == "ingredient"
+    if prof is None:
+        prof = heuristic_fallback_profile(clean_name, act_kind=act_kind, physical_props=props)
+        if is_explicit_ing:
+            prof.category = "ingredient"
+            prof.craft_role = "base"
+            prof.shelf_life_hours = max(prof.shelf_life_hours, 720.0)
+
+    # Whimsical / abstract non-food entities -> curio:* isolated in dimension_vault!
+    is_curio = prof.category == "keepsake" or (
+        prof.inedible and prof.category not in {"ingredient", "decor", "outfit"}
+    )
+    if (
+        not is_explicit_ing
+        and prof.source == "builtin"
+        and prof.item_key.startswith("auto_")
+        and _WHIMSICAL_INEDIBLE_RE.search(clean_name)
+    ):
+        is_curio = True
+        prof.category = "keepsake"
+        prof.inedible = True
+
+    cat = "curio" if is_curio else prof.category
+    ns_id, tags = _infer_namespace_and_tags(
+        item_key=prof.item_key,
+        category=cat if not is_curio else "keepsake",
+        inedible=bool(prof.inedible or is_curio),
+        phys_effects=prof.phys_effects,
+        culinary_values=prof.culinary_values,
+        shelf_life_hours=prof.shelf_life_hours,
+        extra_tags=[str(x) for x in (props.get("tags") or [])],
+    )
+
+    # Determine canonical container & safe affordances
+    if preferred_container in {"desk", "pantry", "fridge", "ingredient_box", "dimension_vault", "windowsill", "shelf", "bed_nook", "tea_corner"}:
+        container = "pantry" if preferred_container == "fridge" else preferred_container
+    elif is_curio or cat == "decor":
+        container = "dimension_vault" if is_curio else "desk"
+    elif cat == "ingredient":
+        container = "ingredient_box"
+    elif int(servings) > 1 or prof.shelf_life_hours >= 720.0:
+        container = "pantry"
+    else:
+        container = "desk"
+
+    if is_curio:
+        affordances = ["inspect", "place", "store", "discard"]
+        phys_hint = "none"
+        stackable, max_stack = False, 1
+    elif cat == "decor":
+        affordances = ["place", "inspect", "salvage", "store", "discard"]
+        phys_hint = "none"
+        stackable, max_stack = False, 1
+    elif cat == "ingredient" or container == "ingredient_box":
+        affordances = ["craft", "inspect", "discard"]
+        phys_hint = "none"
+        stackable, max_stack = True, 99
+    elif "#drinkable" in tags or cat == "drink":
+        affordances = ["drink", "store_pantry", "leave_on_desk", "discard"]
+        phys_hint = "hydration"
+        stackable, max_stack = True, 16
+    else:
+        affordances = ["eat", "store_pantry", "leave_on_desk", "discard"]
+        phys_hint = "warm_food"
+        stackable, max_stack = True, 16
+
+    therm = str((prof.phys_effects or {}).get("thermal") or props.get("temp") or "none").lower()
+    merged_props = {
+        **props,
+        "namespace_id": ns_id,
+        "category": "keepsake" if is_curio else cat,
+        "curio": is_curio,
+        "temp": therm if therm in {"hot", "warm", "cold"} else props.get("temp", "none"),
+        "tags": tags,
+        "servings_total": max(1, int(servings)),
+        "servings_remaining": max(1, int(servings)),
+        "storable": bool(props.get("storable", container in {"pantry", "ingredient_box", "dimension_vault"} or int(servings) > 1)),
+        "freshness_half_life_sec": float(props.get("freshness_half_life_sec") or max(3600.0, prof.shelf_life_hours * 3600.0 / 6.0)),
+    }
+
+    return ResolvedItemSpec(
+        namespace_id=ns_id,
+        item_key=prof.item_key,
+        display_name=clean_name,
+        tags=tags,
+        category=cat,
+        default_container=container,
+        affordances=affordances,
+        physical_props=merged_props,
+        physiology_hint=phys_hint,
+        profile=prof,
+        is_curio=is_curio,
+        stackable=stackable,
+        max_stack=max_stack,
+    )
 
 
 @dataclass(slots=True)
@@ -462,7 +745,7 @@ def heuristic_fallback_profile(name: str, *, act_kind: str = "feed", physical_pr
         )
     if _WHIMSICAL_INEDIBLE_RE.search(raw_txt):
         return ItemProfile(
-            item_key=f"novelty_{abs(hash(raw_txt)) % 10000}",
+            item_key=f"curio_{abs(hash(raw_txt)) % 10000}",
             display_aliases=[raw_txt],
             category="keepsake",
             culinary_values={"inedible": 1.0},
@@ -471,7 +754,46 @@ def heuristic_fallback_profile(name: str, *, act_kind: str = "feed", physical_pr
             shelf_life_hours=87600.0,
             inedible=True,
             source="builtin",
-            gm_reasoning="无害抽象/趣味小物，按不可食用摆件入库",
+            gm_reasoning="无害抽象/趣味奇物，归入 curio:* 次元仓库收容，硬隔离不可食用",
+        )
+    # Catch abstract non-food nouns (e.g. XX的家 / XX的什么 / 某个虚幻名词) that don't have any food/drink cue
+    has_food_cue = any(
+        k in raw_txt.lower()
+        for k in (
+            "茶", "水", "奶", "咖啡", "酒", "饮", "汁", "汤", "粥", "饭", "面", "饼",
+            "糕", "糖", "巧克力", "肉", "鸡", "鸭", "牛", "羊", "猪", "鱼", "虾", "蟹",
+            "蛋", "排", "果", "草莓", "苹果", "桃", "橘", "橙", "瓜", "梨", "菜", "粉",
+            "盐", "油", "蜜", "肠", "丸", "包", "饺", "串", "烤", "炸", "炒", "炖", "煮",
+            "烧", "冰", "雪糕", "可乐", "雪碧", "薯", "汉堡", "披萨", "酥", "派", "挞",
+            "丁", "冻", "可颂", "吐司", "三明治", "寿司", "豆腐", "鲜", "甜", "辣",
+        )
+    )
+    is_physical_gift = any(k in raw_txt for k in ("花", "铃", "瓶", "画", "灯", "偶", "垫", "镜", "明信片", "发卡", "盒", "挂件", "玩偶", "钥匙扣", "围巾", "伞"))
+    if is_physical_gift and not has_food_cue:
+        return ItemProfile(
+            item_key=f"decor_{abs(hash(raw_txt)) % 10000}",
+            display_aliases=[raw_txt],
+            category="decor",
+            culinary_values={"inedible": 1.0},
+            mood_effects={"comfort": 0.14},
+            craft_role="craft_material",
+            shelf_life_hours=87600.0,
+            inedible=True,
+            source="builtin",
+            gm_reasoning="实体纪念赠礼/摆件，可摆放角落不可食用",
+        )
+    if act_kind == "feed" and not has_food_cue and "的" in raw_txt:
+        return ItemProfile(
+            item_key=f"curio_{abs(hash(raw_txt)) % 10000}",
+            display_aliases=[raw_txt],
+            category="keepsake",
+            culinary_values={"inedible": 1.0},
+            mood_effects={"comfort": 0.12},
+            craft_role="craft_material",
+            shelf_life_hours=87600.0,
+            inedible=True,
+            source="builtin",
+            gm_reasoning="非食物类抽象赠礼，归入 curio:* 次元仓库收容，禁止混入饮食队列",
         )
     props = physical_props or {}
     temp = str(props.get("temp") or "none")

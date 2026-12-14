@@ -370,13 +370,23 @@ def physiology_delta_for_arrival(act_kind: str, phys_hint: str, display_name: st
 
 
 class InteractionRateLimiter:
-    """Per-actor cooldown and per-group hourly flood guard (technical safety only)."""
+    """Per-actor cooldown, group burst storm guard & hourly flood guard (technical safety only)."""
 
-    def __init__(self, *, cooldown_sec: int = 60, group_hourly_limit: int = 30) -> None:
+    def __init__(
+        self,
+        *,
+        cooldown_sec: int = 60,
+        group_hourly_limit: int = 30,
+        group_burst_limit: int = 5,
+        group_burst_window_sec: int = 180,
+    ) -> None:
         self.cooldown_sec = max(0, int(cooldown_sec))
         self.group_hourly_limit = max(1, int(group_hourly_limit))
+        self.group_burst_limit = max(1, int(group_burst_limit))
+        self.group_burst_window_sec = max(30, int(group_burst_window_sec))
         self._actor_last: dict[str, float] = {}
         self._group_hits: dict[str, deque[float]] = defaultdict(deque)
+        self._group_burst_hits: dict[str, deque[float]] = defaultdict(deque)
 
     def can_accept(
         self,
@@ -395,6 +405,13 @@ class InteractionRateLimiter:
                 return False, f"互动太频繁啦，请等 {rem} 秒后再试。"
 
         if is_group:
+            bdq = self._group_burst_hits[source_umo]
+            bcut = now - float(self.group_burst_window_sec)
+            while bdq and bdq[0] < bcut:
+                bdq.popleft()
+            if not is_admin and len(bdq) >= self.group_burst_limit:
+                return False, "桌边这会儿一下摆太满啦，先歇两三分钟消化一下再投喂吧~"
+
             dq = self._group_hits[source_umo]
             cutoff = now - 3600.0
             while dq and dq[0] < cutoff:
@@ -424,6 +441,7 @@ class InteractionRateLimiter:
             return False, msg
         if is_group:
             self._group_hits[source_umo].append(now)
+            self._group_burst_hits[source_umo].append(now)
         self._actor_last[actor_id] = now
         return True, ""
 
@@ -474,41 +492,87 @@ def record_parsed_interaction(
     location: str = "",
     idempotency_key: str = "",
     now: float | None = None,
+    bot_names: list[str] | None = None,
 ) -> tuple[bool, str]:
     now = float(now if now is not None else time.time())
-    eid = make_id("evt")
-    ev = SpaceEvent(
-        event_id=eid,
-        ts=now,
-        kind=act_kind,
+    if act_kind == "act":
+        eid = make_id("evt")
+        ev = SpaceEvent(
+            event_id=eid,
+            ts=now,
+            kind=act_kind,
+            actor_id=identity.actor_id,
+            actor_name=identity.actor_name,
+            source_umo=identity.source_umo,
+            trust_tier=identity.trust_tier,
+            item_key=item_key,
+            display_name=_sanitize_untrusted(display_name, 40),
+            payload={
+                "raw_text": _sanitize_untrusted(raw_text, 200),
+                "channel": source_channel,
+            },
+            idempotency_key=idempotency_key or f"{identity.source_umo}:{identity.message_id}",
+        )
+        phys_delta = physiology_delta_for_arrival(act_kind, physiology_hint, display_name)
+        return space_gm.record_external_event(ev, create_item=None, physiology_delta=phys_delta)
+
+    from .item_catalog import resolve_incoming_item
+    from .storage_engine import StorageEngine
+
+    props_in = dict(physical_props or {})
+    servings = max(1, int(props_in.get("servings_remaining", props_in.get("servings_total", props_in.get("servings", 1))) or 1))
+    spec = resolve_incoming_item(
+        _sanitize_untrusted(display_name, 32),
+        catalog=space_gm.store.list_item_catalog(),
+        act_kind=act_kind,
+        preferred_container=location,
+        servings=servings,
+        physical_props=props_in,
+        bot_names=bot_names,
+    )
+    if spec.rejected:
+        return False, ""
+    if item_key and item_key not in {"quick_feed", "gift_item"} and spec.item_key.startswith(("auto_", "curio_")):
+        spec.item_key = item_key
+    if affordances:
+        if spec.is_curio:
+            spec.affordances = [a for a in affordances if a not in {"eat", "drink"}] or ["inspect", "place", "discard"]
+        else:
+            spec.affordances = list(affordances)
+
+    ok, eid, _, _ = StorageEngine.deposit_resolved_item(
+        space_gm.store,
+        spec=spec,
         actor_id=identity.actor_id,
         actor_name=identity.actor_name,
         source_umo=identity.source_umo,
         trust_tier=identity.trust_tier,
-        item_key=item_key,
-        display_name=_sanitize_untrusted(display_name, 40),
-        payload={
-            "raw_text": _sanitize_untrusted(raw_text, 200),
-            "channel": source_channel,
-        },
+        raw_text=_sanitize_untrusted(raw_text, 200),
+        servings=servings,
         idempotency_key=idempotency_key or f"{identity.source_umo}:{identity.message_id}",
+        space_gm=space_gm,
+        now=now,
     )
-    create_item = None
-    if act_kind != "act":
-        props = dict(
-            physical_props
-            or {"temp": "warm", "portion": "standard", "servings_total": 1, "servings_remaining": 1, "freshness_half_life_sec": 3600}
-        )
-        eff_loc = location or ("pantry" if props.get("storable") and int(props.get("servings_total", 1) or 1) > 1 else "desk")
-        create_item = {
-            "physical_props": props,
-            "affordances": affordances or ["eat", "store_pantry", "place", "leave_on_desk"],
-            "location": eff_loc,
-        }
-    phys_delta = physiology_delta_for_arrival(act_kind, physiology_hint, display_name)
-    return space_gm.record_external_event(
-        ev, create_item=create_item, physiology_delta=phys_delta
-    )
+    if ok and spec.physiology_hint in {"warm_food", "hydration"}:
+        delta = physiology_delta_for_arrival(act_kind, spec.physiology_hint, spec.display_name)
+        if delta:
+            space_gm.store.record_space_event(
+                SpaceEvent(
+                    event_id=make_id("hint"),
+                    ts=now,
+                    kind="act",
+                    actor_id=identity.actor_id,
+                    actor_name=identity.actor_name,
+                    source_umo=identity.source_umo,
+                    trust_tier="self",
+                    item_key=spec.item_key,
+                    display_name="arrival_sense",
+                    payload={},
+                    idempotency_key=f"hint:{eid}:{now:.3f}",
+                ),
+                physiology_delta=delta,
+            )
+    return ok, eid
 
 
 def handle_mail_item_json(
@@ -600,11 +664,66 @@ def handle_percent_command(
             space_gm.rebuild_projections()
         return True, space_gm.desk_file.read_text(encoding="utf-8")
 
-    if cmd in {"%喂", "%递", "%摸头", "%送信", "%囤", "%囤原料"}:
-        if cmd in {"%喂", "%递", "%囤", "%囤原料"}:
+    if cmd in {"%仓库", "%次元仓库", "%图鉴", "%垃圾桶"}:
+        from .storage_engine import StorageEngine
+
+        snap = StorageEngine.build_inventory_snapshot(space_gm.store)
+        s = snap["summary"]
+        if cmd in {"%图鉴"}:
+            codex = snap["codex"][:12]
+            lines = [f"【物品收集图鉴（共收录 {s['codex_count']} 种）】"]
+            for c in codex:
+                lines.append(
+                    f"- `{c['namespace_id']}` **{c['display_name']}** · 收到 {c['total_received']} / 消耗 {c['total_consumed']} · 投喂达人：{c.get('top_sender_name') or '—'}"
+                )
+            return True, "\n".join(lines)
+        if cmd == "%垃圾桶":
+            tr = snap["containers"]["trash"]["items"]
+            if not tr:
+                return True, "垃圾桶空空如也~"
+            return True, "【垃圾桶近期清理缓冲】\n" + "\n".join(
+                f"- {x.get('display_name')}（{x.get('reason') or '已清理'}，{x.get('event_id')}）" for x in tr
+            )
+        return True, (
+            f"【统一储物总览】桌面 {s['desk_count']}/8 · 冰箱 {s['fridge_count']}/16 · "
+            f"次元仓库 {s['vault_count']}/64（奇物 {s['curio_count']}）· 角落摆件 {s['corners_count']}/20 · "
+            f"信箱 {s['mailbox_count']}/12 · 垃圾桶 {s['trash_count']}/5 · 图鉴 {s['codex_count']} 种。"
+        )
+
+    if cmd in {"%开窗", "%关窗", "%透气", "%空调"}:
+        from .home_space import HVAC_MODE_ZH, WINDOW_STATE_ZH, HomeSpaceEngine
+
+        now_ts = time.time()
+        h = space_gm.store.advance_home_state(now=now_ts)
+        if cmd in {"%开窗", "%关窗", "%透气"}:
+            ws_map = {"%开窗": "open", "%关窗": "closed", "%透气": "cracked_vent"}
+            nxt = HomeSpaceEngine.set_window(h, ws_map[cmd], now=now_ts)
+            space_gm.store.save_home_state(nxt)
+            space_gm.rebuild_projections(now=now_ts)
+            return True, f"已将小屋窗户调整为「{WINDOW_STATE_ZH[nxt.window_state]}」（当前室温 {nxt.indoor_temp_c:.1f}°C）。"
+        toks = arg.split()
+        mode_map = {"自动": "auto", "auto": "auto", "制热": "heat", "暖气": "heat", "heat": "heat", "制冷": "cool", "冷气": "cool", "cool": "cool", "关闭": "off", "关": "off", "off": "off"}
+        new_mode = h.hvac_mode
+        new_tgt: float | None = None
+        for tok in toks:
+            tl = tok.lower()
+            if tl in mode_map:
+                new_mode = mode_map[tl]
+            else:
+                try:
+                    new_tgt = float(tl.rstrip("°c度"))
+                except ValueError:
+                    pass
+        nxt = HomeSpaceEngine.set_hvac(h, new_mode, new_tgt, now=now_ts)
+        space_gm.store.save_home_state(nxt)
+        space_gm.rebuild_projections(now=now_ts)
+        return True, f"已将空调设为「{HVAC_MODE_ZH[nxt.hvac_mode]}」· 目标 {nxt.hvac_target_c:.1f}°C（当前室内 {nxt.indoor_temp_c:.1f}°C）。"
+
+    if cmd in {"%喂", "%递", "%送", "%摸头", "%送信", "%囤", "%囤原料"}:
+        if cmd in {"%喂", "%递", "%送", "%囤", "%囤原料"}:
             is_bad, bad_term = check_forbidden_contraband(arg)
             if is_bad:
-                return False, f"空间禁止接收毒品、槟榔或烟草类物品（命中：{bad_term}）。"
+                return False, f"空间禁止接收毒品、槟榔、烟草或危险爆炸物（命中：{bad_term}）。"
         ok_rate, msg_rate = limiter.check_and_consume(
             actor_id=identity.actor_id,
             source_umo=identity.source_umo,
@@ -630,8 +749,12 @@ def handle_percent_command(
         if not arg:
             return False, f"用法：{cmd} [份数] <物品或内容>"
 
+        from .item_catalog import resolve_incoming_item
+        from .storage_engine import StorageEngine
+
         if cmd == "%囤原料":
             from .crafting import infer_ingredient_tags
+
             sub = arg.split(maxsplit=1)
             servings = 4
             item_name = arg
@@ -639,30 +762,29 @@ def handle_percent_command(
                 servings = max(1, min(30, int(sub[0])))
                 item_name = sub[1].strip()
             tags = infer_ingredient_tags(item_name)
-            created, eid = record_parsed_interaction(
-                space_gm,
-                identity=identity,
+            spec = resolve_incoming_item(
+                item_name,
+                catalog=space_gm.store.list_item_catalog(),
                 act_kind="feed",
-                display_name=item_name[:24],
-                item_key="ingredient_stock",
-                raw_text=txt,
-                physical_props={
-                    "category": "ingredient",
-                    "tags": tags,
-                    "temp": "none",
-                    "portion": "multi",
-                    "servings_total": servings,
-                    "servings_remaining": servings,
-                    "storable": True,
-                    "freshness_half_life_sec": 30 * 86400,
-                    "sensory": f"收在原料储物箱里的{item_name[:16]}（共{servings}份）",
-                },
-                affordances=["craft", "inspect"],
-                physiology_hint="none",
-                source_channel="cmd_percent_ingredient",
-                location="ingredient_box",
+                preferred_container="ingredient_box",
+                servings=servings,
+                physical_props={"category": "ingredient", "tags": tags},
             )
-            return True, f"已放进原料储物箱：「{_sanitize_untrusted(item_name, 24)}」×{servings}份 标签={tags}（{eid}）。"
+            if spec.rejected:
+                return False, spec.reject_reason
+            ok_d, eid, _, _ = StorageEngine.deposit_resolved_item(
+                space_gm.store,
+                spec=spec,
+                actor_id=identity.actor_id,
+                actor_name=identity.actor_name,
+                source_umo=identity.source_umo,
+                trust_tier=identity.trust_tier,
+                raw_text=txt,
+                servings=servings,
+                idempotency_key=f"{identity.source_umo}:{identity.message_id}",
+                space_gm=space_gm,
+            )
+            return ok_d, f"已放进次元仓库·原料储物箱：「{_sanitize_untrusted(item_name, 24)}」×{servings}份 标签={tags}（{eid}）。"
 
         if cmd == "%囤":
             sub = arg.split(maxsplit=1)
@@ -671,46 +793,55 @@ def handle_percent_command(
             if len(sub) == 2 and sub[0].isdigit():
                 servings = max(1, min(30, int(sub[0])))
                 item_name = sub[1].strip()
-            is_liq = any(w in item_name for w in ("水", "茶", "奶", "咖啡", "饮", "可乐", "汁"))
-            created, eid = record_parsed_interaction(
-                space_gm,
-                identity=identity,
+            spec = resolve_incoming_item(
+                item_name,
+                catalog=space_gm.store.list_item_catalog(),
                 act_kind="feed",
-                display_name=item_name[:24],
-                item_key="pantry_stock",
-                raw_text=txt,
-                physical_props={
-                    "temp": "none",
-                    "portion": "multi",
-                    "servings_total": servings,
-                    "servings_remaining": servings,
-                    "storable": True,
-                    "freshness_half_life_sec": 14 * 86400,
-                    "sensory": f"摆在茶水角小冰箱的{item_name[:16]}（共{servings}份）",
-                },
-                affordances=["drink" if is_liq else "eat", "store_pantry"],
-                physiology_hint="hydration" if is_liq else "light_snack",
-                source_channel="cmd_percent_pantry",
-                location="pantry",
+                preferred_container="pantry",
+                servings=servings,
             )
-            return True, f"已囤入茶水角小冰箱：「{_sanitize_untrusted(item_name, 24)}」×{servings}份（{eid}）。"
+            if spec.rejected:
+                return False, spec.reject_reason
+            ok_d, eid, msg_d, _ = StorageEngine.deposit_resolved_item(
+                space_gm.store,
+                spec=spec,
+                actor_id=identity.actor_id,
+                actor_name=identity.actor_name,
+                source_umo=identity.source_umo,
+                trust_tier=identity.trust_tier,
+                raw_text=txt,
+                servings=servings,
+                idempotency_key=f"{identity.source_umo}:{identity.message_id}",
+                space_gm=space_gm,
+            )
+            return ok_d, msg_d
 
         act_kind = "mail" if cmd == "%送信" else "feed"
-        item_key = "letter" if cmd == "%送信" else "quick_feed"
-        is_liq = any(w in arg for w in ("水", "茶", "奶", "咖啡", "汤", "汁", "可乐"))
-        created, eid = record_parsed_interaction(
-            space_gm,
-            identity=identity,
+        pref_loc = "mailbox" if cmd == "%送信" else ("desk" if cmd == "%送" else "")
+        hint_props = {"category": "decor"} if cmd == "%送" else {}
+        spec = resolve_incoming_item(
+            arg,
+            catalog=space_gm.store.list_item_catalog(),
             act_kind=act_kind,
-            display_name=arg[:24],
-            item_key=item_key,
-            raw_text=txt,
-            physical_props={"temp": "warm", "portion": "standard", "servings_total": 1, "servings_remaining": 1, "freshness_half_life_sec": 3600},
-            affordances=(["place", "read", "store"] if act_kind == "mail" else ["drink" if is_liq else "eat", "store_pantry", "leave_on_desk"]),
-            physiology_hint="hydration" if (act_kind == "feed" and is_liq) else ("warm_food" if act_kind == "feed" else "none"),
-            source_channel="cmd_percent",
+            preferred_container=pref_loc,
+            servings=1,
+            physical_props=hint_props,
         )
-        return True, f"已把「{_sanitize_untrusted(arg, 24)}」放进星澜的小空间（{eid}）。"
+        if spec.rejected:
+            return False, spec.reject_reason
+        ok_d, eid, msg_d, _ = StorageEngine.deposit_resolved_item(
+            space_gm.store,
+            spec=spec,
+            actor_id=identity.actor_id,
+            actor_name=identity.actor_name,
+            source_umo=identity.source_umo,
+            trust_tier=identity.trust_tier,
+            raw_text=txt,
+            servings=1,
+            idempotency_key=f"{identity.source_umo}:{identity.message_id}",
+            space_gm=space_gm,
+        )
+        return ok_d, msg_d
 
     return None
 

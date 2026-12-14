@@ -240,9 +240,16 @@ class SpaceGM:
                 return True, f"已顺手收掉了{'、'.join(cleared)}，屋里恢复{nxt_home.tidiness}。"
             return True, f"环顾了一圈，屋里本来就{nxt_home.tidiness}。"
 
-        active = self.store.get_active_items()
+        if act in {"cleanup_stale", "clean_stale"}:
+            from .storage_engine import StorageEngine
+
+            cnt, cmsg = StorageEngine.bulk_cleanup(self.store, mode="stale_and_curio", now=now)
+            self.rebuild_projections(now=now)
+            return True, cmsg
+
+        active = self.store.get_active_items(include_stale=True)
         placed = self.store.get_placed_items()
-        pool = active + (placed if act in {"inspect", "place"} else [])
+        pool = active + (placed if act in {"inspect", "place", "trash", "discard", "salvage"} else [])
         target_item: ItemState | None = None
         if target_event_id:
             q = target_event_id.strip()
@@ -254,7 +261,7 @@ class SpaceGM:
             target_item = active[0]
 
         if target_item is None:
-            return False, "当前手边与茶水角没有找到待处置的对应物件。"
+            return False, "当前手边与储物空间没有找到待处置的对应物件。"
 
         if act == "inspect":
             props = target_item.physical_props or {}
@@ -272,6 +279,46 @@ class SpaceGM:
                 + f"，可执行动作：{', '.join(target_item.affordances)}。",
             )
 
+        if act in {"trash", "discard"}:
+            from .storage_engine import StorageEngine
+
+            ok_tr, msg_tr = StorageEngine.trash_item(
+                self.store, target_item.event_id, reason=note or f"actor:{act}", now=now
+            )
+            if ok_tr:
+                self.rebuild_projections(now=now)
+            return ok_tr, msg_tr
+
+        if act == "salvage":
+            from .crafting import CraftingEngine
+            from .item_catalog import resolve_incoming_item
+            from .storage_engine import StorageEngine
+
+            if target_item.namespace_id.split(":", 1)[0] != "decor" and (target_item.physical_props or {}).get("category") != "decor":
+                return False, f"「{target_item.display_name}」不是手作或可拆解的摆件。"
+            mats = CraftingEngine.salvage_decor(target_item)
+            self.store.move_item_to_trash(target_item.event_id, reason="拆解摆件回收材料", now=now)
+            self.store.purge_trash_bin()
+            cat_pool = self.store.list_item_catalog()
+            got_names: list[str] = []
+            for _mkey, mname, mtags in mats:
+                spec = resolve_incoming_item(mname, catalog=cat_pool, act_kind="feed", preferred_container="ingredient_box", servings=1, physical_props={"category": "ingredient", "tags": mtags})
+                StorageEngine.deposit_resolved_item(
+                    self.store,
+                    spec=spec,
+                    actor_id="self",
+                    actor_name="星澜",
+                    source_umo="space:salvage",
+                    trust_tier="self",
+                    raw_text=f"[拆解回收] {target_item.display_name}",
+                    servings=1,
+                    space_gm=None,
+                    now=now,
+                )
+                got_names.append(mname)
+            self.rebuild_projections(now=now)
+            return True, f"已将「{target_item.display_name}」拆解回收，获得：{'、'.join(got_names)}（已存入次元仓库）。"
+
         phys_delta: dict[str, Any] | None = None
         clutter_label = ""
         new_loc = ""
@@ -279,8 +326,8 @@ class SpaceGM:
             prof = self.store.lookup_item_profile(target_item.display_name, target_item.physical_props)
             if prof.forbidden:
                 return False, f"「{target_item.display_name}」属于禁止进入空间的违禁物，无法食用。"
-            if prof.inedible:
-                return False, f"「{target_item.display_name}」不是能吃喝的东西哦，可以摆到窗台/书架或收进小收藏盒。"
+            if prof.inedible or target_item.namespace_id.startswith("curio:") or target_item.namespace_id.startswith("decor:"):
+                return False, f"「{target_item.display_name}」不是能吃喝的东西哦，可以摆到窗台/书架、收进次元仓库或扔进垃圾桶。"
             if act == "eat":
                 sat = float((prof.phys_effects or {}).get("satiety", 0.25) or 0.25)
                 phys_delta = {
@@ -297,12 +344,20 @@ class SpaceGM:
                 }
                 clutter_label = f"空杯子({target_item.display_name[:8]})"
         elif act == "place":
+            from .storage_engine import CORNER_SLOT_CAPS
+
             surf = (target_surface or "shelf").strip().lower()
             new_loc = surf if surf in PLACEABLE_SURFACES else "shelf"
-        elif act == "store_pantry":
+            cur_here = self.store.get_placed_items(new_loc)
+            cap = CORNER_SLOT_CAPS.get(new_loc, 4)
+            if len(cur_here) >= cap:
+                return False, f"角落「{HOME_CORNERS.get(new_loc, {}).get('name', new_loc)}」挂件槽位已满（{cap}/{cap}），请先收起或拆解一件旧摆件。"
+        elif act in {"store_pantry", "move_fridge"}:
             new_loc = "pantry"
-        elif act == "store":
-            new_loc = "collection"
+            act = "store_pantry"
+        elif act in {"store", "move_vault"}:
+            new_loc = "dimension_vault"
+            act = "store"
         else:
             new_loc = "archived"
 
@@ -378,9 +433,12 @@ class SpaceGM:
         if act == "store_pantry":
             return True, f"已把「{target_item.display_name}」（{before_rem}份）收进茶水角小冰箱长期备着。"
 
+        if act in {"store", "move_vault"}:
+            return True, f"已把「{target_item.display_name}」收进次元仓库（{target_item.event_id}）。"
+
         action_zh = {
-            "store": "收进了小收藏盒",
-            "discard": "收拾清理掉了",
+            "discard": "扔进垃圾桶清理掉了",
+            "trash": "扔进垃圾桶清理掉了",
         }.get(act, f"处理({act})了")
         return True, f"已{action_zh}「{target_item.display_name}」({target_item.event_id})，桌面与身体状态已真实更新。"
 
@@ -414,8 +472,9 @@ class SpaceGM:
         active_items = self.store.get_active_items()
         placed_items = self.store.get_placed_items()
         pantry_items = [it for it in active_items if it.location == "pantry"]
-        ingredient_items = [it for it in active_items if it.location == "ingredient_box"]
-        desk_items = [it for it in active_items if it.location not in {"pantry", "ingredient_box"}]
+        ingredient_items = [it for it in active_items if it.location in {"ingredient_box", "dimension_vault"} and not it.namespace_id.startswith("curio:")]
+        curio_items = [it for it in active_items if it.namespace_id.startswith("curio:")]
+        desk_items = [it for it in active_items if it.location in {"desk", "mailbox"} and not it.namespace_id.startswith("curio:")]
         unconsumed_events = self.store.get_unconsumed_events(limit=40)
         thoughts = self.store.get_thought_pool(limit=20)
         relations = self.store.get_all_relations()
@@ -487,11 +546,15 @@ class SpaceGM:
             else:
                 for it in pantry_items:
                     desk_lines.append(self._format_item_line(it, now))
-            desk_lines.extend(["", "## 原料储物箱 (Ingredients)"])
+            desk_lines.extend(["", "## 次元仓库 · 原料与常规收纳 (Dimension Vault)"])
             if not ingredient_items:
-                desk_lines.append("- （原料储物箱暂无材料）")
+                desk_lines.append("- （次元仓库暂无材料或常规收纳）")
             else:
                 for it in ingredient_items:
+                    desk_lines.append(self._format_item_line(it, now))
+            if curio_items:
+                desk_lines.extend(["", f"## 次元仓库 · 趣味奇物格 ({len(curio_items)}件，不可食用)"])
+                for it in curio_items[:8]:
                     desk_lines.append(self._format_item_line(it, now))
             desk_lines.extend(["", "## 刚收到、尚未处置的来信/互动"])
             if not expected_mail_files:
@@ -515,11 +578,20 @@ class SpaceGM:
             _atomic_write_text(self.desk_file, "\n".join(desk_lines) + "\n")
 
             c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
+            from .home_space import COMFORT_ZH_MAP, HVAC_MODE_ZH, WINDOW_STATE_ZH
+
             home_lines = [
                 "# 星澜的小屋总览（实时居家投影）",
                 "",
                 f"- 当前位置：**{c_info['name']}**（{home.activity}）",
                 f"- 窗外天气与光影：{home.weather} · {home.lighting}",
+                (
+                    f"- 室内微气候：{home.indoor_temp_c:.1f}°C（湿度 {home.indoor_humidity:.0f}%）"
+                    f"｜空调：{HVAC_MODE_ZH.get(home.hvac_mode, home.hvac_mode)}({home.hvac_target_c:.1f}°C)"
+                    f"｜窗户：{WINDOW_STATE_ZH.get(home.window_state, home.window_state)}"
+                    f"｜体感：{COMFORT_ZH_MAP.get(home.climate_comfort, home.climate_comfort)}"
+                    + (f"｜雨露值：{home.wetness:.0f}%" if home.wetness >= 5.0 else "")
+                ),
                 f"- 屋子整洁度：{home.tidiness}"
                 + (f"（待收：{'、'.join(home.clutter_items)}）" if home.clutter_items else ""),
                 "",
@@ -599,7 +671,7 @@ class SpaceGM:
                 active_items=desk_items,
                 pantry_items=pantry_items,
                 placed_cnt=len(placed_items),
-                home_summary=f"{c_info['short']} · {home.weather} · {home.tidiness}",
+                home_summary=f"{c_info['short']} · {home.weather} · 屋内{home.indoor_temp_c:.0f}°C · {home.tidiness}",
                 unseen_mail_cnt=len(expected_mail_files),
                 thoughts_cnt=len(thoughts),
                 diary_cnt=diary_cnt,

@@ -139,7 +139,12 @@ class Projector:
         snap: CommittedSnapshot = self.store.get_committed_snapshot()
         phys = self.store.get_physiology()
         all_active = self.store.get_active_items()
-        desk_items = [it for it in all_active if it.location not in {"pantry", "ingredient_box"}]
+        desk_items = [
+            it
+            for it in all_active
+            if it.location in {"desk", "mailbox"}
+            and not it.namespace_id.startswith("curio:")
+        ]
         pantry_items = [it for it in all_active if it.location == "pantry"]
         placed_items = self.store.get_placed_items()
         salient_items = self._select_salient_items(

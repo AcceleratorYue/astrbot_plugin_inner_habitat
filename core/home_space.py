@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import time
 from datetime import datetime
 from typing import Any
@@ -60,7 +61,28 @@ HOME_CORNERS: dict[str, dict[str, Any]] = {
     },
 }
 
-PLACEABLE_SURFACES = {"windowsill", "shelf", "desk", "bed_nook"}
+PLACEABLE_SURFACES = {"windowsill", "shelf", "desk", "tea_corner", "bed_nook"}
+
+COMFORT_ZH_MAP: dict[str, str] = {
+    "freezing": "冷得瑟缩发抖",
+    "chilly": "有点微凉",
+    "comfortable": "舒爽正好",
+    "warm": "偏热微闷",
+    "muggy": "燥热冒汗",
+}
+
+HVAC_MODE_ZH: dict[str, str] = {
+    "auto": "恒温自动",
+    "heat": "暖气制热",
+    "cool": "冷气制冷",
+    "off": "已关闭",
+}
+
+WINDOW_STATE_ZH: dict[str, str] = {
+    "closed": "关窗保暖",
+    "cracked_vent": "留缝透气",
+    "open": "大开窗通风",
+}
 
 WEATHER_STATES = [
     "微风晴朗",
@@ -109,7 +131,182 @@ def _compute_tidiness(clutter: list[str]) -> str:
 
 
 class HomeSpaceEngine:
-    """Manages XingLan's 5-corner lived-in home topology, atmosphere, clutter, and keepsakes."""
+    """Manages XingLan's 5-corner lived-in home topology, indoor microclimate (HVAC/window/wetness), clutter, and keepsakes."""
+
+    @staticmethod
+    def _clone_with(prev: HomeState, **updates: Any) -> HomeState:
+        d = prev.to_dict()
+        d.update(updates)
+        return HomeState.from_json(d)
+
+    @staticmethod
+    def compute_thermal_comfort(
+        home: HomeState,
+        *,
+        outfit_clo: float = 0.65,
+        weather_snap: Any = None,
+    ) -> tuple[str, str]:
+        """Compute ASHRAE-inspired & Don't Starve / Cold Sweat felt thermal band & description."""
+        out_app = float(getattr(weather_snap, "apparent_temp_c", home.indoor_temp_c) if weather_snap is not None else home.indoor_temp_c)
+        # Window draft / standing by windowsill blends outdoor breeze
+        out_mix = 0.35 if home.window_state == "open" else (0.14 if (home.window_state == "cracked_vent" and home.current_corner == "windowsill") else 0.0)
+        eff_ambient = home.indoor_temp_c * (1.0 - out_mix) + out_app * out_mix
+        wet_chill = -0.06 * float(home.wetness or 0.0)
+        eff_felt = eff_ambient + wet_chill + float(home.body_temp_offset or 0.0)
+        ideal_temp = 25.5 - 5.2 * max(0.2, min(1.5, float(outfit_clo))) + float(home.acclimation_bias_c or 0.0)
+        diff = eff_felt - ideal_temp
+        if diff < -4.5:
+            band = "freezing"
+        elif diff < -1.8:
+            band = "chilly"
+        elif diff <= 2.2:
+            band = "comfortable"
+        elif diff <= 4.8:
+            band = "warm"
+        else:
+            band = "muggy"
+        return band, COMFORT_ZH_MAP[band]
+
+    @staticmethod
+    def step_indoor_climate(
+        prev: HomeState,
+        *,
+        now: float,
+        weather_snap: Any = None,
+        outfit_clo: float = 0.65,
+        outfit_waterproof: bool = False,
+    ) -> HomeState:
+        """Advance indoor temp/humidity, Don't Starve wetness & Cold Sweat acclimation via 1st-order RC physics."""
+        last_ts = prev.climate_updated_at or prev.updated_at or now
+        dt = max(0.0, min(6.0 * 3600.0, now - last_ts))
+        dt_min = dt / 60.0
+
+        out_t = float(getattr(weather_snap, "temp_c", 16.0) if weather_snap is not None else 16.0)
+        out_h = float(getattr(weather_snap, "humidity_pct", 55.0) if weather_snap is not None else 55.0)
+        rain_snow = bool(getattr(weather_snap, "is_rain_or_snow", False) if weather_snap is not None else False)
+        precip = float(getattr(weather_snap, "precip_mm", 0.0) if weather_snap is not None else 0.0)
+        wind = float(getattr(weather_snap, "wind_kmh", 6.0) if weather_snap is not None else 6.0)
+
+        t_in = float(prev.indoor_temp_c)
+        h_in = float(prev.indoor_humidity)
+        wet = float(prev.wetness)
+        body_off = float(prev.body_temp_offset)
+        accl = float(prev.acclimation_bias_c)
+        win = prev.window_state
+        hvac = prev.hvac_mode
+        target_t = float(prev.hvac_target_c)
+
+        if prev.climate_updated_at <= 0.0:
+            # First-run warm initialization toward realistic cozy indoor baseline
+            if hvac == "off":
+                t_in = max(14.0, min(26.0, out_t * 0.45 + 13.0))
+            else:
+                t_in = target_t
+            dt = 0.0
+            dt_min = 0.0
+
+        # 1. Window + wall passive thermal & moisture transfer
+        tau_win = {"open": 1500.0, "cracked_vent": 5400.0, "closed": 21600.0}.get(win, 21600.0)
+        alpha_win = 1.0 - math.exp(-dt / tau_win) if dt > 0 else 0.0
+        t_in += (out_t - t_in) * alpha_win
+        h_in += (out_h - h_in) * (alpha_win * 0.85)
+
+        # 2. HVAC active control & dehumidification / drying
+        hvac_active = False
+        hvac_target_hum = 45.0
+        if hvac == "heat" and t_in < target_t:
+            hvac_active = True
+            hvac_target_hum = 40.0
+        elif hvac == "cool" and t_in > target_t:
+            hvac_active = True
+            hvac_target_hum = 44.0
+        elif hvac == "auto" and win != "open":
+            if t_in < (target_t - 1.6) or t_in > (target_t + 1.6):
+                hvac_active = True
+                hvac_target_hum = 45.0
+
+        if hvac_active and dt > 0:
+            tau_hvac = 1200.0 if win != "open" else 3200.0
+            alpha_h = 1.0 - math.exp(-dt / tau_hvac)
+            t_in += (target_t - t_in) * alpha_h
+            h_in += (hvac_target_hum - h_in) * (alpha_h * 0.45)
+
+        # 3. Don't Starve Wetness accumulation / drying & Draft Alert
+        draft_alert = ""
+        if win == "open" and (rain_snow or wind >= 22.0):
+            wp_mul = 0.35 if outfit_waterproof else 1.0
+            if rain_snow:
+                wet = min(100.0, wet + (precip * 4.5 + 3.2) * wp_mul * min(45.0, dt_min))
+                draft_alert = "外头正下着雨雪还大开着窗，冷风和湿气直往屋里扑"
+            else:
+                draft_alert = "窗外北风劲吹，开着大窗屋里透风发凉"
+        else:
+            # Drying rate scales up when HVAC heating/auto is active or indoor air is dry
+            dry_rate = 1.8 if (hvac == "heat" or (hvac == "auto" and t_in >= 20.0)) else (0.9 if hvac == "cool" else 0.45)
+            if h_in > 75.0:
+                dry_rate *= 0.4
+            wet = max(0.0, wet - dry_rate * dt_min)
+
+        # 4. Thermal food offset decay (tau = 45 min) & Cold Sweat acclimation (tau = 72h)
+        if dt > 0:
+            body_off *= math.exp(-dt / 2700.0)
+            if abs(body_off) < 0.05:
+                body_off = 0.0
+            acc_target = max(-3.0, min(3.0, (out_t - 20.0) * 0.16))
+            accl += (acc_target - accl) * (1.0 - math.exp(-dt / (72.0 * 3600.0)))
+
+        t_in = max(-5.0, min(42.0, t_in))
+        h_in = max(15.0, min(98.0, h_in))
+        tmp = HomeSpaceEngine._clone_with(
+            prev,
+            indoor_temp_c=t_in,
+            indoor_humidity=h_in,
+            wetness=wet,
+            body_temp_offset=body_off,
+            acclimation_bias_c=accl,
+            draft_alert=draft_alert,
+            climate_updated_at=now,
+        )
+        band, _ = HomeSpaceEngine.compute_thermal_comfort(tmp, outfit_clo=outfit_clo, weather_snap=weather_snap)
+        return HomeSpaceEngine._clone_with(tmp, climate_comfort=band)
+
+    @staticmethod
+    def set_hvac(prev: HomeState, mode: str, target_c: float | None = None, *, now: float) -> HomeState:
+        m = (mode or "auto").strip().lower()
+        if m not in {"off", "cool", "heat", "auto"}:
+            m = "auto"
+        tgt = prev.hvac_target_c if target_c is None else max(16.0, min(30.0, float(target_c)))
+        return HomeSpaceEngine._clone_with(prev, hvac_mode=m, hvac_target_c=tgt, updated_at=now)
+
+    @staticmethod
+    def set_window(prev: HomeState, window_state: str, *, now: float) -> HomeState:
+        w = (window_state or "closed").strip().lower()
+        if w not in {"closed", "cracked_vent", "open"}:
+            w = "closed"
+        return HomeSpaceEngine._clone_with(prev, window_state=w, updated_at=now)
+
+    @staticmethod
+    def apply_thermal_food_effect(prev: HomeState, thermal: str, *, now: float) -> HomeState:
+        th = (thermal or "none").strip().lower()
+        delta = 2.6 if th == "hot" else (1.4 if th == "warm" else (-2.6 if th == "cold" else 0.0))
+        new_off = max(-10.0, min(10.0, float(prev.body_temp_offset) + delta))
+        new_wet = max(0.0, float(prev.wetness) - (6.0 if th == "hot" else (3.0 if th == "warm" else 0.0)))
+        return HomeSpaceEngine._clone_with(prev, body_temp_offset=new_off, wetness=new_wet, updated_at=now)
+
+    @staticmethod
+    def spoilage_rate_multiplier(home: HomeState, container: str = "desk") -> float:
+        """Don't Starve inspired seasonal/room food decay rate coupled with container storage."""
+        c = (container or "desk").strip().lower()
+        if c == "dimension_vault":
+            return 0.05
+        if c in {"fridge", "pantry"}:
+            return 0.25
+        t = float(home.indoor_temp_c)
+        if t >= 26.5:
+            return 1.35
+        if t <= 11.0:
+            return 0.75
+        return 1.0
 
     @staticmethod
     def advance(
@@ -119,6 +316,8 @@ class HomeSpaceEngine:
         bio: BiorhythmState | None = None,
         phys: PhysiologyState | None = None,
         weather_snap: Any = None,
+        outfit_clo: float = 0.65,
+        outfit_waterproof: bool = False,
     ) -> HomeState:
         dt = datetime.fromtimestamp(now)
         hour = dt.hour
@@ -170,7 +369,15 @@ class HomeSpaceEngine:
                 activity = acts[int(now // 1800) % len(acts)]
             corner_ts = now
 
-        return HomeState(
+        stepped = HomeSpaceEngine.step_indoor_climate(
+            prev,
+            now=now,
+            weather_snap=weather_snap,
+            outfit_clo=outfit_clo,
+            outfit_waterproof=outfit_waterproof,
+        )
+        return HomeSpaceEngine._clone_with(
+            stepped,
             current_corner=corner,
             activity=activity,
             lighting=lighting,
@@ -186,14 +393,10 @@ class HomeSpaceEngine:
     def move_corner(prev: HomeState, corner: str, *, activity: str = "", now: float) -> HomeState:
         c = corner if corner in HOME_CORNERS else "windowsill"
         act = activity.strip() or HOME_CORNERS[c]["default_activities"][0]
-        return HomeState(
+        return HomeSpaceEngine._clone_with(
+            prev,
             current_corner=c,
             activity=act,
-            lighting=prev.lighting,
-            weather=prev.weather,
-            clutter_items=list(prev.clutter_items),
-            tidiness=prev.tidiness,
-            atmosphere_updated_at=prev.atmosphere_updated_at,
             corner_entered_at=now,
             updated_at=now,
         )
@@ -205,29 +408,21 @@ class HomeSpaceEngine:
         if clean:
             items.append(clean)
             items = items[-6:]
-        return HomeState(
-            current_corner=prev.current_corner,
-            activity=prev.activity,
-            lighting=prev.lighting,
-            weather=prev.weather,
+        return HomeSpaceEngine._clone_with(
+            prev,
             clutter_items=items,
             tidiness=_compute_tidiness(items),
-            atmosphere_updated_at=prev.atmosphere_updated_at,
-            corner_entered_at=prev.corner_entered_at,
             updated_at=now,
         )
 
     @staticmethod
     def tidy(prev: HomeState, *, now: float) -> tuple[HomeState, list[str]]:
         cleared = list(prev.clutter_items)
-        nxt = HomeState(
-            current_corner=prev.current_corner,
+        nxt = HomeSpaceEngine._clone_with(
+            prev,
             activity="顺手把屋子收拾得整整齐齐的",
-            lighting=prev.lighting,
-            weather=prev.weather,
             clutter_items=[],
             tidiness="整洁清爽",
-            atmosphere_updated_at=prev.atmosphere_updated_at,
             corner_entered_at=now,
             updated_at=now,
         )
@@ -244,7 +439,7 @@ class HomeSpaceEngine:
         weather_snap: Any = None,
         now: float,
     ) -> list[str]:
-        """Build ultra-concise, zero-float home context lines for Projector."""
+        """Build ultra-concise, zero-float home + microclimate context lines for Projector."""
         c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
         wear_txt = f"，穿着{outfit_name}" if outfit_name else ""
         season_band = ""
@@ -253,8 +448,24 @@ class HomeSpaceEngine:
             tb_zh = weather_snap.temp_band_zh() if callable(getattr(weather_snap, "temp_band_zh", None)) else ""
             if s_zh and tb_zh:
                 season_band = f"{s_zh}季·{tb_zh}，"
+
+        win_txt = "窗外透着风" if home.window_state == "open" else ("窗户留着透气缝" if home.window_state == "cracked_vent" else "屋里关着窗")
+        if home.hvac_mode == "heat":
+            hvac_txt = "暖气暖融融地吹着"
+        elif home.hvac_mode == "cool":
+            hvac_txt = "空调吹着舒爽冷气"
+        elif home.hvac_mode == "auto" and home.window_state != "open":
+            hvac_txt = "恒温调得挺舒服"
+        else:
+            hvac_txt = "空调没开"
+        sensation = COMFORT_ZH_MAP.get(home.climate_comfort, "")
+        wet_txt = "，袖口沾了些雨露湿气" if home.wetness >= 30.0 else ""
+        climate_tail = f"（{win_txt}，{hvac_txt}，体感{sensation}{wet_txt}）" if sensation else ""
+        if home.draft_alert:
+            climate_tail = f"（{home.draft_alert}{wet_txt}）"
+
         lines = [
-            f"· 此刻空间：{season_band}{home.weather}，{home.lighting}，你在{c_info['name']}（{home.activity}{wear_txt}）"
+            f"· 此刻空间：{season_band}{home.weather}，{home.lighting}，你在{c_info['name']}（{home.activity}{wear_txt}）{climate_tail}"
         ]
         # Pantry items ONLY appear when thirsty/hungry so they never bloat normal prompts
         if pantry_items and phys is not None and (phys.hydration <= 0.30 or phys.stomach_load <= 0.20):

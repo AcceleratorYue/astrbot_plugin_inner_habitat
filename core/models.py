@@ -80,6 +80,37 @@ class ItemState:
         return bool((self.physical_props or {}).get("storable", False))
 
     @property
+    def namespace_id(self) -> str:
+        props = self.physical_props or {}
+        ns = str(props.get("namespace_id") or "").strip()
+        if ns and ":" in ns:
+            return ns
+        cat = str(props.get("category") or "food").strip().lower()
+        if self.location == "ingredient_box" or cat == "ingredient":
+            prefix = "ingredient"
+        elif cat == "decor":
+            prefix = "decor"
+        elif cat == "keepsake" or bool(props.get("curio")):
+            prefix = "curio"
+        elif self.item_key == "letter":
+            prefix = "mail"
+        else:
+            prefix = "food"
+        return f"{prefix}:{self.item_key or 'item'}"
+
+    @property
+    def tags(self) -> list[str]:
+        props = self.physical_props or {}
+        raw = props.get("tags")
+        out: list[str] = []
+        if isinstance(raw, list):
+            for t in raw:
+                s = str(t).strip().lower()
+                if s and s not in out:
+                    out.append(s)
+        return out
+
+    @property
     def provenance(self) -> str:
         props = self.physical_props or {}
         p = str(props.get("provenance") or "").strip()
@@ -93,6 +124,8 @@ class ItemState:
             "item_id": self.item_id,
             "event_id": self.event_id,
             "item_key": self.item_key,
+            "namespace_id": self.namespace_id,
+            "tags": self.tags,
             "display_name": self.display_name,
             "sender_id": self.sender_id,
             "sender_name": self.sender_name,
@@ -121,6 +154,18 @@ class HomeState:
     atmosphere_updated_at: float = 0.0
     corner_entered_at: float = 0.0
     updated_at: float = 0.0
+    # Indoor Microclimate & Don't Starve / Cold Sweat Thermal-Wetness State (v0.22.0)
+    indoor_temp_c: float = 22.0
+    indoor_humidity: float = 50.0
+    hvac_mode: str = "auto"  # off | cool | heat | auto
+    hvac_target_c: float = 22.5
+    window_state: str = "closed"  # closed | cracked_vent | open
+    wetness: float = 0.0  # [0.0, 100.0] Don't Starve rain/dampness gauge
+    body_temp_offset: float = 0.0  # [-10.0, +10.0] thermal inertia & hot/cold food boost
+    acclimation_bias_c: float = 0.0  # [-3.0, +3.0] Cold Sweat gradual seasonal acclimation
+    climate_comfort: str = "comfortable"  # freezing | chilly | comfortable | warm | muggy
+    draft_alert: str = ""
+    climate_updated_at: float = 0.0
 
     @classmethod
     def from_json(cls, raw: str | dict[str, Any] | None) -> "HomeState":
@@ -133,6 +178,15 @@ class HomeState:
         if not isinstance(data, dict):
             return cls()
         clutter = [str(x).strip() for x in (data.get("clutter_items") or []) if str(x).strip()]
+        hvac_m = str(data.get("hvac_mode") or "auto").strip().lower()
+        if hvac_m not in {"off", "cool", "heat", "auto"}:
+            hvac_m = "auto"
+        win_s = str(data.get("window_state") or "closed").strip().lower()
+        if win_s not in {"closed", "cracked_vent", "open"}:
+            win_s = "closed"
+        comfort = str(data.get("climate_comfort") or "comfortable").strip().lower()
+        if comfort not in {"freezing", "chilly", "comfortable", "warm", "muggy"}:
+            comfort = "comfortable"
         return cls(
             current_corner=str(data.get("current_corner") or "windowsill"),
             activity=str(data.get("activity") or "靠在窗台边听风声发呆"),
@@ -143,6 +197,17 @@ class HomeState:
             atmosphere_updated_at=float(data.get("atmosphere_updated_at", 0.0) or 0.0),
             corner_entered_at=float(data.get("corner_entered_at", 0.0) or 0.0),
             updated_at=float(data.get("updated_at", 0.0) or 0.0),
+            indoor_temp_c=float(data.get("indoor_temp_c", 22.0) if data.get("indoor_temp_c") is not None else 22.0),
+            indoor_humidity=float(data.get("indoor_humidity", 50.0) if data.get("indoor_humidity") is not None else 50.0),
+            hvac_mode=hvac_m,
+            hvac_target_c=max(16.0, min(30.0, float(data.get("hvac_target_c", 22.5) if data.get("hvac_target_c") is not None else 22.5))),
+            window_state=win_s,
+            wetness=max(0.0, min(100.0, float(data.get("wetness", 0.0) or 0.0))),
+            body_temp_offset=max(-10.0, min(10.0, float(data.get("body_temp_offset", 0.0) or 0.0))),
+            acclimation_bias_c=max(-3.0, min(3.0, float(data.get("acclimation_bias_c", 0.0) or 0.0))),
+            climate_comfort=comfort,
+            draft_alert=str(data.get("draft_alert") or ""),
+            climate_updated_at=float(data.get("climate_updated_at", 0.0) or 0.0),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -156,6 +221,17 @@ class HomeState:
             "atmosphere_updated_at": self.atmosphere_updated_at,
             "corner_entered_at": self.corner_entered_at,
             "updated_at": self.updated_at,
+            "indoor_temp_c": round(float(self.indoor_temp_c), 1),
+            "indoor_humidity": round(float(self.indoor_humidity), 0),
+            "hvac_mode": self.hvac_mode,
+            "hvac_target_c": round(float(self.hvac_target_c), 1),
+            "window_state": self.window_state,
+            "wetness": round(float(self.wetness), 1),
+            "body_temp_offset": round(float(self.body_temp_offset), 2),
+            "acclimation_bias_c": round(float(self.acclimation_bias_c), 2),
+            "climate_comfort": self.climate_comfort,
+            "draft_alert": self.draft_alert,
+            "climate_updated_at": float(self.climate_updated_at),
         }
 
     def to_json(self) -> str:

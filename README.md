@@ -5,9 +5,9 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.21.7--alpha-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.22.0--alpha-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-99%20passing-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-102%20passing-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 > **分支与版本规范**：
@@ -92,7 +92,7 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 - **液态玻璃互动箱庭 WebUI 3.0 与群友图解说明书（`v0.21.0–v0.21.2`）**：高精四时（清晨/白日/黄昏/夜间）海畔阁楼实景箱庭，支持滚轮/触控板缩放拖拽、季节天气粒子、Q 版双形态星澜贴纸跨区走位与持久化摸头冷却、`550W/MOSS` 壁挂摄像头与 9 处实物直连 51 个后端动作；群内支持 **`%互动说明` / `/habitat guide`** 一键发出星澜口吻图文说明书卡片。
 - **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat presence [status|probe|ack|sim_sleep]`、`/habitat blacklist [list|add|remove]`、`/habitat relation [view|pin|label|calm]`、`/habitat gm [patrol|issues|report]`、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat craft [list|ingredients|make|render]`、`/habitat game [rules|gomoku|reversi|blackjack]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/habitat guide`（面向群友公开）、`/mail_item <JSON>`
 - **主动工具集（9 项）**：`space_interact`、`home_action`、`wardrobe_action`、`take_wardrobe_photo`（当前穿搭自拍/生活近照专用）、`craft_item`、`play_board_game`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`
-- **日常互动指令**：`%互动说明` / `%星澜说明书` / `%怎么玩`（发送星澜图文互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%五子棋 [普通|进阶|大师|摆擂|应战]`、`%下棋 [坐标|提示]`、`%黑白棋 [坐标|摆擂|应战]`、`%21点 [多人|抽庄|上桌|发牌|要牌|停牌|开牌]`、`%游戏规则`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
+- **日常互动指令**：`%互动说明` / `%星澜说明书` / `%怎么玩`（发送星澜图文互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%送 <礼物/摆件>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%仓库`、`%图鉴`、`%垃圾桶`、`%开窗`/`%关窗`/`%透气`、`%空调 [自动|制热|制冷|关闭] [温度]`、`%五子棋 [角色|普通|进阶|大师|摆擂|应战|状态|提示|重开]`、`%下棋 [坐标|提示|状态]`、`%黑白棋 [角色|摆擂|应战|坐标|提示|状态|重开]`、`%21点 [单挑|多人|抽庄|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`、`%棋牌状态`、`%棋牌历史`、`%游戏规则`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
 - **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**星澜内景与空间台**」（全屏液态玻璃海畔阁楼交互箱庭 + 9 处实物功能抽屉）。
 
@@ -171,7 +171,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 离线单元测试（99 项；棋牌画图与缩略图测试依赖 requirements.txt 声明的 Pillow>=10.0.0）
+# 1. 离线单元测试（102 项；棋牌画图与缩略图测试依赖 requirements.txt 声明的 Pillow>=10.0.0）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）

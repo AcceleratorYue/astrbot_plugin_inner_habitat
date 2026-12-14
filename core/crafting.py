@@ -189,6 +189,18 @@ def default_recipes() -> list[CraftRecipe]:
             image_prompt_en="2D anime cozy still-life illustration, a tiny corked glass wish bottle filled with glowing blue-violet star sand and a miniature pearl seashell sitting on a wooden bookshelf, dreamy sparkle, clean crisp lineart, no text, no people",
         ),
         CraftRecipe(
+            recipe_id="star_sand_night_lamp",
+            name="星海柔光小夜灯",
+            description_zh="把发光星砂封入玻璃瓶并系上丝带，夜里摆在软垫小窝床头柔和助眠。",
+            craft_kind="decor",
+            required_tags={"star_sand": 1, "ribbon": 1},
+            output_item_name="星海柔光小夜灯",
+            output_servings=1,
+            output_storable=True,
+            output_location="bed_nook",
+            image_prompt_en="2D anime cozy still-life illustration, a glowing starry glass night lamp tied with pastel ribbon resting beside soft pillows on a bedside table, clean crisp lineart, no text, no people",
+        ),
+        CraftRecipe(
             recipe_id="shell_ribbon_hairwear",
             name="手作星贝丝带礼服",
             description_zh="用丝带和亮贝壳亲手改缝出一套新发饰与轻便裙装，解锁衣柜新穿搭。",
@@ -325,6 +337,22 @@ class CraftingEngine:
             return True, [(item_by_id[eid], qty) for eid, qty in allocations.items()]
 
         return False, []
+
+    @staticmethod
+    def salvage_decor(item: ItemState) -> list[tuple[str, str, list[str]]]:
+        """Salvage a decor/crafted ornament back into basic crafting materials stored in dimension_vault."""
+        name = (item.display_name or "").lower()
+        tags = infer_ingredient_tags(name, (item.physical_props or {}).get("tags"))
+        recovered: list[tuple[str, str, list[str]]] = []
+        if "shell" in tags or "贝" in name:
+            recovered.append(("shell", "漂流贝壳", ["shell"]))
+        if "ribbon" in tags or "丝带" in name or "发" in name:
+            recovered.append(("ribbon", "银丝带", ["ribbon"]))
+        if "star_sand" in tags or "星砂" in name or "灯" in name or "瓶" in name:
+            recovered.append(("star_sand", "星砂玻璃瓶", ["star_sand"]))
+        if not recovered:
+            recovered.append(("star_sand", "拆解手作微光碎片", ["star_sand"]))
+        return recovered
 
     @staticmethod
     def find_craftable_recipes(

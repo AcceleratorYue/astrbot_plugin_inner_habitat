@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.22.0-alpha (2026-12-14)
+**Phase A (`[S5]` 微气候 × 饥荒/Cold Sweat 体感耦合) + Phase B (`[S6]` 沙盒化统一物品、分空间存储、合成与图鉴体系) 全面上线**：
+- **Phase A (`[S5]` 外部气象 × 室内微气候 × 服装/生理/节律耦合)**：
+  - Open-Meteo 同步与四季模拟新增室外湿度（`humidity_pct`）与云量（`cloud_cover_pct`）；
+  - `HomeState` 新增一阶 RC 室内微气候物理模型（`indoor_temp_c`、`indoor_humidity`、`hvac_mode: auto/heat/cool/off`、`hvac_target_c`、`window_state: closed/cracked_vent/open`），吸纳 **《饥荒》雨露值 (`wetness`) / 冷热饮食双向调温 / 室温食物腐坏倍率（冰箱 `0.25x`、次元仓库 `0.05x`、桌面 `0.75x~1.35x`）** 与 **《Cold Sweat》服装热阻 (`thermal_clo`) / 长期气候适应 (`acclimation_bias_c`)**；
+  - 新增 `home_action` 的 `set_hvac` / `set_window` 自主能力、`%开窗` / `%关窗` / `%透气` / `%空调 [模式] [温度]` 指令、`autonomous_loop` 气候内生冲动以及 WebUI「海天落地窗」室内外双显温控面板。
+- **Phase B (`[S6]` MC 命名空间 & Tag × 分空间独立容器 × 合成/消耗/清理正交解耦)**：
+  - 引入 **`resolve_incoming_item`** 命名空间注册表（`food:*` / `ingredient:*` / `decor:*` / `curio:*` / `mail:*`）与能力标签（`#edible` / `#drinkable` / `#ingredient` / `#placable` / `#salvageable` / `#curio` / `#trashable`）；彻底封堵 `%喂`/`%递` 旁路（抽象整活物自动隔离入次元仓库奇物格且硬锁禁止食用，武器/爆炸物/自身套娃词直接门禁拦截），并新增 **同群突发投喂风暴保护（Burst Guard）**；
+  - 新建 **`core/storage_engine.py`** 管理 6 大正交容器：**客厅桌面 (`desk` 8槽)**、**茶水角冰箱 (`pantry` 16槽)**、**次元仓库 (`dimension_vault` 64槽，含原位同质堆叠与奇物 LRU)**、**五角落展示位 (`corners` 20槽)**、**空间信箱 (`mailbox` 12槽)** 与 **垃圾桶 (`trash` 5格防误删缓冲 + `restore` + `purge`)**；
+  - 新增 SQLite **`item_codex` 永久物品图鉴**、跨容器取料合成与 **`salvage` 摆件拆解回收**，以及赋予模型主动扔垃圾桶清理权限（`space_interact` 支持 `trash` / `cleanup_stale` / `salvage` / `move_vault` / `move_fridge`）；
+- **WebUI 箱庭新实体「📦 次元仓库 · 储物与图鉴」**：
+  - 通过 `gpt-image-2.6-sunburst` 新绘透明底等轴测 **次元储物终端 (`storage_vault.png`)** 挂载在左前甲板，独立拆出 7 子栏储物中心（桌面/冰箱/次元仓库/角落/信箱/垃圾桶/图鉴）及 **「🧹 一键全清过期与奇物」**，厨房抽屉聚焦饮食与合成工坊。
+
 ## 0.21.7-alpha (2026-12-14)
 16 张实景海湾大背景 + 5 种物理天象视觉特效 + 实时气象同步彻底修复：
 - **16 张锁定视角实景全景大背景（`4 季节 × 4 时段` WebP，共 ~4.4MB）**：使用 `gpt-image-2.6-sunburst` 以「春·白日」海岸石栏灯塔全景母图锁定透视生成 `spring / summer / autumn / winter × dawn / day / dusk / night` 全部 16 张高清实景背景，彻底替代单调渐变填充；

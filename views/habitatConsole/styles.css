@@ -545,6 +545,18 @@ html[data-weather="thunder"] .fx-cloudy-veil { opacity: 0.96; background: linear
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
 }
 
+.storage-vault-mounted {
+  position: absolute;
+  left: 25.2%;
+  top: 64.2%;
+  width: 10.6%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 15;
+  filter: drop-shadow(0 12px 18px rgba(15, 23, 42, 0.48));
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+
 .moss-red-pulse {
   position: absolute;
   left: 75.8%;

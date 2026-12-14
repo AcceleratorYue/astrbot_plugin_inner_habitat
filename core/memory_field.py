@@ -35,7 +35,7 @@ from .relationship_engine import RelationshipBond, RelationshipEngine
 from .wardrobe import OutfitPreset, WardrobeEngine, WardrobeState
 from .weather_engine import WeatherSnapshot, simulate_seasonal_weather
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 class MemoryFieldStore:
@@ -333,6 +333,18 @@ class MemoryFieldStore:
                         gm_reasoning TEXT NOT NULL DEFAULT '',
                         updated_at REAL NOT NULL
                     );
+
+                    CREATE TABLE IF NOT EXISTS item_codex (
+                        namespace_id TEXT PRIMARY KEY,
+                        display_name TEXT NOT NULL,
+                        tags_json TEXT NOT NULL DEFAULT '[]',
+                        total_received INTEGER NOT NULL DEFAULT 0,
+                        total_consumed INTEGER NOT NULL DEFAULT 0,
+                        top_sender_id TEXT NOT NULL DEFAULT '',
+                        top_sender_name TEXT NOT NULL DEFAULT '',
+                        preference_tag TEXT NOT NULL DEFAULT 'normal',
+                        last_seen_at REAL NOT NULL DEFAULT 0.0
+                    );
                     """
             )
             # Safe schema migrations on existing DBs before transaction
@@ -467,6 +479,108 @@ class MemoryFieldStore:
                 )
                 if conn.in_transaction:
                     conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+            self._run_v22_storage_migration_once()
+
+    def _run_v22_storage_migration_once(self) -> None:
+        """Idempotent v0.22.0 migration: backfill item_codex & isolate legacy desk curios into dimension_vault."""
+        if self.get_runtime_meta("v22_storage_migrated", "") == "1":
+            return
+        from .item_catalog import resolve_incoming_item
+
+        now_ts = time.time()
+        cat = self.list_item_catalog()
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute("SELECT * FROM items_state ORDER BY received_at ASC").fetchall()
+            codex_agg: dict[str, dict[str, Any]] = {}
+            updates: list[tuple[str, str, str, str]] = []
+            for r in rows:
+                props = json.loads(r["physical_props_json"] or "{}")
+                if not isinstance(props, dict):
+                    props = {}
+                dname = str(r["display_name"] or "")
+                loc = str(r["location"] or "desk")
+                st = str(r["status"] or "seen")
+                ns_id = str(props.get("namespace_id") or "").strip()
+                tags = list(props.get("tags") or [])
+                if not ns_id:
+                    spec = resolve_incoming_item(
+                        dname,
+                        catalog=cat,
+                        act_kind="mail" if str(r["item_key"]) == "letter" else "feed",
+                        preferred_container=loc if loc in {"ingredient_box", "pantry", "mailbox", "windowsill", "shelf", "bed_nook"} else "",
+                        physical_props=props,
+                    )
+                    ns_id = spec.namespace_id
+                    tags = spec.tags
+                    props["namespace_id"] = ns_id
+                    props["tags"] = tags
+                    if spec.is_curio:
+                        props["curio"] = True
+                        props["category"] = "keepsake"
+                        new_loc = "dimension_vault" if st in {"unseen", "seen", "stale"} else loc
+                        new_aff = spec.affordances
+                    else:
+                        new_loc = loc
+                        new_aff = json.loads(r["affordances_json"] or "[]")
+                    updates.append((json.dumps(props, ensure_ascii=False), json.dumps(new_aff, ensure_ascii=False), new_loc, str(r["item_id"])))
+                qty = max(1, int(props.get("servings_total", 1) or 1))
+                rec = codex_agg.setdefault(
+                    ns_id,
+                    {
+                        "display_name": dname,
+                        "tags": tags,
+                        "total_received": 0,
+                        "total_consumed": 0,
+                        "top_sender_id": str(r["sender_id"] or ""),
+                        "top_sender_name": str(r["sender_name"] or ""),
+                        "preference_tag": "curio" if ns_id.startswith("curio:") else "normal",
+                        "last_seen_at": float(r["received_at"] or now_ts),
+                    },
+                )
+                rec["total_received"] += qty
+                if st == "consumed":
+                    rec["total_consumed"] += qty
+                rec["last_seen_at"] = max(float(rec["last_seen_at"]), float(r["updated_at"] or r["received_at"] or now_ts))
+                if str(r["sender_name"] or "") and not self._is_blocked_relation_name(str(r["sender_name"] or ""), str(r["sender_id"] or "")):
+                    rec["top_sender_id"] = str(r["sender_id"] or "")
+                    rec["top_sender_name"] = str(r["sender_name"] or "")
+
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                for p_j, a_j, n_loc, iid in updates:
+                    conn.execute(
+                        "UPDATE items_state SET physical_props_json=?, affordances_json=?, location=? WHERE item_id=?",
+                        (p_j, a_j, n_loc, iid),
+                    )
+                for ns, c in codex_agg.items():
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO item_codex
+                        (namespace_id, display_name, tags_json, total_received, total_consumed,
+                         top_sender_id, top_sender_name, preference_tag, last_seen_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ns,
+                            c["display_name"][:32],
+                            json.dumps(c["tags"][:12], ensure_ascii=False),
+                            int(c["total_received"]),
+                            int(c["total_consumed"]),
+                            c["top_sender_id"],
+                            c["top_sender_name"],
+                            c["preference_tag"],
+                            float(c["last_seen_at"]),
+                        ),
+                    )
+                conn.execute(
+                    "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v22_storage_migrated', '1')"
+                )
+                conn.execute("COMMIT;")
             except Exception:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
@@ -839,9 +953,10 @@ class MemoryFieldStore:
         )
 
     def advance_time(self, now: float | None = None) -> dict[str, int]:
-        """Deterministic physical time decay for physiology and item thermal state."""
+        """Deterministic physical time decay for physiology and climate-coupled item spoilage."""
         now = float(now if now is not None else time.time())
         changed_items = 0
+        home_now = self.get_home_state()
         with self._lock:
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE;")
@@ -852,7 +967,8 @@ class MemoryFieldStore:
                 if phys is not None:
                     dt_hours = max(0.0, (now - float(phys["updated_at"])) / 3600.0)
                     stomach = max(0.0, float(phys["stomach_load"]) - 0.12 * dt_hours)
-                    hydration = max(0.0, float(phys["hydration"]) - 0.10 * dt_hours)
+                    climate_hydro_drain = 0.03 if (home_now.indoor_temp_c >= 26.5 or home_now.indoor_humidity <= 32.0) else 0.0
+                    hydration = max(0.0, float(phys["hydration"]) - (0.10 + climate_hydro_drain) * dt_hours)
                     touch_trace = str(phys["touch_trace"])
                     touch_exp = float(phys["touch_expires_at"])
                     if touch_trace and touch_exp <= now:
@@ -901,8 +1017,11 @@ class MemoryFieldStore:
                         else:
                             new_temp = "hot"
                     freshness_hl = float(props.get("freshness_half_life_sec", 0) or 0)
+                    loc_str = str(row["location"] or "desk")
+                    decay_mul = HomeSpaceEngine.spoilage_rate_multiplier(home_now, container=loc_str)
+                    is_curio_or_decor = bool(props.get("curio")) or str(props.get("category") or "") in {"decor", "keepsake", "mail"}
                     new_status = str(row["status"])
-                    if freshness_hl > 0 and age > freshness_hl * 6:
+                    if (not is_curio_or_decor) and freshness_hl > 0 and (age * decay_mul) > freshness_hl * 6:
                         new_status = "stale"
                     if new_temp != temp or new_status != str(row["status"]):
                         props["temp"] = new_temp
@@ -1094,6 +1213,24 @@ class MemoryFieldStore:
                         """,
                         (json.dumps(props, ensure_ascii=False), now, event_id),
                     )
+                elif action in {"store", "move_vault", "collect"} and irow is not None:
+                    props["storable"] = True
+                    conn.execute(
+                        """
+                        UPDATE event_consumption
+                        SET status='consumed', consumed_at=?, consumed_action=?, note=?
+                        WHERE event_id=?
+                        """,
+                        (now, action, note, event_id),
+                    )
+                    conn.execute(
+                        """
+                        UPDATE items_state
+                        SET status='seen', location='dimension_vault', physical_props_json=?, updated_at=?
+                        WHERE event_id=?
+                        """,
+                        (json.dumps(props, ensure_ascii=False), now, event_id),
+                    )
                 else:
                     conn.execute(
                         """
@@ -1103,7 +1240,7 @@ class MemoryFieldStore:
                         """,
                         (now, action, note, event_id),
                     )
-                    loc = new_location or ("collection" if action in {"store", "collect"} else "archived")
+                    loc = new_location or "archived"
                     conn.execute(
                         """
                         UPDATE items_state
@@ -1113,6 +1250,8 @@ class MemoryFieldStore:
                         (loc, now, event_id),
                     )
 
+                thermal_eaten = ""
+                consumed_ns_id = ""
                 if physiology_delta or (action in {"eat", "drink"} and irow is not None):
                     prow = conn.execute(
                         "SELECT * FROM state_physiology WHERE id = 1"
@@ -1129,6 +1268,8 @@ class MemoryFieldStore:
 
                     if action in {"eat", "drink"} and irow is not None:
                         prof = self._lookup_item_profile_locked(conn, str(irow["display_name"] or ""), props)
+                        consumed_ns_id = str(props.get("namespace_id") or f"food:{prof.item_key}")
+                        thermal_eaten = str((prof.phys_effects or {}).get("thermal") or props.get("temp") or "none")
                         if not prof.inedible:
                             loads_raw = SubstanceMetabolismEngine.ingest(loads_raw, prof.phys_effects, portions=portions)
                             if "stomach_delta" not in p_delta and float(prof.phys_effects.get("satiety", 0.0) or 0.0) != 0.0:
@@ -1176,6 +1317,16 @@ class MemoryFieldStore:
                         ),
                     )
                 conn.execute("COMMIT;")
+                if action in {"eat", "drink"} and consumed_ns_id:
+                    self.record_item_codex(
+                        namespace_id=consumed_ns_id,
+                        display_name=str(irow["display_name"] or ""),
+                        consumed_delta=portions,
+                        now=now,
+                    )
+                if action in {"eat", "drink"} and thermal_eaten in {"hot", "warm", "cold"}:
+                    h_cur = self.get_home_state()
+                    self.save_home_state(HomeSpaceEngine.apply_thermal_food_effect(h_cur, thermal_eaten, now=now))
                 if physiology_delta and action in {"eat", "drink"}:
                     self.advance_biorhythm(now=now, consumed_food_or_drink=True)
                 if finished_completely and clutter_label and action in {"eat", "drink"}:
@@ -1393,15 +1544,16 @@ class MemoryFieldStore:
                     conn.execute("ROLLBACK;")
                 raise
 
-    def get_active_items(self) -> list[ItemState]:
+    def get_active_items(self, *, include_stale: bool = False) -> list[ItemState]:
+        statuses = "('unseen', 'seen', 'stale')" if include_stale else "('unseen', 'seen')"
         with self._lock:
             conn = self._connect()
             rows = conn.execute(
-                """
+                f"""
                 SELECT i.*, COALESCE(c.seen_count, 0) AS seen_count
                 FROM items_state i
                 LEFT JOIN event_consumption c ON i.event_id = c.event_id
-                WHERE i.status IN ('unseen', 'seen')
+                WHERE i.status IN {statuses}
                 ORDER BY i.received_at DESC
                 """
             ).fetchall()
@@ -1409,6 +1561,7 @@ class MemoryFieldStore:
 
     @staticmethod
     def _row_to_item(r: sqlite3.Row) -> ItemState:
+        keys = set(r.keys())
         return ItemState(
             item_id=str(r["item_id"]),
             event_id=str(r["event_id"]),
@@ -1423,7 +1576,7 @@ class MemoryFieldStore:
             location=str(r["location"]),
             status=str(r["status"]),
             updated_at=float(r["updated_at"]),
-            seen_count=int(r["seen_count"] or 0),
+            seen_count=int(r["seen_count"] or 0) if "seen_count" in keys else 0,
         )
 
     def get_placed_items(self, corner: str | None = None) -> list[ItemState]:
@@ -1467,6 +1620,7 @@ class MemoryFieldStore:
             return [self._row_to_item(r) for r in rows]
 
     def get_ingredient_items(self) -> list[ItemState]:
+        """Stardew-style cross-container crafting lookup across ingredient_box, dimension_vault & pantry/desk #ingredient stacks."""
         with self._lock:
             conn = self._connect()
             rows = conn.execute(
@@ -1474,11 +1628,345 @@ class MemoryFieldStore:
                 SELECT i.*, COALESCE(c.seen_count, 0) AS seen_count
                 FROM items_state i
                 LEFT JOIN event_consumption c ON i.event_id = c.event_id
-                WHERE i.status IN ('unseen', 'seen') AND i.location = 'ingredient_box'
+                WHERE i.status IN ('unseen', 'seen')
+                  AND (
+                    i.location = 'ingredient_box'
+                    OR (i.location = 'dimension_vault' AND i.physical_props_json LIKE '%"ingredient:%' OR (i.location = 'dimension_vault' AND i.physical_props_json LIKE '%"category": "ingredient"%'))
+                    OR (i.location IN ('pantry', 'desk') AND i.physical_props_json LIKE '%#ingredient%')
+                  )
                 ORDER BY i.updated_at DESC
                 """
             ).fetchall()
-            return [self._row_to_item(r) for r in rows]
+            out: list[ItemState] = []
+            for r in rows:
+                it = self._row_to_item(r)
+                if it.namespace_id.startswith("curio:"):
+                    continue
+                out.append(it)
+            return out
+
+    # ------------------------------------------------------------------
+    # Unified Sandbox Storage & Codex Primitives (v0.22.0)
+    # ------------------------------------------------------------------
+
+    def try_merge_item_stack(
+        self,
+        *,
+        namespace_id: str,
+        display_name: str,
+        location: str,
+        add_servings: int,
+        max_stack: int = 99,
+        sender_name: str = "",
+        now: float | None = None,
+    ) -> str:
+        """Merge servings into an existing active non-stale stack matching namespace_id + display_name + location."""
+        now_ts = float(now if now is not None else time.time())
+        qty = max(1, int(add_servings))
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                """
+                SELECT * FROM items_state
+                WHERE status IN ('unseen', 'seen') AND location = ?
+                ORDER BY updated_at DESC
+                """,
+                (location,),
+            ).fetchall()
+            target_row: sqlite3.Row | None = None
+            target_props: dict[str, Any] = {}
+            for r in rows:
+                props = json.loads(r["physical_props_json"] or "{}")
+                if not isinstance(props, dict):
+                    continue
+                it_obj = self._row_to_item(r)
+                same_ns = it_obj.namespace_id == namespace_id
+                same_name = str(r["display_name"] or "").strip() == display_name.strip()
+                if not (same_ns and same_name):
+                    continue
+                rem = int(props.get("servings_remaining", props.get("servings_total", 1)) or 1)
+                if rem + qty <= max_stack:
+                    target_row = r
+                    target_props = props
+                    break
+            if target_row is None:
+                return ""
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                old_tot = max(1, int(target_props.get("servings_total", 1) or 1))
+                old_rem = int(target_props.get("servings_remaining", old_tot) or old_tot)
+                target_props["servings_total"] = max(old_tot, old_rem + qty)
+                target_props["servings_remaining"] = old_rem + qty
+                if sender_name and sender_name not in str(target_props.get("provenance") or ""):
+                    target_props["provenance"] = str(target_props.get("provenance") or "") + f" / +{sender_name}"
+                conn.execute(
+                    """
+                    UPDATE items_state
+                    SET physical_props_json = ?, updated_at = ?
+                    WHERE event_id = ?
+                    """,
+                    (json.dumps(target_props, ensure_ascii=False), now_ts, target_row["event_id"]),
+                )
+                conn.execute("COMMIT;")
+                return str(target_row["event_id"])
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def move_item_location(self, event_id: str, new_location: str, *, now: float | None = None) -> bool:
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    """
+                    UPDATE items_state
+                    SET location = ?, status = CASE WHEN status = 'placed' THEN 'seen' ELSE status END, updated_at = ?
+                    WHERE event_id = ? AND status IN ('unseen', 'seen', 'stale', 'placed')
+                    """,
+                    (new_location, now_ts, event_id),
+                )
+                conn.execute("COMMIT;")
+                return cur.rowcount > 0
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def list_trash_bin(self) -> list[dict[str, Any]]:
+        raw = self.get_runtime_meta("trash_bin_json", "")
+        if not raw:
+            return []
+        try:
+            arr = json.loads(raw)
+            return [x for x in arr if isinstance(x, dict)][:5] if isinstance(arr, list) else []
+        except Exception:
+            return []
+
+    def move_item_to_trash(self, event_id: str, *, reason: str = "", now: float | None = None) -> tuple[bool, str]:
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute("SELECT * FROM items_state WHERE event_id = ?", (event_id,)).fetchone()
+            if row is None:
+                return False, ""
+            prev_loc = str(row["location"] or "desk")
+            prev_status = str(row["status"] or "seen")
+            if prev_status in {"consumed", "archived"} and prev_loc == "archived":
+                return False, ""
+            d_name = str(row["display_name"] or "")
+            props = json.loads(row["physical_props_json"] or "{}")
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    "UPDATE items_state SET status = 'trashed', location = 'trash', updated_at = ? WHERE event_id = ?",
+                    (now_ts, event_id),
+                )
+                conn.execute(
+                    "UPDATE event_consumption SET status = 'consumed', consumed_at = ?, consumed_action = 'trashed', note = ? WHERE event_id = ?",
+                    (now_ts, reason[:100], event_id),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+            bin_items = self.list_trash_bin()
+            entry = {
+                "event_id": event_id,
+                "display_name": d_name,
+                "namespace_id": str(props.get("namespace_id") or ""),
+                "prev_location": prev_loc if prev_loc != "trash" else "desk",
+                "prev_status": prev_status if prev_status not in {"trashed", "consumed"} else "seen",
+                "reason": reason[:80],
+                "trashed_at": now_ts,
+            }
+            updated_bin = [entry, *[x for x in bin_items if x.get("event_id") != event_id]]
+            # Auto-archive items pushed beyond 5-slot Undo buffer
+            for evicted in updated_bin[5:]:
+                self._archive_trashed_event(str(evicted.get("event_id") or ""), now_ts)
+            self.set_runtime_meta("trash_bin_json", json.dumps(updated_bin[:5], ensure_ascii=False))
+            return True, d_name
+
+    def _archive_trashed_event(self, event_id: str, now_ts: float) -> None:
+        if not event_id:
+            return
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            conn.execute(
+                "UPDATE items_state SET status='consumed', location='archived', updated_at=? WHERE event_id=? AND status='trashed'",
+                (now_ts, event_id),
+            )
+            conn.execute("COMMIT;")
+
+    def restore_item_from_trash(self, event_id: str, *, now: float | None = None) -> tuple[bool, str]:
+        now_ts = float(now if now is not None else time.time())
+        bin_items = self.list_trash_bin()
+        match = next((x for x in bin_items if x.get("event_id") == event_id), None)
+        if match is None:
+            return False, "垃圾桶里没找到可撤销恢复的物品。"
+        prev_loc = str(match.get("prev_location") or "desk")
+        prev_st = str(match.get("prev_status") or "seen")
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    "UPDATE items_state SET status=?, location=?, updated_at=? WHERE event_id=?",
+                    (prev_st, prev_loc, now_ts, event_id),
+                )
+                conn.execute("COMMIT;")
+                if cur.rowcount <= 0:
+                    return False, "原物品记录已不存在。"
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+        kept = [x for x in bin_items if x.get("event_id") != event_id]
+        self.set_runtime_meta("trash_bin_json", json.dumps(kept, ensure_ascii=False))
+        return True, f"已从垃圾桶撤回「{match.get('display_name', event_id)}」至 {prev_loc}。"
+
+    def purge_trash_bin(self) -> int:
+        now_ts = time.time()
+        bin_items = self.list_trash_bin()
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    "UPDATE items_state SET status='consumed', location='archived', updated_at=? WHERE status='trashed' OR location='trash'",
+                    (now_ts,),
+                )
+                conn.execute("COMMIT;")
+                cnt = max(len(bin_items), int(cur.rowcount or 0))
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+        self.set_runtime_meta("trash_bin_json", "[]")
+        return cnt
+
+    def record_item_codex(
+        self,
+        *,
+        namespace_id: str,
+        display_name: str,
+        tags: list[str] | None = None,
+        sender_id: str = "",
+        sender_name: str = "",
+        received_delta: int = 0,
+        consumed_delta: int = 0,
+        preference_tag: str = "",
+        now: float | None = None,
+    ) -> None:
+        ns = (namespace_id or "").strip()
+        if not ns:
+            return
+        now_ts = float(now if now is not None else time.time())
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = conn.execute("SELECT * FROM item_codex WHERE namespace_id = ?", (ns,)).fetchone()
+                if row is None:
+                    default_pref = "curio" if ns.startswith("curio:") else (preference_tag or "normal")
+                    conn.execute(
+                        """
+                        INSERT INTO item_codex
+                        (namespace_id, display_name, tags_json, total_received, total_consumed,
+                         top_sender_id, top_sender_name, preference_tag, last_seen_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ns,
+                            display_name[:32],
+                            json.dumps(tags or [], ensure_ascii=False),
+                            max(0, int(received_delta)),
+                            max(0, int(consumed_delta)),
+                            sender_id,
+                            sender_name,
+                            default_pref,
+                            now_ts,
+                        ),
+                    )
+                else:
+                    old_tags = json.loads(row["tags_json"] or "[]")
+                    merged_tags = list(dict.fromkeys([*old_tags, *(tags or [])]))[:12]
+                    tot_rec = int(row["total_received"] or 0) + max(0, int(received_delta))
+                    tot_con = int(row["total_consumed"] or 0) + max(0, int(consumed_delta))
+                    pref = preference_tag or str(row["preference_tag"] or "normal")
+                    top_id = sender_id or str(row["top_sender_id"] or "")
+                    top_nm = sender_name or str(row["top_sender_name"] or "")
+                    conn.execute(
+                        """
+                        UPDATE item_codex
+                        SET display_name=?, tags_json=?, total_received=?, total_consumed=?,
+                            top_sender_id=?, top_sender_name=?, preference_tag=?, last_seen_at=?
+                        WHERE namespace_id=?
+                        """,
+                        (
+                            display_name[:32] or str(row["display_name"]),
+                            json.dumps(merged_tags, ensure_ascii=False),
+                            tot_rec,
+                            tot_con,
+                            top_id,
+                            top_nm,
+                            pref,
+                            now_ts,
+                            ns,
+                        ),
+                    )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def list_item_codex(self, limit: int = 60) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                "SELECT * FROM item_codex ORDER BY total_received DESC, last_seen_at DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                out.append(
+                    {
+                        "namespace_id": str(r["namespace_id"]),
+                        "display_name": str(r["display_name"]),
+                        "tags": json.loads(r["tags_json"] or "[]"),
+                        "total_received": int(r["total_received"] or 0),
+                        "total_consumed": int(r["total_consumed"] or 0),
+                        "top_sender_id": str(r["top_sender_id"] or ""),
+                        "top_sender_name": str(r["top_sender_name"] or ""),
+                        "preference_tag": str(r["preference_tag"] or "normal"),
+                        "last_seen_at": float(r["last_seen_at"] or 0.0),
+                    }
+                )
+            return out
+
+    def set_item_codex_preference(self, namespace_id: str, preference_tag: str) -> bool:
+        pref = (preference_tag or "normal").strip().lower()
+        if pref not in {"favorite", "liked", "normal", "curio", "disliked"}:
+            return False
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cur = conn.execute(
+                    "UPDATE item_codex SET preference_tag = ? WHERE namespace_id = ?",
+                    (pref, namespace_id),
+                )
+                conn.execute("COMMIT;")
+                return cur.rowcount > 0
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
 
     def deduct_ingredient_allocations(
         self,
@@ -1756,8 +2244,17 @@ class MemoryFieldStore:
         prev = self.get_home_state()
         bio = self.get_biorhythm_state()
         phys = self.get_physiology()
+        outfit = self.get_wardrobe_state().current_outfit()
         ws = weather_snap or self.get_effective_weather(config, now=now_ts)
-        nxt = HomeSpaceEngine.advance(prev, now=now_ts, bio=bio, phys=phys, weather_snap=ws)
+        nxt = HomeSpaceEngine.advance(
+            prev,
+            now=now_ts,
+            bio=bio,
+            phys=phys,
+            weather_snap=ws,
+            outfit_clo=float(getattr(outfit, "thermal_clo", 0.65) or 0.65),
+            outfit_waterproof=bool(getattr(outfit, "waterproof", False)),
+        )
         self.save_home_state(nxt)
         return nxt
 
@@ -1792,8 +2289,9 @@ class MemoryFieldStore:
         now_ts = float(now if now is not None else time.time())
         prev = self.get_wardrobe_state()
         bio = self.get_biorhythm_state()
+        home = self.get_home_state()
         ws = weather_snap or self.get_effective_weather(config, now=now_ts)
-        nxt = WardrobeEngine.advance(prev, now=now_ts, bio=bio, weather_snap=ws)
+        nxt = WardrobeEngine.advance(prev, now=now_ts, bio=bio, weather_snap=ws, home=home)
         if nxt is not prev or not self.get_runtime_meta("wardrobe_state_json", ""):
             self.save_wardrobe_state(nxt)
         return nxt
@@ -2646,6 +3144,8 @@ class MemoryFieldStore:
         prev = self.get_biorhythm_state()
         phys = self.get_physiology()
         snap = self.get_committed_snapshot()
+        home_now = self.get_home_state()
+        ws_now = self.get_effective_weather(now=now_ts)
         eff_params = params or BiorhythmParams()
         next_bio = BiorhythmEngine.advance(
             prev,
@@ -2658,6 +3158,8 @@ class MemoryFieldStore:
             turn_intensity=turn_intensity,
             is_emergency_or_task=is_emergency_or_task,
             consumed_food_or_drink=consumed_food_or_drink,
+            home=home_now,
+            weather_snap=ws_now,
         )
         self.save_biorhythm_state(next_bio)
         return next_bio

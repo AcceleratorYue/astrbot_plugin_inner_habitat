@@ -69,6 +69,8 @@ class OutfitPreset:
     unlocked: bool = True
     provenance: str = "默认衣柜"
     created_at: float = 0.0
+    thermal_clo: float = 0.65
+    waterproof: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "OutfitPreset":
@@ -83,6 +85,8 @@ class OutfitPreset:
             unlocked=bool(data.get("unlocked", True)),
             provenance=str(data.get("provenance") or "默认衣柜"),
             created_at=float(data.get("created_at", 0.0) or 0.0),
+            thermal_clo=float(data.get("thermal_clo", 0.65) or 0.65),
+            waterproof=bool(data.get("waterproof", False)),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -97,6 +101,8 @@ class OutfitPreset:
             "unlocked": self.unlocked,
             "provenance": self.provenance,
             "created_at": self.created_at,
+            "thermal_clo": round(float(self.thermal_clo), 2),
+            "waterproof": bool(self.waterproof),
         }
 
 
@@ -117,6 +123,7 @@ def default_outfits() -> list[OutfitPreset]:
             unlocked=True,
             provenance="本命常服",
             created_at=now,
+            thermal_clo=0.50,
         ),
         OutfitPreset(
             outfit_id="cozy_sea_salt_pajamas",
@@ -131,6 +138,7 @@ def default_outfits() -> list[OutfitPreset]:
             unlocked=True,
             provenance="睡前居家服",
             created_at=now,
+            thermal_clo=0.95,
         ),
         OutfitPreset(
             outfit_id="knit_cardigan_home",
@@ -145,6 +153,7 @@ def default_outfits() -> list[OutfitPreset]:
             unlocked=True,
             provenance="居家休闲装",
             created_at=now,
+            thermal_clo=0.88,
         ),
         OutfitPreset(
             outfit_id="summer_shell_dress",
@@ -159,6 +168,7 @@ def default_outfits() -> list[OutfitPreset]:
             unlocked=True,
             provenance="海边常备裙",
             created_at=now,
+            thermal_clo=0.35,
         ),
     ]
 
@@ -227,16 +237,20 @@ class WardrobeEngine:
         now: float,
         bio: BiorhythmState | None = None,
         weather_snap: Any = None,
+        home: HomeState | None = None,
     ) -> WardrobeState:
         if not prev.auto_switch_by_rhythm or bio is None or now < prev.manual_pin_until:
             return prev
 
-        # Avoid flapping too fast (< 30 min) unless transitioning into sleep/pajamas
+        # Avoid flapping too fast (< 30 min) unless transitioning into sleep/pajamas or freezing chill
         cur = prev.current_outfit()
         phase = bio.phase
         temp_c = float(getattr(weather_snap, "temp_c", 18.0)) if weather_snap is not None else 18.0
-        # Climate-aware override: avoid thin summer shell dress in chilly weather (< 14C)
-        cur_too_cold = cur.outfit_id == "summer_shell_dress" and temp_c < 14.0
+        indoor_t = float(home.indoor_temp_c) if home is not None else temp_c
+        eff_t = temp_c if (home is not None and home.window_state == "open") else indoor_t
+        chilly_indoor = (home is not None and home.climate_comfort in {"freezing", "chilly"}) or eff_t < 16.5
+        # Climate-aware override: avoid thin summer dress when chilly outdoors/indoors
+        cur_too_cold = (cur.outfit_id == "summer_shell_dress" and temp_c < 14.0) or (chilly_indoor and cur.thermal_clo < 0.60)
         if phase in cur.suitable_phases and not cur_too_cold:
             return prev
         if prev.last_changed_at > 0 and (now - prev.last_changed_at) < 1800.0 and phase not in {"deep_sleep", "wind_down"} and not cur_too_cold:
@@ -244,7 +258,11 @@ class WardrobeEngine:
 
         chosen: OutfitPreset | None = None
         for o in prev.outfits:
-            if not o.unlocked or phase not in o.suitable_phases:
+            if not o.unlocked:
+                continue
+            if not cur_too_cold and phase not in o.suitable_phases:
+                continue
+            if cur_too_cold and o.thermal_clo < 0.75:
                 continue
             if o.outfit_id == "summer_shell_dress" and temp_c < 14.0:
                 continue

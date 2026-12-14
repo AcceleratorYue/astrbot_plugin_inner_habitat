@@ -53,6 +53,7 @@
     cotSub: "digests", // digests | peers | audits
     journalSub: "diaries", // diaries | dreams | scars | timeline
     gameSub: "tables", // tables | history | rules
+    storageSub: "desk", // desk | fridge | dimension_vault | corners | mailbox | trash | codex
     todOverride: "auto",
     seasonOverride: "auto",
     weatherOverride: "auto",
@@ -723,7 +724,8 @@
     const { tod, season, weather } = resolveEffectiveAtmo();
     if ($("top-subtitle")) {
       const wTag = w.weather_label || weatherIconMap[weather] || "";
-      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.city_label || "星海湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
+      const inT = h.indoor_temp_c != null ? ` · 屋内 ${h.indoor_temp_c}°C` : "";
+      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.city_label || "星海湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag}${inT} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
     }
 
     const hp = ov.head_pat || {};
@@ -778,7 +780,7 @@
     if (!titleEl || !bodyEl) return;
 
     if (key === "kitchen") {
-      titleEl.textContent = "🍳 厨房灶台 · 原料与合成工坊 & 小冰箱";
+      titleEl.textContent = "🍳 厨房灶台 · 原料与合成工坊 & 品尝辞典";
       const desk = hm.desk_items || [];
       const pantry = hm.pantry_items || [];
       const ings = hm.ingredient_items || [];
@@ -1250,19 +1252,23 @@
         </div>
       `;
     } else if (key === "window") {
-      titleEl.textContent = "🪟 海天落地窗 · 双模气候与风铃";
+      titleEl.textContent = "🪟 海天落地窗 · 内外气候与空调窗控";
       const winCorner = (hm.corners || []).find((c) => c.id === "windowsill") || {};
       const placedWin = winCorner.placed_items || [];
+      const cs = hm.climate_summary || {};
+      const curHvac = h.hvac_mode || "auto";
+      const curWin = h.window_state || "closed";
+      const curTgt = h.hvac_target_c ?? 22.5;
       bodyEl.innerHTML = `
         <div class="sub-glass">
           <h4>
-            <span>实时气候：${esc(w.city_label || "星海湾四季模拟")}</span>
+            <span>🌤️ 室外实况：${esc(w.city_label || "星海湾四季模拟")}</span>
             <div class="form-row">
-              <span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C</span>
+              <span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C · 湿${Math.round(Number(w.humidity_pct ?? 55))}%</span>
               <button class="glass-btn small" id="btn-w-sync" type="button">🔄 立即同步</button>
             </div>
           </h4>
-          <div class="muted-txt" style="margin-bottom:8px;">天气类型：${esc(w.weather_kind || "clear")} · ${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 整洁度：${esc(h.tidiness || "整洁")}</div>
+          <div class="muted-txt" style="margin-bottom:8px;">天气类型：${esc(w.weather_kind || "clear")} · ${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 风速 ${esc(w.wind_kmh ?? "—")} km/h</div>
           <div class="form-row">
             <select id="w-mode">
               <option value="auto" ${w.source === "open_meteo" ? "selected" : ""}>自动（填城市连 Open-Meteo）</option>
@@ -1273,9 +1279,149 @@
           </div>
         </div>
         <div class="sub-glass">
+          <h4>
+            <span>🌡️ 屋内微气候 & HVAC 调控</span>
+            <span class="glass-pill mini">${esc(h.indoor_temp_c ?? 22.0)}°C · 湿${Math.round(Number(h.indoor_humidity ?? 50))}% · ${esc(cs.comfort_zh || "舒爽正好")}</span>
+          </h4>
+          <div class="muted-txt" style="margin-bottom:8px;">
+            窗态：${esc(cs.window_zh || curWin)} · 空调：${esc(cs.hvac_zh || curHvac)}(${esc(curTgt)}°C) · 雨露湿气：${Math.round(Number(h.wetness ?? 0))}% · 整洁度：${esc(h.tidiness || "整洁")}
+            ${h.draft_alert ? `<div style="color:#f59e0b;margin-top:4px;">⚠️ ${esc(h.draft_alert)}</div>` : ""}
+          </div>
+          <div class="form-row" style="margin-bottom:6px;">
+            <span class="muted-txt">空调模式：</span>
+            <select id="cl-hvac-mode">
+              <option value="auto" ${curHvac === "auto" ? "selected" : ""}>恒温自动</option>
+              <option value="heat" ${curHvac === "heat" ? "selected" : ""}>暖气制热</option>
+              <option value="cool" ${curHvac === "cool" ? "selected" : ""}>冷气制冷</option>
+              <option value="off" ${curHvac === "off" ? "selected" : ""}>关闭空调</option>
+            </select>
+            <span class="muted-txt">目标：</span>
+            <input type="number" id="cl-hvac-tgt" value="${esc(curTgt)}" min="16" max="30" step="0.5" style="width:68px;" />
+            <span class="muted-txt">°C</span>
+          </div>
+          <div class="form-row">
+            <span class="muted-txt">窗扇状态：</span>
+            <select id="cl-win-state" style="flex:1;">
+              <option value="closed" ${curWin === "closed" ? "selected" : ""}>关窗保暖</option>
+              <option value="cracked_vent" ${curWin === "cracked_vent" ? "selected" : ""}>留缝透气</option>
+              <option value="open" ${curWin === "open" ? "selected" : ""}>全开窗通风</option>
+            </select>
+            <button class="glass-btn small cta" id="btn-climate-save" type="button">调控室温</button>
+          </div>
+        </div>
+        <div class="sub-glass">
           <h4><span>🐚 窗台摆件与杂物收拾</span><button class="glass-btn small" id="btn-tidy" type="button">整理屋子</button></h4>
           ${placedWin.map((p) => `<div class="item-row"><div><strong>${esc(p.display_name)}</strong><div class="muted-txt">${esc(p.provenance)}</div></div></div>`).join("") || '<div class="muted-txt">窗台目前摆着清风与日光。</div>'}
         </div>
+      `;
+    } else if (key === "storage") {
+      titleEl.textContent = "📦 次元仓库 · 分容器储物与物品图鉴";
+      const st = hm.storage || {};
+      const cont = st.containers || {};
+      const sum = st.summary || {};
+      const codex = st.codex || [];
+      const curTab = state.storageSub || "desk";
+      const tabDefs = [
+        ["desk", `桌面 (${sum.desk_count ?? 0}/8)`],
+        ["fridge", `冰箱 (${sum.fridge_count ?? 0}/16)`],
+        ["dimension_vault", `次元仓库 (${sum.vault_count ?? 0}/64)`],
+        ["corners", `角落 (${sum.corners_count ?? 0}/20)`],
+        ["mailbox", `信箱 (${sum.mailbox_count ?? 0}/12)`],
+        ["trash", `垃圾桶 (${sum.trash_count ?? 0}/5)`],
+        ["codex", `图鉴 (${sum.codex_count ?? 0})`],
+      ];
+
+      let sHtml = "";
+      if (curTab === "codex") {
+        sHtml = `
+          <div class="sub-glass">
+            <h4><span>📖 永久物品图鉴 (${codex.length})</span><span class="muted-txt">消耗与清理后仍永久保留</span></h4>
+            ${codex.map((c) => `
+              <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                <div style="display:flex;justify-content:space-between;gap:8px;">
+                  <strong>${esc(c.display_name)} <code style="font-size:10px;">${esc(c.namespace_id)}</code></strong>
+                  <span class="glass-pill mini">收 ${c.total_received} · 用 ${c.total_consumed}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;">
+                  <span class="muted-txt">达人：${esc(c.top_sender_name || "—")} · 标签：${esc((c.tags || []).slice(0, 4).join(" "))}</span>
+                  <select data-codex-pref="${esc(c.namespace_id)}" style="padding:2px 6px;font-size:11px;">
+                    ${[["favorite", "偏爱"], ["liked", "喜欢"], ["normal", "平常"], ["curio", "奇物"], ["disliked", "嫌弃"]].map(([pk, pl]) => `<option value="${pk}" ${c.preference_tag === pk ? "selected" : ""}>${pl}</option>`).join("")}
+                  </select>
+                </div>
+              </div>
+            `).join("") || '<div class="muted-txt">图鉴尚未收录任何物品。</div>'}
+          </div>
+        `;
+      } else if (curTab === "trash") {
+        const tItems = (cont.trash || {}).items || [];
+        sHtml = `
+          <div class="sub-glass">
+            <h4>
+              <span>🗑️ 垃圾桶防误删缓冲 (${tItems.length}/5)</span>
+              <button class="glass-btn small cta" id="btn-trash-purge" type="button">永久清空</button>
+            </h4>
+            ${tItems.map((t) => `
+              <div class="item-row">
+                <div>
+                  <strong>${esc(t.display_name)}</strong>
+                  <div class="muted-txt">${esc(t.reason || "已清理")} · 原在 ${esc(t.prev_location)}</div>
+                </div>
+                <button class="glass-btn small" data-trash-restore="${esc(t.event_id)}" type="button">撤回恢复</button>
+              </div>
+            `).join("") || '<div class="muted-txt">垃圾桶目前空空如也。</div>'}
+          </div>
+        `;
+      } else {
+        const bucket = cont[curTab] || {};
+        const itemsList = bucket.items || [];
+        sHtml = `
+          <div class="sub-glass">
+            <h4><span>${esc(bucket.zh || curTab)} (${itemsList.length}/${bucket.cap || "—"})</span></h4>
+            ${itemsList.map((it) => `
+              <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                <div style="display:flex;justify-content:space-between;gap:8px;">
+                  <strong>${esc(it.display_name)} <code style="font-size:10px;">${esc(it.namespace_id || "")}</code></strong>
+                  <span class="glass-pill mini">${it.status === "stale" ? "⚠️已过期" : `×${it.servings_remaining ?? 1}`} · ${esc(it.age || "")}</span>
+                </div>
+                <div class="muted-txt">${esc(it.provenance || "")} ${it.tags?.length ? `· ${esc(it.tags.slice(0, 4).join(" "))}` : ""}</div>
+                <div class="form-row" style="margin-top:4px;">
+                  ${curTab !== "corners" ? `
+                    <select data-mv-sel="${esc(it.event_id)}" style="padding:2px 6px;font-size:11px;">
+                      <option value="dimension_vault" ${curTab === "dimension_vault" ? "selected" : ""}>移至:次元仓库</option>
+                      <option value="pantry" ${curTab === "fridge" ? "selected" : ""}>移至:小冰箱</option>
+                      <option value="desk" ${curTab === "desk" ? "selected" : ""}>移至:桌面</option>
+                      <option value="windowsill">摆上:海天窗台</option>
+                      <option value="shelf">摆上:书架</option>
+                      <option value="bed_nook">摆上:软垫小窝</option>
+                    </select>
+                    <button class="glass-btn small" data-st-move="${esc(it.event_id)}" type="button">转移</button>
+                  ` : `
+                    <button class="glass-btn small" data-st-vault="${esc(it.event_id)}" type="button">收回仓库</button>
+                    <button class="glass-btn small" data-salvage-eid="${esc(it.event_id)}" type="button">拆解回收</button>
+                  `}
+                  <button class="glass-btn small" data-st-trash="${esc(it.event_id)}" type="button">扔垃圾桶</button>
+                </div>
+              </div>
+            `).join("") || `<div class="muted-txt">${esc(bucket.zh || curTab)}目前空空的。</div>`}
+          </div>
+        `;
+      }
+
+      bodyEl.innerHTML = `
+        <div class="sub-glass">
+          <h4>
+            <span>🧹 储物总控（过期 ${sum.stale_count ?? 0} · 奇物 ${sum.curio_count ?? 0}）</span>
+            <div class="form-row">
+              <button class="glass-btn small" data-st-clean="stale_only" type="button">清过期</button>
+              <button class="glass-btn small" data-st-clean="curio_only" type="button">清奇物</button>
+              <button class="glass-btn small cta" data-st-clean="stale_and_curio" type="button">一键全清</button>
+            </div>
+          </h4>
+        </div>
+        <div class="sub-tabs">
+          ${tabDefs.map(([tk, tl]) => `<button class="chip-act ${curTab === tk ? "on" : ""}" data-st-sub="${tk}" type="button">${esc(tl)}</button>`).join("")}
+        </div>
+        ${sHtml}
       `;
     } else if (key === "relations") {
       titleEl.textContent = "💛 拍立得羁绊相册墙";
@@ -1961,10 +2107,51 @@
       b.addEventListener("click", () => runAction({ action: "wardrobe_photo_delete", path: b.getAttribute("data-ph-del") }));
     });
 
-    // Window Weather & Tidy
+    // Window Weather, HVAC/Climate & Tidy
     $("btn-w-save")?.addEventListener("click", () => runAction({ action: "weather_set", weather_mode: $("w-mode")?.value || "auto", weather_city: ($("w-city")?.value || "").trim() }));
     $("btn-w-sync")?.addEventListener("click", () => runAction({ action: "weather_sync" }));
+    $("btn-climate-save")?.addEventListener("click", () => runAction({
+      action: "set_climate",
+      hvac_mode: $("cl-hvac-mode")?.value || "auto",
+      hvac_target_c: Number($("cl-hvac-tgt")?.value || 22.5),
+      window_state: $("cl-win-state")?.value || "closed",
+    }));
     $("btn-tidy")?.addEventListener("click", () => runAction({ action: "tidy_home" }));
+
+    // Storage Management Console (storage_move, storage_trash, storage_restore, storage_purge_trash, storage_cleanup, codex_set_pref, salvage_decor)
+    bodyEl.querySelectorAll("[data-st-sub]").forEach((b) => {
+      b.addEventListener("click", () => { state.storageSub = b.getAttribute("data-st-sub"); renderDrawer(); });
+    });
+    bodyEl.querySelectorAll("[data-st-clean]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_cleanup", mode: b.getAttribute("data-st-clean") }));
+    });
+    bodyEl.querySelectorAll("[data-st-move]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const eid = b.getAttribute("data-st-move");
+        const sel = bodyEl.querySelector(`[data-mv-sel="${eid}"]`);
+        runAction({ action: "storage_move", event_id: eid, to_container: sel?.value || "dimension_vault" });
+      });
+    });
+    bodyEl.querySelectorAll("[data-st-vault]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_move", event_id: b.getAttribute("data-st-vault"), to_container: "dimension_vault" }));
+    });
+    bodyEl.querySelectorAll("[data-st-trash]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_trash", event_id: b.getAttribute("data-st-trash") }));
+    });
+    bodyEl.querySelectorAll("[data-trash-restore]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_restore", event_id: b.getAttribute("data-trash-restore") }));
+    });
+    $("btn-trash-purge")?.addEventListener("click", () => runAction({ action: "storage_purge_trash" }));
+    bodyEl.querySelectorAll("[data-salvage-eid]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "salvage_decor", event_id: b.getAttribute("data-salvage-eid") }));
+    });
+    bodyEl.querySelectorAll("[data-codex-pref]").forEach((sel) => {
+      sel.addEventListener("change", () => runAction({
+        action: "codex_set_pref",
+        namespace_id: sel.getAttribute("data-codex-pref"),
+        preference_tag: sel.value,
+      }));
+    });
 
     // Relations & Calibration
     $("btn-rel-search")?.addEventListener("click", () => {
