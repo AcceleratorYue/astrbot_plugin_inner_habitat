@@ -887,9 +887,14 @@ textarea {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 8px 0;
   border-bottom: 1px dashed var(--subglass-border);
+}
+
+.item-row > strong {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .item-row:last-child { border-bottom: none; }
