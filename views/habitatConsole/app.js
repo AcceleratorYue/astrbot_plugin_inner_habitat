@@ -2492,7 +2492,7 @@
     if (bridge) {
       if (typeof bridge.ready === "function") await bridge.ready();
     }
-    await loadAll(false);
+    await loadAll(true);
   }
 
   init();
