@@ -441,31 +441,34 @@ class HomeSpaceEngine:
     ) -> list[str]:
         """Build ultra-concise, zero-float home + microclimate context lines for Projector."""
         c_info = HOME_CORNERS.get(home.current_corner, HOME_CORNERS["windowsill"])
-        wear_txt = f"，穿着{outfit_name}" if outfit_name else ""
+        wear_txt = f"穿着{outfit_name}" if outfit_name else ""
         season_band = ""
         if weather_snap is not None:
             s_zh = str(getattr(weather_snap, "season_zh", "") or "")
             tb_zh = weather_snap.temp_band_zh() if callable(getattr(weather_snap, "temp_band_zh", None)) else ""
             if s_zh and tb_zh:
-                season_band = f"{s_zh}季·{tb_zh}，"
+                season_band = f"{s_zh}季·{tb_zh}·"
 
-        win_txt = "窗外透着风" if home.window_state == "open" else ("窗户留着透气缝" if home.window_state == "cracked_vent" else "屋里关着窗")
+        win_txt = "开窗透风" if home.window_state == "open" else ("窗留透气缝" if home.window_state == "cracked_vent" else "关窗")
         if home.hvac_mode == "heat":
-            hvac_txt = "暖气暖融融地吹着"
+            hvac_txt = "暖气"
         elif home.hvac_mode == "cool":
-            hvac_txt = "空调吹着舒爽冷气"
+            hvac_txt = "空调"
         elif home.hvac_mode == "auto" and home.window_state != "open":
-            hvac_txt = "恒温调得挺舒服"
+            hvac_txt = "恒温"
         else:
-            hvac_txt = "空调没开"
+            hvac_txt = "未开空调"
         sensation = COMFORT_ZH_MAP.get(home.climate_comfort, "")
-        wet_txt = "，袖口沾了些雨露湿气" if home.wetness >= 30.0 else ""
-        climate_tail = f"（{win_txt}，{hvac_txt}，体感{sensation}{wet_txt}）" if sensation else ""
+        wet_txt = "，袖口带湿" if home.wetness >= 30.0 else ""
+        climate_tail = f"{win_txt}{hvac_txt}体感{sensation}{wet_txt}" if sensation else ""
         if home.draft_alert:
-            climate_tail = f"（{home.draft_alert}{wet_txt}）"
+            climate_tail = f"{home.draft_alert}{wet_txt}"
 
+        # Strip redundant corner prefix inside activity (e.g. "靠在海天窗台边..." -> "靠在窗边...")
+        act_short = (home.activity or "").replace(c_info["name"], "").strip("在边 ") or home.activity
+        inner_bits = "，".join(b for b in (wear_txt, act_short, climate_tail) if b)
         lines = [
-            f"· 此刻空间：{season_band}{home.weather}，{home.lighting}，你在{c_info['name']}（{home.activity}{wear_txt}）{climate_tail}"
+            f"· 此刻空间：{season_band}{home.weather}·{home.lighting}，{c_info['name']}（{inner_bits}）"
         ]
         # Pantry items ONLY appear when thirsty/hungry so they never bloat normal prompts
         if pantry_items and phys is not None and (phys.hydration <= 0.30 or phys.stomach_load <= 0.20):
@@ -475,11 +478,18 @@ class HomeSpaceEngine:
             lines.append(f"· 茶水角备着：{p_desc}")
         # Clutter gentle nudge when >= 2 mess traces accumulated
         if len(home.clutter_items) >= 2:
-            lines.append(f"· 屋里杂物：留着{'、'.join(home.clutter_items[-2:])}还没顺手收掉")
+            lines.append(f"· 屋里杂物：留着{'、'.join(home.clutter_items[-2:])}未收")
         # Low-frequency single ambient keepsake spark from current corner (deterministic ~2h rotation)
         here_placed = [it for it in placed_items if it.location == home.current_corner]
         if here_placed:
             slot = int(now // 7200) % len(here_placed)
             spark = here_placed[slot]
-            lines.append(f"· 角落瞥见：{c_info['short']}摆着「{spark.display_name}」（{spark.provenance}）")
+            prov_raw = str(spark.provenance or "").strip()
+            if "亲手合成" in prov_raw:
+                prov_short = prov_raw.split("（", 1)[0].replace("由", "")
+            elif prov_raw.startswith("来自 "):
+                prov_short = prov_raw[3:].split(" · ", 1)[0].strip()[:14] + "赠"
+            else:
+                prov_short = prov_raw[:18]
+            lines.append(f"· 角落瞥见：{c_info['short']}摆着「{spark.display_name}」" + (f"（{prov_short}）" if prov_short else ""))
         return lines
