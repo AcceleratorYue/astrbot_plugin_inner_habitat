@@ -148,27 +148,72 @@
     `;
   }
 
-  function renderSubstanceMeters(loads) {
+  function fmtRemain(sec) {
+    const s = Math.max(0, Math.round(Number(sec || 0)));
+    if (s >= 3600) {
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      return m > 0 ? `${h}h${m}m` : `${h}h`;
+    }
+    if (s >= 60) return `${Math.ceil(s / 60)}m`;
+    return `${s}s`;
+  }
+
+  function renderStatusEffectCards(effects) {
+    const list = Array.isArray(effects) ? effects.filter((e) => Number(e.duration_sec || 0) > 0) : [];
+    if (!list.length) {
+      return '<div class="stat-sub">当前没有任何活跃饮食状态效果（已全部代谢消退至平稳状态）。</div>';
+    }
+    const catBadge = { positive: ["增益", "eff-pos"], negative: ["减益", "eff-neg"], mixed: ["双刃", "eff-mix"] };
+    return `
+      <div class="mc-effect-grid">
+        ${list.map((ef) => {
+          const [cLbl, cCls] = catBadge[ef.category] || catBadge.positive;
+          const pct = Math.max(4, Math.min(100, Number(ef.progress_pct || 0)));
+          const src = (ef.source_items || []).join(" · ");
+          return `
+            <div class="mc-effect-card ${cCls}">
+              <div class="mc-effect-head">
+                <span class="mc-effect-title">${esc(ef.icon || "✨")} ${esc(ef.name)} <b>${esc(ef.tier_label || "I")}</b></span>
+                <span class="mc-effect-meta"><em class="mc-badge ${cCls}">${esc(cLbl)}</em> · ⏱ ${esc(fmtRemain(ef.duration_sec))}</span>
+              </div>
+              <div class="mc-effect-cue">${esc(ef.cue_text || "")}</div>
+              ${src ? `<div class="mc-effect-src">来源：${esc(src)}</div>` : ""}
+              <div class="mc-dur-track"><div class="mc-dur-fill ${cCls}" style="width:${pct}%;"></div></div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderSubstanceMeters(loads, depot) {
     const specs = [
-      ["caffeine", "咖啡因 (t½ 5h)", 240, "#f59e0b"],
-      ["theanine", "茶氨酸 (t½ 3h)", 80, "#10b981"],
-      ["alcohol", "酒精微醺 (t½ 2.5h)", 45, "#ec4899"],
-      ["sugar", "糖分 (t½ 1.5h)", 70, "#fb7185"],
-      ["spice", "辛辣 (t½ 2h)", 3.5, "#ef4444"],
-      ["warm_comfort", "暖胃安抚", 2.5, "#f97316"],
-      ["cold_shock", "冰凉刺激", 2.5, "#38bdf8"],
+      ["caffeine", "咖啡因 (t½ 4.5h · 阈值12)", 240, 12.0, "mg", "#f59e0b"],
+      ["theanine", "茶氨酸 (t½ 2.5h · 阈值6)", 100, 6.0, "mg", "#10b981"],
+      ["alcohol", "酒精 (零级 8.5ml/h)", 45, 1.5, "ml", "#ec4899"],
+      ["sugar", "糖分脉冲 (t½ 0.75h)", 70, 4.0, "g", "#fb7185"],
+      ["spice", "辣意 TRP (t½ 30m)", 3.5, 0.2, "", "#ef4444"],
+      ["warm_comfort", "暖胃热感 (t½ 33m)", 2.5, 0.2, "", "#f97316"],
+      ["cold_shock", "冰凉刺激 (t½ 27m)", 2.5, 0.2, "", "#38bdf8"],
     ];
-    const active = specs.filter(([k]) => Number((loads || {})[k] || 0) > 0.05);
+    const active = specs.filter(([k, _l, _cap, mec]) => {
+      const p = Number((loads || {})[k] || 0);
+      const d = Number((depot || {})[k] || 0);
+      return p >= mec || d >= 0.5;
+    });
     if (!active.length) {
-      return '<div class="stat-sub">当前体内无明显活性成分残留（咖啡因/茶氨酸/酒精等处于平稳代谢零位）。</div>';
+      return '<div class="stat-sub">当前体内无高于感知阈值的活性物质残留（已干净代谢归零）。</div>';
     }
     return active
-      .map(([k, label, cap, col]) => {
+      .map(([k, label, cap, _mec, unit, col]) => {
         const val = Number((loads || {})[k] || 0);
-        const pct = Math.min(100, Math.round((val / cap) * 100));
+        const dep = Number((depot || {})[k] || 0);
+        const pct = Math.min(100, Math.round(((val + dep * 0.5) / cap) * 100));
+        const depTxt = dep >= 0.4 ? ` (+吸收中 ${dep.toFixed(1)}${unit})` : "";
         return `
           <div class="meter-row">
-            <div class="meter-head"><span>${esc(label)}</span><strong>${val.toFixed(1)}</strong></div>
+            <div class="meter-head"><span>${esc(label)}</span><strong>${val.toFixed(1)}${unit}${esc(depTxt)}</strong></div>
             <div class="meter-track"><div class="meter-fill" style="width:${pct}%;background:${col};"></div></div>
           </div>
         `;
@@ -180,6 +225,7 @@
     renderAffectSeriesSVG,
     renderDirectionDonutSVG,
     renderRelationshipRadarSVG,
+    renderStatusEffectCards,
     renderSubstanceMeters,
   };
 })();

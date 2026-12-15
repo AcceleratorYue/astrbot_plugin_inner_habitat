@@ -242,13 +242,20 @@ class BiorhythmEngine:
         # 3. Phillips-Robinson Hysteresis Sleep/Wake State Transitions
         # Coupled with per-substance PK/PD effects (e.g. caffeine delays sleep, alcohol overdose fragments sleep)
         sub_eff: dict[str, Any] = {}
-        if phys is not None and getattr(phys, "substance_load", None):
+        if phys is not None and (getattr(phys, "substance_load", None) or getattr(phys, "active_effects", None)):
             from .item_catalog import SubstanceMetabolismEngine
 
-            sub_eff = SubstanceMetabolismEngine.evaluate_effects(phys.substance_load, hour_f=hour_f)
+            sub_eff = SubstanceMetabolismEngine.evaluate_effects(
+                getattr(phys, "substance_load", None) or {},
+                active_effects=getattr(phys, "active_effects", None),
+                hour_f=hour_f,
+                now=now,
+            )
             if sub_eff.get("frag_bump", 0.0) > 0:
                 dt_h = max(0.05, dt / 3600.0)
                 frag = _clamp(frag + float(sub_eff["frag_bump"]) * min(1.0, dt_h))
+            if sub_eff.get("social_regen_bonus", 0.0) > 0 and dt > 0:
+                e_soc = _clamp(e_soc + float(sub_eff["social_regen_bonus"]) * min(1.0, dt / 3600.0))
 
         since_last_chat = (now - last_chat) if last_chat > 0 else 9999.0
         sleep_drive = s - 0.28 * c_val + float(sub_eff.get("sleep_drive_offset", 0.0) or 0.0)

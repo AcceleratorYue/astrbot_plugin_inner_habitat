@@ -304,7 +304,7 @@ class HabitatWebApi:
         now = time.time()
         stats = store.get_stats()
         snap = store.get_committed_snapshot()
-        phys = store.get_physiology()
+        phys = store.get_physiology(now=now)
         weather_snap = store.get_effective_weather(self.plugin._config, now=now)
         # If Open-Meteo cache is stale (> 15 min) or city config changed, trigger background refresh
         w_mode = str(cfg_get(self.plugin._config, "weather_mode", "auto") or "auto")
@@ -388,7 +388,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.22.2-alpha"),
+            "version": getattr(self.plugin, "_version", "0.23.0-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -449,7 +449,7 @@ class HabitatWebApi:
             "quiet_sessions": self._build_quiet_summary(now),
             "session_blacklist": normalize_blacklist_entries(cfg_get(self.plugin._config, "session_blacklist", [])),
             "physiology": {
-                **phys.to_json_dict(),
+                **phys.to_json_dict(now=now),
                 "cues": phys.to_descriptive_cues(now),
             },
             "presence": self._build_presence_summary(now),
@@ -1720,7 +1720,7 @@ class HabitatWebApi:
         store = self.plugin._store
         weather_snap = store.get_effective_weather(self.plugin._config, now=now)
         home = store.advance_home_state(now=now, weather_snap=weather_snap, config=self.plugin._config)
-        phys = store.get_physiology()
+        phys = store.get_physiology(now=now)
         active_items = store.get_active_items()
         placed_items = store.get_placed_items()
         pantry_items = [it for it in active_items if it.location == "pantry"]
@@ -1856,7 +1856,7 @@ class HabitatWebApi:
             "wardrobe": {**wardrobe.to_dict(), "current_outfit": cur_outfit.to_dict(), "recent_photos": photos_out},
             "image_plugin_ready": img_star_ready,
             "physiology": {
-                **phys.to_json_dict(),
+                **phys.to_json_dict(now=now),
                 "cues": phys.to_descriptive_cues(now),
             },
             "corners": corners_out,

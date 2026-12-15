@@ -20,7 +20,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.22.2-alpha"
+        self._version = "0.23.0-alpha"
         self.context = None
         self._config = {"enable": True, "weather_mode": "pure_sim"}
         self._data_dir = root / "pdata"

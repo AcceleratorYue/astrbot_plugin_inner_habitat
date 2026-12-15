@@ -32,7 +32,7 @@ from tools.habitat_tools import SpaceToolsService  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path) -> None:
-        self._version = "0.22.2-alpha"
+        self._version = "0.23.0-alpha"
         self._config = {
             "enable": True,
             "inject_enabled": True,

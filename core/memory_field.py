@@ -27,6 +27,7 @@ from .models import (
     ItemState,
     PhysiologyState,
     SpaceEvent,
+    StatusEffectInstance,
     SupplyRule,
     TurnEvidence,
     make_id,
@@ -388,6 +389,14 @@ class MemoryFieldStore:
                 conn.execute(
                     "ALTER TABLE state_physiology ADD COLUMN active_buffs_json TEXT NOT NULL DEFAULT '{}'"
                 )
+            if "gut_depot_json" not in phys_cols:
+                conn.execute(
+                    "ALTER TABLE state_physiology ADD COLUMN gut_depot_json TEXT NOT NULL DEFAULT '{}'"
+                )
+            if "active_effects_json" not in phys_cols:
+                conn.execute(
+                    "ALTER TABLE state_physiology ADD COLUMN active_effects_json TEXT NOT NULL DEFAULT '[]'"
+                )
             th_cols = {
                 r[1] for r in conn.execute("PRAGMA table_info(thought_pool)").fetchall()
             }
@@ -500,6 +509,7 @@ class MemoryFieldStore:
                 raise
             self._run_v22_storage_migration_once()
             self._run_v22_2_emotion_cleanup_once()
+            self._run_v23_0_pk_cleanup_once()
 
     def _run_v22_storage_migration_once(self) -> None:
         """Idempotent v0.22.0 migration: backfill item_codex & isolate legacy desk curios into dimension_vault."""
@@ -678,6 +688,64 @@ class MemoryFieldStore:
                 conn.execute(
                     "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v22_2_emotion_cleaned_v2', '1')"
                 )
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+    def _run_v23_0_pk_cleanup_once(self) -> None:
+        """Idempotent v0.23.0 migration: re-evaluate legacy substance loads with 4-class PK + MEC and seed StatusEffects."""
+        if self.get_runtime_meta("v23_0_pk_migrated", "") == "1":
+            return
+        from datetime import datetime as _dt
+
+        now_ts = time.time()
+        with self._lock:
+            conn = self._connect()
+            prow = conn.execute("SELECT * FROM state_physiology WHERE id = 1").fetchone()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                if prow is not None:
+                    p_keys = set(prow.keys())
+                    updated_at = float(prow["updated_at"] or now_ts)
+                    dt_h = max(0.0, (now_ts - updated_at) / 3600.0)
+                    loads_raw = json.loads(prow["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
+                    depot_raw = json.loads(prow["gut_depot_json"] or "{}") if "gut_depot_json" in p_keys else {}
+                    effs_raw = json.loads(prow["active_effects_json"] or "[]") if "active_effects_json" in p_keys else []
+                    dt_obj = _dt.fromtimestamp(now_ts)
+                    hr_f = dt_obj.hour + dt_obj.minute / 60.0
+                    new_loads, new_depot, new_effs = SubstanceMetabolismEngine.step_pk_and_effects(
+                        loads_raw, depot_raw, effs_raw, dt_hours=dt_h, now=now_ts,
+                        stomach_load=float(prow["stomach_load"] or 0.25), hour_f=hr_f,
+                    )
+                    if new_loads and not new_effs:
+                        # Seed StatusEffectInstance cards for any genuinely remaining (> MEC) loads
+                        _, _, new_effs, _ = SubstanceMetabolismEngine.ingest_with_effects(
+                            {}, {}, [], new_loads,
+                            item_name="近期饮食", category="drink", portions=1,
+                            stomach_load=float(prow["stomach_load"] or 0.25), now=now_ts,
+                        )
+                        # Restore exact decayed plasma rather than splitting 78/22
+                        new_depot = depot_raw
+                        new_loads, new_depot, new_effs = SubstanceMetabolismEngine.step_pk_and_effects(
+                            loads_raw, depot_raw, new_effs, dt_hours=dt_h, now=now_ts,
+                            stomach_load=float(prow["stomach_load"] or 0.25), hour_f=hr_f,
+                        )
+                    conn.execute(
+                        """
+                        UPDATE state_physiology
+                        SET substance_load_json=?, gut_depot_json=?, active_effects_json=?, updated_at=?
+                        WHERE id = 1
+                        """,
+                        (
+                            json.dumps(new_loads, ensure_ascii=False),
+                            json.dumps(new_depot, ensure_ascii=False),
+                            json.dumps([ef.to_dict(now=now_ts) for ef in new_effs], ensure_ascii=False),
+                            now_ts,
+                        ),
+                    )
+                conn.execute("INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v23_0_pk_migrated', '1')")
                 conn.execute("COMMIT;")
             except Exception:
                 if conn.in_transaction:
@@ -1073,8 +1141,22 @@ class MemoryFieldStore:
                         touch_trace = ""
                     p_keys = set(phys.keys())
                     loads_raw = json.loads(phys["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
-                    new_loads = SubstanceMetabolismEngine.decay_loads(loads_raw, dt_hours)
-                    eff = SubstanceMetabolismEngine.evaluate_effects(new_loads)
+                    depot_raw = json.loads(phys["gut_depot_json"] or "{}") if "gut_depot_json" in p_keys else {}
+                    effs_raw = json.loads(phys["active_effects_json"] or "[]") if "active_effects_json" in p_keys else []
+                    from datetime import datetime as _dt
+                    _dto = _dt.fromtimestamp(now)
+                    new_loads, new_depot, new_effs = SubstanceMetabolismEngine.step_pk_and_effects(
+                        loads_raw,
+                        depot_raw,
+                        effs_raw,
+                        dt_hours=dt_hours,
+                        now=now,
+                        stomach_load=stomach,
+                        hour_f=_dto.hour + _dto.minute / 60.0,
+                    )
+                    eff = SubstanceMetabolismEngine.evaluate_effects(
+                        new_loads, active_effects=new_effs, hour_f=_dto.hour + _dto.minute / 60.0, now=now
+                    )
                     if eff["extra_hydration_drain"] > 0 and dt_hours > 0:
                         hydration = max(0.0, hydration - eff["extra_hydration_drain"] * min(1.0, dt_hours))
                     buffs_raw = json.loads(phys["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
@@ -1086,7 +1168,7 @@ class MemoryFieldStore:
                         """
                         UPDATE state_physiology
                         SET stomach_load=?, hydration=?, touch_trace=?, substance_load_json=?,
-                            active_buffs_json=?, updated_at=?
+                            gut_depot_json=?, active_effects_json=?, active_buffs_json=?, updated_at=?
                         WHERE id = 1
                         """,
                         (
@@ -1094,6 +1176,8 @@ class MemoryFieldStore:
                             hydration,
                             touch_trace,
                             json.dumps(new_loads, ensure_ascii=False),
+                            json.dumps(new_depot, ensure_ascii=False),
+                            json.dumps([ef.to_dict(now=now) for ef in new_effs], ensure_ascii=False),
                             json.dumps(new_buffs, ensure_ascii=False),
                             now,
                         ),
@@ -1378,16 +1462,43 @@ class MemoryFieldStore:
                     taste = str(prow["taste_trace"])
                     last_feed = float(prow["last_feed_at"])
                     p_keys = set(prow.keys())
+                    prev_upd = float(prow["updated_at"] or now)
+                    dt_prev_h = max(0.0, (now - prev_upd) / 3600.0)
                     loads_raw = json.loads(prow["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
+                    depot_raw = json.loads(prow["gut_depot_json"] or "{}") if "gut_depot_json" in p_keys else {}
+                    effs_raw = json.loads(prow["active_effects_json"] or "[]") if "active_effects_json" in p_keys else []
                     buffs_raw = json.loads(prow["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
                     p_delta = dict(physiology_delta or {})
+
+                    # Sync physical/PK decay up to `now` BEFORE adding new dose (fixes pre-ingest zero-decay bug!)
+                    if dt_prev_h > 0.0:
+                        stomach = max(0.0, stomach - 0.12 * dt_prev_h)
+                        hydration = max(0.0, hydration - 0.10 * dt_prev_h)
+                        from datetime import datetime as _dt
+                        _dto = _dt.fromtimestamp(now)
+                        loads_raw, depot_raw, effs_raw = SubstanceMetabolismEngine.step_pk_and_effects(
+                            loads_raw, depot_raw, effs_raw, dt_hours=dt_prev_h, now=now,
+                            stomach_load=stomach, hour_f=_dto.hour + _dto.minute / 60.0,
+                        )
+                    else:
+                        effs_raw = [StatusEffectInstance.from_dict(x) for x in effs_raw]
 
                     if action in {"eat", "drink"} and irow is not None:
                         prof = self._lookup_item_profile_locked(conn, str(irow["display_name"] or ""), props)
                         consumed_ns_id = str(props.get("namespace_id") or f"food:{prof.item_key}")
                         thermal_eaten = str((prof.phys_effects or {}).get("thermal") or props.get("temp") or "none")
                         if not prof.inedible:
-                            loads_raw = SubstanceMetabolismEngine.ingest(loads_raw, prof.phys_effects, portions=portions)
+                            loads_raw, depot_raw, effs_raw, _antidote_notes = SubstanceMetabolismEngine.ingest_with_effects(
+                                loads_raw,
+                                depot_raw,
+                                effs_raw,
+                                prof.phys_effects,
+                                item_name=str(irow["display_name"]),
+                                category=prof.category,
+                                portions=portions,
+                                stomach_load=stomach,
+                                now=now,
+                            )
                             if "stomach_delta" not in p_delta and float(prof.phys_effects.get("satiety", 0.0) or 0.0) != 0.0:
                                 p_delta["stomach_delta"] = float(prof.phys_effects["satiety"]) * portions
                             if "hydration_delta" not in p_delta and float(prof.phys_effects.get("hydration", 0.0) or 0.0) != 0.0:
@@ -1398,7 +1509,7 @@ class MemoryFieldStore:
                                 "summary": prof.gm_reasoning[:40],
                                 "expires_at": now + 3 * 3600.0,
                             }
-                            self._apply_item_mood_ripple_locked(conn, str(irow["display_name"]), prof, loads_raw, now)
+                            self._apply_item_mood_ripple_locked(conn, str(irow["display_name"]), prof, loads_raw, now, active_effects=effs_raw)
 
                     if "stomach_delta" in p_delta:
                         stomach = max(
@@ -1418,7 +1529,8 @@ class MemoryFieldStore:
                         """
                         UPDATE state_physiology
                         SET stomach_load=?, hydration=?, warmth_stimulus=?, taste_trace=?,
-                            last_feed_at=?, substance_load_json=?, active_buffs_json=?, updated_at=?
+                            last_feed_at=?, substance_load_json=?, gut_depot_json=?,
+                            active_effects_json=?, active_buffs_json=?, updated_at=?
                         WHERE id = 1
                         """,
                         (
@@ -1428,6 +1540,8 @@ class MemoryFieldStore:
                             taste,
                             last_feed,
                             json.dumps(loads_raw, ensure_ascii=False),
+                            json.dumps(depot_raw, ensure_ascii=False),
+                            json.dumps([ef.to_dict(now=now) for ef in effs_raw], ensure_ascii=False),
                             json.dumps(buffs_raw, ensure_ascii=False),
                             now,
                         ),
@@ -1467,25 +1581,58 @@ class MemoryFieldStore:
                 return CommittedSnapshot()
             return CommittedSnapshot.from_json(row["committed_snapshot_json"])
 
-    def get_physiology(self) -> PhysiologyState:
+    def get_physiology(self, *, now: float | None = None) -> PhysiologyState:
         with self._lock:
             conn = self._connect()
             row = conn.execute("SELECT * FROM state_physiology WHERE id = 1").fetchone()
             if row is None:
                 return PhysiologyState()
             p_keys = set(row.keys())
+            stomach = float(row["stomach_load"])
+            hydration = float(row["hydration"])
+            touch_trace = str(row["touch_trace"])
+            touch_exp = float(row["touch_expires_at"])
+            updated_at = float(row["updated_at"])
+            loads = json.loads(row["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
+            depot = json.loads(row["gut_depot_json"] or "{}") if "gut_depot_json" in p_keys else {}
+            effs_raw = json.loads(row["active_effects_json"] or "[]") if "active_effects_json" in p_keys else []
+            buffs = json.loads(row["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
+
+            # Pure read-only lazy PK projection when caller supplies current `now`
+            effs = [StatusEffectInstance.from_dict(x) for x in effs_raw if isinstance(x, dict)]
+            if now is not None and float(now) > updated_at + 1.0:
+                now_ts = float(now)
+                dt_h = max(0.0, (now_ts - updated_at) / 3600.0)
+                stomach = max(0.0, stomach - 0.12 * dt_h)
+                hydration = max(0.0, hydration - 0.10 * dt_h)
+                if touch_trace and touch_exp <= now_ts:
+                    touch_trace = ""
+                from datetime import datetime as _dt
+                _dto = _dt.fromtimestamp(now_ts)
+                loads, depot, effs = SubstanceMetabolismEngine.step_pk_and_effects(
+                    loads, depot, effs, dt_hours=dt_h, now=now_ts,
+                    stomach_load=stomach, hour_f=_dto.hour + _dto.minute / 60.0,
+                )
+                updated_at = now_ts
+                buffs = {
+                    bk: bv for bk, bv in buffs.items()
+                    if isinstance(bv, dict) and float(bv.get("expires_at", 0.0) or 0.0) > now_ts
+                }
+
             return PhysiologyState(
-                stomach_load=float(row["stomach_load"]),
-                hydration=float(row["hydration"]),
+                stomach_load=stomach,
+                hydration=hydration,
                 warmth_stimulus=str(row["warmth_stimulus"]),
                 taste_trace=str(row["taste_trace"]),
-                touch_trace=str(row["touch_trace"]),
-                touch_expires_at=float(row["touch_expires_at"]),
+                touch_trace=touch_trace,
+                touch_expires_at=touch_exp,
                 last_feed_at=float(row["last_feed_at"]),
                 last_rest_at=float(row["last_rest_at"]),
-                updated_at=float(row["updated_at"]),
-                substance_load=json.loads(row["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {},
-                active_buffs=json.loads(row["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {},
+                updated_at=updated_at,
+                substance_load=loads,
+                gut_depot=depot,
+                active_effects=effs,
+                active_buffs=buffs,
             )
 
     def _lookup_item_profile_locked(
@@ -1522,9 +1669,11 @@ class MemoryFieldStore:
         prof: ItemProfile,
         loads_after: dict[str, Any],
         now: float,
+        *,
+        active_effects: list[Any] | None = None,
     ) -> None:
         """Apply bounded affective ripples from comforting food, crafted keepsakes, or alcohol tipsiness."""
-        eff = SubstanceMetabolismEngine.evaluate_effects(loads_after)
+        eff = SubstanceMetabolismEngine.evaluate_effects(loads_after, active_effects=active_effects, now=now)
         mood = prof.mood_effects or {}
         app_delta = float(mood.get("approach_delta", 0.0) or 0.0)
         care_delta = float(mood.get("care_delta", 0.0) or 0.0)

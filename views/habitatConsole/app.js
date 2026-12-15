@@ -722,11 +722,27 @@
     if ($("hud-hydro")) $("hud-hydro").textContent = `${Math.round(Number(phys.hydration || 0) * 100)}%`;
     if ($("hud-energy")) $("hud-energy").textContent = `${Math.round(Number(bio.social_energy || 0) * 100)}%`;
 
-    let subTxt = "☕ 平稳清醒";
-    if (Number(loads.alcohol || 0) >= 6) subTxt = `🍷 微醺 ${Math.round(loads.alcohol)}ml`;
-    else if (Number(loads.caffeine || 0) >= 15) subTxt = `☕ 咖啡因 ${Math.round(loads.caffeine)}mg`;
-    else if (Number(loads.theanine || 0) >= 15) subTxt = `🍵 茶氨酸 ${Math.round(loads.theanine)}mg`;
-    if ($("hud-sub-pill")) $("hud-sub-pill").textContent = subTxt;
+    const fmtShortDur = (sec) => {
+      const s = Math.max(0, Math.round(Number(sec || 0)));
+      if (s >= 3600) return `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m`;
+      if (s >= 60) return `${Math.ceil(s / 60)}m`;
+      return `${s}s`;
+    };
+    const effs = (phys.active_effects || []).filter((e) => Number(e.duration_sec || 0) > 0);
+    let subTxt = "✨ 身心平稳";
+    if (effs.length) {
+      const top = effs[0];
+      subTxt = `${top.icon || "✨"} ${top.name} ${top.tier_label || "I"} (${fmtShortDur(top.duration_sec)})`;
+      if (effs.length > 1) subTxt += ` +${effs.length - 1}`;
+    } else if (Number(loads.alcohol || 0) >= 6) subTxt = `🍷 微醺 ${Math.round(loads.alcohol)}ml`;
+    else if (Number(loads.caffeine || 0) >= 20) subTxt = `⚡ 咖啡因 ${Math.round(loads.caffeine)}mg`;
+    else if (Number(loads.theanine || 0) >= 18) subTxt = `🍵 茶氨酸 ${Math.round(loads.theanine)}mg`;
+    if ($("hud-sub-pill")) {
+      $("hud-sub-pill").textContent = subTxt;
+      $("hud-sub-pill").title = effs.length
+        ? effs.map((e) => `${e.icon || ""} ${e.name} ${e.tier_label} (${fmtShortDur(e.duration_sec)})：${e.cue_text || ""}`).join("\n")
+        : "当前无活跃饮食状态效果";
+    }
 
     const fav = (rel.relations || []).find((r) => r.stage === "偏爱") || (rel.relations || [])[0];
     if ($("hud-fav-pill")) {
@@ -1791,8 +1807,12 @@
           </div>
         </div>
         <div class="sub-glass">
-          <h4><span>体内活性物质半衰期代谢 (PK/PD)</span></h4>
-          ${C.renderSubstanceMeters ? C.renderSubstanceMeters(phys.substance_load || {}) : ""}
+          <h4><span>🧪 饮食状态效果 (MC 效果栏 · ${(phys.active_effects || []).length})</span></h4>
+          ${C.renderStatusEffectCards ? C.renderStatusEffectCards(phys.active_effects || []) : ""}
+        </div>
+        <div class="sub-glass">
+          <h4><span>🔬 体内活性物质实时动力学 (PK)</span></h4>
+          ${C.renderSubstanceMeters ? C.renderSubstanceMeters(phys.substance_load || {}, phys.gut_depot || {}) : ""}
           <div style="margin-top:6px;">${cues.map((c) => `<span class="chip-act">${esc(c)}</span>`).join("") || '<span class="muted-txt">当前躯体平稳</span>'}</div>
         </div>
         <div class="sub-glass">

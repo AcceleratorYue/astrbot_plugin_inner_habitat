@@ -112,7 +112,7 @@ class TestV222EmotionAndThoughtPool(unittest.TestCase):
 
                 # 5. WebUI thought_resolve action works end-to-end
                 t_web = store.add_thought(content="一会儿想整理书架", urge_reason="manual", now=now)
-                plg = type("P", (), {"_ensure_ready": lambda _s: None, "_store": store, "_space_gm": gm, "_config": {}, "_version": "0.22.2-alpha"})()
+                plg = type("P", (), {"_ensure_ready": lambda _s: None, "_store": store, "_space_gm": gm, "_config": {}, "_version": "0.23.0-alpha"})()
                 api = HabitatWebApi(plg)
                 ok_w, msg_w, _ = asyncio.run(api.execute_action({"action": "thought_resolve", "thought_id": t_web}))
                 self.assertTrue(ok_w, msg_w)

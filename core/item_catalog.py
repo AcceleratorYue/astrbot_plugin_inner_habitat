@@ -29,15 +29,62 @@ _WHIMSICAL_INEDIBLE_RE = re.compile(
     re.I,
 )
 
-# Differentiated half-lives (hours) per physiological substance dimension
+# Calibrated 4-class Pharmacokinetic specs (two-compartment oral absorption + zero/first-order + MEC cutoff)
+PK_SPECS: dict[str, dict[str, Any]] = {
+    "caffeine": {
+        "model": "first_order",
+        "half_life_h": 4.5,
+        "mec": 12.0,       # <12mg below sensory awareness -> cleared cleanly
+        "tmax_min": 28.0,
+        "cap": 500.0,
+    },
+    "theanine": {
+        "model": "first_order",
+        "half_life_h": 2.5,
+        "mec": 6.0,
+        "tmax_min": 24.0,
+        "cap": 400.0,
+    },
+    "alcohol": {
+        "model": "zero_order",
+        "rate_per_h": 8.5,  # Michaelis-Menten hepatic ADH linear clearance (ml pure ethanol/h)
+        "mec": 1.5,
+        "tmax_min": 20.0,
+        "cap": 120.0,
+    },
+    "sugar": {
+        "model": "glycemic_pulse",
+        "half_life_h": 0.75,
+        "mec": 4.0,
+        "tmax_min": 20.0,
+        "cap": 300.0,
+    },
+    "spice": {
+        "model": "trp_transient",
+        "half_life_h": 0.50,
+        "mec": 0.20,
+        "tmax_min": 8.0,
+        "cap": 15.0,
+    },
+    "warm_comfort": {
+        "model": "trp_transient",
+        "half_life_h": 0.55,
+        "mec": 0.20,
+        "tmax_min": 10.0,
+        "cap": 12.0,
+    },
+    "cold_shock": {
+        "model": "trp_transient",
+        "half_life_h": 0.45,
+        "mec": 0.20,
+        "tmax_min": 8.0,
+        "cap": 12.0,
+    },
+}
+
+# Backwards-compatible summary dict
 SUBSTANCE_HALF_LIFE_HOURS: dict[str, float] = {
-    "caffeine": 5.0,      # mg (alertness / jitter / sleep interference)
-    "theanine": 3.0,      # mg (calm / anxiety relief / balances caffeine)
-    "alcohol": 2.5,       # ml pure ethanol eq (tipsy -> drunk -> hangover)
-    "sugar": 1.5,         # g (quick energy lift -> sugar crash/cloying)
-    "spice": 2.0,         # scoville tier units (warmth -> throat dryness/burn)
-    "warm_comfort": 2.0,  # comfort warmth units (stomach/emotional soothing)
-    "cold_shock": 1.0,    # iced drink/dessert units (cooling -> tummy chill)
+    k: float(sp.get("half_life_h") or 2.5) for k, sp in PK_SPECS.items()
 }
 
 
@@ -885,42 +932,517 @@ async def infer_item_profile_via_gm(
         return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
 
 
+_STATUS_EFFECT_META: dict[str, dict[str, Any]] = {
+    "caffeinated": {
+        "name": "清醒提神", "icon": "⚡", "category": "positive",
+        "cue_0": "刚带了点咖啡因，思绪比刚才清亮了些",
+        "cue_1": "提神劲头正合适，脑子转得轻快专注",
+    },
+    "caffeine_jitter": {
+        "name": "咖啡因心悸", "icon": "💓", "category": "negative",
+        "cue_0": "今天咖啡因摄入偏多，心跳偏快、指尖微颤，夜里容易睡不踏实",
+        "cue_1": "咖啡因过量让神经绷得很紧，心口咚咚跳得有点发慌",
+    },
+    "zen_tea": {
+        "name": "茶香宁神", "icon": "🍵", "category": "positive",
+        "cue_0": "茶香的安神感还在，心里沉静温顺",
+        "cue_1": "温润茶氨酸慢慢化开，连浮躁的念头都柔顺下来",
+    },
+    "tipsy": {
+        "name": "微醺飘然", "icon": "🍷", "category": "mixed",
+        "cue_0": "带着一点微醺热意，脸颊微烫、说话更直白柔软，平时端着的防备松了不少",
+        "cue_1": "酒意顺着耳根泛上微红，眼神轻飘飘的格外爱撒娇粘人",
+    },
+    "drunk": {
+        "name": "醉意醺沉", "icon": "🥂", "category": "negative",
+        "cue_0": "酒劲上来了，脑袋晕乎乎的反应慢半拍，话音也跟着软下来",
+        "cue_1": "喝得太醉有点迷糊犯困，随时想趴回软垫里歇着",
+    },
+    "hangover": {
+        "name": "宿醉微恙", "icon": "😵", "category": "negative",
+        "cue_0": "酒散后脑门还有点发沉发干，特别想喝点温水热汤缓缓",
+    },
+    "sugar_rush": {
+        "name": "甜蜜轻快", "icon": "🍬", "category": "positive",
+        "cue_0": "甜味化在嘴里，连带着心情轻快发甜",
+        "cue_1": "满满甜意把心口填得软绵绵的，整个人亮晶晶有干劲",
+    },
+    "sugar_crash": {
+        "name": "糖晕犯困", "icon": "🥱", "category": "negative",
+        "cue_0": "高糖回落之后犯起一阵懒洋洋的困倦，只想慢悠悠歇会儿",
+    },
+    "cozy_warmth": {
+        "name": "暖胃安抚", "icon": "🍲", "category": "positive",
+        "cue_0": "热食/热汤把胃里熨得暖烘烘的，整个人安稳舒展",
+        "cue_1": "全身被温柔暖意裹住，连冷风寒气都散开不少",
+    },
+    "spicy_kick": {
+        "name": "辣意发汗", "icon": "🌶️", "category": "mixed",
+        "cue_0": "辣味在胃里暖烘烘地散开，身上微微发汗舒畅",
+        "cue_1": "嘴唇和喉咙火辣辣发干，急需喝口水顺一顺",
+    },
+    "frost_chill": {
+        "name": "冰爽激灵", "icon": "❄️", "category": "mixed",
+        "cue_0": "嘴里还留着沁凉冰爽的清爽感",
+        "cue_1": "凉饮喝得有点多，肚子隐约泛起一点微凉不适",
+    },
+    "well_fed": {
+        "name": "满足饱腹", "icon": "🍚", "category": "positive",
+        "cue_0": "肚子里踏实暖和，被好好喂饱了很有安全感",
+    },
+}
+
+
 class SubstanceMetabolismEngine:
     """
-    Per-substance pharmacokinetic decay & differentiated inverted-U physiological/affective projection.
-    NO generic one-size-fits-all template! Each compound drives distinct sensations & circadian/affect hooks.
+    Two-compartment oral Pharmacokinetics (PK) + Minecraft-style StatusEffectInstance Pharmacodynamics (PD).
+    - Alcohol: Zero-order linear Michaelis-Menten hepatic ADH clearance (8.5 ml/h -> 0.0)
+    - Caffeine/Theanine: First-order clearance with Minimum Effective Concentration (MEC) clean cutoff
+    - Sugar: Fast glycemic pulse + optional post-peak sugar_crash
+    - Spice / Warmth / Cold: Transient TRP sensory & thermal effects (~30 min half-life)
     """
 
     @staticmethod
-    def decay_loads(loads: dict[str, Any], dt_hours: float) -> dict[str, float]:
-        if dt_hours <= 0:
-            return {k: round(float(v), 4) for k, v in (loads or {}).items() if k in SUBSTANCE_HALF_LIFE_HOURS and float(v or 0) > 0.01}
-        out: dict[str, float] = {}
-        for k, hl in SUBSTANCE_HALF_LIFE_HOURS.items():
-            val = float((loads or {}).get(k, 0.0) or 0.0)
-            if val <= 0:
+    def _step_one_slice(
+        plasma: dict[str, float],
+        depot: dict[str, float],
+        dt_h: float,
+        *,
+        stomach_load: float = 0.25,
+    ) -> dict[str, Any]:
+        meta_flags = {"alcohol_cleared_high": False}
+        alc_before = float(plasma.get("alcohol", 0.0) or 0.0)
+        for k, spec in PK_SPECS.items():
+            p_val = max(0.0, float(plasma.get(k, 0.0) or 0.0))
+            d_val = max(0.0, float(depot.get(k, 0.0) or 0.0))
+            if p_val <= 0.0 and d_val <= 0.0:
+                plasma.pop(k, None)
+                depot.pop(k, None)
                 continue
-            nv = val * math.pow(0.5, dt_hours / hl)
-            if nv >= (1.0 if k in {"caffeine", "theanine", "sugar"} else 0.15):
-                out[k] = round(nv, 4)
+
+            # 1. Oral absorption depot -> plasma
+            if d_val > 0.0 and dt_h > 0.0:
+                tmax_h = max(0.08, float(spec.get("tmax_min", 25.0)) / 60.0)
+                ka = math.log(2.0) / (tmax_h * 0.45)
+                if k == "alcohol":
+                    ka *= 0.72 if stomach_load >= 0.45 else 1.20
+                absorbed = d_val * (1.0 - math.exp(-ka * dt_h))
+                d_val = max(0.0, d_val - absorbed)
+                p_val = min(float(spec.get("cap", 500.0)), p_val + absorbed)
+                if d_val < (0.5 if k in {"caffeine", "theanine", "sugar"} else 0.08):
+                    p_val = min(float(spec.get("cap", 500.0)), p_val + d_val)
+                    d_val = 0.0
+
+            # 2. Elimination (zero-order linear for alcohol; first-order / transient for others)
+            if p_val > 0.0 and dt_h > 0.0:
+                if spec.get("model") == "zero_order":
+                    rate = float(spec.get("rate_per_h", 8.5))
+                    p_val = max(0.0, p_val - rate * dt_h)
+                else:
+                    hl = max(0.25, float(spec.get("half_life_h", 2.0)))
+                    p_val = p_val * math.pow(0.5, dt_h / hl)
+
+            # 3. MEC cutoff once depot is empty (no 36h tail of 1mg!)
+            mec = float(spec.get("mec", 0.20))
+            if d_val <= 0.0 and p_val < mec:
+                if k == "alcohol" and alc_before >= 28.0:
+                    meta_flags["alcohol_cleared_high"] = True
+                p_val = 0.0
+
+            if p_val > 0.0:
+                plasma[k] = round(p_val, 4)
+            else:
+                plasma.pop(k, None)
+            if d_val > 0.0:
+                depot[k] = round(d_val, 4)
+            else:
+                depot.pop(k, None)
+        return meta_flags
+
+    @staticmethod
+    def step_pk_and_effects(
+        plasma_loads: dict[str, Any],
+        gut_depot: dict[str, Any],
+        active_effects: list[Any],
+        *,
+        dt_hours: float,
+        now: float,
+        stomach_load: float = 0.25,
+        hour_f: float = 12.0,
+    ) -> tuple[dict[str, float], dict[str, float], list[Any]]:
+        from .models import StatusEffectInstance
+
+        plasma = {k: round(float(v), 4) for k, v in (plasma_loads or {}).items() if k in PK_SPECS and float(v or 0) > 0.0}
+        depot = {k: round(float(v), 4) for k, v in (gut_depot or {}).items() if k in PK_SPECS and float(v or 0) > 0.0}
+        effs: list[StatusEffectInstance] = [
+            (ef if isinstance(ef, StatusEffectInstance) else StatusEffectInstance.from_dict(ef))
+            for ef in (active_effects or [])
+        ]
+
+        # Track whether drunk or sugar_rush II was active before stepping
+        had_drunk = any(e.effect_id == "drunk" and e.expires_at > (now - dt_hours * 3600.0) for e in effs)
+        had_sugar2 = any(e.effect_id == "sugar_rush" and e.amplifier >= 1 and e.expires_at > (now - dt_hours * 3600.0) for e in effs)
+
+        alc_peak = float(plasma.get("alcohol", 0.0) or 0.0) + float(depot.get("alcohol", 0.0) or 0.0)
+        rem_h = max(0.0, float(dt_hours or 0.0))
+        alc_cleared_high = False
+        while rem_h > 1e-6:
+            sl = min(0.15, rem_h)
+            flags = SubstanceMetabolismEngine._step_one_slice(plasma, depot, sl, stomach_load=stomach_load)
+            if flags.get("alcohol_cleared_high"):
+                alc_cleared_high = True
+            rem_h -= sl
+
+        # Keep only non-expired effects; collect expired high-tier effects for biphasic follow-ups
+        next_effs: list[StatusEffectInstance] = []
+        sugar2_just_ended = False
+        drunk_just_ended = False
+        for ef in effs:
+            # Synchronize substance-bound effects cleanly when plasma + depot cleared below MEC
+            if ef.effect_id in {"caffeinated", "caffeine_jitter"} and ("caffeine" not in plasma and "caffeine" not in depot):
+                continue
+            if ef.effect_id == "zen_tea" and ("theanine" not in plasma and "theanine" not in depot):
+                continue
+            if ef.effect_id in {"tipsy", "drunk"} and ("alcohol" not in plasma and "alcohol" not in depot):
+                if ef.effect_id == "drunk":
+                    drunk_just_ended = True
+                continue
+            if ef.effect_id == "sugar_rush" and ("sugar" not in plasma and "sugar" not in depot):
+                if ef.amplifier >= 1:
+                    sugar2_just_ended = True
+                continue
+            if ef.effect_id == "spicy_kick" and ("spice" not in plasma and "spice" not in depot):
+                continue
+            if ef.effect_id == "cozy_warmth" and ("warm_comfort" not in plasma and "warm_comfort" not in depot):
+                continue
+            if ef.effect_id == "frost_chill" and ("cold_shock" not in plasma and "cold_shock" not in depot):
+                continue
+            if ef.expires_at <= now:
+                if ef.effect_id == "sugar_rush" and ef.amplifier >= 1:
+                    sugar2_just_ended = True
+                if ef.effect_id == "drunk":
+                    drunk_just_ended = True
+                continue
+            next_effs.append(ef)
+
+        # Biphasic follow-up derivations (Hangover after heavy alcohol; Sugar Crash after heavy sweets)
+        if (alc_cleared_high or (had_drunk and drank_over_check(drunk_just_ended, plasma, depot, alc_peak))) and not any(
+            e.effect_id == "hangover" for e in next_effs
+        ):
+            next_effs.append(
+                SubstanceMetabolismEngine._make_effect(
+                    "hangover", amplifier=0, duration_sec=7200.0, now=now, sources=["醒酒后劲"], ambient=True
+                )
+            )
+        if (sugar2_just_ended or (had_sugar2 and "sugar" not in plasma and "sugar" not in depot)) and not any(
+            e.effect_id == "sugar_crash" for e in next_effs
+        ):
+            next_effs.append(
+                SubstanceMetabolismEngine._make_effect(
+                    "sugar_crash", amplifier=0, duration_sec=3600.0, now=now, sources=["甜食血糖回落"], ambient=True
+                )
+            )
+
+        return plasma, depot, next_effs
+
+    @staticmethod
+    def _make_effect(
+        effect_id: str,
+        *,
+        amplifier: int = 0,
+        duration_sec: float = 3600.0,
+        now: float = 0.0,
+        sources: list[str] | None = None,
+        ambient: bool = False,
+    ) -> Any:
+        from .models import StatusEffectInstance
+
+        meta = _STATUS_EFFECT_META.get(effect_id, {})
+        amp = max(0, min(2, int(amplifier)))
+        cue = str(meta.get(f"cue_{amp}") or meta.get("cue_0") or "")
+        mods: dict[str, float] = {}
+        if effect_id == "caffeinated":
+            mods = {"sleep_drive_offset": -0.14 if amp == 0 else -0.24, "desire_offset": 0.05 if amp == 0 else 0.08}
+        elif effect_id == "caffeine_jitter":
+            mods = {"sleep_drive_offset": -0.32, "frag_bump": 0.09 if amp == 0 else 0.14, "desire_offset": -0.05, "extra_hydration_drain": 0.04}
+        elif effect_id == "zen_tea":
+            mods = {"desire_offset": 0.03, "social_regen_bonus": 0.04 if amp == 0 else 0.07}
+        elif effect_id == "tipsy":
+            mods = {"desire_offset": 0.08, "approach_boost": 0.06}
+        elif effect_id == "drunk":
+            mods = {"sleep_drive_offset": 0.14, "desire_offset": 0.02, "extra_hydration_drain": 0.06, "frag_bump": 0.08}
+        elif effect_id == "hangover":
+            mods = {"desire_offset": -0.14, "extra_hydration_drain": 0.08, "frag_bump": 0.08}
+        elif effect_id == "sugar_rush":
+            mods = {"desire_offset": 0.04 if amp == 0 else 0.06}
+        elif effect_id == "sugar_crash":
+            mods = {"sleep_drive_offset": 0.09, "desire_offset": -0.05}
+        elif effect_id == "cozy_warmth":
+            mods = {"thermal_body_offset": 1.1 if amp == 0 else 1.8, "desire_offset": 0.02}
+        elif effect_id == "spicy_kick":
+            mods = {"thermal_body_offset": 0.8 if amp == 0 else 1.3, "extra_hydration_drain": 0.02 if amp == 0 else 0.08}
+        elif effect_id == "frost_chill":
+            mods = {"thermal_body_offset": -0.9 if amp == 0 else -1.6, "desire_offset": -0.03 if amp >= 1 else 0.0}
+        elif effect_id == "well_fed":
+            mods = {"social_regen_bonus": 0.03}
+
+        now_ts = float(now or time.time())
+        return StatusEffectInstance(
+            effect_id=effect_id,
+            name=str(meta.get("name") or effect_id),
+            icon=str(meta.get("icon") or "✨"),
+            category=str(meta.get("category") or "positive"),
+            amplifier=amp,
+            max_duration_sec=max(60.0, float(duration_sec)),
+            expires_at=now_ts + max(60.0, float(duration_sec)),
+            source_items=list(sources or [])[:4],
+            ambient=ambient,
+            cue_text=cue,
+            modifiers=mods,
+        )
+
+    @staticmethod
+    def _upsert_effect(effs: list[Any], new_ef: Any) -> list[Any]:
+        out = list(effs)
+        for i, old in enumerate(out):
+            if old.effect_id == new_ef.effect_id:
+                merged_sources = list(dict.fromkeys((old.source_items or []) + (new_ef.source_items or [])))[:4]
+                if new_ef.amplifier > old.amplifier:
+                    new_ef.source_items = merged_sources
+                    out[i] = new_ef
+                elif new_ef.amplifier == old.amplifier:
+                    old.expires_at = max(old.expires_at, new_ef.expires_at)
+                    old.max_duration_sec = max(old.max_duration_sec, new_ef.max_duration_sec)
+                    old.source_items = merged_sources
+                else:
+                    old.expires_at = max(old.expires_at, new_ef.expires_at * 0.5 + old.expires_at * 0.5)
+                    old.source_items = merged_sources
+                return out
+        out.append(new_ef)
         return out
 
     @staticmethod
+    def decay_loads(loads: dict[str, Any], dt_hours: float) -> dict[str, float]:
+        plasma, _, _ = SubstanceMetabolismEngine.step_pk_and_effects(
+            loads, {}, [], dt_hours=dt_hours, now=time.time()
+        )
+        return plasma
+
+    @staticmethod
     def ingest(loads: dict[str, Any], phys_effects: dict[str, Any], *, portions: int = 1) -> dict[str, float]:
-        out = {k: float((loads or {}).get(k, 0.0) or 0.0) for k in SUBSTANCE_HALF_LIFE_HOURS}
+        out = {k: float((loads or {}).get(k, 0.0) or 0.0) for k in PK_SPECS}
         mult = max(1, int(portions))
-        for k in SUBSTANCE_HALF_LIFE_HOURS:
+        for k, spec in PK_SPECS.items():
             delta = float((phys_effects or {}).get(k, 0.0) or 0.0) * mult
             if delta > 0:
-                out[k] = round(min(out[k] + delta, 600.0 if k in {"caffeine", "theanine", "sugar"} else 120.0), 4)
+                out[k] = round(min(out[k] + delta, float(spec.get("cap", 500.0))), 4)
         return {k: v for k, v in out.items() if v > 0.01}
 
     @staticmethod
-    def evaluate_effects(loads: dict[str, Any], *, hour_f: float = 12.0) -> dict[str, Any]:
+    def ingest_with_effects(
+        plasma_loads: dict[str, Any],
+        gut_depot: dict[str, Any],
+        active_effects: list[Any],
+        phys_effects: dict[str, Any],
+        *,
+        item_name: str,
+        category: str = "food",
+        portions: int = 1,
+        stomach_load: float = 0.25,
+        now: float | None = None,
+    ) -> tuple[dict[str, float], dict[str, float], list[Any], list[str]]:
         """
-        Compute differentiated per-substance physiological effects:
-        Returns non-numeric somatic cues + circadian modifiers + alcohol/mood modulators.
+        Two-compartment ingestion + MC StatusEffect creation/upgrade + pharmacological antidote resolution.
+        Returns (new_plasma, new_depot, new_effects, interaction_notes).
         """
+        from datetime import datetime
+        from .models import StatusEffectInstance
+
+        now_ts = float(now if now is not None else time.time())
+        hour_f = datetime.fromtimestamp(now_ts).hour + datetime.fromtimestamp(now_ts).minute / 60.0
+        plasma = {k: float((plasma_loads or {}).get(k, 0.0) or 0.0) for k in PK_SPECS}
+        depot = {k: float((gut_depot or {}).get(k, 0.0) or 0.0) for k in PK_SPECS}
+        effs: list[StatusEffectInstance] = [
+            (ef if isinstance(ef, StatusEffectInstance) else StatusEffectInstance.from_dict(ef))
+            for ef in (active_effects or [])
+            if (ef.expires_at if isinstance(ef, StatusEffectInstance) else float((ef or {}).get("expires_at", 0.0) or 0.0)) > now_ts
+        ]
+
+        mult = max(1, int(portions))
+        fast_frac = 0.78 if category == "drink" else 0.65
+        added: dict[str, float] = {}
+        for k, spec in PK_SPECS.items():
+            delta = float((phys_effects or {}).get(k, 0.0) or 0.0) * mult
+            if delta > 0:
+                added[k] = delta
+                imm = delta * fast_frac
+                dep = delta * (1.0 - fast_frac)
+                cap = float(spec.get("cap", 500.0))
+                plasma[k] = round(min(cap, plasma[k] + imm), 4)
+                depot[k] = round(min(cap, depot[k] + dep), 4)
+
+        notes: list[str] = []
+        hyd_delta = float((phys_effects or {}).get("hydration", 0.0) or 0.0) * mult
+        sat_delta = float((phys_effects or {}).get("satiety", 0.0) or 0.0) * mult
+        thermal = str((phys_effects or {}).get("thermal") or "none").lower()
+
+        # --- Pharmacological Antidotes / Counter-Effects (MC Milk/Remedy mechanics) ---
+        # 1. Warm water / soup / honey hydration cures frost_chill & halves hangover
+        if added.get("warm_comfort", 0.0) >= 0.40 or (hyd_delta >= 0.12 and thermal != "cold"):
+            had_chill = any(e.effect_id == "frost_chill" for e in effs)
+            if had_chill:
+                effs = [e for e in effs if e.effect_id != "frost_chill"]
+                plasma.pop("cold_shock", None)
+                depot.pop("cold_shock", None)
+                notes.append("温热驱散了胃里的寒意")
+            for e in effs:
+                if e.effect_id == "hangover":
+                    rem = max(60.0, (e.expires_at - now_ts) * 0.5)
+                    e.expires_at = now_ts + rem
+                    notes.append("温水舒缓了宿醉头痛与口渴")
+
+        # 2. Tea (L-theanine) buffers caffeine_jitter & eases spicy_kick
+        downgraded_ids: set[str] = set()
+        if added.get("theanine", 0.0) >= 15.0:
+            for e in effs:
+                if e.effect_id == "caffeine_jitter":
+                    downgraded_ids.add("caffeine_jitter")
+                    if e.amplifier > 0:
+                        e.amplifier -= 1
+                    else:
+                        e.expires_at = now_ts + max(60.0, (e.expires_at - now_ts) * 0.5)
+                    notes.append("茶氨酸缓和了咖啡因带来的心悸焦躁")
+
+        # 3. Cold drink cools excessive spicy_kick
+        if added.get("cold_shock", 0.0) >= 0.70 or thermal == "cold":
+            for e in effs:
+                if e.effect_id == "spicy_kick":
+                    downgraded_ids.add("spicy_kick")
+                    if e.amplifier > 0:
+                        e.amplifier -= 1
+                    e.expires_at = now_ts + max(60.0, (e.expires_at - now_ts) * 0.45)
+                    notes.append("冰凉顺住了喉咙里的辣意")
+
+        # 4. Daytime black coffee clears sugar_crash
+        if added.get("caffeine", 0.0) >= 40.0 and (7.0 <= hour_f <= 18.0):
+            if any(e.effect_id == "sugar_crash" for e in effs):
+                effs = [e for e in effs if e.effect_id != "sugar_crash"]
+                notes.append("咖啡因拉回了糖晕犯困的精神")
+
+        # --- Spawn / Upgrade StatusEffectInstances from total active loads ---
+        tot_caf = plasma.get("caffeine", 0.0) + depot.get("caffeine", 0.0)
+        tot_thea = plasma.get("theanine", 0.0) + depot.get("theanine", 0.0)
+        tot_alc = plasma.get("alcohol", 0.0) + depot.get("alcohol", 0.0)
+        tot_sug = plasma.get("sugar", 0.0) + depot.get("sugar", 0.0)
+        tot_spi = plasma.get("spice", 0.0) + depot.get("spice", 0.0)
+        tot_warm = plasma.get("warm_comfort", 0.0) + depot.get("warm_comfort", 0.0)
+        tot_cold = plasma.get("cold_shock", 0.0) + depot.get("cold_shock", 0.0)
+
+        effective_jitter = max(0.0, tot_caf - 0.65 * tot_thea)
+        if tot_caf >= 20.0:
+            if tot_caf >= 190.0 and effective_jitter >= 165.0:
+                if "caffeine_jitter" not in downgraded_ids:
+                    effs = [e for e in effs if e.effect_id != "caffeinated"]
+                    effs = SubstanceMetabolismEngine._upsert_effect(
+                        effs,
+                        SubstanceMetabolismEngine._make_effect(
+                            "caffeine_jitter", amplifier=1 if tot_caf >= 280.0 else 0, duration_sec=5400.0, now=now_ts, sources=[item_name]
+                        ),
+                    )
+            else:
+                dur = min(6 * 3600.0, 3600.0 * 4.5 * max(0.6, math.log2(max(2.0, tot_caf / 12.0))))
+                effs = SubstanceMetabolismEngine._upsert_effect(
+                    effs,
+                    SubstanceMetabolismEngine._make_effect(
+                        "caffeinated", amplifier=1 if tot_caf >= 80.0 else 0, duration_sec=dur, now=now_ts, sources=[item_name]
+                    ),
+                )
+
+        if tot_thea >= 18.0:
+            effs = SubstanceMetabolismEngine._upsert_effect(
+                effs,
+                SubstanceMetabolismEngine._make_effect(
+                    "zen_tea", amplifier=1 if tot_thea >= 55.0 else 0, duration_sec=7200.0, now=now_ts, sources=[item_name]
+                ),
+            )
+
+        if tot_alc >= 6.0:
+            alc_clear_sec = max(1800.0, (tot_alc / 8.5) * 3600.0)
+            if tot_alc >= 26.0:
+                effs = [e for e in effs if e.effect_id != "tipsy"]
+                effs = SubstanceMetabolismEngine._upsert_effect(
+                    effs,
+                    SubstanceMetabolismEngine._make_effect(
+                        "drunk", amplifier=1 if tot_alc >= 42.0 else 0, duration_sec=alc_clear_sec, now=now_ts, sources=[item_name]
+                    ),
+                )
+            else:
+                effs = SubstanceMetabolismEngine._upsert_effect(
+                    effs,
+                    SubstanceMetabolismEngine._make_effect(
+                        "tipsy", amplifier=1 if tot_alc >= 16.0 else 0, duration_sec=alc_clear_sec, now=now_ts, sources=[item_name]
+                    ),
+                )
+
+        if tot_sug >= 12.0:
+            effs = SubstanceMetabolismEngine._upsert_effect(
+                effs,
+                SubstanceMetabolismEngine._make_effect(
+                    "sugar_rush", amplifier=1 if tot_sug >= 35.0 else 0, duration_sec=2700.0, now=now_ts, sources=[item_name]
+                ),
+            )
+
+        if tot_spi >= 0.8 and "spicy_kick" not in downgraded_ids:
+            effs = SubstanceMetabolismEngine._upsert_effect(
+                effs,
+                SubstanceMetabolismEngine._make_effect(
+                    "spicy_kick", amplifier=1 if tot_spi >= 2.0 else 0, duration_sec=2700.0, now=now_ts, sources=[item_name]
+                ),
+            )
+
+        if tot_warm >= 0.70:
+            effs = SubstanceMetabolismEngine._upsert_effect(
+                effs,
+                SubstanceMetabolismEngine._make_effect(
+                    "cozy_warmth", amplifier=1 if tot_warm >= 1.35 else 0, duration_sec=3600.0, now=now_ts, sources=[item_name]
+                ),
+            )
+
+        if tot_cold >= 0.75:
+            is_late = hour_f >= 21.0 or hour_f < 7.0
+            effs = SubstanceMetabolismEngine._upsert_effect(
+                effs,
+                SubstanceMetabolismEngine._make_effect(
+                    "frost_chill", amplifier=1 if (tot_cold >= 1.5 or is_late) else 0, duration_sec=2400.0, now=now_ts, sources=[item_name]
+                ),
+            )
+
+        if stomach_load + sat_delta >= 0.72 and sat_delta >= 0.18:
+            effs = SubstanceMetabolismEngine._upsert_effect(
+                effs,
+                SubstanceMetabolismEngine._make_effect(
+                    "well_fed", amplifier=0, duration_sec=3600.0, now=now_ts, sources=[item_name]
+                ),
+            )
+
+        clean_p = {k: round(v, 4) for k, v in plasma.items() if v > 0.01}
+        clean_d = {k: round(v, 4) for k, v in depot.items() if v > 0.01}
+        return clean_p, clean_d, effs, notes
+
+    @staticmethod
+    def evaluate_effects(
+        loads: dict[str, Any],
+        *,
+        active_effects: list[Any] | None = None,
+        hour_f: float = 12.0,
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        """
+        Evaluate aggregated physiological & behavioral modifiers from active StatusEffects + PK loads (> MEC).
+        """
+        from .models import StatusEffectInstance
+
+        now_ts = float(now if now is not None else time.time())
         caf = float((loads or {}).get("caffeine", 0.0) or 0.0)
         thea = float((loads or {}).get("theanine", 0.0) or 0.0)
         alc = float((loads or {}).get("alcohol", 0.0) or 0.0)
@@ -929,77 +1451,105 @@ class SubstanceMetabolismEngine:
         warm = float((loads or {}).get("warm_comfort", 0.0) or 0.0)
         cold = float((loads or {}).get("cold_shock", 0.0) or 0.0)
 
+        live_effs: list[StatusEffectInstance] = []
+        for raw in active_effects or []:
+            ef = raw if isinstance(raw, StatusEffectInstance) else StatusEffectInstance.from_dict(raw)
+            if ef.expires_at > now_ts:
+                live_effs.append(ef)
+
         cues: list[str] = []
         sleep_drive_offset = 0.0
         frag_bump = 0.0
         desire_offset = 0.0
         extra_hydration_drain = 0.0
-        alcohol_state = "sober"  # sober | tipsy | drunk | hangover_risk
+        social_regen_bonus = 0.0
+        thermal_body_offset = 0.0
+        alcohol_state = "sober"
+        caffeine_overdose = False
 
-        # 1. Caffeine (inverted-U, balanced partly by L-theanine)
-        effective_jitter = max(0.0, caf - 0.65 * thea)
-        if 20.0 <= caf < 80.0:
-            sleep_drive_offset -= 0.06
-            desire_offset += 0.03
-            cues.append("刚带了点咖啡因，思绪比刚才清亮了些")
-        elif 80.0 <= caf < 190.0:
-            sleep_drive_offset -= 0.14
-            desire_offset += 0.07
-            cues.append("提神劲头正合适，脑子转得轻快专注")
-        elif caf >= 190.0:
-            sleep_drive_offset -= 0.24
-            if effective_jitter >= 165.0:
-                frag_bump += 0.08
-                desire_offset -= 0.05
-                cues.append("今天咖啡因摄入有点过量，心跳偏快、指尖微颤，夜里容易睡不踏实")
-            else:
-                cues.append("精神绷得很清醒，但带着点过度亢奋")
+        if live_effs:
+            for ef in live_effs:
+                if ef.cue_text and ef.cue_text not in cues:
+                    cues.append(ef.cue_text)
+                m = ef.modifiers or {}
+                sleep_drive_offset += float(m.get("sleep_drive_offset", 0.0) or 0.0)
+                frag_bump += float(m.get("frag_bump", 0.0) or 0.0)
+                desire_offset += float(m.get("desire_offset", 0.0) or 0.0)
+                extra_hydration_drain += float(m.get("extra_hydration_drain", 0.0) or 0.0)
+                social_regen_bonus += float(m.get("social_regen_bonus", 0.0) or 0.0)
+                thermal_body_offset += float(m.get("thermal_body_offset", 0.0) or 0.0)
+                if ef.effect_id == "tipsy" and alcohol_state == "sober":
+                    alcohol_state = "tipsy"
+                elif ef.effect_id == "drunk":
+                    alcohol_state = "hangover_risk" if ef.amplifier >= 1 else "drunk"
+                elif ef.effect_id == "hangover" and alcohol_state == "sober":
+                    alcohol_state = "hangover"
+                if ef.effect_id == "caffeine_jitter":
+                    caffeine_overdose = True
+        else:
+            # Compatibility fallback when only raw substance_load is passed (e.g., direct unit calls)
+            effective_jitter = max(0.0, caf - 0.65 * thea)
+            if 20.0 <= caf < 80.0:
+                sleep_drive_offset -= 0.06
+                desire_offset += 0.03
+                cues.append(_STATUS_EFFECT_META["caffeinated"]["cue_0"])
+            elif 80.0 <= caf < 190.0:
+                sleep_drive_offset -= 0.14
+                desire_offset += 0.07
+                cues.append(_STATUS_EFFECT_META["caffeinated"]["cue_1"])
+            elif caf >= 190.0:
+                sleep_drive_offset -= 0.24
+                if effective_jitter >= 165.0:
+                    frag_bump += 0.08
+                    desire_offset -= 0.05
+                    caffeine_overdose = True
+                    cues.append(_STATUS_EFFECT_META["caffeine_jitter"]["cue_0"])
+                else:
+                    cues.append("精神绷得很清醒，但带着点过度亢奋")
+            if thea >= 18.0 and caf < 190.0:
+                desire_offset += 0.02
+                social_regen_bonus += 0.04
+                cues.append(_STATUS_EFFECT_META["zen_tea"]["cue_0"])
+            if 6.0 <= alc < 20.0:
+                alcohol_state = "tipsy"
+                desire_offset += 0.08
+                cues.append(_STATUS_EFFECT_META["tipsy"]["cue_0"])
+            elif 20.0 <= alc < 40.0:
+                alcohol_state = "drunk"
+                sleep_drive_offset += 0.10
+                desire_offset += 0.02
+                cues.append(_STATUS_EFFECT_META["drunk"]["cue_0"])
+            elif alc >= 40.0:
+                alcohol_state = "hangover_risk"
+                sleep_drive_offset += 0.22
+                frag_bump += 0.12
+                desire_offset -= 0.18
+                cues.append(_STATUS_EFFECT_META["drunk"]["cue_1"])
+            if 12.0 <= sug < 45.0:
+                desire_offset += 0.04
+                cues.append(_STATUS_EFFECT_META["sugar_rush"]["cue_0"])
+            elif sug >= 45.0:
+                sleep_drive_offset += 0.08
+                desire_offset -= 0.04
+                cues.append(_STATUS_EFFECT_META["sugar_crash"]["cue_0"])
+            if 0.8 <= spi < 2.2:
+                cues.append(_STATUS_EFFECT_META["spicy_kick"]["cue_0"])
+            elif spi >= 2.2:
+                extra_hydration_drain += 0.08
+                cues.append(_STATUS_EFFECT_META["spicy_kick"]["cue_1"])
+            if warm >= 0.75:
+                thermal_body_offset += 1.1
+                cues.append(_STATUS_EFFECT_META["cozy_warmth"]["cue_0"])
+            if cold >= 1.6 or (cold >= 0.8 and (hour_f >= 21.0 or hour_f < 7.0)):
+                thermal_body_offset -= 1.2
+                cues.append(_STATUS_EFFECT_META["frost_chill"]["cue_1"])
+            elif 0.8 <= cold < 1.6:
+                thermal_body_offset -= 0.7
+                cues.append(_STATUS_EFFECT_META["frost_chill"]["cue_0"])
 
-        # 2. Theanine (calmness & smoothing)
-        if thea >= 18.0 and caf < 190.0:
-            desire_offset += 0.02
-            cues.append("茶香的安神感还在，心里沉静温顺")
-
-        # 3. Alcohol (explicitly supported special states: 微醺 -> 醉意 -> 断片/宿醉)
-        if 6.0 <= alc < 20.0:
-            alcohol_state = "tipsy"
-            desire_offset += 0.08
-            cues.append("带着一点微醺热意，脸颊微烫、说话更直白柔软，平时端着的防备松了不少")
-        elif 20.0 <= alc < 40.0:
-            alcohol_state = "drunk"
-            sleep_drive_offset += 0.10
-            desire_offset += 0.02
-            cues.append("酒劲上来了，眼神有点迷蒙发软，反应慢半拍却格外爱粘人唠叨")
-        elif alc >= 40.0:
-            alcohol_state = "hangover_risk"
-            sleep_drive_offset += 0.22
-            frag_bump += 0.12
-            desire_offset -= 0.18
-            cues.append("喝过头了，脑袋晕沉沉的随时快断片，急需躺下喝水醒酒")
-
-        # 4. Sugar (short uplift -> cloying/crash)
-        if 12.0 <= sug < 45.0:
-            desire_offset += 0.04
-            cues.append("甜味化在嘴里，连带着心情轻快发甜")
-        elif sug >= 45.0:
-            sleep_drive_offset += 0.08
-            desire_offset -= 0.04
-            cues.append("吃太甜略微有些发腻，血糖上去后犯起一阵懒洋洋的倦意")
-
-        # 5. Spice (warming circulation vs excessive throat dryness)
-        if 0.8 <= spi < 2.2:
-            cues.append("辣味在胃里暖烘烘地散开，身上微微发汗舒畅")
-        elif spi >= 2.2:
-            extra_hydration_drain += 0.08
-            cues.append("吃太辣了喉咙火辣辣发干，急需喝水顺一顺")
-
-        # 6. Warm comfort vs Cold shock
-        if warm >= 0.75:
-            cues.append("热食/热汤把胃里熨得暖烘烘的，整个人安稳舒展")
-        if cold >= 1.6 or (cold >= 0.8 and (hour_f >= 21.0 or hour_f < 7.0)):
-            cues.append("凉饮喝得有点多，肚子隐约泛起一点微凉感")
-        elif 0.8 <= cold < 1.6:
-            cues.append("嘴里还留着沁凉冰爽的清爽感")
+        # Double-check acute caffeine overdose threshold even when active_effects has caffeinated
+        if caf >= 190.0 and max(0.0, caf - 0.65 * thea) >= 165.0:
+            caffeine_overdose = True
 
         return {
             "cues": cues[:3],
@@ -1007,6 +1557,12 @@ class SubstanceMetabolismEngine:
             "frag_bump": round(frag_bump, 4),
             "desire_offset": round(desire_offset, 4),
             "extra_hydration_drain": round(extra_hydration_drain, 4),
+            "social_regen_bonus": round(social_regen_bonus, 4),
+            "thermal_body_offset": round(thermal_body_offset, 2),
             "alcohol_state": alcohol_state,
-            "caffeine_overdose": caf >= 190.0 and effective_jitter >= 165.0,
+            "caffeine_overdose": caffeine_overdose,
         }
+
+
+def drank_over_check(drunk_just_ended: bool, plasma: dict[str, float], depot: dict[str, float], alc_peak: float) -> bool:
+    return bool(drunk_just_ended or (alc_peak >= 32.0 and "alcohol" not in plasma and "alcohol" not in depot))
