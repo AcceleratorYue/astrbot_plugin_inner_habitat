@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.21.7-beta.1`（`main` 公开通用发行分支，原版 AstrBot `>= 4.30.2` 零补丁开箱即用）
+- **适用版本**：`v0.21.8-beta.1`（`main` 公开通用发行分支，原版 AstrBot `>= 4.30.2` 零补丁开箱即用）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（支持配置 `persona_name` / `theme_id` / 自定义 `themes/<id>/`）
 
 ---

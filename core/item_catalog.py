@@ -26,16 +26,28 @@ _WHIMSICAL_INEDIBLE_RE = re.compile(
     re.I,
 )
 
-# Differentiated half-lives (hours) per physiological substance dimension
+# Calibrated half-lives (hours), zero-order alcohol clearance, and Minimum Effective Concentration (MEC) cutoffs
 SUBSTANCE_HALF_LIFE_HOURS: dict[str, float] = {
-    "caffeine": 5.0,      # mg (alertness / jitter / sleep interference)
-    "theanine": 3.0,      # mg (calm / anxiety relief / balances caffeine)
-    "alcohol": 2.5,       # ml pure ethanol eq (tipsy -> drunk -> hangover)
-    "sugar": 1.5,         # g (quick energy lift -> sugar crash/cloying)
-    "spice": 2.0,         # scoville tier units (warmth -> throat dryness/burn)
-    "warm_comfort": 2.0,  # comfort warmth units (stomach/emotional soothing)
-    "cold_shock": 1.0,    # iced drink/dessert units (cooling -> tummy chill)
+    "caffeine": 4.5,      # mg (first-order, cleared below MEC=12mg)
+    "theanine": 2.5,      # mg (first-order, cleared below MEC=6mg)
+    "alcohol": 2.5,       # ml pure ethanol eq (zero-order linear hepatic ADH clearance 8.5 ml/h)
+    "sugar": 0.75,        # g (fast glycemic pulse, cleared below MEC=4g)
+    "spice": 0.50,        # scoville TRP sensory transient (~30 min)
+    "warm_comfort": 0.55, # physical gastric warmth transient (~33 min)
+    "cold_shock": 0.45,   # iced TRPM8 transient (~27 min)
 }
+
+SUBSTANCE_MEC: dict[str, float] = {
+    "caffeine": 12.0,
+    "theanine": 6.0,
+    "alcohol": 1.5,
+    "sugar": 4.0,
+    "spice": 0.20,
+    "warm_comfort": 0.20,
+    "cold_shock": 0.20,
+}
+
+ALCOHOL_CLEARANCE_ML_PER_HOUR = 8.5
 
 
 def check_forbidden_contraband(text: str) -> tuple[bool, str]:
@@ -576,8 +588,13 @@ class SubstanceMetabolismEngine:
             val = float((loads or {}).get(k, 0.0) or 0.0)
             if val <= 0:
                 continue
-            nv = val * math.pow(0.5, dt_hours / hl)
-            if nv >= (1.0 if k in {"caffeine", "theanine", "sugar"} else 0.15):
+            if k == "alcohol":
+                # Zero-order Michaelis-Menten hepatic ADH linear clearance (~8.5 ml/h)
+                nv = max(0.0, val - ALCOHOL_CLEARANCE_ML_PER_HOUR * dt_hours)
+            else:
+                nv = val * math.pow(0.5, dt_hours / hl)
+            mec = float(SUBSTANCE_MEC.get(k, 0.20))
+            if nv >= mec:
                 out[k] = round(nv, 4)
         return out
 

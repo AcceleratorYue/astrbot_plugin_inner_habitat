@@ -145,7 +145,7 @@ class Projector:
             now=now,
             allow_slow_bias=allow_slow,
         )
-        phys = self.store.get_physiology()
+        phys = self.store.get_physiology(now=now)
         all_active = self.store.get_active_items()
         desk_items = [it for it in all_active if it.location not in {"pantry", "ingredient_box"}]
         pantry_items = [it for it in all_active if it.location == "pantry"]

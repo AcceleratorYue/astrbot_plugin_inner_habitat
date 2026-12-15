@@ -538,6 +538,40 @@ class MemoryFieldStore:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
                 raise
+        self._run_v21_8_pk_cleanup_once()
+
+    def _run_v21_8_pk_cleanup_once(self) -> None:
+        """Idempotent v0.21.8-beta.1 cleanup: decay lingering pre-fix substance residues past MEC cutoffs."""
+        if self.get_runtime_meta("v21_8_pk_cleaned", "") == "1":
+            return
+        now_ts = time.time()
+        with self._lock:
+            conn = self._connect()
+            prow = conn.execute("SELECT * FROM state_physiology WHERE id = 1").fetchone()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                if prow is not None:
+                    p_keys = set(prow.keys())
+                    upd = float(prow["updated_at"] or now_ts)
+                    dt_h = max(0.0, (now_ts - upd) / 3600.0)
+                    loads_raw = json.loads(prow["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
+                    new_loads = SubstanceMetabolismEngine.decay_loads(loads_raw, dt_h)
+                    # Also drop sub-MEC residues right away
+                    from .item_catalog import SUBSTANCE_MEC
+                    new_loads = {
+                        k: v for k, v in new_loads.items()
+                        if float(v or 0.0) >= float(SUBSTANCE_MEC.get(k, 0.20))
+                    }
+                    conn.execute(
+                        "UPDATE state_physiology SET substance_load_json=?, updated_at=? WHERE id = 1",
+                        (json.dumps(new_loads, ensure_ascii=False), now_ts),
+                    )
+                conn.execute("INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('v21_8_pk_cleaned', '1')")
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
 
     # ------------------------------------------------------------------
     # Space Event & Item SSOT
@@ -1208,9 +1242,21 @@ class MemoryFieldStore:
                     taste = str(prow["taste_trace"])
                     last_feed = float(prow["last_feed_at"])
                     p_keys = set(prow.keys())
+                    prev_upd = float(prow["updated_at"] or now)
+                    dt_prev_h = max(0.0, (now - prev_upd) / 3600.0)
                     loads_raw = json.loads(prow["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
                     buffs_raw = json.loads(prow["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
                     p_delta = dict(physiology_delta or {})
+
+                    # Sync physical/PK decay up to `now` BEFORE adding new dose (fixes pre-ingest zero-decay bug!)
+                    if dt_prev_h > 0.0:
+                        stomach = max(0.0, stomach - 0.12 * dt_prev_h)
+                        hydration = max(0.0, hydration - 0.10 * dt_prev_h)
+                        loads_raw = SubstanceMetabolismEngine.decay_loads(loads_raw, dt_prev_h)
+                        buffs_raw = {
+                            bk: bv for bk, bv in buffs_raw.items()
+                            if isinstance(bv, dict) and float(bv.get("expires_at", 0.0) or 0.0) > now
+                        }
 
                     if action in {"eat", "drink"} and irow is not None:
                         prof = self._lookup_item_profile_locked(conn, str(irow["display_name"] or ""), props)
@@ -1285,25 +1331,45 @@ class MemoryFieldStore:
                 return CommittedSnapshot()
             return CommittedSnapshot.from_json(row["committed_snapshot_json"])
 
-    def get_physiology(self) -> PhysiologyState:
+    def get_physiology(self, *, now: float | None = None) -> PhysiologyState:
         with self._lock:
             conn = self._connect()
             row = conn.execute("SELECT * FROM state_physiology WHERE id = 1").fetchone()
             if row is None:
                 return PhysiologyState()
             p_keys = set(row.keys())
+            stomach = float(row["stomach_load"])
+            hydration = float(row["hydration"])
+            touch_trace = str(row["touch_trace"])
+            touch_exp = float(row["touch_expires_at"])
+            updated_at = float(row["updated_at"])
+            loads = json.loads(row["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {}
+            buffs = json.loads(row["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
+            if now is not None and float(now) > updated_at + 1.0:
+                now_ts = float(now)
+                dt_h = max(0.0, (now_ts - updated_at) / 3600.0)
+                stomach = max(0.0, stomach - 0.12 * dt_h)
+                hydration = max(0.0, hydration - 0.10 * dt_h)
+                if touch_trace and touch_exp <= now_ts:
+                    touch_trace = ""
+                loads = SubstanceMetabolismEngine.decay_loads(loads, dt_h)
+                buffs = {
+                    bk: bv for bk, bv in buffs.items()
+                    if isinstance(bv, dict) and float(bv.get("expires_at", 0.0) or 0.0) > now_ts
+                }
+                updated_at = now_ts
             return PhysiologyState(
-                stomach_load=float(row["stomach_load"]),
-                hydration=float(row["hydration"]),
+                stomach_load=stomach,
+                hydration=hydration,
                 warmth_stimulus=str(row["warmth_stimulus"]),
                 taste_trace=str(row["taste_trace"]),
-                touch_trace=str(row["touch_trace"]),
-                touch_expires_at=float(row["touch_expires_at"]),
+                touch_trace=touch_trace,
+                touch_expires_at=touch_exp,
                 last_feed_at=float(row["last_feed_at"]),
                 last_rest_at=float(row["last_rest_at"]),
-                updated_at=float(row["updated_at"]),
-                substance_load=json.loads(row["substance_load_json"] or "{}") if "substance_load_json" in p_keys else {},
-                active_buffs=json.loads(row["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {},
+                updated_at=updated_at,
+                substance_load=loads,
+                active_buffs=buffs,
             )
 
     def _lookup_item_profile_locked(

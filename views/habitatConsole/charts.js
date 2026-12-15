@@ -150,25 +150,25 @@
 
   function renderSubstanceMeters(loads) {
     const specs = [
-      ["caffeine", "咖啡因 (t½ 5h)", 240, "#f59e0b"],
-      ["theanine", "茶氨酸 (t½ 3h)", 80, "#10b981"],
-      ["alcohol", "酒精微醺 (t½ 2.5h)", 45, "#ec4899"],
-      ["sugar", "糖分 (t½ 1.5h)", 70, "#fb7185"],
-      ["spice", "辛辣 (t½ 2h)", 3.5, "#ef4444"],
-      ["warm_comfort", "暖胃安抚", 2.5, "#f97316"],
-      ["cold_shock", "冰凉刺激", 2.5, "#38bdf8"],
+      ["caffeine", "咖啡因 (t½ 4.5h · 阈值12)", 240, 12.0, "mg", "#f59e0b"],
+      ["theanine", "茶氨酸 (t½ 2.5h · 阈值6)", 80, 6.0, "mg", "#10b981"],
+      ["alcohol", "酒精微醺 (零级 8.5ml/h)", 45, 1.5, "ml", "#ec4899"],
+      ["sugar", "糖分 (t½ 0.75h)", 70, 4.0, "g", "#fb7185"],
+      ["spice", "辛辣 (t½ 30m)", 3.5, 0.2, "", "#ef4444"],
+      ["warm_comfort", "暖胃安抚 (t½ 33m)", 2.5, 0.2, "", "#f97316"],
+      ["cold_shock", "冰凉刺激 (t½ 27m)", 2.5, 0.2, "", "#38bdf8"],
     ];
-    const active = specs.filter(([k]) => Number((loads || {})[k] || 0) > 0.05);
+    const active = specs.filter(([k, _l, _cap, mec]) => Number((loads || {})[k] || 0) >= mec);
     if (!active.length) {
-      return '<div class="stat-sub">当前体内无明显活性成分残留（咖啡因/茶氨酸/酒精等处于平稳代谢零位）。</div>';
+      return '<div class="stat-sub">当前体内无高于感知阈值的活性成分残留（咖啡因/茶氨酸/酒精等已干净代谢归零）。</div>';
     }
     return active
-      .map(([k, label, cap, col]) => {
+      .map(([k, label, cap, _mec, unit, col]) => {
         const val = Number((loads || {})[k] || 0);
         const pct = Math.min(100, Math.round((val / cap) * 100));
         return `
           <div class="meter-row">
-            <div class="meter-head"><span>${esc(label)}</span><strong>${val.toFixed(1)}</strong></div>
+            <div class="meter-head"><span>${esc(label)}</span><strong>${val.toFixed(1)}${unit}</strong></div>
             <div class="meter-track"><div class="meter-fill" style="width:${pct}%;background:${col};"></div></div>
           </div>
         `;

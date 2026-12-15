@@ -375,7 +375,7 @@ class SpaceGM:
         if act in {"eat", "drink"}:
             after_rem = max(0, before_rem - portions)
             verb = "吃了一口" if (act == "eat" and after_rem > 0) else ("喝了一份" if (act == "drink" and after_rem > 0) else ("吃掉了" if act == "eat" else "喝下了"))
-            phys_now = self.store.get_physiology()
+            phys_now = self.store.get_physiology(now=now)
             eff = SubstanceMetabolismEngine.evaluate_effects(phys_now.substance_load)
             cue_hint = f"（体感：{'；'.join(eff['cues'][:2])}）" if eff.get("cues") else ""
             if after_rem > 0:

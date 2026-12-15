@@ -768,8 +768,8 @@
 
     let subTxt = "☕ 平稳清醒";
     if (Number(loads.alcohol || 0) >= 6) subTxt = `🍷 微醺 ${Math.round(loads.alcohol)}ml`;
-    else if (Number(loads.caffeine || 0) >= 15) subTxt = `☕ 咖啡因 ${Math.round(loads.caffeine)}mg`;
-    else if (Number(loads.theanine || 0) >= 15) subTxt = `🍵 茶氨酸 ${Math.round(loads.theanine)}mg`;
+    else if (Number(loads.caffeine || 0) >= 20) subTxt = `☕ 咖啡因 ${Math.round(loads.caffeine)}mg`;
+    else if (Number(loads.theanine || 0) >= 18) subTxt = `🍵 茶氨酸 ${Math.round(loads.theanine)}mg`;
     if ($("hud-sub-pill")) $("hud-sub-pill").textContent = subTxt;
 
     const fav = (rel.relations || []).find((r) => r.stage === "偏爱") || (rel.relations || [])[0];
@@ -2366,7 +2366,7 @@
     if (bridge) {
       if (typeof bridge.ready === "function") await bridge.ready();
     }
-    await loadAll(false);
+    await loadAll(true);
   }
 
   init();

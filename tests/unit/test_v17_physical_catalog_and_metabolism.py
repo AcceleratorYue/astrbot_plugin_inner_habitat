@@ -137,8 +137,8 @@ class TestV17PhysicalCatalogAndMetabolism(unittest.TestCase):
                 )
                 self.assertGreater(bio.sleep_fragmentation, 0.0)
 
-                # Verify 5h half-life decays caffeine by half (285 -> ~142.5) while keeping alcohol separate
-                st.advance_time(now=now + 20 + 5 * 3600.0)
+                # Verify 4.5h half-life decays caffeine by half (285 -> ~142.5) while keeping alcohol separate
+                st.advance_time(now=now + 20 + 4.5 * 3600.0)
                 phys_5h = st.get_physiology()
                 self.assertAlmostEqual(phys_5h.substance_load["caffeine"], 142.5, delta=4.0)
 
