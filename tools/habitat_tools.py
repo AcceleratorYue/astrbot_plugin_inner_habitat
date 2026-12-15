@@ -9,7 +9,14 @@ from typing import Any
 try:
     from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
     from ..core.game_corner import GameCornerEngine, get_rules_text
-    from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
+    from ..core.home_space import (
+        COMFORT_ZH_MAP,
+        HOME_CORNERS,
+        HVAC_MODE_ZH,
+        PLACEABLE_SURFACES,
+        WINDOW_STATE_ZH,
+        HomeSpaceEngine,
+    )
     from ..core.memory_field import MemoryFieldStore
     from ..core.models import SpaceEvent, make_id
     from ..core.space_gm import SpaceGM, _sanitize_untrusted
@@ -21,7 +28,14 @@ try:
 except ImportError:  # pragma: no cover - direct package-root import fallback
     from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
     from core.game_corner import GameCornerEngine, get_rules_text  # type: ignore[no-redef]
-    from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
+    from core.home_space import (  # type: ignore[no-redef]
+        COMFORT_ZH_MAP,
+        HOME_CORNERS,
+        HVAC_MODE_ZH,
+        PLACEABLE_SURFACES,
+        WINDOW_STATE_ZH,
+        HomeSpaceEngine,
+    )
     from core.memory_field import MemoryFieldStore  # type: ignore[no-redef]
     from core.models import SpaceEvent, make_id  # type: ignore[no-redef]
     from core.space_gm import SpaceGM, _sanitize_untrusted  # type: ignore[no-redef]
@@ -97,8 +111,6 @@ class SpaceToolsService:
         hvac_target_c: float | None = None,
         window_state: str = "",
     ) -> str:
-        from core.home_space import COMFORT_ZH_MAP, HVAC_MODE_ZH, WINDOW_STATE_ZH
-
         act = (action or "").strip().lower()
         now_ts = time.time()
         home = self.store.advance_home_state(now=now_ts)
