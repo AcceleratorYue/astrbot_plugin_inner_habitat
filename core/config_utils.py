@@ -23,7 +23,7 @@ DEFAULTS: dict[str, Any] = {
     "space_root": "",
     "admin_qq": "",
     "admin_umo": "",
-    "max_inject_chars": 550,
+    "max_inject_chars": 680,
     "extraction_mode": "significant_only",
     "extraction_every_n": 1,
     "extractor_provider_id": "",

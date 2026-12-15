@@ -76,7 +76,7 @@ class Projector:
         self,
         store: MemoryFieldStore,
         *,
-        max_chars: int = 380,
+        max_chars: int = 680,
         inject_minimal_when_neutral: bool = False,
         max_cross_group_seen: int = 3,
     ) -> None:
@@ -202,19 +202,27 @@ class Projector:
                 con = str(s_top.get("concern") or "").strip()
                 mood_line = f"{mood_line}；同时因「{con}」而{p_lbl}" if con else f"{mood_line}；同时心里{p_lbl}"
 
-        # Prefer peer/session-scoped open loops before global self loops (prevent A-chat banter leaking into B-chat)
+        # Prefer peer/session-scoped open loops before global self loops; do not leak peer-specific global loops to strangers
+        has_social_graph = bool(self.store.get_all_relations()) if bond is None else True
+        is_casual_or_stranger = (
+            (bond is not None and (bond.stage == "初见" or (is_group and bond.stage == "相识")))
+            or (bond is None and has_social_graph)
+        )
+        allow_global_loops = (not is_casual_or_stranger) and (
+            (not is_group) or (bond is None) or (bond.stage in {"挚友", "偏爱"})
+        )
         loop_items: list[str] = [
-            _sanitize_untrusted(str(lp.get("summary") or ""), 45)
+            _sanitize_untrusted(str(lp.get("summary") or ""), 42)
             for lp in ((peer_loop_ctx or {}).get("open_loops") or [])[:2]
             if isinstance(lp, dict) and str(lp.get("summary") or "").strip()
         ]
-        if len(loop_items) < 2:
+        if len(loop_items) < 2 and allow_global_loops:
             for lp in (snap.open_loops or [])[:1]:
-                g_txt = _sanitize_untrusted(str(lp.get("summary") or ""), 45) if isinstance(lp, dict) else ""
+                g_txt = _sanitize_untrusted(str(lp.get("summary") or ""), 42) if isinstance(lp, dict) else ""
                 if g_txt and g_txt not in loop_items:
                     loop_items.append(g_txt)
         for debt in (snap.emotional_debt or [])[:1]:
-            d_txt = _sanitize_untrusted(str(debt.get("summary") or ""), 45)
+            d_txt = _sanitize_untrusted(str(debt.get("summary") or ""), 42)
             if d_txt and d_txt not in loop_items:
                 loop_items.append(d_txt)
         open_loops_txt = "；".join(loop_items[:2])
@@ -239,25 +247,33 @@ class Projector:
                     now=now,
                 )
             )
-        p_tom = str((peer_ctx or {}).get("other_intent_tom") or "").strip()
-        p_stance = str((peer_ctx or {}).get("stance_hint") or "").strip()
+        p_tom = _sanitize_untrusted(str((peer_ctx or {}).get("other_intent_tom") or "").strip(), 22)
+        p_stance = _sanitize_untrusted(str((peer_ctx or {}).get("stance_hint") or "").strip(), 26)
         if p_tom and p_stance:
             peer_bits.append(f"{p_tom}——{p_stance}")
         elif p_stance:
             peer_bits.append(p_stance)
 
-        # For 偏爱/挚友 in private chat, never override warmth with dry 'tone_only' unless strained
+        # Scope mention policy strictly: don't leak global explicit_share warmth onto strangers/casual group members
         eff_mention = snap.mention_policy
-        if bond is not None and bond.stage in {"偏爱", "挚友"} and not is_group and bond.bond_arc != "strained":
+        if is_casual_or_stranger and eff_mention in {"explicit_share", "warm_express"}:
+            eff_mention = "soft_echo"
+        elif bond is not None and bond.stage in {"偏爱", "挚友"} and not is_group and bond.bond_arc != "strained":
             if eff_mention == "tone_only" and "irritated" not in (snap.fast_tensions or {}):
                 eff_mention = "warm_express"
 
         if eff_mention == "tone_only" and mood_line:
-            peer_bits.append("分寸：仅保留语气克制与边界感，暂不主动摊开细节")
+            peer_bits.append("分寸：仅保留语气克制与边界感，暂不摊开细节")
         elif eff_mention == "explicit_share" and mood_line:
-            peer_bits.append("分寸：心里正带着真切的欢喜与挂念，若语境契合可自然提起这份在意并流露亲近感，不必刻意端着")
+            if bond is not None and bond.stage in {"偏爱", "挚友"}:
+                peer_bits.append("契机：顺口可自然提起这份在意")
+            else:
+                peer_bits.append("分寸：带着欢喜挂念，语境契合可自然提起这份在意")
         elif eff_mention == "warm_express":
-            peer_bits.append("分寸：心底留着温和愉悦的余韵，说话可带出轻快暖意与亲切，不必过度防备")
+            if bond is not None and bond.stage in {"偏爱", "挚友"}:
+                peer_bits.append("契机：带出轻快暖意即可")
+            else:
+                peer_bits.append("分寸：说话可带出轻快暖意与亲切")
         peer_line = "；".join(peer_bits)
 
         rhythm_line = ""
@@ -312,7 +328,7 @@ class Projector:
 
         header = (
             f"{INNER_HABITAT_MARKER}\n"
-            "[内景与空间体感 · 仅作此刻内在感知，禁止念出系统词或数字]"
+            "[内景与空间体感 · 仅作内在感知，禁念系统词或数字]"
         )
         optional_lines: list[tuple[str, str]] = []
         for bl in blackout_lines:

@@ -195,7 +195,7 @@ def collect_telemetry_snapshot(
                 "suggested_action": {
                     "type": "config_tune",
                     "key": "max_inject_chars",
-                    "recommended_value": max(550, cfg_int(config, "max_inject_chars", 550) + 120),
+                    "recommended_value": max(680, cfg_int(config, "max_inject_chars", 680) + 120),
                     "reason": "适当放宽单轮注入字符上限以保留空间体感",
                 },
             }
@@ -211,7 +211,7 @@ def collect_telemetry_snapshot(
                 "suggested_action": {
                     "type": "config_tune",
                     "key": "max_inject_chars",
-                    "recommended_value": max(620, cfg_int(config, "max_inject_chars", 550) + 150),
+                    "recommended_value": max(720, cfg_int(config, "max_inject_chars", 680) + 120),
                     "reason": "避免 core 级认知边界与关系引导被尾部截断",
                 },
             }

@@ -327,7 +327,7 @@ class InnerHabitatPlugin(Star):
         self._space_gm.rebuild_projections()
         self._projector = Projector(
             self._store,
-            max_chars=cfg_int(self._config, "max_inject_chars", 550),
+            max_chars=cfg_int(self._config, "max_inject_chars", 680),
             inject_minimal_when_neutral=cfg_bool(
                 self._config, "inject_minimal_when_neutral", False
             ),

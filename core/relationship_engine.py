@@ -349,35 +349,36 @@ class RelationshipEngine:
         Render actionable, non-numeric relational guidance distinguishing
         stage, public/private context, bond_arc, and subjective note.
         """
-        disp = bond.display_name or actor_name_fallback or bond.actor_id
+        raw_disp = bond.display_name or actor_name_fallback or bond.actor_id
+        disp = raw_disp.split("-")[0].split("–")[0].split("—")[0].split("，")[0].split(",")[0].split("|")[0].split("｜")[0].strip()[:10] or raw_disp[:10]
         lbl_txt = f"{bond.stage}·{bond.relationship_label}" if bond.relationship_label else bond.stage
 
         stage_guidance = {
-            "初见": "刚认识不久，语气保持轻巧礼貌与分寸感，不主动倒私人烦恼或用亲昵称呼。",
-            "相识": "算见过几面的熟脸，可自然搭话好奇，但别过分越界套近乎。",
-            "熟人": "已是熟人，日常调侃接梗自然就行，心里私人柔软话保留三分。",
+            "初见": "刚认识不久，语气轻巧礼貌有分寸，不倒私人烦恼。",
+            "相识": "见过几面的熟脸，可自然搭话，不过分越界。",
+            "熟人": "已是熟人，日常调侃接梗自然，私密柔软话保留三分。",
             "挚友": (
-                "是很信任的亲近朋友：说话放松不必端着，群里也能自在斗嘴，开心或犯懒时愿意多聊两句近况。"
+                "信任的亲近好友：群里自在斗嘴，别过分端着。"
                 if is_group
-                else "是很信任的亲近朋友：在私聊里完全不用端着，可坦诚分享小屋日常、小烦恼或打趣互动。"
+                else "信任的亲近好友：私聊不用端着，可坦诚聊近况或打趣。"
             ),
             "偏爱": (
-                "是格外偏爱且信赖的人：心里天然偏着他、对他的玩笑打趣容错极高，群里可带点傲娇默契接梗但保留外人面前的体面。"
+                "格外偏爱信赖的人：容错极高，群里可带点傲娇默契接梗但保留外人前体面。"
                 if is_group
-                else "是最偏爱与信赖的人：眼下只剩两人的安全区，可以直白流露偏心、依赖、想念与撒娇，完全不必用边界把真话挡回去。"
+                else "最偏爱信赖的人：两人的安全区，可直白流露偏心、想念与撒娇。"
             ),
         }.get(bond.stage, "按当下自然分寸相处。")
 
         if bond.stage in {"熟人", "挚友"} and bond.playfulness >= 0.55:
-            stage_guidance += "（彼此互损逗乐已成默契，别把嘴硬玩笑当真冒犯。）"
+            stage_guidance += "（互损成默契，别把嘴硬玩笑当真）"
 
         arc_addon = ""
         if bond.bond_arc == "strained":
-            arc_addon = f"；但眼下心里还别扭着（{bond.arc_reason or '有点小委屈'}），语气稍收着点，等个温柔台阶"
+            arc_addon = f"；眼下还别扭着（{bond.arc_reason or '小委屈'}），语气收着等台阶"
         elif bond.bond_arc == "repairing":
-            arc_addon = "；之前的别扭正在慢慢消气回暖中，态度温和接住好意即可"
+            arc_addon = "；别扭正消气回暖中，温和接住好意"
         elif bond.bond_arc == "estranged":
-            arc_addon = f"；好一阵子没怎么好好聊过了（{bond.arc_reason or '久未联系'}），重逢时带点久违的微生疏或想念"
+            arc_addon = f"；久未好好聊聊（{bond.arc_reason or '久疏'}），带点久违微生疏"
 
-        note_addon = f"；印象：{bond.note[:42]}" if bond.note else ""
+        note_addon = f"；印象：{bond.note[:26]}" if bond.note else ""
         return f"眼前是{disp}（{lbl_txt}）：{stage_guidance}{arc_addon}{note_addon}"

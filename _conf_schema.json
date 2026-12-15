@@ -78,9 +78,9 @@
     "default": ""
   },
   "max_inject_chars": {
-    "description": "单轮临时体感注入最大字符数（建议 550，保证关系氛围与小屋状态同时可见）",
+    "description": "单轮临时体感注入最大字符数（建议 680，兼顾关系氛围、空间体感与念头池不触发裁剪）",
     "type": "int",
-    "default": 550
+    "default": 680
   },
   "extraction_mode": {
     "description": "M1 情绪评估抽取频率",

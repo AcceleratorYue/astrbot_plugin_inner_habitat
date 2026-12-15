@@ -225,6 +225,59 @@ class TestV222EmotionAndThoughtPool(unittest.TestCase):
             )
         self.assertEqual(bond.bond_arc, "repairing")
 
+    def test_04_projector_slimming_stranger_isolation_and_no_trim(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            store = MemoryFieldStore(root / "habitat.db")
+            gm = SpaceGM(root / "space", store)
+            gm.ensure_dirs_and_agent_files()
+            try:
+                now = time.time()
+                for _ in range(65):
+                    store.touch_relation_on_chat(actor_id="u_fav", actor_name="小A-羁绊134/150，备忘后缀", ts=now - 100)
+                store.calibrate_relation("u_fav", pinned_min_stage="偏爱", note="喜欢在群里玩梗逗乐")
+                store.record_space_event(
+                    SpaceEvent(
+                        event_id="dec_1", ts=now - 3600, kind="act", actor_id="self", actor_name="测试助手",
+                        source_umo="space:craft", trust_tier="self", item_key="chime", display_name="海贝风铃",
+                    ),
+                    create_item={
+                        "item_id": "dec_it_1", "display_name": "海贝风铃", "location": "windowsill", "status": "placed",
+                        "physical_props": {"category": "decor", "provenance": "由助手亲手合成（原料：小A送的贝壳×2、银丝带×1）"},
+                    },
+                )
+                store.commit_affect_cas(
+                    run_id="r_p1", umo="napcat:FriendMessage:u_fav", turn_seq=1, base_state_version=0,
+                    evidence_mode="overt_appraisal",
+                    new_snapshot=CommittedSnapshot(
+                        state_version=1, last_committed_turn_seq=1,
+                        fast_tensions={"approach": {"level": 0.65, "concern": "聊天很投契开心", "anchor": "a", "updated_at": now}},
+                        open_loops=[{"id": "l1", "summary": "曲奇之约续挂待兑现", "created_at": now, "updated_at": now}],
+                        mention_policy="explicit_share", mood_summary_text="心里轻快，想亲近搭话", updated_at=now,
+                    ),
+                    audit_payload={},
+                )
+                proj = Projector(store, max_chars=680)
+                txt_fav, _ = proj.build_context_text(
+                    actor_id="u_fav", actor_name="小A", is_group=False,
+                    current_umo="napcat:FriendMessage:u_fav", home=store.get_home_state(), now=now,
+                )
+                self.assertIn("眼前是小A（偏爱）", txt_fav)
+                self.assertNotIn("羁绊134/150", txt_fav)
+                self.assertNotIn("原料：小A", txt_fav)
+                self.assertFalse(proj._last_was_trimmed)
+                self.assertFalse(proj._last_was_hard_cut)
+
+                txt_stranger, _ = proj.build_context_text(
+                    actor_id="u_stranger", actor_name="路人甲", is_group=True,
+                    current_umo="napcat:GroupMessage:777", home=store.get_home_state(), now=now,
+                )
+                self.assertNotIn("心里正带着真切的欢喜", txt_stranger)
+                self.assertNotIn("曲奇之约续挂待兑现", txt_stranger)
+                self.assertNotIn("分寸：分寸：", txt_stranger)
+            finally:
+                store.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
