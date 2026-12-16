@@ -47,6 +47,8 @@ class TestV217AlphaWeatherBackdropsAndFX(unittest.TestCase):
 
     def test_02_weather_kind_inference_and_snapshot_roundtrip(self) -> None:
         self.assertEqual(infer_weather_kind("晴朗", False, wmo_code=0), "clear")
+        self.assertEqual(infer_weather_kind("多云", False, wmo_code=2), "partly_cloudy")
+        self.assertEqual(infer_weather_kind("微风多云", False), "partly_cloudy")
         self.assertEqual(infer_weather_kind("阴云微沉", False, wmo_code=3), "cloudy")
         self.assertEqual(infer_weather_kind("中雨沙沙", True, wmo_code=63), "rain")
         self.assertEqual(infer_weather_kind("雷阵雨伴微风", True, wmo_code=95), "thunder")
@@ -65,7 +67,7 @@ class TestV217AlphaWeatherBackdropsAndFX(unittest.TestCase):
                 async def run():
                     ok, msg, data = await api.execute_action({"action": "weather_sync"})
                     self.assertTrue(ok, msg)
-                    self.assertIn(data["weather_kind"], {"clear", "cloudy", "rain", "thunder", "snow"})
+                    self.assertIn(data["weather_kind"], {"clear", "partly_cloudy", "cloudy", "rain", "thunder", "snow"})
 
                 asyncio.run(run())
             finally:

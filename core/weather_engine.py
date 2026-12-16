@@ -40,8 +40,8 @@ WMO_CODE_ZH: dict[int, tuple[str, bool]] = {
 
 WMO_WEATHER_KIND: dict[int, str] = {
     0: "clear",
-    1: "clear",
-    2: "cloudy",
+    1: "partly_cloudy",
+    2: "partly_cloudy",
     3: "cloudy",
     45: "cloudy",
     48: "cloudy",
@@ -76,8 +76,10 @@ def infer_weather_kind(weather_label: str = "", is_rain_or_snow: bool = False, *
         return "snow"
     if any(k in lbl for k in ("雨",)):
         return "rain"
-    if any(k in lbl for k in ("阴", "多云", "薄云", "雾", "蒸暑")):
+    if any(k in lbl for k in ("阴", "雾")):
         return "cloudy"
+    if any(k in lbl for k in ("多云", "少云", "薄云", "云", "蒸暑")):
+        return "partly_cloudy"
     if is_rain_or_snow:
         return "rain"
     return "clear"
@@ -91,7 +93,7 @@ class WeatherSnapshot:
     temp_c: float = 12.0
     apparent_temp_c: float = 11.0
     weather_label: str = "晴朗微风"
-    weather_kind: str = "clear"  # clear | cloudy | rain | thunder | snow
+    weather_kind: str = "clear"  # clear | partly_cloudy | cloudy | rain | thunder | snow
     lighting_label: str = "晴朗日光"
     is_rain_or_snow: bool = False
     is_day: bool = True
@@ -144,7 +146,7 @@ class WeatherSnapshot:
         w_lbl = str(data.get("weather_label") or "晴朗微风")
         rain_snow = bool(data.get("is_rain_or_snow", False))
         w_kind = str(data.get("weather_kind") or "").strip().lower()
-        if w_kind not in {"clear", "cloudy", "rain", "thunder", "snow"}:
+        if w_kind not in {"clear", "partly_cloudy", "cloudy", "rain", "thunder", "snow"}:
             w_kind = infer_weather_kind(w_lbl, rain_snow)
         return cls(
             source=str(data.get("source") or "pure_seasonal_sim"),
@@ -159,8 +161,8 @@ class WeatherSnapshot:
             is_day=bool(data.get("is_day", True)),
             precip_mm=float(data.get("precip_mm", 0.0)),
             wind_kmh=float(data.get("wind_kmh", 8.0)),
-            humidity_pct=float(data.get("humidity_pct", 84.0 if rain_snow else (65.0 if w_kind == "cloudy" else 48.0))),
-            cloud_cover_pct=float(data.get("cloud_cover_pct", 88.0 if rain_snow else (60.0 if w_kind == "cloudy" else 18.0))),
+            humidity_pct=float(data.get("humidity_pct", 84.0 if rain_snow else (72.0 if w_kind == "cloudy" else (58.0 if w_kind == "partly_cloudy" else 48.0)))),
+            cloud_cover_pct=float(data.get("cloud_cover_pct", 88.0 if rain_snow else (82.0 if w_kind == "cloudy" else (42.0 if w_kind == "partly_cloudy" else 18.0)))),
             sunrise_hour=float(data.get("sunrise_hour", 6.8)),
             sunset_hour=float(data.get("sunset_hour", 17.5)),
             updated_at=float(data.get("updated_at", 0.0)),
@@ -221,7 +223,7 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
         if roll < 0.42:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "冬日晴冷", "clear", False, 1.05, 0.0
         elif roll < 0.72:
-            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "多云微寒", "cloudy", False, 0.75, -0.5
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "多云微寒", "partly_cloudy", False, 0.85, -0.5
         elif roll < 0.88:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "阴冷北风", "cloudy", False, 0.65, -1.8
         else:
@@ -230,14 +232,14 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
         if roll < 0.45:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "春和晴朗", "clear", False, 1.05, 0.8
         elif roll < 0.75:
-            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "微风多云", "cloudy", False, 0.85, 0.0
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "微风多云", "partly_cloudy", False, 0.90, 0.0
         else:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "绵绵春雨", "rain", True, 0.55, -1.5
     elif season == "夏":
         if roll < 0.46:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "晴热微风", "clear", False, 1.05, 1.2
         elif roll < 0.74:
-            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "夏云蒸暑", "cloudy", False, 0.85, 0.5
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "夏云蒸暑", "partly_cloudy", False, 0.88, 0.5
         elif roll < 0.88:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "夏雨阵阵", "rain", True, 0.60, -2.5
         else:
@@ -246,7 +248,7 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
         if roll < 0.52:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "秋高气爽", "clear", False, 1.10, 0.4
         elif roll < 0.82:
-            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "薄云微凉", "cloudy", False, 0.85, -0.4
+            w_lbl, w_kind, rain_snow, amp_mul, t_bias = "薄云微凉", "partly_cloudy", False, 0.90, -0.4
         else:
             w_lbl, w_kind, rain_snow, amp_mul, t_bias = "秋雨清寒", "rain", True, 0.60, -2.0
 
@@ -257,8 +259,8 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
     wind_kmh = 16.0 if ("风" in w_lbl or rain_snow) else 7.5
     apparent = temp_c - (0.12 * wind_kmh if temp_c < 18.0 else 0.0)
     lighting, is_day = _compute_lighting(hour_f, sunrise_h, sunset_h, w_lbl, rain_snow)
-    sim_hum = 88.0 if rain_snow else (66.0 if w_kind == "cloudy" else (42.0 if season == "冬" else 52.0))
-    sim_cloud = 85.0 if rain_snow else (60.0 if w_kind == "cloudy" else 16.0)
+    sim_hum = 88.0 if rain_snow else (72.0 if w_kind == "cloudy" else (58.0 if w_kind == "partly_cloudy" else (42.0 if season == "冬" else 52.0)))
+    sim_cloud = 85.0 if rain_snow else (82.0 if w_kind == "cloudy" else (42.0 if w_kind == "partly_cloudy" else 16.0))
 
     return WeatherSnapshot(
         source="pure_seasonal_sim",

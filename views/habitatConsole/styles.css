@@ -179,6 +179,10 @@ body {
 }
 
 /* Weather visual mood toning on scenic backdrop */
+html[data-weather="partly_cloudy"] .backdrop-stage {
+  filter: brightness(0.95) saturate(0.94);
+}
+
 html[data-weather="cloudy"] .backdrop-stage {
   filter: brightness(0.76) saturate(0.68) contrast(0.95);
 }
@@ -235,6 +239,9 @@ html[data-weather="snow"] .backdrop-stage {
 html[data-weather="clear"]:not([data-tod="night"]) .fx-sunbeams {
   opacity: 0.92;
 }
+html[data-weather="partly_cloudy"]:not([data-tod="night"]) .fx-sunbeams {
+  opacity: 0.44;
+}
 
 @keyframes sunSweep {
   0% { transform: translate(-2%, -2%) scale(1); }
@@ -262,8 +269,11 @@ html[data-weather="clear"]:not([data-tod="night"]) .fx-sunbeams {
 html[data-weather="clear"][data-tod="night"] .fx-moonbeams {
   opacity: 0.95;
 }
+html[data-weather="partly_cloudy"][data-tod="night"] .fx-moonbeams {
+  opacity: 0.48;
+}
 
-/* 3. Overcast & Storm Dimming Veil */
+/* 3. Partly-Cloudy Light Sky Veil vs Overcast & Storm Dimming Veil */
 .fx-cloudy-veil {
   position: absolute;
   inset: 0;
@@ -273,6 +283,11 @@ html[data-weather="clear"][data-tod="night"] .fx-moonbeams {
   backdrop-filter: saturate(0.84) brightness(0.92);
 }
 
+html[data-weather="partly_cloudy"] .fx-cloudy-veil {
+  opacity: 0.34;
+  background: linear-gradient(180deg, rgba(226, 232, 240, 0.24) 0%, rgba(241, 245, 249, 0.08) 48%, transparent 100%);
+  backdrop-filter: none;
+}
 html[data-weather="cloudy"] .fx-cloudy-veil { opacity: 0.92; }
 html[data-weather="rain"] .fx-cloudy-veil { opacity: 0.72; }
 html[data-weather="thunder"] .fx-cloudy-veil { opacity: 0.96; background: linear-gradient(180deg, rgba(15, 23, 42, 0.56) 0%, rgba(30, 41, 59, 0.42) 100%); }
