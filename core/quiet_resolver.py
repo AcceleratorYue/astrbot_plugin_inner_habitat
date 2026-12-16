@@ -4,6 +4,11 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
+
+try:
+    from ..service_compat import require_service
+except ImportError:  # pragma: no cover
+    from service_compat import require_service  # type: ignore[no-redef]
 from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 from typing import Any
@@ -395,4 +400,41 @@ class QuietHoursResolver:
             matched_schemes=matched_schemes,
             next_open_str=open_str,
             reason=reason,
+        )
+
+
+    async def resolve_target_async(
+        self,
+        *,
+        target_umo: str,
+        caller_actor_id: str = "",
+        now: float | None = None,
+    ) -> QuietTargetStatus:
+        """优先经 AstrBot 官方 quiet-status 服务查询静默状态；服务未启用时回退本地精确计算。"""
+        svc = await require_service(
+            self.context, "acceleratoryue/astrbot_plugin_quiet_hours", "quiet-status", timeout=0
+        )
+        if svc is not None:
+            try:
+                data = await svc.is_quiet_for_target(
+                    str(target_umo or ""), str(caller_actor_id or "")
+                )
+                if isinstance(data, dict) and "active_for_target" in data:
+                    return QuietTargetStatus(
+                        target_umo=str(data.get("target_umo") or target_umo),
+                        target_id=str(data.get("target_id") or ""),
+                        is_group=bool(data.get("is_group", False)),
+                        active_for_target=bool(data.get("active_for_target", False)),
+                        admin_exempt=bool(data.get("admin_exempt", False)),
+                        is_group_exempt=bool(data.get("is_group_exempt", False)),
+                        is_temp_silence=bool(data.get("is_temp_silence", False)),
+                        is_nocturnal_curfew=bool(data.get("is_nocturnal_curfew", False)),
+                        matched_schemes=list(data.get("matched_schemes") or []),
+                        next_open_str=str(data.get("next_open_str") or ""),
+                        reason=str(data.get("reason") or ""),
+                    )
+            except Exception as exc:
+                logger.debug(f"[InnerHabitat] quiet-status 服务查询回退：{exc}")
+        return self.resolve_target(
+            target_umo=target_umo, caller_actor_id=caller_actor_id, now=now
         )

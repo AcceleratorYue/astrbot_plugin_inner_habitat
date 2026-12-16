@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.9-beta.1 (2026-12-17)
+
+- 适配 AstrBot 4.30.5 官方插件间服务（`context.service`）：在 `initialize()` 发布 `habitat-state` 只读服务（`status` / `modulations`）及 `contract/habitat-state/__init__.pyi` 类型存根；
+- 挂载独立协作组件并在核心调用处优先走官方服务（均保留完整旧版兜底）：`quiet_resolver` 消费 `quiet_hours:quiet-status`，`autonomous_loop` 消费 `special_days:special-days`，`wardrobe` / `habitat_tools` / `web_api` 消费 `image_generation:image-generation`（模板同步与生图渲染）；
+- `_conf_schema.json` 为 `extractor_provider_id`、`game_provider_id`、`gm_provider_id` 增加 `select_provider` 下拉选择器。
+
 ## 0.21.8-beta.1 (2026-12-15)
 **专项修复「物质半衰期代谢一直清不完」与时间同步缺失 Bug**（按通用版路线暂不合入自用版全套 MC 状态效果系统，保持轻量化稳定体验）：
 - **修复单一指数拖尾“一直代谢不完”（`core/item_catalog.py`）**：

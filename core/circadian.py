@@ -166,6 +166,81 @@ def compute_circadian_status(
     )
 
 
+
+async def compute_circadian_status_async(
+    *,
+    store: MemoryFieldStore,
+    quiet_resolver: QuietHoursResolver,
+    wind_down_minutes: int = 30,
+    sleep_start_hour: int = 0,
+    sleep_end_hour: int = 6,
+    now: float | None = None,
+    persist: bool = False,
+) -> CircadianStatus:
+    """Couple Borbély Two-Process Biorhythm + Social Energy with quiet_hours nocturnal curfew."""
+    now_ts = float(now if now is not None else time.time())
+    dt = datetime.fromtimestamp(now_ts)
+    hh, mm = dt.hour, dt.minute
+
+    q_admin = await quiet_resolver.resolve_target_async(
+        target_umo="napcat:FriendMessage:__circadian_probe__",
+        caller_actor_id="__circadian_probe__",
+        now=now_ts,
+    )
+    curfew_active = q_admin.is_nocturnal_curfew
+
+    params = BiorhythmParams(
+        sleep_start_hour=float(sleep_start_hour % 24),
+        sleep_end_hour=float(sleep_end_hour % 24),
+    )
+    prev_bio = store.get_biorhythm_state()
+    phys = store.get_physiology()
+    snap = store.get_committed_snapshot()
+    bio = BiorhythmEngine.advance(
+        prev_bio,
+        now=now_ts,
+        phys=phys,
+        allostatic_load=float(getattr(snap, "allostatic_load", 0.0) or 0.0),
+        curfew_active=curfew_active,
+        params=params,
+    )
+    if persist:
+        store.save_biorhythm_state(bio)
+
+    if bio.is_sleeping or curfew_active:
+        phase = "sleeping_dream"
+        allow_social = False
+    elif bio.phase == "wind_down":
+        phase = "wind_down"
+        allow_social = True
+    elif bio.phase == "dark_phase_rest":
+        phase = "awake_active"
+        allow_social = bio.social_energy >= 0.22
+    else:
+        phase = "awake_active"
+        allow_social = True
+
+    rhythm_desc, _ = BiorhythmEngine.render_non_numeric_cues(bio, phys, now=now_ts)
+    desc = f"{dt:%H:%M} [{bio.phase}] {rhythm_desc}"
+
+    today_key = dt.strftime("%Y-%m-%d")
+    last_dream = store.get_runtime_meta("last_dream_date", "")
+    dream_due = bio.is_sleeping and (last_dream != today_key)
+
+    return CircadianStatus(
+        phase=phase,
+        bio_phase=bio.phase,
+        hour=hh,
+        minute=mm,
+        nocturnal_curfew_active=curfew_active,
+        sleep_pressure=bio.sleep_pressure,
+        allow_social_autonomous=allow_social,
+        dream_due_tonight=dream_due,
+        description=desc,
+        biorhythm=bio,
+    )
+
+
 def _strip_json(raw: str) -> str:
     txt = (raw or "").strip()
     if "```" in txt:

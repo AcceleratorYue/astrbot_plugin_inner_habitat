@@ -11,7 +11,7 @@
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 > **公开发行分支说明（`main` vs `xinglan`）**：
-> - **`main` 分支（当前 `v0.21.8-beta.1`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！支持 OneBot/NapCat、Telegram、Discord、飞书、钉钉、企微、Satori、KOOK、Slack、QQ 官方、WebChat 等全部平台适配器；零核心补丁硬依赖、零硬编码角色名/私人外观、零大体积二进制资源、严格遵守 AstrBot 插件市场审查规范（统一 `astrbot.api.logger` 与异步 `aiohttp`）；自动读取宿主人格（`PersonaProfile`）并内置精致的 `neutral` 等轴测 SVG 箱庭主题包（支持 `plugin_data/.../themes/` 自由换肤）；
+> - **`main` 分支（当前 `v0.21.9-beta.1`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！支持 OneBot/NapCat、Telegram、Discord、飞书、钉钉、企微、Satori、KOOK、Slack、QQ 官方、WebChat 等全部平台适配器；零核心补丁硬依赖、零硬编码角色名/私人外观、零大体积二进制资源、严格遵守 AstrBot 插件市场审查规范（统一 `astrbot.api.logger` 与异步 `aiohttp`）；自动读取宿主人格（`PersonaProfile`）并内置精致的 `neutral` 等轴测 SVG 箱庭主题包（支持 `plugin_data/.../themes/` 自由换肤）；
 > - **`xinglan` 分支（`-alpha` 系列）**：作者自用私人定制分支。
 
 </div>
