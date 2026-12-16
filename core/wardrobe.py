@@ -9,6 +9,10 @@ from typing import Any
 
 from .biorhythm import BiorhythmState
 from .models import HomeState, ItemState, make_id
+try:
+    from ..service_compat import require_service
+except ImportError:  # pragma: no cover
+    from service_compat import require_service  # type: ignore[no-redef]
 
 from astrbot.api import logger
 
@@ -385,3 +389,38 @@ class WardrobeEngine:
         except Exception as exc:
             logger.warning(f"[InnerHabitat] 同步衣柜到生图插件失败: {exc}")
             return False, f"同步失败：{exc}"
+
+    @staticmethod
+    async def sync_to_image_generation_async(context: Any, wardrobe: WardrobeState) -> tuple[bool, str]:
+        """优先通过 AstrBot 官方 image-generation 服务同步衣柜底模与穿搭预设；旧环境回退直写配置。"""
+        svc = await require_service(
+            context, "railgun19457/astrbot_plugin_image_generation", "image-generation", timeout=0
+        )
+        if svc is not None:
+            try:
+                presets = []
+                for o in wardrobe.outfits:
+                    if not o.unlocked:
+                        continue
+                    presets.append(
+                        {
+                            "__template_key": "preset",
+                            "preset_name": f"{WARDROBE_PRESET_PREFIX}{o.name}",
+                            "preset_prompt": f"Outfit: {o.outfit_prompt}.",
+                            "preset_aspect_ratio": "不指定",
+                            "preset_resolution": "不指定",
+                            "preset_image": list(o.reference_images),
+                        }
+                    )
+                res = await svc.sync_wardrobe_templates(
+                    base_persona_name=WARDROBE_BASE_PERSONA_NAME,
+                    base_persona_prompt=XINGLAN_BASE_IDENTITY_PROMPT,
+                    base_reference_images=[],
+                    presets=presets,
+                    inherit_from_persona="星澜",
+                )
+                if isinstance(res, dict) and "ok" in res:
+                    return bool(res.get("ok")), str(res.get("message") or "")
+            except Exception as exc:
+                logger.debug(f"[InnerHabitat] 官方服务同步衣柜失败，回退直写：{exc}")
+        return WardrobeEngine.sync_to_image_generation(context, wardrobe)

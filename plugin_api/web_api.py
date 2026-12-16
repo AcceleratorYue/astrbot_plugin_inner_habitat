@@ -9,6 +9,11 @@ from typing import Any
 from astrbot.api import logger
 
 try:
+    from ..service_compat import probe_service
+except ImportError:  # pragma: no cover
+    from service_compat import probe_service  # type: ignore[no-redef]
+
+try:
     from astrbot.api import web as astrbot_web
 except Exception:  # pragma: no cover - bare offline test fallback
     astrbot_web = None  # type: ignore[assignment]
@@ -907,7 +912,7 @@ class HabitatWebApi:
 
         if action == "wardrobe_sync":
             w = self.plugin._store.get_wardrobe_state()
-            ok, msg = WardrobeEngine.sync_to_image_generation(self.plugin.context, w)
+            ok, msg = await WardrobeEngine.sync_to_image_generation_async(self.plugin.context, w)
             return ok, msg, {}
 
         if action == "wardrobe_photo":
@@ -1775,9 +1780,9 @@ class HabitatWebApi:
                     pass
             photos_out.append(ph_copy)
 
-        img_star_ready = False
         ctx = getattr(self.plugin, "context", None)
-        if ctx is not None and callable(getattr(ctx, "get_registered_star", None)):
+        img_star_ready = probe_service(ctx, "railgun19457/astrbot_plugin_image_generation", "image-generation")
+        if not img_star_ready and ctx is not None and callable(getattr(ctx, "get_registered_star", None)):
             try:
                 m = ctx.get_registered_star("astrbot_plugin_image_generation")
                 img_star_ready = bool(m and getattr(m, "activated", False))

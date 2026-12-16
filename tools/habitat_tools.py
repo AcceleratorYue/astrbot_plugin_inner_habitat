@@ -7,6 +7,11 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from ..service_compat import require_service
+except ImportError:  # pragma: no cover
+    from service_compat import require_service  # type: ignore[no-redef]
+
+try:
     from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
     from ..core.game_corner import GameCornerEngine, get_rules_text
     from ..core.home_space import (
@@ -377,16 +382,22 @@ class SpaceToolsService:
         is_admin: bool = False,
         caller_type: str = "user",
     ) -> tuple[bool, str, list[str]]:
-        """Render a scene-consistent home photo via astrbot_plugin_image_generation.public_api."""
-        if context is None or not callable(getattr(context, "get_registered_star", None)):
-            return False, "当前宿主不支持生图插件联动。", []
-        meta = context.get_registered_star("astrbot_plugin_image_generation")
-        if meta is None or not getattr(meta, "activated", False):
-            return False, "生图插件 astrbot_plugin_image_generation 未启用。", []
-        img_plugin = getattr(meta, "star_cls", None)
-        api = getattr(img_plugin, "public_api", None)
-        if api is None:
-            return False, "生图插件尚未暴露 public_api。", []
+        """Render a scene-consistent home photo via official image-generation service or public_api."""
+        img_svc = await require_service(
+            context, "railgun19457/astrbot_plugin_image_generation", "image-generation", timeout=0
+        )
+        img_plugin = None
+        api = None
+        if img_svc is None:
+            if context is None or not callable(getattr(context, "get_registered_star", None)):
+                return False, "当前宿主不支持生图插件联动。", []
+            meta = context.get_registered_star("astrbot_plugin_image_generation")
+            if meta is None or not getattr(meta, "activated", False):
+                return False, "生图插件 astrbot_plugin_image_generation 未启用。", []
+            img_plugin = getattr(meta, "star_cls", None)
+            api = getattr(img_plugin, "public_api", None)
+            if api is None:
+                return False, "生图插件尚未暴露 public_api。", []
 
         now_ts = time.time()
         wardrobe = self.store.advance_wardrobe_state(now=now_ts)
@@ -401,18 +412,24 @@ class SpaceToolsService:
         home = self.store.advance_home_state(now=now_ts)
         desk_items = [it for it in self.store.get_active_items() if it.location != "pantry"]
 
-        # Ensure dress-free base persona exists when synced; else safely fallback to '星澜'
-        WardrobeEngine.sync_to_image_generation(context, wardrobe)
-        cfg_mgr = getattr(img_plugin, "config_manager", None)
-        personas_map = getattr(cfg_mgr, "personas", {}) if cfg_mgr is not None else {}
+        await WardrobeEngine.sync_to_image_generation_async(context, wardrobe)
+        if img_svc is not None:
+            tpl_map = await img_svc.list_templates()
+            personas_list = list(tpl_map.get("personas") or [])
+            presets_list = list(tpl_map.get("presets") or [])
+        else:
+            cfg_mgr = getattr(img_plugin, "config_manager", None)
+            personas_list = list((getattr(cfg_mgr, "personas", {}) or {}).keys())
+            presets_list = list((getattr(cfg_mgr, "presets", {}) or {}).keys())
+
         persona_name = (
             WARDROBE_BASE_PERSONA_NAME
-            if WARDROBE_BASE_PERSONA_NAME in personas_map
-            else ("星澜" if "星澜" in personas_map else "")
+            if WARDROBE_BASE_PERSONA_NAME in personas_list
+            else ("星澜" if "星澜" in personas_list else "")
         )
         chosen_preset = (preset or outfit.image_gen_preset or "自拍").strip()
-        if chosen_preset and getattr(cfg_mgr, "presets", None) and chosen_preset not in cfg_mgr.presets:
-            chosen_preset = "自拍" if "自拍" in cfg_mgr.presets else ""
+        if chosen_preset and presets_list and chosen_preset not in presets_list:
+            chosen_preset = "自拍" if "自拍" in presets_list else ""
 
         scene_prompt = WardrobeEngine.build_scene_prompt(
             wardrobe=wardrobe,
@@ -442,15 +459,21 @@ class SpaceToolsService:
         if ar and ar != "不指定":
             gen_kw["aspect_ratio"] = ar
         try:
-            gen_res = await api.generate_image_files(**gen_kw)
+            if img_svc is not None:
+                gen_res = await img_svc.generate_image_files(**gen_kw)
+                ok_flag = bool(gen_res.get("ok", False))
+                paths = [str(p) for p in (gen_res.get("paths") or []) if str(p).strip()]
+                err = str(gen_res.get("error") or gen_res.get("message") or "生图失败")
+            else:
+                gen_res = await api.generate_image_files(**gen_kw)
+                ok_flag = bool(getattr(gen_res, "ok", False))
+                paths = [str(p) for p in (getattr(gen_res, "paths", None) or []) if str(p).strip()]
+                err = str(getattr(gen_res, "error", "") or getattr(gen_res, "message", "生图失败"))
         except Exception as exc:
             return False, f"居家留影生成异常：{exc}", []
 
-        if not getattr(gen_res, "ok", False) or not getattr(gen_res, "paths", None):
-            err = getattr(gen_res, "error", "") or getattr(gen_res, "message", "生图失败")
+        if not ok_flag or not paths:
             return False, f"居家留影未生成成功：{err}", []
-
-        paths = [str(p) for p in gen_res.paths if str(p).strip()]
         if paths:
             self.store.record_wardrobe_photo(
                 {
@@ -512,31 +535,42 @@ class SpaceToolsService:
         is_admin: bool = False,
         caller_type: str = "system",
     ) -> tuple[bool, str, str]:
-        if context is None or not callable(getattr(context, "get_registered_star", None)):
-            return False, "当前宿主不支持生图插件", ""
-        meta = context.get_registered_star("astrbot_plugin_image_generation")
-        if meta is None or not getattr(meta, "activated", False):
-            return False, "生图插件未启用", ""
-        api = getattr(getattr(meta, "star_cls", None), "public_api", None)
-        if api is None:
-            return False, "生图插件 public_api 未就绪", ""
+        img_svc = await require_service(
+            context, "railgun19457/astrbot_plugin_image_generation", "image-generation", timeout=0
+        )
+        api = None
+        if img_svc is None:
+            if context is None or not callable(getattr(context, "get_registered_star", None)):
+                return False, "当前宿主不支持生图插件", ""
+            meta = context.get_registered_star("astrbot_plugin_image_generation")
+            if meta is None or not getattr(meta, "activated", False):
+                return False, "生图插件未启用", ""
+            api = getattr(getattr(meta, "star_cls", None), "public_api", None)
+            if api is None:
+                return False, "生图插件 public_api 未就绪", ""
         prompt = (prompt_en or "").strip() or (
             f"2D anime cozy still-life illustration of handmade {item_name} resting on a warm wooden coastal table, "
             "soft sunlight, clean crisp lineart, no text, no people"
         )
         try:
-            res = await api.generate_image_files(
-                prompt=prompt,
-                unified_msg_origin=unified_msg_origin,
-                source="inner_habitat_craft",
-                image_count=1,
-                aspect_ratio="1:1",
-                is_admin=is_admin,
-                sender_id=sender_id,
-                group_id=group_id,
-                caller_type=caller_type,
-                timeout_seconds=120.0,
-            )
+            gen_kw = {
+                "prompt": prompt,
+                "unified_msg_origin": unified_msg_origin,
+                "source": "inner_habitat_craft",
+                "image_count": 1,
+                "aspect_ratio": "1:1",
+                "is_admin": is_admin,
+                "sender_id": sender_id,
+                "group_id": group_id,
+                "caller_type": caller_type,
+                "timeout_seconds": 120.0,
+            }
+            if img_svc is not None:
+                res = await img_svc.generate_image_files(**gen_kw)
+                if res.get("ok") and res.get("paths"):
+                    return True, "成品效果图已渲染完成", str(res["paths"][0])
+                return False, str(res.get("error") or res.get("message") or "渲染失败"), ""
+            res = await api.generate_image_files(**gen_kw)
             if getattr(res, "ok", False) and getattr(res, "paths", None):
                 return True, "成品效果图已渲染完成", str(res.paths[0])
             return False, getattr(res, "error", "") or getattr(res, "message", "渲染失败"), ""

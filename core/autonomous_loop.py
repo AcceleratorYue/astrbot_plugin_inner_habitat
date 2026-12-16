@@ -11,12 +11,16 @@ from typing import Any
 
 from astrbot.api import logger
 
-from .circadian import CircadianStatus, compute_circadian_status, run_dream_consolidation_cycle
+from .circadian import CircadianStatus, compute_circadian_status, compute_circadian_status_async, run_dream_consolidation_cycle
 from .config_utils import cfg_bool, cfg_get, cfg_int, is_session_blacklisted, normalize_blacklist_entries
 from .continuity_monitor import ContinuityMonitor, ProtocolHealthSnapshot, format_duration_zh
 from .memory_field import MemoryFieldStore
 from .models import ExtractorHealth
 from .quiet_resolver import QuietHoursResolver, QuietTargetStatus
+try:
+    from ..service_compat import require_service
+except ImportError:  # pragma: no cover
+    from service_compat import require_service  # type: ignore[no-redef]
 from .space_gm import SpaceGM, _age_label
 
 AUTONOMOUS_SOURCE_ID = "inner_habitat:autonomous"
@@ -431,6 +435,16 @@ class AutonomousController:
             persist=persist,
         )
 
+    async def current_circadian_async(self, now: float | None = None, *, persist: bool = False) -> CircadianStatus:
+        return await compute_circadian_status_async(
+            store=self.store,
+            quiet_resolver=self.quiet_resolver,
+            sleep_start_hour=cfg_int(self.config, "sleep_start_hour", 0),
+            sleep_end_hour=cfg_int(self.config, "sleep_end_hour", 6),
+            now=now,
+            persist=persist,
+        )
+
     def start_clock(self) -> None:
         self._stopped = False
         if self._clock_task is None or self._clock_task.done():
@@ -572,7 +586,7 @@ class AutonomousController:
                 if self._consecutive_errors >= 3:
                     continue
 
-                circ = self.current_circadian(now=now, persist=True)
+                circ = await self.current_circadian_async(now=now, persist=True)
                 # Circadian Nocturnal Coupling:
                 # During sleeping_dream, halt regular social autonomous wakeups
                 # and instead perform 1 nocturnal Dream & LivingMemory consolidation cycle!
@@ -615,7 +629,7 @@ class AutonomousController:
         if not admin_umo:
             return False, "未配置 admin_umo，已安全跳过跨会话自主唤醒（请在插件配置填写管理员会话 UMO 后启用）"
         now = time.time()
-        circ = self.current_circadian(now=now)
+        circ = await self.current_circadian_async(now=now)
         if not force and not circ.allow_social_autonomous:
             return False, f"当前处于{circ.phase}阶段，已暂停常规社交自主唤醒"
 
@@ -659,6 +673,16 @@ class AutonomousController:
                     reason=reason,
                     now=now,
                 )
+                sd_svc = await require_service(
+                    self.context, "acceleratoryue/astrbot_plugin_special_days", "special-days", timeout=0
+                )
+                if sd_svc is not None:
+                    try:
+                        sd_summary = await sd_svc.today_summary(admin_umo)
+                        if sd_summary:
+                            prompt = f"{prompt}\n\n[今日特殊日程参考]\n{sd_summary}"
+                    except Exception:
+                        pass
 
                 stop_signal = asyncio.Event()
                 self._active_stop_signal = stop_signal

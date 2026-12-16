@@ -12,6 +12,133 @@ from astrbot.api.message_components import Image as MsgImage
 from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
+try:
+    from .service_compat import (
+        ServiceRequirement,
+        attach_component,
+        provide_services,
+        requires_services,
+    )
+    from .service_protocol import HabitatStateService
+except ImportError:  # pragma: no cover
+    from service_compat import (  # type: ignore[no-redef]
+        ServiceRequirement,
+        attach_component,
+        provide_services,
+        requires_services,
+    )
+    from service_protocol import HabitatStateService  # type: ignore[no-redef]
+
+
+@requires_services([ServiceRequirement("quiet", "acceleratoryue/astrbot_plugin_quiet_hours", "quiet-status")])
+class _QuietStatusBridge:
+    def __init__(self) -> None:
+        self.quiet: Any = None
+        self.ready = False
+
+    async def on_services_ready(self) -> None:
+        self.ready = True
+
+    async def on_services_lost(self) -> None:
+        self.ready = False
+
+
+@requires_services([ServiceRequirement("special_days", "acceleratoryue/astrbot_plugin_special_days", "special-days")])
+class _SpecialDaysBridge:
+    def __init__(self) -> None:
+        self.special_days: Any = None
+        self.ready = False
+
+    async def on_services_ready(self) -> None:
+        self.ready = True
+
+    async def on_services_lost(self) -> None:
+        self.ready = False
+
+
+@requires_services([ServiceRequirement("image_gen", "railgun19457/astrbot_plugin_image_generation", "image-generation")])
+class _ImageGenBridge:
+    def __init__(self) -> None:
+        self.image_gen: Any = None
+        self.ready = False
+
+    async def on_services_ready(self) -> None:
+        self.ready = True
+
+    async def on_services_lost(self) -> None:
+        self.ready = False
+
+
+class _HabitatStateServiceImpl:
+    def __init__(self, plugin: "InnerHabitatPlugin") -> None:
+        self._plugin = plugin
+
+    async def status(self) -> dict[str, Any]:
+        self._plugin._ensure_ready()
+        assert self._plugin._store is not None
+        snap = self._plugin._store.get_committed_snapshot()
+        phys = self._plugin._store.get_physiology()
+        home = self._plugin._store.advance_home_state()
+        wardrobe = self._plugin._store.advance_wardrobe_state()
+        outfit = wardrobe.current_outfit()
+        circ = None
+        if self._plugin._autonomous is not None:
+            circ = await self._plugin._autonomous.current_circadian_async()
+        bio = getattr(circ, "biorhythm", None)
+        return {
+            "version": VERSION,
+            "initialized": bool(self._plugin._initialized),
+            "bio_phase": str(getattr(bio, "phase", "awake_active") if bio else "awake_active"),
+            "reply_desire": float(getattr(bio, "reply_desire", 1.0) if bio else 1.0),
+            "threshold_offset": float(getattr(bio, "attention_threshold_offset", 0.0) if bio else 0.0),
+            "budget_scale": float(getattr(bio, "budget_scale", 1.0) if bio else 1.0),
+            "curfew_active": bool(getattr(circ, "nocturnal_curfew_active", False) if circ else False),
+            "mood": str(getattr(snap, "mood_summary_text", "") or ""),
+            "allostatic_load": float(getattr(snap, "allostatic_load", 0.0) or 0.0),
+            "weather": str(home.weather),
+            "lighting": str(home.lighting),
+            "corner": str(home.current_corner),
+            "outfit": str(outfit.name),
+            "hydration": float(getattr(phys, "hydration", 0.65) or 0.65),
+            "stomach_load": float(getattr(phys, "stomach_load", 0.25) or 0.25),
+        }
+
+    async def modulations(
+        self,
+        *,
+        is_group: bool = False,
+        is_admin: bool = False,
+        is_urgent: bool = False,
+    ) -> dict[str, Any]:
+        self._plugin._ensure_ready()
+        assert self._plugin._store is not None
+        snap = self._plugin._store.get_committed_snapshot()
+        phys = self._plugin._store.get_physiology()
+        circ = None
+        if self._plugin._autonomous is not None:
+            circ = await self._plugin._autonomous.current_circadian_async()
+        bio = getattr(circ, "biorhythm", None)
+        if bio is not None and not is_urgent:
+            offset = float(getattr(bio, "attention_threshold_offset", 0.0) or 0.0)
+            budget = float(getattr(bio, "budget_scale", 1.0) or 1.0)
+            desire = float(getattr(bio, "reply_desire", 1.0) or 1.0)
+            phase = str(bio.phase)
+        else:
+            offset = 0.0
+            budget = 1.0
+            desire = 1.0
+            phase = str(getattr(bio, "phase", "awake_active") if bio else "awake_active")
+        if is_group and not is_admin and not is_urgent:
+            offset = max(offset, 0.0)
+        return {
+            "bio_phase": phase,
+            "reply_desire": desire,
+            "threshold_offset": offset,
+            "budget_scale": budget,
+            "allostatic_load": float(getattr(snap, "allostatic_load", 0.0) or 0.0),
+            "hydration": float(getattr(phys, "hydration", 0.65) or 0.65),
+        }
+
 from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
 from .core.biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
@@ -67,7 +194,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.23.0-alpha"
+VERSION = "0.23.1-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -178,11 +305,18 @@ class InnerHabitatPlugin(Star):
         self._eval_sem: asyncio.Semaphore | None = None
         self._shutting_down = False
         self._initialized = False
+        self._quiet_bridge = _QuietStatusBridge()
+        self._special_days_bridge = _SpecialDaysBridge()
+        self._image_gen_bridge = _ImageGenBridge()
         logger.info(f"{LOG} 插件 v{VERSION} 已实例化")
 
     async def initialize(self) -> None:
         self._shutting_down = False
         self._ensure_ready()
+        provide_services(self.context, (HabitatStateService, _HabitatStateServiceImpl(self)))
+        attach_component(self.context, self._quiet_bridge)
+        attach_component(self.context, self._special_days_bridge)
+        attach_component(self.context, self._image_gen_bridge)
         if self._web_api is None:
             self._web_api = HabitatWebApi(self, PLUGIN_NAME)
         self._web_api.register()
