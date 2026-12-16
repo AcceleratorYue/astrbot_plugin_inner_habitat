@@ -267,7 +267,8 @@
     if (/[雷电雹]/.test(t)) return "thunder";
     if (/[雪霰霜]/.test(t)) return "snow";
     if (/雨/.test(t)) return "rain";
-    if (/[阴多云薄云雾蒸]/.test(t)) return "cloudy";
+    if (/[阴雾]/.test(t)) return "cloudy";
+    if (/[云蒸]/.test(t)) return "partly_cloudy";
     if (isRainSnow) return "rain";
     return "clear";
   }
@@ -301,7 +302,8 @@
     if (weather === "rain") count = 165;
     else if (weather === "thunder") count = 230;
     else if (weather === "snow") count = 95;
-    else if (weather === "cloudy") count = 18;
+    else if (weather === "partly_cloudy") count = 14;
+    else if (weather === "cloudy") count = 20;
 
     for (let i = 0; i < count; i++) {
       if (weather === "rain" || weather === "thunder") {
@@ -324,14 +326,24 @@
           alpha: 0.35 + Math.random() * 0.58,
           phase: Math.random() * Math.PI * 2,
         });
+      } else if (weather === "partly_cloudy") {
+        particles.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight * 0.36,
+          r: 70 + Math.random() * 110,
+          vx: 0.35 + Math.random() * 0.40,
+          vy: 0,
+          alpha: 0.08 + Math.random() * 0.07,
+          phase: Math.random() * Math.PI * 2,
+        });
       } else if (weather === "cloudy") {
         particles.push({
           x: Math.random() * window.innerWidth,
           y: Math.random() * window.innerHeight * 0.55,
-          r: 80 + Math.random() * 140,
-          vx: 0.25 + Math.random() * 0.35,
+          r: 95 + Math.random() * 150,
+          vx: 0.22 + Math.random() * 0.30,
           vy: 0,
-          alpha: 0.03 + Math.random() * 0.04,
+          alpha: 0.045 + Math.random() * 0.05,
           phase: Math.random() * Math.PI * 2,
         });
       } else {
@@ -428,12 +440,22 @@
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
           ctx.fill();
+        } else if (activeWeatherVisual === "partly_cloudy") {
+          pt.x += pt.vx;
+          if (pt.x - pt.r > canvas.width) pt.x = -pt.r;
+          const grad = ctx.createRadialGradient(pt.x, pt.y, pt.r * 0.12, pt.x, pt.y, pt.r);
+          grad.addColorStop(0, `rgba(255, 255, 255, ${pt.alpha})`);
+          grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
         } else if (activeWeatherVisual === "cloudy") {
           pt.x += pt.vx;
           if (pt.x - pt.r > canvas.width) pt.x = -pt.r;
           const grad = ctx.createRadialGradient(pt.x, pt.y, pt.r * 0.1, pt.x, pt.y, pt.r);
-          grad.addColorStop(0, `rgba(203, 213, 225, ${pt.alpha})`);
-          grad.addColorStop(1, "rgba(203, 213, 225, 0)");
+          grad.addColorStop(0, `rgba(148, 163, 184, ${pt.alpha})`);
+          grad.addColorStop(1, "rgba(148, 163, 184, 0)");
           ctx.fillStyle = grad;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
@@ -800,7 +822,7 @@
 
     const todMap = { dawn: "🌅 清晨", day: "☀️ 白日", dusk: "🌇 黄昏", night: "🌙 夜间" };
     const seasonLabelMap = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
-    const weatherIconMap = { clear: "☀️ 晴", cloudy: "☁️ 阴", rain: "🌧️ 雨", thunder: "⛈️ 雷雨", snow: "❄️ 雪" };
+    const weatherIconMap = { clear: "☀️ 晴", partly_cloudy: "⛅ 多云", cloudy: "☁️ 阴", rain: "🌧️ 雨", thunder: "⛈️ 雷雨", snow: "❄️ 雪" };
     const { tod, season, weather } = resolveEffectiveAtmo();
     if ($("top-subtitle")) {
       const wTag = w.weather_label || weatherIconMap[weather] || "";

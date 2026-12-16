@@ -55,6 +55,18 @@ class TestV218PKBugfixes(unittest.TestCase):
             finally:
                 st.close()
 
+    def test_03_partly_cloudy_vs_cloudy_separation(self) -> None:
+        from core.weather_engine import infer_weather_kind
+
+        self.assertEqual(infer_weather_kind("晴朗", False, wmo_code=0), "clear")
+        self.assertEqual(infer_weather_kind("多云", False, wmo_code=2), "partly_cloudy")
+        self.assertEqual(infer_weather_kind("微风多云", False), "partly_cloudy")
+        self.assertEqual(infer_weather_kind("阴云微沉", False, wmo_code=3), "cloudy")
+        css = (PLUGIN_ROOT / "views" / "habitatConsole" / "styles.css").read_text(encoding="utf-8")
+        html = (PLUGIN_ROOT / "views" / "habitatConsole" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-weather="partly_cloudy"', css)
+        self.assertIn('data-set-weather="partly_cloudy"', html)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
