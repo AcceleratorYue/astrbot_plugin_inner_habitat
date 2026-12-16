@@ -396,7 +396,7 @@ class WardrobeEngine:
         svc = await require_service(
             context, "railgun19457/astrbot_plugin_image_generation", "image-generation", timeout=0
         )
-        if svc is not None:
+        if svc is not None and callable(getattr(svc, "sync_wardrobe_templates", None)):
             try:
                 presets = []
                 for o in wardrobe.outfits:

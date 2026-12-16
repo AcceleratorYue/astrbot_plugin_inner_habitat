@@ -413,11 +413,14 @@ class SpaceToolsService:
         desk_items = [it for it in self.store.get_active_items() if it.location != "pantry"]
 
         await WardrobeEngine.sync_to_image_generation_async(context, wardrobe)
-        if img_svc is not None:
+        if img_svc is not None and callable(getattr(img_svc, "list_templates", None)):
             tpl_map = await img_svc.list_templates()
             personas_list = list(tpl_map.get("personas") or [])
             presets_list = list(tpl_map.get("presets") or [])
         else:
+            if img_plugin is None and context is not None and callable(getattr(context, "get_registered_star", None)):
+                _meta = context.get_registered_star("astrbot_plugin_image_generation")
+                img_plugin = getattr(_meta, "star_cls", None) if _meta is not None else None
             cfg_mgr = getattr(img_plugin, "config_manager", None)
             personas_list = list((getattr(cfg_mgr, "personas", {}) or {}).keys())
             presets_list = list((getattr(cfg_mgr, "presets", {}) or {}).keys())

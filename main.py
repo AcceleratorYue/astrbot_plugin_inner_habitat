@@ -343,7 +343,16 @@ class InnerHabitatPlugin(Star):
                     f"{LOG} v{VERSION} 就绪（辅助模型走回退链）| extractor={h.provider_id} | {h.warning}"
                 )
             else:
-                logger.warning(f"{LOG} v{VERSION} 启动自检降级：{h.warning}")
+                all_p = []
+                try:
+                    g_p = getattr(self.context, "get_all_providers", None)
+                    all_p = list(g_p() or []) if callable(g_p) else []
+                except Exception:
+                    all_p = []
+                if not all_p:
+                    logger.info(f"{LOG} v{VERSION} 等待 AstrBot 模型就绪后将自动恢复辅助评估器")
+                else:
+                    logger.warning(f"{LOG} v{VERSION} 启动自检降级：{h.warning}")
 
     async def terminate(self) -> None:
         self._shutting_down = True
