@@ -1,35 +1,33 @@
 {
   "schema": "inner_habitat.theme/2",
   "id": "neutral",
+  "renderer": "webgl3d",
   "meta": {
     "title": {
-      "zh-CN": "极简星穹箱庭",
-      "en-US": "Minimal Cozy Loft"
+      "zh-CN": "3D 晴风海畔箱庭 (WebGL)",
+      "en-US": "3D Cozy Loft Diorama (WebGL)"
     },
     "description": {
-      "zh-CN": "零外链大图片、零 IP 依赖：内置四时等轴测建筑 SVG 与极简伴侣形象，开箱即用",
-      "en-US": "Zero heavy binaries or external IP: built-in isometric SVG diorama"
+      "zh-CN": "零外部依赖原生 WebGL 3D 等轴测沙盒箱庭：实时光影、四季气候、开窗/空调/雨雪粒子、可拖拽旋转缩放与全家具 3D 锚点交互",
+      "en-US": "Zero-dependency native WebGL 3D isometric sandbox diorama with dynamic lighting, climate FX, orbit/zoom camera, and interactive furniture anchors"
     },
-    "version": "1.0.0"
+    "version": "2.0.0"
   },
   "stage": {
     "aspect": 1.5633,
     "padding": 0.03
   },
   "rooms": {
-    "dawn": { "image": "assets/rooms/dawn.svg" },
-    "day": { "image": "assets/rooms/day.svg" },
-    "dusk": { "image": "assets/rooms/dusk.svg" },
-    "night": { "image": "assets/rooms/night.svg" }
+    "dawn": { "image": null },
+    "day": { "image": null },
+    "dusk": { "image": null },
+    "night": { "image": null }
   },
   "character": {
     "states": {
-      "idle": { "image": "assets/char/idle.svg" },
-      "pat": { "image": "assets/char/pat.svg" }
+      "idle": { "image": null },
+      "pat": { "image": null }
     }
-  },
-  "extras": {
-    "gm_terminal": { "image": "assets/gm_terminal.svg" }
   },
   "palette": {
     "dawn": { "accent": "#e0a878", "text": "#1e293b" },
@@ -45,14 +43,15 @@
     { "id": "bed_nook", "x": 0.72, "y": 0.62 }
   ],
   "hotspots": [
-    { "id": "window", "drawer": "window", "x": 0.135, "y": 0.35, "icon": "🪟", "label": "晴风窗台 · 气候与风铃" },
-    { "id": "kitchen", "drawer": "kitchen", "x": 0.315, "y": 0.35, "icon": "🍳", "label": "厨房灶台 & 小冰箱" },
-    { "id": "journal", "drawer": "journal", "x": 0.515, "y": 0.27, "icon": "📚", "label": "书架 · 日记与时间线" },
+    { "id": "window", "drawer": "window", "x": 0.14, "y": 0.35, "icon": "🪟", "label": "晴风窗台 · 气候与空调" },
+    { "id": "kitchen", "drawer": "kitchen", "x": 0.31, "y": 0.35, "icon": "🍳", "label": "厨房灶台 & 合成工坊" },
+    { "id": "storage", "drawer": "storage", "x": 0.25, "y": 0.65, "icon": "📦", "label": "次元仓库 · 储物与图鉴" },
+    { "id": "journal", "drawer": "journal", "x": 0.51, "y": 0.27, "icon": "📚", "label": "书架 · 日记与时间线" },
     { "id": "relations", "drawer": "relations", "x": 0.66, "y": 0.23, "icon": "💛", "label": "拍立得羁绊墙" },
     { "id": "switches", "drawer": "switches", "x": 0.66, "y": 0.36, "icon": "⚡", "label": "电闸 · 开关、主题与黑名单" },
-    { "id": "moss", "drawer": "moss", "x": 0.762, "y": 0.115, "icon": "🔴", "label": "GM · 观测与调度终端" },
-    { "id": "wardrobe", "drawer": "wardrobe", "x": 0.855, "y": 0.31, "icon": "👗", "label": "试衣衣柜 & 全身镜" },
+    { "id": "moss", "drawer": "moss", "x": 0.76, "y": 0.12, "icon": "🔴", "label": "GM · 观测与调度终端" },
+    { "id": "wardrobe", "drawer": "wardrobe", "x": 0.85, "y": 0.31, "icon": "👗", "label": "试衣衣柜 & 全身镜" },
     { "id": "game_desk", "drawer": "game_desk", "x": 0.41, "y": 0.62, "icon": "🎲", "label": "客厅圆桌 · 棋牌与桌物" },
-    { "id": "bed_nook", "drawer": "bed_nook", "x": 0.855, "y": 0.64, "icon": "🌙", "label": "软垫小窝 · 节律与内景" }
+    { "id": "bed_nook", "drawer": "bed_nook", "x": 0.85, "y": 0.64, "icon": "🌙", "label": "软垫小窝 · 节律与内景" }
   ]
 }

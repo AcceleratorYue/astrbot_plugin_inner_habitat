@@ -157,6 +157,18 @@ def detect_endogenous_impulses(
     pantry = store.get_pantry_items()
     if len(home.clutter_items) >= 2:
         impulses.append(f"屋里留着{'、'.join(home.clutter_items[-2:])}等杂物，想顺手收拾整齐")
+    if home.climate_comfort in {"freezing", "chilly"}:
+        impulses.append("屋里这会儿偏凉，可以关窗、调高空调制热或换上暖和点儿的衣服")
+    elif home.climate_comfort in {"muggy"}:
+        impulses.append("屋里有点闷热，想开窗透透气或者调低空调制冷")
+    if home.wetness >= 35.0 or home.draft_alert:
+        impulses.append(home.draft_alert or "刚才沾了点雨露湿气，想关好窗靠暖气烘干一下")
+    all_active_incl_stale = store.get_active_items(include_stale=True)
+    stale_or_curio = [
+        it for it in all_active_incl_stale if it.status == "stale" or it.namespace_id.startswith("curio:")
+    ]
+    if len(stale_or_curio) >= 2:
+        impulses.append(f"桌面/储物里攒了 {len(stale_or_curio)} 件放坏或多余奇物，可用 space_interact(cleanup_stale/trash) 扔进垃圾桶")
     if pantry and (phys.hydration <= 0.32 or phys.stomach_load <= 0.24):
         impulses.append(f"有些{'渴了' if phys.hydration <= 0.32 else '饿了'}，茶水角小冰箱里正备着{pantry[0].display_name}")
 
@@ -239,11 +251,21 @@ def build_autonomous_prompt(
     cur_outfit = wardrobe.current_outfit()
     placed_items = store.get_placed_items()
     pantry_items = [it for it in items if it.location == "pantry"]
-    ingredient_items = [it for it in items if it.location == "ingredient_box"]
-    desk_items = [it for it in items if it.location not in {"pantry", "ingredient_box"}]
+    ingredient_items = store.get_ingredient_items()
+    curio_items = [it for it in items if it.namespace_id.startswith("curio:")]
+    desk_items = [it for it in items if it.location in {"desk", "mailbox"} and not it.namespace_id.startswith("curio:")]
+    from .home_space import COMFORT_ZH_MAP, HVAC_MODE_ZH, WINDOW_STATE_ZH
+
     lines.append(
-        f"- 当前小屋状态：位置={home.current_corner}（{home.activity}）｜穿着={cur_outfit.name}｜天气光影={home.weather}·{home.lighting}｜整洁度={home.tidiness}"
+        f"- 当前小屋状态：位置={home.current_corner}（{home.activity}）｜穿着={cur_outfit.name}｜天气光影={home.weather}·{home.lighting}"
+        f"｜室内={home.indoor_temp_c:.1f}°C({COMFORT_ZH_MAP.get(home.climate_comfort, home.climate_comfort)})"
+        f"·空调={HVAC_MODE_ZH.get(home.hvac_mode, home.hvac_mode)}({home.hvac_target_c:.0f}°C)"
+        f"·窗户={WINDOW_STATE_ZH.get(home.window_state, home.window_state)}"
+        + (f"·雨露={home.wetness:.0f}%" if home.wetness >= 10 else "")
+        + f"｜整洁度={home.tidiness}"
     )
+    if curio_items:
+        lines.append(f"- 次元仓库奇物格：{len(curio_items)} 件趣味奇物（可用 space_interact(trash) 丢进垃圾桶清理）")
     if pantry_items:
         p_lines = [
             f"{it.display_name}(余{it.servings_remaining}/{it.servings_total}份, id={it.event_id})"

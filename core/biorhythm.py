@@ -39,7 +39,7 @@ class BiorhythmState:
     sleep_pressure: float = 0.20        # Process S in [0, 1]
     circadian_drive: float = 0.35       # Process C in [-1, +1] (positive = alert/bright)
     sleep_inertia: float = 0.0          # Process W in [0, 1]
-    social_energy: float = 0.85         # Bright/dark phase social battery in [0, 1]
+    social_energy: float = 0.85         # Mira bright/dark social battery in [0, 1]
     sleep_fragmentation: float = 0.0    # [0, 1] penalty from repeated nocturnal disruptions
     is_sleeping: bool = False
     phase: str = "morning_clear"        # deep_sleep | wind_down | wake_inertia | morning_clear | afternoon_dip | evening_bright | dark_phase_rest
@@ -158,6 +158,8 @@ class BiorhythmEngine:
         turn_intensity: float = 1.0,
         is_emergency_or_task: bool = False,
         consumed_food_or_drink: bool = False,
+        home: Any = None,
+        weather_snap: Any = None,
     ) -> BiorhythmState:
         dt = max(0.0, now - (prev.updated_at or now))
         # Clamp extreme offline gaps smoothly to max 48h step
@@ -240,13 +242,20 @@ class BiorhythmEngine:
         # 3. Phillips-Robinson Hysteresis Sleep/Wake State Transitions
         # Coupled with per-substance PK/PD effects (e.g. caffeine delays sleep, alcohol overdose fragments sleep)
         sub_eff: dict[str, Any] = {}
-        if phys is not None and getattr(phys, "substance_load", None):
+        if phys is not None and (getattr(phys, "substance_load", None) or getattr(phys, "active_effects", None)):
             from .item_catalog import SubstanceMetabolismEngine
 
-            sub_eff = SubstanceMetabolismEngine.evaluate_effects(phys.substance_load, hour_f=hour_f)
+            sub_eff = SubstanceMetabolismEngine.evaluate_effects(
+                getattr(phys, "substance_load", None) or {},
+                active_effects=getattr(phys, "active_effects", None),
+                hour_f=hour_f,
+                now=now,
+            )
             if sub_eff.get("frag_bump", 0.0) > 0:
                 dt_h = max(0.05, dt / 3600.0)
                 frag = _clamp(frag + float(sub_eff["frag_bump"]) * min(1.0, dt_h))
+            if sub_eff.get("social_regen_bonus", 0.0) > 0 and dt > 0:
+                e_soc = _clamp(e_soc + float(sub_eff["social_regen_bonus"]) * min(1.0, dt / 3600.0))
 
         since_last_chat = (now - last_chat) if last_chat > 0 else 9999.0
         sleep_drive = s - 0.28 * c_val + float(sub_eff.get("sleep_drive_offset", 0.0) or 0.0)
@@ -354,6 +363,19 @@ class BiorhythmEngine:
         if postprandial_dip > 0 and phase not in {"deep_sleep"}:
             budget_scale = max(0.60, budget_scale * 0.88)
             threshold_offset = min(1.50, threshold_offset + 0.15)
+
+        # Climate & Wetness subtle modulation (Don't Starve rain dampness / clear sunshine)
+        if home is not None:
+            wet_val = float(getattr(home, "wetness", 0.0) or 0.0)
+            comfort = str(getattr(home, "climate_comfort", "comfortable") or "comfortable")
+            if wet_val >= 40.0 or comfort in {"freezing", "muggy"}:
+                reply_desire = _clamp(reply_desire - 0.05, 0.05, 1.0)
+        if weather_snap is not None and not sleeping:
+            w_kind = str(getattr(weather_snap, "weather_kind", "clear") or "clear")
+            if w_kind == "clear" and bool(getattr(weather_snap, "is_day", True)):
+                reply_desire = _clamp(reply_desire + 0.03, 0.05, 1.0)
+            elif w_kind in {"rain", "thunder"}:
+                threshold_offset = min(1.50, threshold_offset + 0.06)
 
         return BiorhythmState(
             sleep_pressure=round(s, 4),

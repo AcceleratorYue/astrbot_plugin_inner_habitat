@@ -122,9 +122,10 @@ class ThemeManager:
         if raw is None:
             return {
                 "schema": THEME_SCHEMA_V2,
-                "id": "builtin_fallback",
+                "id": tid,
                 "scope": "builtin",
                 "persona_name": persona_name,
+                "renderer": "webgl3d",
                 "stage": {"aspect": 1.5633},
                 "rooms": {k: {"image": None} for k in TODS},
                 "character": {"states": {"idle": {"image": None}, "pat": {"image": None}}},

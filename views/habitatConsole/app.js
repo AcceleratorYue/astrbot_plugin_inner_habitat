@@ -52,6 +52,7 @@
     themeMediaCache: {},
     activeObj: "",
     kitchenSub: "pantry", // pantry | craft | supply | catalog
+    storageSub: "desk", // desk | fridge | dimension_vault | corners | mailbox | trash | codex
     mossSub: "telemetry", // telemetry | sandbox | cot | issues
     cotSub: "digests", // digests | peers | audits
     journalSub: "diaries", // diaries | dreams | scars | timeline
@@ -387,6 +388,7 @@
     lightningBolts.push({ pts, branch, life: 1.0 });
 
     const flashEl = $("fx-lightning-flash");
+    if (scene3d && scene3d.ready) scene3d.triggerLightning();
     if (flashEl) {
       flashEl.classList.add("strike");
       setTimeout(() => flashEl.classList.remove("strike"), 95);
@@ -536,6 +538,23 @@
   async function applyActiveTheme(theme) {
     if (!theme || theme.id === state.themeAppliedId) return;
     state.themeAppliedId = theme.id || "";
+    const is3D = theme.renderer === "webgl3d" || theme.id === "neutral";
+    state.use3D = is3D && Boolean(scene3d && scene3d.ready);
+    const canvas3d = $("scene3d-canvas");
+    const wrap2d = $("world-transform");
+    if (canvas3d) canvas3d.style.display = state.use3D ? "block" : "none";
+    if (wrap2d) wrap2d.classList.toggle("hidden-2d", state.use3D);
+    if (state.use3D) {
+      if (Array.isArray(theme.hotspots)) {
+        theme.hotspots.forEach((h) => {
+          const anchor = document.querySelector(`.hotspot-anchor[data-obj="${h.drawer}"]`);
+          const lblEl = anchor?.querySelector(".hotspot-label");
+          if (lblEl && h.label) lblEl.textContent = h.label;
+        });
+      }
+      sync3DSceneState();
+      return;
+    }
     const rooms = theme.rooms || {};
     await Promise.all(["dawn", "day", "dusk", "night"].map(async (tod) => {
       const el = $(`room-${tod}`);
@@ -581,6 +600,30 @@
     }
   }
 
+  function sync3DSceneState() {
+    if (!scene3d || !scene3d.ready) return;
+    const { tod, season, weather } = resolveEffectiveAtmo();
+    const hm = state.home || {};
+    const h = hm.home || {};
+    const bio = ((state.overview || {}).circadian || {}).biorhythm || {};
+    const placedAll = [];
+    (hm.corners || []).forEach((c) => {
+      (c.placed_items || []).forEach((p) => placedAll.push({ location: c.id, name: p.display_name }));
+    });
+    scene3d.syncState({
+      tod,
+      season,
+      weather,
+      windowState: h.window_state || "closed",
+      hvacMode: h.hvac_mode || "auto",
+      isSleeping: Boolean(bio.is_sleeping),
+      comfortBand: h.climate_comfort || "comfortable",
+      corner: h.current_corner || "bed_nook",
+      placedDecor: placedAll,
+      deskCount: (hm.desk_items || []).length,
+    });
+  }
+
   function syncAtmosphereUI() {
     const { tod, season, weather } = resolveEffectiveAtmo();
     if (weather !== activeWeatherVisual || particles.length === 0) {
@@ -590,6 +633,7 @@
     document.documentElement.setAttribute("data-tod", tod);
     document.documentElement.setAttribute("data-season", season);
     document.documentElement.setAttribute("data-weather", weather);
+    sync3DSceneState();
 
     ["dawn", "day", "dusk", "night"].forEach((k) => {
       const el = $(`room-${k}`);
@@ -607,11 +651,47 @@
   }
 
   // =========================================================================
-  // 2. Pointer-Centered Zoom & Pan (with Drag-Lock Prevention)
+  // 2. WebGL 3D Sandbox Engine + Orbit/Zoom Controls (with 2D Theme Fallback)
   // =========================================================================
   const viewport = $("viewport");
   const worldEl = $("world-transform");
   const zoomReadout = $("zoom-readout");
+  const scene3dCanvas = $("scene3d-canvas");
+  let scene3d = null;
+  state.use3D = true;
+
+  function apply3DOverlayProjection(proj) {
+    if (!state.use3D || !proj) return;
+    if (proj.hotspots) {
+      Object.entries(proj.hotspots).forEach(([id, pt]) => {
+        const el = document.querySelector(`.hotspot-anchor[data-obj="${id}"]`);
+        if (el && pt) {
+          el.style.left = `${pt.x.toFixed(1)}px`;
+          el.style.top = `${pt.y.toFixed(1)}px`;
+        }
+      });
+    }
+    const actorEl = $("xinglan-actor");
+    if (actorEl && proj.actor) {
+      actorEl.style.left = `${proj.actor.x.toFixed(1)}px`;
+      actorEl.style.top = `${proj.actor.y.toFixed(1)}px`;
+    }
+  }
+
+  if (scene3dCanvas && typeof window.InnerHabitat3D === "function") {
+    scene3d = new window.InnerHabitat3D(scene3dCanvas, { onOverlayUpdate: apply3DOverlayProjection });
+    if (scene3d.ready) {
+      state.use3D = true;
+      window.__innerHabitat3D = scene3d;
+    } else {
+      state.use3D = false;
+      if ($("webgl-fallback")) $("webgl-fallback").hidden = false;
+    }
+  } else {
+    state.use3D = false;
+    if ($("webgl-fallback")) $("webgl-fallback").hidden = false;
+  }
+
   let scale = 1.0;
   let panX = 0;
   let panY = 0;
@@ -623,6 +703,10 @@
   let movedDist = 0;
 
   function applyTransform(smooth = false) {
+    if (state.use3D && scene3d && scene3d.ready) {
+      if (zoomReadout) zoomReadout.textContent = `${scene3d.getZoomPercent()}%`;
+      return;
+    }
     if (!worldEl) return;
     worldEl.style.transition = smooth ? "transform 0.36s cubic-bezier(.22,1,.36,1)" : "none";
     worldEl.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
@@ -631,6 +715,11 @@
   applyTransform();
 
   function zoomAt(factor, clientX, clientY) {
+    if (state.use3D && scene3d && scene3d.ready) {
+      scene3d.zoomBy(factor);
+      if (zoomReadout) zoomReadout.textContent = `${scene3d.getZoomPercent()}%`;
+      return;
+    }
     if (!viewport) return;
     const nextScale = Math.min(2.5, Math.max(0.62, scale * factor));
     const ratio = nextScale / scale;
@@ -648,6 +737,8 @@
     viewport?.classList.remove("dragging");
   }
 
+  let lastMoveX = 0;
+  let lastMoveY = 0;
   if (viewport) {
     viewport.addEventListener("wheel", (e) => {
       e.preventDefault();
@@ -661,6 +752,8 @@
       movedDist = 0;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
+      lastMoveX = e.clientX;
+      lastMoveY = e.clientY;
       dragOriginX = panX;
       dragOriginY = panY;
     });
@@ -670,12 +763,20 @@
     if ((e.buttons & 1) === 0) { stopDrag(); return; }
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
+    const stepX = e.clientX - lastMoveX;
+    const stepY = e.clientY - lastMoveY;
+    lastMoveX = e.clientX;
+    lastMoveY = e.clientY;
     movedDist = Math.hypot(dx, dy);
     if (movedDist > 4) {
       viewport?.classList.add("dragging");
-      panX = dragOriginX + dx;
-      panY = dragOriginY + dy;
-      applyTransform();
+      if (state.use3D && scene3d && scene3d.ready) {
+        scene3d.orbitBy(-stepX * 0.0072, stepY * 0.0055);
+      } else {
+        panX = dragOriginX + dx;
+        panY = dragOriginY + dy;
+        applyTransform();
+      }
     }
   });
   window.addEventListener("pointerup", stopDrag);
@@ -687,18 +788,19 @@
   // =========================================================================
   function spawnFx(emoji) {
     const actor = $("xinglan-actor");
-    const stage = $("island-stage");
-    if (!actor || !stage) return;
+    const host = $("overlay-3d") || $("island-stage");
+    if (!actor || !host) return;
     const fx = document.createElement("div");
     fx.className = "float-fx";
     fx.textContent = emoji;
     fx.style.left = actor.style.left;
-    fx.style.top = `calc(${actor.style.top} - 125px)`;
-    stage.appendChild(fx);
+    fx.style.top = `calc(${actor.style.top} - 68px)`;
+    host.appendChild(fx);
     setTimeout(() => fx.remove(), 1150);
   }
 
   function showPatSpriteBriefly() {
+    if (scene3d && scene3d.ready) scene3d.triggerPat();
     const idleImg = $("xinglan-sprite-idle");
     const patImg = $("xinglan-sprite-pat");
     const actor = $("xinglan-actor");
@@ -788,11 +890,27 @@
     if ($("hud-hydro")) $("hud-hydro").textContent = `${Math.round(Number(phys.hydration || 0) * 100)}%`;
     if ($("hud-energy")) $("hud-energy").textContent = `${Math.round(Number(bio.social_energy || 0) * 100)}%`;
 
-    let subTxt = "☕ 平稳清醒";
-    if (Number(loads.alcohol || 0) >= 6) subTxt = `🍷 微醺 ${Math.round(loads.alcohol)}ml`;
-    else if (Number(loads.caffeine || 0) >= 20) subTxt = `☕ 咖啡因 ${Math.round(loads.caffeine)}mg`;
+    const fmtShortDur = (sec) => {
+      const s = Math.max(0, Math.round(Number(sec || 0)));
+      if (s >= 3600) return `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m`;
+      if (s >= 60) return `${Math.ceil(s / 60)}m`;
+      return `${s}s`;
+    };
+    const effs = (phys.active_effects || []).filter((e) => Number(e.duration_sec || 0) > 0);
+    let subTxt = "✨ 身心平稳";
+    if (effs.length) {
+      const top = effs[0];
+      subTxt = `${top.icon || "✨"} ${top.name} ${top.tier_label || "I"} (${fmtShortDur(top.duration_sec)})`;
+      if (effs.length > 1) subTxt += ` +${effs.length - 1}`;
+    } else if (Number(loads.alcohol || 0) >= 6) subTxt = `🍷 微醺 ${Math.round(loads.alcohol)}ml`;
+    else if (Number(loads.caffeine || 0) >= 20) subTxt = `⚡ 咖啡因 ${Math.round(loads.caffeine)}mg`;
     else if (Number(loads.theanine || 0) >= 18) subTxt = `🍵 茶氨酸 ${Math.round(loads.theanine)}mg`;
-    if ($("hud-sub-pill")) $("hud-sub-pill").textContent = subTxt;
+    if ($("hud-sub-pill")) {
+      $("hud-sub-pill").textContent = subTxt;
+      $("hud-sub-pill").title = effs.length
+        ? effs.map((e) => `${e.icon || ""} ${e.name} ${e.tier_label} (${fmtShortDur(e.duration_sec)})：${e.cue_text || ""}`).join("\n")
+        : "当前无活跃饮食状态效果";
+    }
 
     const fav = (rel.relations || []).find((r) => r.stage === "偏爱") || (rel.relations || [])[0];
     if ($("hud-fav-pill")) {
@@ -826,8 +944,10 @@
     const { tod, season, weather } = resolveEffectiveAtmo();
     if ($("top-subtitle")) {
       const wTag = w.weather_label || weatherIconMap[weather] || "";
-      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.city_label || "晴风湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
+      const inT = h.indoor_temp_c != null ? ` · 屋内 ${h.indoor_temp_c}°C` : "";
+      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.city_label || "晴风湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag}${inT} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
     }
+    sync3DSceneState();
 
     const hp = ov.head_pat || {};
     if (hp.cooldown_until && Number(hp.cooldown_until) * 1000 > Date.now()) {
@@ -1413,19 +1533,23 @@
         </div>
       `;
     } else if (key === "window") {
-      titleEl.textContent = "🪟 海天落地窗 · 双模气候与风铃";
+      titleEl.textContent = "🪟 晴风落地窗 · 内外气候与空调窗控";
       const winCorner = (hm.corners || []).find((c) => c.id === "windowsill") || {};
       const placedWin = winCorner.placed_items || [];
+      const cs = hm.climate_summary || {};
+      const curHvac = h.hvac_mode || "auto";
+      const curWin = h.window_state || "closed";
+      const curTgt = h.hvac_target_c ?? 22.5;
       bodyEl.innerHTML = `
         <div class="sub-glass">
           <h4>
-            <span>实时气候：${esc(w.city_label || "晴风湾四季模拟")}</span>
+            <span>🌤️ 室外实况：${esc(w.city_label || "晴风湾四季模拟")}</span>
             <div class="form-row">
-              <span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C</span>
+              <span class="glass-pill mini">${esc(w.season_zh || "冬")} · ${esc(w.temp_c ?? "—")}°C · 湿${Math.round(Number(w.humidity_pct ?? 55))}%</span>
               <button class="glass-btn small" id="btn-w-sync" type="button">🔄 立即同步</button>
             </div>
           </h4>
-          <div class="muted-txt" style="margin-bottom:8px;">天气类型：${esc(w.weather_kind || "clear")} · ${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 整洁度：${esc(h.tidiness || "整洁")}</div>
+          <div class="muted-txt" style="margin-bottom:8px;">天气类型：${esc(w.weather_kind || "clear")} · ${esc(w.weather_label || "")} · ${esc(w.lighting_label || "")} · 风速 ${esc(w.wind_kmh ?? "—")} km/h</div>
           <div class="form-row">
             <select id="w-mode">
               <option value="auto" ${w.source === "open_meteo" ? "selected" : ""}>自动（填城市连 Open-Meteo）</option>
@@ -1436,9 +1560,149 @@
           </div>
         </div>
         <div class="sub-glass">
+          <h4>
+            <span>🌡️ 屋内微气候 & HVAC 调控</span>
+            <span class="glass-pill mini">${esc(h.indoor_temp_c ?? 22.0)}°C · 湿${Math.round(Number(h.indoor_humidity ?? 50))}% · ${esc(cs.comfort_zh || "舒爽正好")}</span>
+          </h4>
+          <div class="muted-txt" style="margin-bottom:8px;">
+            窗态：${esc(cs.window_zh || curWin)} · 空调：${esc(cs.hvac_zh || curHvac)}(${esc(curTgt)}°C) · 雨露湿气：${Math.round(Number(h.wetness ?? 0))}% · 整洁度：${esc(h.tidiness || "整洁")}
+            ${h.draft_alert ? `<div style="color:#f59e0b;margin-top:4px;">⚠️ ${esc(h.draft_alert)}</div>` : ""}
+          </div>
+          <div class="form-row" style="margin-bottom:6px;">
+            <span class="muted-txt">空调模式：</span>
+            <select id="cl-hvac-mode">
+              <option value="auto" ${curHvac === "auto" ? "selected" : ""}>恒温自动</option>
+              <option value="heat" ${curHvac === "heat" ? "selected" : ""}>暖气制热</option>
+              <option value="cool" ${curHvac === "cool" ? "selected" : ""}>冷气制冷</option>
+              <option value="off" ${curHvac === "off" ? "selected" : ""}>关闭空调</option>
+            </select>
+            <span class="muted-txt">目标：</span>
+            <input type="number" id="cl-hvac-tgt" value="${esc(curTgt)}" min="16" max="30" step="0.5" style="width:68px;" />
+            <span class="muted-txt">°C</span>
+          </div>
+          <div class="form-row">
+            <span class="muted-txt">窗扇状态：</span>
+            <select id="cl-win-state" style="flex:1;">
+              <option value="closed" ${curWin === "closed" ? "selected" : ""}>关窗保暖</option>
+              <option value="cracked_vent" ${curWin === "cracked_vent" ? "selected" : ""}>留缝透气</option>
+              <option value="open" ${curWin === "open" ? "selected" : ""}>全开窗通风</option>
+            </select>
+            <button class="glass-btn small cta" id="btn-climate-save" type="button">调控室温</button>
+          </div>
+        </div>
+        <div class="sub-glass">
           <h4><span>🐚 窗台摆件与杂物收拾</span><button class="glass-btn small" id="btn-tidy" type="button">整理屋子</button></h4>
           ${placedWin.map((p) => `<div class="item-row"><div><strong>${esc(p.display_name)}</strong><div class="muted-txt">${esc(p.provenance)}</div></div></div>`).join("") || '<div class="muted-txt">窗台目前摆着清风与日光。</div>'}
         </div>
+      `;
+    } else if (key === "storage") {
+      titleEl.textContent = "📦 次元仓库 · 分容器储物与物品图鉴";
+      const st = hm.storage || {};
+      const cont = st.containers || {};
+      const sum = st.summary || {};
+      const codex = st.codex || [];
+      const curTab = state.storageSub || "desk";
+      const tabDefs = [
+        ["desk", `桌面 (${sum.desk_count ?? 0}/8)`],
+        ["fridge", `冰箱 (${sum.fridge_count ?? 0}/16)`],
+        ["dimension_vault", `次元仓库 (${sum.vault_count ?? 0}/64)`],
+        ["corners", `角落 (${sum.corners_count ?? 0}/20)`],
+        ["mailbox", `信箱 (${sum.mailbox_count ?? 0}/12)`],
+        ["trash", `垃圾桶 (${sum.trash_count ?? 0}/5)`],
+        ["codex", `图鉴 (${sum.codex_count ?? 0})`],
+      ];
+
+      let sHtml = "";
+      if (curTab === "codex") {
+        sHtml = `
+          <div class="sub-glass">
+            <h4><span>📖 永久物品图鉴 (${codex.length})</span><span class="muted-txt">消耗与清理后仍永久保留</span></h4>
+            ${codex.map((c) => `
+              <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                <div style="display:flex;justify-content:space-between;gap:8px;">
+                  <strong>${esc(c.display_name)} <code style="font-size:10px;">${esc(c.namespace_id)}</code></strong>
+                  <span class="glass-pill mini">收 ${c.total_received} · 用 ${c.total_consumed}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;">
+                  <span class="muted-txt">达人：${esc(c.top_sender_name || "—")} · 标签：${esc((c.tags || []).slice(0, 4).join(" "))}</span>
+                  <select data-codex-pref="${esc(c.namespace_id)}" style="padding:2px 6px;font-size:11px;">
+                    ${[["favorite", "偏爱"], ["liked", "喜欢"], ["normal", "平常"], ["curio", "奇物"], ["disliked", "嫌弃"]].map(([pk, pl]) => `<option value="${pk}" ${c.preference_tag === pk ? "selected" : ""}>${pl}</option>`).join("")}
+                  </select>
+                </div>
+              </div>
+            `).join("") || '<div class="muted-txt">图鉴尚未收录任何物品。</div>'}
+          </div>
+        `;
+      } else if (curTab === "trash") {
+        const tItems = (cont.trash || {}).items || [];
+        sHtml = `
+          <div class="sub-glass">
+            <h4>
+              <span>🗑️ 垃圾桶防误删缓冲 (${tItems.length}/5)</span>
+              <button class="glass-btn small cta" id="btn-trash-purge" type="button">永久清空</button>
+            </h4>
+            ${tItems.map((t) => `
+              <div class="item-row">
+                <div>
+                  <strong>${esc(t.display_name)}</strong>
+                  <div class="muted-txt">${esc(t.reason || "已清理")} · 原在 ${esc(t.prev_location)}</div>
+                </div>
+                <button class="glass-btn small" data-trash-restore="${esc(t.event_id)}" type="button">撤回恢复</button>
+              </div>
+            `).join("") || '<div class="muted-txt">垃圾桶目前空空如也。</div>'}
+          </div>
+        `;
+      } else {
+        const bucket = cont[curTab] || {};
+        const itemsList = bucket.items || [];
+        sHtml = `
+          <div class="sub-glass">
+            <h4><span>${esc(bucket.zh || curTab)} (${itemsList.length}/${bucket.cap || "—"})</span></h4>
+            ${itemsList.map((it) => `
+              <div class="item-row" style="flex-direction:column;align-items:stretch;">
+                <div style="display:flex;justify-content:space-between;gap:8px;">
+                  <strong>${esc(it.display_name)} <code style="font-size:10px;">${esc(it.namespace_id || "")}</code></strong>
+                  <span class="glass-pill mini">${it.status === "stale" ? "⚠️已过期" : `×${it.servings_remaining ?? 1}`} · ${esc(it.age || "")}</span>
+                </div>
+                <div class="muted-txt">${esc(it.provenance || "")} ${it.tags?.length ? `· ${esc(it.tags.slice(0, 4).join(" "))}` : ""}</div>
+                <div class="form-row" style="margin-top:4px;">
+                  ${curTab !== "corners" ? `
+                    <select data-mv-sel="${esc(it.event_id)}" style="padding:2px 6px;font-size:11px;">
+                      <option value="dimension_vault" ${curTab === "dimension_vault" ? "selected" : ""}>移至:次元仓库</option>
+                      <option value="pantry" ${curTab === "fridge" ? "selected" : ""}>移至:小冰箱</option>
+                      <option value="desk" ${curTab === "desk" ? "selected" : ""}>移至:桌面</option>
+                      <option value="windowsill">摆上:晴风窗台</option>
+                      <option value="shelf">摆上:书架</option>
+                      <option value="bed_nook">摆上:软垫小窝</option>
+                    </select>
+                    <button class="glass-btn small" data-st-move="${esc(it.event_id)}" type="button">转移</button>
+                  ` : `
+                    <button class="glass-btn small" data-st-vault="${esc(it.event_id)}" type="button">收回仓库</button>
+                    <button class="glass-btn small" data-salvage-eid="${esc(it.event_id)}" type="button">拆解回收</button>
+                  `}
+                  <button class="glass-btn small" data-st-trash="${esc(it.event_id)}" type="button">扔垃圾桶</button>
+                </div>
+              </div>
+            `).join("") || `<div class="muted-txt">${esc(bucket.zh || curTab)}目前空空的。</div>`}
+          </div>
+        `;
+      }
+
+      bodyEl.innerHTML = `
+        <div class="sub-glass">
+          <h4>
+            <span>🧹 储物总控（过期 ${sum.stale_count ?? 0} · 奇物 ${sum.curio_count ?? 0}）</span>
+            <div class="form-row">
+              <button class="glass-btn small" data-st-clean="stale_only" type="button">清过期</button>
+              <button class="glass-btn small" data-st-clean="curio_only" type="button">清奇物</button>
+              <button class="glass-btn small cta" data-st-clean="stale_and_curio" type="button">一键全清</button>
+            </div>
+          </h4>
+        </div>
+        <div class="sub-tabs">
+          ${tabDefs.map(([tk, tl]) => `<button class="chip-act ${curTab === tk ? "on" : ""}" data-st-sub="${tk}" type="button">${esc(tl)}</button>`).join("")}
+        </div>
+        ${sHtml}
       `;
     } else if (key === "relations") {
       titleEl.textContent = "💛 拍立得羁绊相册墙";
@@ -1739,8 +2003,12 @@
           </div>
         </div>
         <div class="sub-glass">
-          <h4><span>体内活性物质半衰期代谢 (PK/PD)</span></h4>
-          ${C.renderSubstanceMeters ? C.renderSubstanceMeters(phys.substance_load || {}) : ""}
+          <h4><span>🧪 饮食状态效果 (MC 效果栏 · ${(phys.active_effects || []).length})</span></h4>
+          ${C.renderStatusEffectCards ? C.renderStatusEffectCards(phys.active_effects || []) : ""}
+        </div>
+        <div class="sub-glass">
+          <h4><span>🔬 体内活性物质实时动力学 (PK)</span></h4>
+          ${C.renderSubstanceMeters ? C.renderSubstanceMeters(phys.substance_load || {}, phys.gut_depot || {}) : ""}
           <div style="margin-top:6px;">${cues.map((c) => `<span class="chip-act">${esc(c)}</span>`).join("") || '<span class="muted-txt">当前躯体平稳</span>'}</div>
         </div>
         <div class="sub-glass">
@@ -1784,7 +2052,9 @@
     });
     renderDrawer();
     $("glass-drawer")?.classList.add("open");
-    if (panX > -120 && scale <= 1.25) {
+    if (state.use3D && scene3d && scene3d.ready) {
+      scene3d.shiftForDrawer(true);
+    } else if (panX > -120 && scale <= 1.25) {
       panX = -170;
       applyTransform(true);
     }
@@ -1794,7 +2064,9 @@
     state.activeObj = "";
     $("glass-drawer")?.classList.remove("open");
     document.querySelectorAll(".hotspot-anchor").forEach((n) => n.classList.remove("selected"));
-    if (Math.abs(panX - (-170)) < 4) {
+    if (state.use3D && scene3d && scene3d.ready) {
+      scene3d.shiftForDrawer(false);
+    } else if (Math.abs(panX - (-170)) < 4) {
       panX = 0;
       applyTransform(true);
     }
@@ -2182,10 +2454,51 @@
       b.addEventListener("click", () => runAction({ action: "wardrobe_photo_delete", path: b.getAttribute("data-ph-del") }));
     });
 
-    // Window Weather & Tidy
+    // Window Weather, HVAC/Climate & Tidy
     $("btn-w-save")?.addEventListener("click", () => runAction({ action: "weather_set", weather_mode: $("w-mode")?.value || "auto", weather_city: ($("w-city")?.value || "").trim() }));
     $("btn-w-sync")?.addEventListener("click", () => runAction({ action: "weather_sync" }));
+    $("btn-climate-save")?.addEventListener("click", () => runAction({
+      action: "set_climate",
+      hvac_mode: $("cl-hvac-mode")?.value || "auto",
+      hvac_target_c: Number($("cl-hvac-tgt")?.value || 22.5),
+      window_state: $("cl-win-state")?.value || "closed",
+    }));
     $("btn-tidy")?.addEventListener("click", () => runAction({ action: "tidy_home" }));
+
+    // Storage Management Console (storage_move, storage_trash, storage_restore, storage_purge_trash, storage_cleanup, codex_set_pref, salvage_decor)
+    bodyEl.querySelectorAll("[data-st-sub]").forEach((b) => {
+      b.addEventListener("click", () => { state.storageSub = b.getAttribute("data-st-sub"); renderDrawer(); });
+    });
+    bodyEl.querySelectorAll("[data-st-clean]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_cleanup", mode: b.getAttribute("data-st-clean") }));
+    });
+    bodyEl.querySelectorAll("[data-st-move]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const eid = b.getAttribute("data-st-move");
+        const sel = bodyEl.querySelector(`[data-mv-sel="${eid}"]`);
+        runAction({ action: "storage_move", event_id: eid, to_container: sel?.value || "dimension_vault" });
+      });
+    });
+    bodyEl.querySelectorAll("[data-st-vault]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_move", event_id: b.getAttribute("data-st-vault"), to_container: "dimension_vault" }));
+    });
+    bodyEl.querySelectorAll("[data-st-trash]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_trash", event_id: b.getAttribute("data-st-trash") }));
+    });
+    bodyEl.querySelectorAll("[data-trash-restore]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "storage_restore", event_id: b.getAttribute("data-trash-restore") }));
+    });
+    $("btn-trash-purge")?.addEventListener("click", () => runAction({ action: "storage_purge_trash" }));
+    bodyEl.querySelectorAll("[data-salvage-eid]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "salvage_decor", event_id: b.getAttribute("data-salvage-eid") }));
+    });
+    bodyEl.querySelectorAll("[data-codex-pref]").forEach((sel) => {
+      sel.addEventListener("change", () => runAction({
+        action: "codex_set_pref",
+        namespace_id: sel.getAttribute("data-codex-pref"),
+        preference_tag: sel.value,
+      }));
+    });
 
     // Relations & Calibration
     $("btn-rel-search")?.addEventListener("click", () => {
@@ -2341,7 +2654,14 @@
   async function init() {
     $("zoom-in")?.addEventListener("click", () => zoomAt(1.18));
     $("zoom-out")?.addEventListener("click", () => zoomAt(0.85));
-    $("zoom-reset")?.addEventListener("click", () => { scale = 1.0; panX = 0; panY = 0; applyTransform(true); });
+    $("zoom-reset")?.addEventListener("click", () => {
+      if (state.use3D && scene3d && scene3d.ready) {
+        scene3d.resetCamera();
+        if (zoomReadout) zoomReadout.textContent = "100%";
+      } else {
+        scale = 1.0; panX = 0; panY = 0; applyTransform(true);
+      }
+    });
     $("btn-refresh")?.addEventListener("click", async () => {
       try { await apiPost("action", { action: "weather_sync" }); } catch (_e) {}
       await loadAll(true);

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.23.0-beta.1 (2026-12-22)
+**公开通用版功能全面对齐自用版 `v0.23.x` + 全新零依赖原生 WebGL 3D 沙盒/箱庭控制台上线**（保持完全通用化，零硬编码角色名/私人配置）：
+- **外部气象 × 室内微气候（HVAC/窗控）× 沙盒体感耦合 (`core/home_space.py`, `core/weather_engine.py`, `core/wardrobe.py`, `tools/habitat_tools.py`)**：
+  - Open-Meteo 气象快照与四季模拟新增 `humidity_pct` / `cloud_cover_pct`；室内引入一阶 RC 热力学/湿度平衡模型，支持 `auto / heat / cool / off` 空调控温（`16~30°C`）与 `closed / cracked_vent / open` 三档窗扇调控；
+  - 实装雨露湿气积聚/烘干、穿堂风告警、饮食冷热体核偏移（热食暖身/冷饮降温）、服装 `thermal_clo` 保暖系数联动自动换衣、以及室温×容器腐坏倍率。
+- **沙盒化统一物品、6 容器储物与永久图鉴系统 (`core/storage_engine.py`, `core/item_catalog.py`, `core/memory_field.py`, `core/crafting.py`)**：
+  - 统一 `ItemResolver`（MC 式 `namespace:id` 与 `#tags`），扩展违禁爆炸物拦截与角色自名防递归投喂；
+  - 完整落地 6 大容器（`desk` / `fridge(pantry)` / `dimension_vault` / `corners` / `mailbox` / `trash` 5 格撤销缓冲）、同名栈自动堆叠、奇物隔离收纳、跨容器合成检索、摆件拆解回收（`salvage_decor`）、永久 `item_codex` 图鉴与 `%仓库` / `%图鉴` / `%垃圾桶` / `%开窗` / `%关窗` / `%透气` / `%空调` 指令。
+- **双室药代动力学（PK）× Minecraft 状态效果体系（PD）(`core/models.py`, `core/item_catalog.py`, `core/biorhythm.py`)**：
+  - 完整同步 `gut_depot -> plasma` 双室吸收、4 类消除动力学（酒精零级线性 `8.5ml/h`、咖啡因/茶氨酸 MEC 截止、糖分双相脉冲、TRP 瞬时通道）；
+  - 上线 12 种带等级（`I`/`II`）、倒计时进度条、双相后劲（`宿醉微恙` / `糖晕犯困`）与真实解毒拮抗的 `StatusEffectInstance` 状态效果；顶栏胶囊与软垫小窝抽屉同步升级为 MC 效果栏卡片 + 双室 PK 条。
+- **全新 WebGL 3D 沙盒/箱庭控制台 (`views/habitatConsole/scene3d.js`, `index.html`, `styles.css`, `app.js`)**：
+  - 移除内置 2D SVG 房间与角色贴图，使用 **零外部依赖纯原生 WebGL1/2** 构建等轴测 3D 浮空阁楼箱庭：含木地板、开窗动画、空调出风与 LED、厨房/冰箱/炖锅、次元仓库宝箱、书架、拍立得墙、电闸、GM 观测终端脉冲灯、衣柜全身镜、棋牌圆桌、软垫小窝与床头暖灯、以及会在 5 角落间平滑走动、摸头跳起挥手的 3D 伴侣角色；
+  - 支持左键拖拽 3D 旋转视角、滚轮缩放、视角复位、4 时段 × 4 季节 × 6 天气实时 3D 光影与雨/雪/多云/阴天/闪电粒子，以及全部 10 个家具锚点精准 3D→2D 屏幕空间投影交互（保留 `bridge_media` 用户自定义 2D 主题包兼容回退）。
+
 ## 0.21.9-beta.1 (2026-12-17)
 
 - 适配 AstrBot 4.30.5 官方插件间服务（`context.service`）：在 `initialize()` 发布 `habitat-state` 只读服务（`status` / `modulations`）及 `contract/habitat-state/__init__.pyi` 类型存根；

@@ -40,10 +40,18 @@ try:
     from ..core.gm_advisor import GMAdvisor, GMAdvisorTools
     from ..core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief
     from ..core.gm_sandbox import CounterfactualSandbox
-    from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
-    from ..core.item_catalog import ItemProfile, check_forbidden_contraband
+    from ..core.home_space import (
+        COMFORT_ZH_MAP,
+        HOME_CORNERS,
+        HVAC_MODE_ZH,
+        PLACEABLE_SURFACES,
+        WINDOW_STATE_ZH,
+        HomeSpaceEngine,
+    )
+    from ..core.item_catalog import ItemProfile, check_forbidden_contraband, resolve_incoming_item
     from ..core.models import SpaceEvent, SupplyRule, make_id
     from ..core.space_gm import _age_label, _sanitize_untrusted
+    from ..core.storage_engine import StorageEngine
     from ..core.theme_manager import ThemeManager
     from ..core.weather_engine import fetch_open_meteo_weather
     from ..core.supply_scheduler import SupplyScheduler, preset_supply_rules
@@ -70,10 +78,18 @@ except ImportError:  # pragma: no cover
     from core.gm_advisor import GMAdvisor, GMAdvisorTools  # type: ignore[no-redef]
     from core.gm_observer import collect_telemetry_snapshot, export_issue_developer_brief  # type: ignore[no-redef]
     from core.gm_sandbox import CounterfactualSandbox  # type: ignore[no-redef]
-    from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
-    from core.item_catalog import ItemProfile, check_forbidden_contraband  # type: ignore[no-redef]
+    from core.home_space import (  # type: ignore[no-redef]
+        COMFORT_ZH_MAP,
+        HOME_CORNERS,
+        HVAC_MODE_ZH,
+        PLACEABLE_SURFACES,
+        WINDOW_STATE_ZH,
+        HomeSpaceEngine,
+    )
+    from core.item_catalog import ItemProfile, check_forbidden_contraband, resolve_incoming_item  # type: ignore[no-redef]
     from core.models import SpaceEvent, SupplyRule, make_id  # type: ignore[no-redef]
     from core.space_gm import _age_label, _sanitize_untrusted  # type: ignore[no-redef]
+    from core.storage_engine import StorageEngine  # type: ignore[no-redef]
     from core.theme_manager import ThemeManager  # type: ignore[no-redef]
     from core.weather_engine import fetch_open_meteo_weather  # type: ignore[no-redef]
     from core.supply_scheduler import SupplyScheduler, preset_supply_rules  # type: ignore[no-redef]
@@ -386,7 +402,7 @@ class HabitatWebApi:
         caps_obj = getattr(self.plugin, "_capabilities", None)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.21.9-beta.1"),
+            "version": getattr(self.plugin, "_version", "0.23.0-beta.1"),
             "persona_name": persona_nm,
             "world_name": world_nm,
             "operator_title": op_title,
@@ -453,7 +469,7 @@ class HabitatWebApi:
             "quiet_sessions": self._build_quiet_summary(now),
             "session_blacklist": normalize_blacklist_entries(cfg_get(self.plugin._config, "session_blacklist", [])),
             "physiology": {
-                **phys.to_json_dict(),
+                **phys.to_json_dict(now=now),
                 "cues": phys.to_descriptive_cues(now),
             },
             "presence": self._build_presence_summary(now),
@@ -1137,9 +1153,6 @@ class HabitatWebApi:
 
         if action == "send_test_feed":
             name = _sanitize_untrusted(str(payload.get("item_name") or "热腾腾的白米饭"), 24)
-            is_bad, bad_term = check_forbidden_contraband(name)
-            if is_bad:
-                return False, f"空间禁止投递毒品、槟榔或烟草类物品（命中：{bad_term}）。", {}
             category = str(payload.get("category") or "auto")
             temp_in = str(payload.get("temp") or "auto")
             try:
@@ -1147,65 +1160,57 @@ class HabitatWebApi:
             except (TypeError, ValueError):
                 servings_in = 0
             storable_override = payload.get("storable") if "storable" in payload else None
-            spec = _infer_feed_specs(
+            inferred = _infer_feed_specs(
                 name,
                 category=category,
                 temp=temp_in,
                 servings=servings_in,
                 storable_override=storable_override,
             )
+            pref_loc = str(payload.get("container") or "").strip() or inferred["location"]
+            extra_props: dict[str, Any] = {
+                "temp": inferred["temp"],
+                "storable": inferred["storable"],
+            }
+            if "tags" in inferred:
+                extra_props["tags"] = inferred["tags"]
+                extra_props["category"] = "ingredient"
+            elif category in {"decor", "food", "drink", "ingredient", "keepsake"}:
+                extra_props["category"] = category
+
+            p_nm = str(getattr(getattr(self.plugin, "_persona", None), "name", "") or getattr(self.plugin._space_gm, "persona_name", "星伴"))
+            spec = resolve_incoming_item(
+                name,
+                catalog=self.plugin._store.list_item_catalog(),
+                act_kind=inferred["kind"],
+                preferred_container=pref_loc,
+                servings=inferred["servings"],
+                physical_props=extra_props,
+                persona_name=p_nm,
+            )
+            if spec.rejected:
+                return False, spec.reject_reason, {}
 
             admin_qq = str(cfg_get(self.plugin._config, "admin_qq", "") or "").strip() or "webui_admin"
             admin_umo = str(cfg_get(self.plugin._config, "admin_umo", "") or "").strip() or "webui:admin"
             op_title = str(getattr(getattr(self.plugin, "_persona", None), "operator_title", "") or cfg_get(self.plugin._config, "operator_title", "管理员") or "管理员")
             admin_label = f"控制台（{op_title}）"
-            eid = make_id("evt")
-            ev = SpaceEvent(
-                event_id=eid,
-                ts=time.time(),
-                kind=spec["kind"],
+            ok_d, real_eid, msg_d, meta_d = StorageEngine.deposit_resolved_item(
+                self.plugin._store,
+                spec=spec,
                 actor_id=admin_qq,
                 actor_name=admin_label,
                 source_umo=admin_umo,
                 trust_tier="admin",
-                item_key="webui_feed",
-                display_name=name,
-                payload={"raw_text": f"[WebUI投喂] {name}×{spec['servings']}", "channel": "webui"},
-                idempotency_key=f"webui:{eid}",
+                raw_text=f"[WebUI投喂] {name}×{inferred['servings']}",
+                servings=inferred["servings"],
+                space_gm=self.plugin._space_gm,
             )
-            props: dict[str, Any] = {
-                "portion": "multi" if spec["servings"] > 1 else "standard",
-                "servings_total": spec["servings"],
-                "servings_remaining": spec["servings"],
-                "storable": spec["storable"],
-                "sensory": "主人亲手放进空间里的心意",
-                "freshness_half_life_sec": 14 * 86400 if spec["storable"] else 3600,
-            }
-            if spec["temp"] != "none":
-                props["temp"] = spec["temp"]
-            if "tags" in spec:
-                props["tags"] = spec["tags"]
-                props["category"] = "ingredient"
-
-            created, real_eid = self.plugin._space_gm.record_external_event(
-                ev,
-                create_item={
-                    "physical_props": props,
-                    "affordances": spec["affordances"],
-                    "location": spec["location"],
-                },
-                physiology_delta={"warmth_stimulus": f"桌边刚多了{name}"} if spec["temp"] == "hot" else None,
-            )
-            if created and callable(getattr(self.plugin, "_ensure_item_catalog_profile", None)):
+            if ok_d and callable(getattr(self.plugin, "_ensure_item_catalog_profile", None)):
                 bg_fn = getattr(self.plugin, "_track_task", None)
                 if callable(bg_fn):
-                    bg_fn(self.plugin._ensure_item_catalog_profile(name, act_kind=spec["kind"], physical_props=props))
-            loc_zh = (
-                "原料储物箱"
-                if spec["location"] == "ingredient_box"
-                else ("茶水角" if spec["location"] == "pantry" else "桌面")
-            )
-            return created, f"已向{loc_zh}投放「{name}」×{spec['servings']}份 ({real_eid})", {"event_id": real_eid, "spec": spec}
+                    bg_fn(self.plugin._ensure_item_catalog_profile(name, act_kind=inferred["kind"], physical_props=spec.physical_props))
+            return ok_d, msg_d, {"event_id": real_eid, "spec": inferred, **meta_d}
 
         if action == "craft_execute":
             tools = getattr(self.plugin, "_tools_svc", None)
@@ -1663,6 +1668,70 @@ class HabitatWebApi:
                 ws_now.to_dict(),
             )
 
+        if action == "set_climate":
+            now_ts = time.time()
+            cur = self.plugin._store.advance_home_state(now=now_ts, config=self.plugin._config)
+            nxt = cur
+            if "hvac_mode" in payload or "hvac_target_c" in payload:
+                hm = str(payload.get("hvac_mode") or cur.hvac_mode).strip()
+                tgt = float(payload["hvac_target_c"]) if payload.get("hvac_target_c") not in (None, "") else cur.hvac_target_c
+                nxt = HomeSpaceEngine.set_hvac(nxt, hm, tgt, now=now_ts)
+            if "window_state" in payload and payload.get("window_state"):
+                nxt = HomeSpaceEngine.set_window(nxt, str(payload.get("window_state")), now=now_ts)
+            self.plugin._store.save_home_state(nxt)
+            nxt2 = self.plugin._store.advance_home_state(now=now_ts, config=self.plugin._config)
+            self.plugin._space_gm.rebuild_projections(now=now_ts)
+            return (
+                True,
+                f"微气候已更新：窗户={WINDOW_STATE_ZH.get(nxt2.window_state, nxt2.window_state)} · 空调={HVAC_MODE_ZH.get(nxt2.hvac_mode, nxt2.hvac_mode)}({nxt2.hvac_target_c:.1f}°C) · 当前室温 {nxt2.indoor_temp_c:.1f}°C。",
+                nxt2.to_dict(),
+            )
+
+        if action == "storage_move":
+            eid = str(payload.get("event_id") or "").strip()
+            dest = str(payload.get("to_container") or "dimension_vault").strip()
+            ok, msg = StorageEngine.move_item(self.plugin._store, eid, dest)
+            if ok:
+                self.plugin._space_gm.rebuild_projections()
+            return ok, msg, {}
+
+        if action == "storage_trash":
+            eid = str(payload.get("event_id") or "").strip()
+            reason = _sanitize_untrusted(str(payload.get("reason") or "控制台移入垃圾桶"), 60)
+            ok, msg = StorageEngine.trash_item(self.plugin._store, eid, reason=reason)
+            if ok:
+                self.plugin._space_gm.rebuild_projections()
+            return ok, msg, {}
+
+        if action == "storage_restore":
+            eid = str(payload.get("event_id") or "").strip()
+            ok, msg = self.plugin._store.restore_item_from_trash(eid)
+            if ok:
+                self.plugin._space_gm.rebuild_projections()
+            return ok, msg, {}
+
+        if action == "storage_purge_trash":
+            cnt = self.plugin._store.purge_trash_bin()
+            self.plugin._space_gm.rebuild_projections()
+            return True, f"已永久清空垃圾桶（共清理 {cnt} 条）。", {"purged": cnt}
+
+        if action == "storage_cleanup":
+            mode = str(payload.get("mode") or "stale_and_curio").strip()
+            cnt, msg = StorageEngine.bulk_cleanup(self.plugin._store, mode=mode)
+            self.plugin._space_gm.rebuild_projections()
+            return True, msg, {"count": cnt}
+
+        if action == "codex_set_pref":
+            ns = str(payload.get("namespace_id") or "").strip()
+            pref = str(payload.get("preference_tag") or "normal").strip()
+            ok = self.plugin._store.set_item_codex_preference(ns, pref)
+            return ok, f"已将图鉴「{ns}」偏好标记为 {pref}。" if ok else "未找到该图鉴条目或偏好无效。", {}
+
+        if action == "salvage_decor":
+            eid = str(payload.get("event_id") or "").strip()
+            ok, msg = self.plugin._space_gm.consume_item_via_actor(action="salvage", target_event_id=eid)
+            return ok, msg, {}
+
         if action == "gm_sandbox_replay":
             res = CounterfactualSandbox.replay_recent(
                 self.plugin._store,
@@ -1711,8 +1780,13 @@ class HabitatWebApi:
         active_items = store.get_active_items()
         placed_items = store.get_placed_items()
         pantry_items = [it for it in active_items if it.location == "pantry"]
-        ingredient_items = [it for it in active_items if it.location == "ingredient_box"]
-        desk_items = [it for it in active_items if it.location not in {"pantry", "ingredient_box"}]
+        ingredient_items = store.get_ingredient_items()
+        desk_items = [
+            it
+            for it in active_items
+            if it.location in {"desk", "mailbox"} and not it.namespace_id.startswith("curio:")
+        ]
+        storage_snap = StorageEngine.build_inventory_snapshot(store, now=now)
         rules = store.list_supply_rules()
         recipes = store.get_craft_recipes()
 
@@ -1827,11 +1901,18 @@ class HabitatWebApi:
         return {
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "home": home.to_dict(),
+            "climate_summary": {
+                "comfort_band": home.climate_comfort,
+                "comfort_zh": COMFORT_ZH_MAP.get(home.climate_comfort, "舒爽正好"),
+                "hvac_zh": HVAC_MODE_ZH.get(home.hvac_mode, home.hvac_mode),
+                "window_zh": WINDOW_STATE_ZH.get(home.window_state, home.window_state),
+            },
             "weather": weather_snap.to_dict(),
+            "storage": storage_snap,
             "wardrobe": {**wardrobe.to_dict(), "current_outfit": cur_outfit.to_dict(), "recent_photos": photos_out},
             "image_plugin_ready": img_star_ready,
             "physiology": {
-                **phys.to_json_dict(),
+                **phys.to_json_dict(now=now),
                 "cues": phys.to_descriptive_cues(now),
             },
             "corners": corners_out,

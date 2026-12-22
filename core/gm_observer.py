@@ -475,6 +475,7 @@ class GMObserver:
         # Upsert deterministic anomaly tickets first (deduplicated by fingerprint)
         active_fps = {a["fingerprint"] for a in tele["anomalies"]}
         if tele["extractor"].get("available") and "extractor_unavailable_no_error" not in active_fps:
+            # Self-heal old cold-boot extractor_unavailable ticket once extractor recovered
             open_list, _ = store.list_gm_issues(status="open", limit=30)
             for old_iss in open_list:
                 if old_iss.get("fingerprint") == "extractor_unavailable_no_error":

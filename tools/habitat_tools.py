@@ -14,7 +14,14 @@ except ImportError:  # pragma: no cover
 try:
     from ..core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags
     from ..core.game_corner import GameCornerEngine, get_rules_text
-    from ..core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine
+    from ..core.home_space import (
+        COMFORT_ZH_MAP,
+        HOME_CORNERS,
+        HVAC_MODE_ZH,
+        PLACEABLE_SURFACES,
+        WINDOW_STATE_ZH,
+        HomeSpaceEngine,
+    )
     from ..core.memory_field import MemoryFieldStore
     from ..core.models import SpaceEvent, make_id
     from ..core.space_gm import SpaceGM, _sanitize_untrusted
@@ -27,7 +34,14 @@ try:
 except ImportError:  # pragma: no cover - direct package-root import fallback
     from core.crafting import CraftingEngine, CraftRecipe, infer_ingredient_tags  # type: ignore[no-redef]
     from core.game_corner import GameCornerEngine, get_rules_text  # type: ignore[no-redef]
-    from core.home_space import HOME_CORNERS, PLACEABLE_SURFACES, HomeSpaceEngine  # type: ignore[no-redef]
+    from core.home_space import (  # type: ignore[no-redef]
+        COMFORT_ZH_MAP,
+        HOME_CORNERS,
+        HVAC_MODE_ZH,
+        PLACEABLE_SURFACES,
+        WINDOW_STATE_ZH,
+        HomeSpaceEngine,
+    )
     from core.memory_field import MemoryFieldStore  # type: ignore[no-redef]
     from core.models import SpaceEvent, make_id  # type: ignore[no-redef]
     from core.space_gm import SpaceGM, _sanitize_untrusted  # type: ignore[no-redef]
@@ -67,7 +81,21 @@ class SpaceToolsService:
         note: str = "",
     ) -> str:
         act = (action or "").strip().lower()
-        valid = {"eat", "drink", "place", "store_pantry", "tidy", "store", "discard", "inspect"}
+        valid = {
+            "eat",
+            "drink",
+            "place",
+            "store_pantry",
+            "move_fridge",
+            "move_vault",
+            "tidy",
+            "store",
+            "discard",
+            "trash",
+            "salvage",
+            "inspect",
+            "cleanup_stale",
+        }
         if act not in valid:
             return f"不支持的空间动作 `{action}`；可选：{', '.join(sorted(valid))}。"
         ok, msg = self.space_gm.consume_item_via_actor(
@@ -77,7 +105,7 @@ class SpaceToolsService:
             portions=max(1, int(portions or 1)),
             note=_sanitize_untrusted(note, 100),
         )
-        if ok and target_event_id and act in {"eat", "drink", "discard"}:
+        if ok and target_event_id and act in {"eat", "drink", "discard", "trash", "salvage"}:
             still_active = any(it.event_id == target_event_id for it in self.store.get_active_items())
             if not still_active:
                 self.store.resolve_matching_thoughts(source_event_id=target_event_id)
@@ -89,6 +117,9 @@ class SpaceToolsService:
         action: str,
         corner: str = "",
         activity: str = "",
+        hvac_mode: str = "",
+        hvac_target_c: float | None = None,
+        window_state: str = "",
     ) -> str:
         act = (action or "").strip().lower()
         now_ts = time.time()
@@ -100,6 +131,13 @@ class SpaceToolsService:
             lines = [
                 f"当前位置：{c_info['name']}（{home.activity}）",
                 f"窗外天色与光影：{home.weather} · {home.lighting}",
+                (
+                    f"室内微气候：{home.indoor_temp_c:.1f}°C（湿度 {home.indoor_humidity:.0f}%）｜"
+                    f"空调：{HVAC_MODE_ZH.get(home.hvac_mode, home.hvac_mode)}({home.hvac_target_c:.1f}°C)｜"
+                    f"窗户：{WINDOW_STATE_ZH.get(home.window_state, home.window_state)}｜"
+                    f"体感：{COMFORT_ZH_MAP.get(home.climate_comfort, home.climate_comfort)}"
+                    + (f"｜雨露={home.wetness:.0f}%" if home.wetness >= 5.0 else "")
+                ),
                 f"整洁度：{home.tidiness}"
                 + (f"（待收：{'、'.join(home.clutter_items)}）" if home.clutter_items else ""),
                 f"角落长期摆件（{len(placed)}）："
@@ -125,7 +163,19 @@ class SpaceToolsService:
             self.space_gm.rebuild_projections(now=now_ts)
             c_name = HOME_CORNERS[c]["name"]
             return f"已走到{c_name}：{nxt.activity}。"
-        return f"不支持的家务/角落动作 `{action}`；可选：check_room / check_pantry / move_corner / do_ritual。"
+        if act == "set_hvac":
+            nxt = HomeSpaceEngine.set_hvac(home, hvac_mode or "auto", hvac_target_c, now=now_ts)
+            self.store.save_home_state(nxt)
+            nxt2 = self.store.advance_home_state(now=now_ts)
+            self.space_gm.rebuild_projections(now=now_ts)
+            return f"已把室内空调调为「{HVAC_MODE_ZH.get(nxt2.hvac_mode, nxt2.hvac_mode)}」目标 {nxt2.hvac_target_c:.1f}°C（当前室内 {nxt2.indoor_temp_c:.1f}°C）。"
+        if act == "set_window":
+            nxt = HomeSpaceEngine.set_window(home, window_state or "closed", now=now_ts)
+            self.store.save_home_state(nxt)
+            nxt2 = self.store.advance_home_state(now=now_ts)
+            self.space_gm.rebuild_projections(now=now_ts)
+            return f"已将窗户设为「{WINDOW_STATE_ZH.get(nxt2.window_state, nxt2.window_state)}」（当前室内 {nxt2.indoor_temp_c:.1f}°C）。"
+        return f"不支持的家务/角落动作 `{action}`；可选：check_room / check_pantry / move_corner / do_ritual / set_hvac / set_window。"
 
     def space_write_trace(
         self,

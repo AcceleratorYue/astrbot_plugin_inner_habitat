@@ -115,7 +115,11 @@ class TestV17PhysicalCatalogAndMetabolism(unittest.TestCase):
                 self.assertTrue(ok1)
                 self.assertIn("专注", msg1)
                 phys1 = st.get_physiology()
-                self.assertAlmostEqual(phys1.substance_load["caffeine"], 95.0, places=1)
+                self.assertAlmostEqual(
+                    phys1.substance_load["caffeine"] + phys1.gut_depot.get("caffeine", 0.0),
+                    95.0,
+                    places=1,
+                )
 
                 # Drink 2 more -> 285mg caffeine overdose -> palpitations & fragmented sleep!
                 ok2, msg2 = gm.consume_item_via_actor(action="drink", target_event_id="ev_cof", portions=2, now=now + 20)
@@ -137,10 +141,10 @@ class TestV17PhysicalCatalogAndMetabolism(unittest.TestCase):
                 )
                 self.assertGreater(bio.sleep_fragmentation, 0.0)
 
-                # Verify 4.5h half-life decays caffeine by half (285 -> ~142.5) while keeping alcohol separate
+                # Verify 4.5h two-compartment PK decays ~285mg caffeine down cleanly (~142.5mg +/- 12mg)
                 st.advance_time(now=now + 20 + 4.5 * 3600.0)
                 phys_5h = st.get_physiology()
-                self.assertAlmostEqual(phys_5h.substance_load["caffeine"], 142.5, delta=4.0)
+                self.assertAlmostEqual(phys_5h.substance_load["caffeine"], 142.5, delta=12.0)
 
                 # B. Alcohol special effects (微醺 tipsy -> loosens guard, nudges approach)
                 st.record_space_event(

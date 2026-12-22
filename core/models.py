@@ -80,6 +80,37 @@ class ItemState:
         return bool((self.physical_props or {}).get("storable", False))
 
     @property
+    def namespace_id(self) -> str:
+        props = self.physical_props or {}
+        ns = str(props.get("namespace_id") or "").strip()
+        if ns and ":" in ns:
+            return ns
+        cat = str(props.get("category") or "food").strip().lower()
+        if self.location == "ingredient_box" or cat == "ingredient":
+            prefix = "ingredient"
+        elif cat == "decor":
+            prefix = "decor"
+        elif cat == "keepsake" or bool(props.get("curio")):
+            prefix = "curio"
+        elif self.item_key == "letter":
+            prefix = "mail"
+        else:
+            prefix = "food"
+        return f"{prefix}:{self.item_key or 'item'}"
+
+    @property
+    def tags(self) -> list[str]:
+        props = self.physical_props or {}
+        raw = props.get("tags")
+        out: list[str] = []
+        if isinstance(raw, list):
+            for t in raw:
+                s = str(t).strip().lower()
+                if s and s not in out:
+                    out.append(s)
+        return out
+
+    @property
     def provenance(self) -> str:
         props = self.physical_props or {}
         p = str(props.get("provenance") or "").strip()
@@ -93,6 +124,8 @@ class ItemState:
             "item_id": self.item_id,
             "event_id": self.event_id,
             "item_key": self.item_key,
+            "namespace_id": self.namespace_id,
+            "tags": self.tags,
             "display_name": self.display_name,
             "sender_id": self.sender_id,
             "sender_name": self.sender_name,
@@ -121,6 +154,18 @@ class HomeState:
     atmosphere_updated_at: float = 0.0
     corner_entered_at: float = 0.0
     updated_at: float = 0.0
+    # Indoor Microclimate & Thermal-Wetness State (v0.23.0)
+    indoor_temp_c: float = 22.0
+    indoor_humidity: float = 50.0
+    hvac_mode: str = "auto"  # off | cool | heat | auto
+    hvac_target_c: float = 22.5
+    window_state: str = "closed"  # closed | cracked_vent | open
+    wetness: float = 0.0  # [0.0, 100.0] rain/dampness gauge
+    body_temp_offset: float = 0.0  # [-10.0, +10.0] thermal inertia & hot/cold food boost
+    acclimation_bias_c: float = 0.0  # [-3.0, +3.0] gradual seasonal acclimation
+    climate_comfort: str = "comfortable"  # freezing | chilly | comfortable | warm | muggy
+    draft_alert: str = ""
+    climate_updated_at: float = 0.0
 
     @classmethod
     def from_json(cls, raw: str | dict[str, Any] | None) -> "HomeState":
@@ -133,6 +178,15 @@ class HomeState:
         if not isinstance(data, dict):
             return cls()
         clutter = [str(x).strip() for x in (data.get("clutter_items") or []) if str(x).strip()]
+        hvac_m = str(data.get("hvac_mode") or "auto").strip().lower()
+        if hvac_m not in {"off", "cool", "heat", "auto"}:
+            hvac_m = "auto"
+        win_s = str(data.get("window_state") or "closed").strip().lower()
+        if win_s not in {"closed", "cracked_vent", "open"}:
+            win_s = "closed"
+        comfort = str(data.get("climate_comfort") or "comfortable").strip().lower()
+        if comfort not in {"freezing", "chilly", "comfortable", "warm", "muggy"}:
+            comfort = "comfortable"
         return cls(
             current_corner=str(data.get("current_corner") or "windowsill"),
             activity=str(data.get("activity") or "靠在窗台边听风声发呆"),
@@ -143,6 +197,17 @@ class HomeState:
             atmosphere_updated_at=float(data.get("atmosphere_updated_at", 0.0) or 0.0),
             corner_entered_at=float(data.get("corner_entered_at", 0.0) or 0.0),
             updated_at=float(data.get("updated_at", 0.0) or 0.0),
+            indoor_temp_c=float(data.get("indoor_temp_c", 22.0) if data.get("indoor_temp_c") is not None else 22.0),
+            indoor_humidity=float(data.get("indoor_humidity", 50.0) if data.get("indoor_humidity") is not None else 50.0),
+            hvac_mode=hvac_m,
+            hvac_target_c=max(16.0, min(30.0, float(data.get("hvac_target_c", 22.5) if data.get("hvac_target_c") is not None else 22.5))),
+            window_state=win_s,
+            wetness=max(0.0, min(100.0, float(data.get("wetness", 0.0) or 0.0))),
+            body_temp_offset=max(-10.0, min(10.0, float(data.get("body_temp_offset", 0.0) or 0.0))),
+            acclimation_bias_c=max(-3.0, min(3.0, float(data.get("acclimation_bias_c", 0.0) or 0.0))),
+            climate_comfort=comfort,
+            draft_alert=str(data.get("draft_alert") or ""),
+            climate_updated_at=float(data.get("climate_updated_at", 0.0) or 0.0),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -156,6 +221,17 @@ class HomeState:
             "atmosphere_updated_at": self.atmosphere_updated_at,
             "corner_entered_at": self.corner_entered_at,
             "updated_at": self.updated_at,
+            "indoor_temp_c": round(float(self.indoor_temp_c), 1),
+            "indoor_humidity": round(float(self.indoor_humidity), 0),
+            "hvac_mode": self.hvac_mode,
+            "hvac_target_c": round(float(self.hvac_target_c), 1),
+            "window_state": self.window_state,
+            "wetness": round(float(self.wetness), 1),
+            "body_temp_offset": round(float(self.body_temp_offset), 2),
+            "acclimation_bias_c": round(float(self.acclimation_bias_c), 2),
+            "climate_comfort": self.climate_comfort,
+            "draft_alert": self.draft_alert,
+            "climate_updated_at": float(self.climate_updated_at),
         }
 
     def to_json(self) -> str:
@@ -204,6 +280,78 @@ class SupplyRule:
         }
 
 
+_ROMAN_TIERS: tuple[str, ...] = ("I", "II", "III", "IV", "V")
+
+
+@dataclass(slots=True)
+class StatusEffectInstance:
+    """Minecraft-style status effect bound to real-world pharmacokinetics."""
+
+    effect_id: str
+    name: str
+    icon: str = "✨"
+    category: str = "positive"  # positive | negative | mixed
+    amplifier: int = 0  # 0 -> I, 1 -> II, 2 -> III
+    max_duration_sec: float = 3600.0
+    expires_at: float = 0.0
+    source_items: list[str] = field(default_factory=list)
+    ambient: bool = False
+    cue_text: str = ""
+    modifiers: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def tier_label(self) -> str:
+        idx = max(0, min(len(_ROMAN_TIERS) - 1, int(self.amplifier or 0)))
+        return _ROMAN_TIERS[idx]
+
+    def remaining_sec(self, now: float) -> float:
+        return max(0.0, float(self.expires_at or 0.0) - float(now))
+
+    def to_dict(self, *, now: float | None = None) -> dict[str, Any]:
+        now_ts = float(now if now is not None else time.time())
+        rem = self.remaining_sec(now_ts)
+        max_d = max(1.0, float(self.max_duration_sec or rem or 1.0))
+        pct = max(0, min(100, int(round((rem / max_d) * 100))))
+        return {
+            "effect_id": self.effect_id,
+            "name": self.name,
+            "icon": self.icon,
+            "category": self.category,
+            "amplifier": int(self.amplifier or 0),
+            "tier_label": self.tier_label,
+            "duration_sec": round(rem, 1),
+            "max_duration_sec": round(max_d, 1),
+            "progress_pct": pct,
+            "expires_at": float(self.expires_at or 0.0),
+            "source_items": list(self.source_items or [])[:6],
+            "ambient": bool(self.ambient),
+            "cue_text": self.cue_text,
+            "modifiers": {k: round(float(v), 4) for k, v in (self.modifiers or {}).items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "StatusEffectInstance":
+        if not isinstance(data, dict):
+            return cls(effect_id="unknown", name="未知")
+        return cls(
+            effect_id=str(data.get("effect_id") or "unknown"),
+            name=str(data.get("name") or ""),
+            icon=str(data.get("icon") or "✨"),
+            category=str(data.get("category") or "positive"),
+            amplifier=max(0, int(data.get("amplifier", 0) or 0)),
+            max_duration_sec=max(60.0, float(data.get("max_duration_sec", 3600.0) or 3600.0)),
+            expires_at=float(data.get("expires_at", 0.0) or 0.0),
+            source_items=[str(x) for x in (data.get("source_items") or []) if str(x).strip()][:6],
+            ambient=bool(data.get("ambient", False)),
+            cue_text=str(data.get("cue_text") or ""),
+            modifiers={
+                str(k): float(v)
+                for k, v in (data.get("modifiers") or {}).items()
+                if isinstance(v, (int, float))
+            },
+        )
+
+
 @dataclass(slots=True)
 class PhysiologyState:
     stomach_load: float = 0.25
@@ -216,9 +364,29 @@ class PhysiologyState:
     last_rest_at: float = 0.0
     updated_at: float = 0.0
     substance_load: dict[str, float] = field(default_factory=dict)
+    gut_depot: dict[str, float] = field(default_factory=dict)
+    active_effects: list[StatusEffectInstance] = field(default_factory=list)
     active_buffs: dict[str, Any] = field(default_factory=dict)
 
-    def to_json_dict(self) -> dict[str, Any]:
+    def to_json_dict(self, *, now: float | None = None) -> dict[str, Any]:
+        from .item_catalog import PK_SPECS
+
+        now_ts = float(now if now is not None else time.time())
+        active_effs = [
+            ef.to_dict(now=now_ts)
+            for ef in (self.active_effects or [])
+            if ef.expires_at > now_ts
+        ]
+        pk_meta = {
+            k: {
+                "model": sp.get("model"),
+                "mec": sp.get("mec"),
+                "half_life_h": sp.get("half_life_h"),
+                "rate_per_h": sp.get("rate_per_h"),
+                "cap": sp.get("cap"),
+            }
+            for k, sp in PK_SPECS.items()
+        }
         return {
             "stomach_load": round(self.stomach_load, 3),
             "hydration": round(self.hydration, 3),
@@ -230,11 +398,14 @@ class PhysiologyState:
             "last_rest_at": int(self.last_rest_at),
             "updated_at": int(self.updated_at),
             "substance_load": {k: round(float(v), 3) for k, v in (self.substance_load or {}).items()},
+            "gut_depot": {k: round(float(v), 3) for k, v in (self.gut_depot or {}).items()},
+            "active_effects": active_effs,
             "active_buffs": dict(self.active_buffs or {}),
+            "pk_meta": pk_meta,
         }
 
     def to_descriptive_cues(self, now: float) -> list[str]:
-        """Convert internal physical variables into non-numeric sensory descriptions."""
+        """Convert internal physical variables & active StatusEffects into non-numeric sensory descriptions."""
         from datetime import datetime
         from .item_catalog import SubstanceMetabolismEngine
 
@@ -249,13 +420,17 @@ class PhysiologyState:
             cues.append(self.taste_trace)
         if self.touch_trace and self.touch_expires_at > now:
             cues.append(self.touch_trace)
-        if self.substance_load:
-            dt = datetime.fromtimestamp(now)
+        dt = datetime.fromtimestamp(now)
+        active_effs = [ef for ef in (self.active_effects or []) if ef.expires_at > now]
+        if self.substance_load or active_effs:
             eff = SubstanceMetabolismEngine.evaluate_effects(
-                self.substance_load, hour_f=dt.hour + dt.minute / 60.0
+                self.substance_load,
+                active_effects=active_effs,
+                hour_f=dt.hour + dt.minute / 60.0,
+                now=now,
             )
             for sc in eff.get("cues") or []:
-                if sc not in cues:
+                if sc and sc not in cues:
                     cues.append(sc)
         return cues[:4]
 

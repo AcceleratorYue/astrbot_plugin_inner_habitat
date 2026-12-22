@@ -26,7 +26,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path, config: dict | None = None) -> None:
-        self._version = "0.21.9-beta.1"
+        self._version = "0.23.0-beta.1"
         self.context = None
         self._config = config or {"enable": True, "theme_id": "neutral", "persona_name": "小橘"}
         self._data_dir = root / "pdata"
@@ -128,10 +128,11 @@ class TestV216BetaGenericRelease(unittest.TestCase):
             self.assertEqual(packs.get("neutral"), "builtin")
             self.assertEqual(packs.get("sunset_loft"), "user")
 
-            # Builtin neutral routes through relative ./themes/neutral/...
+            # Builtin neutral theme uses native WebGL 3D sandbox diorama (zero SVG room files!)
             pl_neutral = tm.build_theme_payload("neutral", persona_name="Nova")
-            self.assertEqual(pl_neutral["__assets"]["assets/rooms/day.svg"]["kind"], "url")
-            self.assertTrue(pl_neutral["__assets"]["assets/rooms/day.svg"]["url"].startswith("./themes/neutral/"))
+            self.assertEqual(pl_neutral.get("renderer"), "webgl3d")
+            self.assertEqual(pl_neutral["__assets"], {})
+            self.assertTrue((PLUGIN_ROOT / "views" / "habitatConsole" / "scene3d.js").is_file())
 
             # User custom pack routes securely via bridge_media (preventing 401/CORS inside sandbox iframe)
             pl_user = tm.build_theme_payload("sunset_loft", persona_name="Nova")
@@ -211,7 +212,7 @@ class TestV216BetaGenericRelease(unittest.TestCase):
         # 2. metadata.yaml conforms strictly to AstrBot Market validation
         meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
         self.assertEqual(meta["name"], "astrbot_plugin_inner_habitat")
-        self.assertEqual(meta["version"], "0.21.9-beta.1")
+        self.assertEqual(meta["version"], "0.23.0-beta.1")
         self.assertIn("desc", meta)
         self.assertNotIn("description", meta)
         self.assertEqual(meta.get("category"), "ai_context")
@@ -341,7 +342,7 @@ class TestV216BetaGenericRelease(unittest.TestCase):
         self.assertTrue(svg_path.is_file())
         svg_txt = svg_path.read_text(encoding="utf-8")
         ET.fromstring(svg_txt)
-        self.assertIn("v0.21.9-beta.1", svg_txt)
+        self.assertIn("v0.23.0-beta.1", svg_txt)
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("docs/assets/system_architecture.svg", readme)
 

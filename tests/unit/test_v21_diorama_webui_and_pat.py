@@ -63,10 +63,14 @@ class TestV21DioramaWebUIAndHeadPat(unittest.TestCase):
             "assets/char/pat.svg",
             "assets/gm_terminal.svg",
         )
-        for fn in required:
-            p = neutral_dir / fn
-            self.assertTrue(p.is_file(), f"Missing neutral theme asset: {fn}")
-            self.assertGreater(p.stat().st_size, 300, f"Neutral theme asset empty: {fn}")
+        import json
+
+        # Builtin neutral theme now uses native WebGL 3D sandbox diorama (scene3d.js), zero SVG room/char files!
+        manifest = json.loads((neutral_dir / "theme.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest.get("renderer"), "webgl3d")
+        self.assertTrue((PLUGIN_ROOT / "views" / "habitatConsole" / "scene3d.js").is_file())
+        self.assertFalse((neutral_dir / "assets" / "rooms" / "dawn.svg").exists())
+        self.assertFalse((neutral_dir / "assets" / "char" / "idle.svg").exists())
 
     def test_02_webui_head_pat_records_touch_trace_and_enforces_cooldown(self) -> None:
         with tempfile.TemporaryDirectory() as td:

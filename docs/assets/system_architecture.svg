@@ -16,7 +16,7 @@
 
   <!-- Root Banner -->
   <rect x="30" y="22" width="1220" height="82" rx="14" fill="url(#hdr_grad)" stroke="#60a5fa" stroke-opacity="0.55" stroke-width="1.5"/>
-  <text x="640" y="54" text-anchor="middle" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="22" font-weight="700" fill="#f8fafc">astrbot_plugin_inner_habitat (通用发行版 v0.21.9-beta.1) · 模块化架构树</text>
+  <text x="640" y="54" text-anchor="middle" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="22" font-weight="700" fill="#f8fafc">astrbot_plugin_inner_habitat (通用发行版 v0.23.0-beta.1) · 模块化架构树</text>
   <text x="640" y="82" text-anchor="middle" font-family="Segoe UI, 'Microsoft YaHei', sans-serif" font-size="13" fill="#cbd5e1">AstrBot v4.30.2+ 零补丁开箱即用  |  全协议端连通探测 (OneBot / Telegram / Discord / 飞书 / Satori / WebChat 等)  |  SQLite SSOT</text>
 
   <!-- S0 Kernel Spine Bar -->

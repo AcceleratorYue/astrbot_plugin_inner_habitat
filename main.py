@@ -198,7 +198,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.21.9-beta.1"
+VERSION = "0.23.0-beta.1"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1388,7 +1388,7 @@ class InnerHabitatPlugin(Star):
                 )
                 if res is not None:
                     ok_pc, reply_txt = res
-                    if ok_pc and clean_text.split()[0].lower() in {"%喂", "%递", "%囤", "%囤原料"}:
+                    if ok_pc and clean_text.split()[0].lower() in {"%喂", "%递", "%送", "%囤", "%囤原料"}:
                         arg_part = clean_text.split(maxsplit=1)[1].strip() if len(clean_text.split(maxsplit=1)) > 1 else ""
                         if arg_part:
                             self._track_task(self._ensure_item_catalog_profile(arg_part, act_kind="feed"))
@@ -1888,16 +1888,16 @@ class InnerHabitatPlugin(Star):
         portions: int = 1,
         note: str = "",
     ) -> str:
-        """处置你生活空间里的实物、茶水角储备、纪念品摆件或桌面杂物（查看/吃/喝/摆上窗台书架/存茶水角/收拾整理）。
-        多份装的水或食物每次 eat/drink 默认消耗 1 份；纪念品可用 place 摆到 windowsill/shelf/desk/bed_nook；可长期存放的瓶装水/零食可用 store_pantry 存进茶水角小冰箱。
+        """处置你生活空间里的实物、茶水角冰箱、次元仓库奇物或桌面杂物（查看/吃/喝/摆上窗台书架/存冰箱或次元仓库/拆解摆件/扔垃圾桶清理）。
+        多份装的水或食物每次 eat/drink 默认消耗 1 份；纪念品可用 place 摆到 windowsill/shelf/desk/tea_corner/bed_nook；可长期存放的水果零食可用 store_pantry 存冰箱；杂物/奇物/放坏的食物可用 trash 或 cleanup_stale 扔进垃圾桶清理！
         优先响应当前对话者递来的物件；与某人聊天时请勿顺手消耗另一窗口别人送来的礼物。
 
         Args:
-            action(string): 要执行的动作，必须是 eat、drink、place、store_pantry、tidy、store、discard、inspect 之一
-            target_event_id(string): 可选，目标物件的 event_id 或名称；action 为 tidy 时可留空
-            target_surface(string): 当 action 为 place 时可选：windowsill（窗台）、shelf（书架）、desk（画案）、bed_nook（软垫小窝）
+            action(string): 要执行的动作，必须是 eat、drink、place、store_pantry、move_fridge、move_vault、tidy、store、discard、trash、salvage、inspect、cleanup_stale 之一
+            target_event_id(string): 可选，目标物件的 event_id 或名称；action 为 tidy 或 cleanup_stale 时可留空
+            target_surface(string): 当 action 为 place 时可选：windowsill（窗台）、shelf（书架）、desk（画案）、tea_corner（茶水角）、bed_nook（软垫小窝）
             portions(number): 当 action 为 eat 或 drink 时本次消耗几份，默认为 1
-            note(string): 可选，你自己的随手备注或感受
+            note(string): 可选，你自己的随手备注或清理原因
         """
         self._ensure_ready()
         assert self._tools_svc is not None
@@ -1918,13 +1918,19 @@ class InnerHabitatPlugin(Star):
         action: str,
         corner: str = "",
         activity: str = "",
+        hvac_mode: str = "",
+        hvac_target_c: float | None = None,
+        window_state: str = "",
     ) -> str:
-        """查看自己的小屋总览、查看茶水角储备，或在屋里各个角落（海天窗台/茶水角/画案/书架/软垫小窝）之间移动并做点日常小事。
+        """查看自己的小屋总览（含室内温度/湿度/空调/开窗状态）、查看冰箱储备、在五个角落间移动，或开关空调暖气与窗户调节室温。
 
         Args:
-            action(string): 要执行的动作，必须是 check_room、check_pantry、move_corner、do_ritual 之一
+            action(string): 要执行的动作，必须是 check_room、check_pantry、move_corner、do_ritual、set_hvac、set_window 之一
             corner(string): 当 action 为 move_corner 或 do_ritual 时填入角落ID：windowsill、tea_corner、desk、shelf、bed_nook
             activity(string): 可选，正在做的居家小事简述（如“泡了一杯热乌龙看窗外雨”）
+            hvac_mode(string): 当 action 为 set_hvac 时填入：auto（恒温自动）、heat（制热）、cool（制冷）、off（关闭）
+            hvac_target_c(number): 可选，当 action 为 set_hvac 时目标温度（16~30°C）
+            window_state(string): 当 action 为 set_window 时填入：closed（关窗）、cracked_vent（留缝透气）、open（全开窗）
         """
         self._ensure_ready()
         assert self._tools_svc is not None
@@ -1934,6 +1940,9 @@ class InnerHabitatPlugin(Star):
             action=action,
             corner=corner,
             activity=activity,
+            hvac_mode=hvac_mode,
+            hvac_target_c=hvac_target_c,
+            window_state=window_state,
         )
 
     @filter.llm_tool(name="wardrobe_action")

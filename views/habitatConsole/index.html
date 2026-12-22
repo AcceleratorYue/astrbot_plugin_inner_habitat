@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title id="doc-title">InnerHabitat · 虚拟生活空间控制台</title>
+    <title id="doc-title">InnerHabitat · 3D 虚拟生活空间控制台</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -29,8 +29,8 @@
         </div>
         <div class="brand-text">
           <h1>
-            <span id="brand-title-text">虚拟生活空间控制台</span>
-            <span class="glass-pill mini" id="version-badge">v0.21.8-beta.1</span>
+            <span id="brand-title-text">3D 虚拟生活空间控制台</span>
+            <span class="glass-pill mini" id="version-badge">v0.23.0-beta.1</span>
             <span class="glass-pill mini ok" id="sync-pill">同步中…</span>
           </h1>
           <p id="top-subtitle">正在同步空间实景与气候…</p>
@@ -41,7 +41,7 @@
         <span class="glass-pill">🍚 饱腹 <strong id="hud-stomach">—</strong></span>
         <span class="glass-pill">💧 水分 <strong id="hud-hydro">—</strong></span>
         <span class="glass-pill">⚡ 元气 <strong id="hud-energy">—</strong></span>
-        <span class="glass-pill" id="hud-sub-pill">☕ 清醒平稳</span>
+        <span class="glass-pill" id="hud-sub-pill">✨ 身心平稳</span>
         <span class="glass-pill" id="hud-fav-pill">💛 —</span>
       </div>
 
@@ -52,76 +52,79 @@
       </div>
     </header>
 
-    <!-- Pan & Zoom Diorama Viewport -->
-    <main class="pan-zoom-viewport" id="viewport">
-      <div class="world-transform" id="world-transform">
+    <!-- Interactive WebGL 3D Sandbox / Diorama Viewport -->
+    <main class="pan-zoom-viewport" id="viewport" title="左键拖拽旋转视角 · 滚轮缩放">
+      <canvas id="scene3d-canvas"></canvas>
+
+      <!-- Custom 2D theme pack fallback layer (only shown when user installs a 2D image theme pack) -->
+      <div class="world-transform hidden-2d" id="world-transform">
         <div class="island-stage" id="island-stage">
-          <!-- 4 Seamless Crossfading Time-of-Day Architectural Rooms (Theme Pack driven) -->
-          <img class="room-layer" id="room-dawn" src="./themes/neutral/assets/rooms/dawn.svg" draggable="false" alt="清晨小屋" />
-          <img class="room-layer" id="room-day" src="./themes/neutral/assets/rooms/day.svg" draggable="false" alt="白日小屋" />
-          <img class="room-layer" id="room-dusk" src="./themes/neutral/assets/rooms/dusk.svg" draggable="false" alt="黄昏小屋" />
-          <img class="room-layer active" id="room-night" src="./themes/neutral/assets/rooms/night.svg" draggable="false" alt="夜间小屋" />
-
-          <!-- Theme-driven GM Telemetry Terminal Unit -->
-          <img class="moss-mounted" id="moss-sprite-img" src="./themes/neutral/assets/gm_terminal.svg" draggable="false" alt="GM Terminal" />
-          <div class="moss-red-pulse"></div>
-
-          <!-- Precision-Mapped Physical Furniture Hotspots -->
-          <div class="hotspot-anchor" data-obj="window" style="left:13.5%;top:35%;">
-            <div class="hotspot-ring">🪟</div>
-            <div class="hotspot-label">晴风窗台 · 气候与风铃</div>
-          </div>
-          <div class="hotspot-anchor" data-obj="kitchen" style="left:31.5%;top:35%;">
-            <div class="hotspot-ring">🍳</div>
-            <div class="hotspot-label">厨房灶台 & 小冰箱</div>
-          </div>
-          <div class="hotspot-anchor" data-obj="journal" style="left:51.5%;top:27%;">
-            <div class="hotspot-ring">📚</div>
-            <div class="hotspot-label">书架 · 日记与时间线</div>
-          </div>
-          <div class="hotspot-anchor" data-obj="relations" style="left:66.0%;top:23%;">
-            <div class="hotspot-ring">💛</div>
-            <div class="hotspot-label">拍立得羁绊墙</div>
-          </div>
-          <div class="hotspot-anchor" data-obj="switches" style="left:66.0%;top:36%;">
-            <div class="hotspot-ring">⚡</div>
-            <div class="hotspot-label">电闸 · 开关、主题与黑名单</div>
-          </div>
-          <div class="hotspot-anchor moss-node" data-obj="moss" style="left:76.2%;top:11.5%;">
-            <div class="hotspot-ring">🔴</div>
-            <div class="hotspot-label">GM · 观测与调度终端</div>
-          </div>
-          <div class="hotspot-anchor" data-obj="wardrobe" style="left:85.5%;top:31%;">
-            <div class="hotspot-ring">👗</div>
-            <div class="hotspot-label">试衣衣柜 & 全身镜</div>
-          </div>
-          <div class="hotspot-anchor" data-obj="game_desk" style="left:41.0%;top:62%;">
-            <div class="hotspot-ring">🎲</div>
-            <div class="hotspot-label">客厅圆桌 · 棋牌与桌物</div>
-          </div>
-          <div class="hotspot-anchor" data-obj="bed_nook" style="left:85.5%;top:64%;">
-            <div class="hotspot-ring">🌙</div>
-            <div class="hotspot-label">软垫小窝 · 节律与内景</div>
-          </div>
-
-          <!-- Dual-Sprite Companion Actor (Theme Pack driven) -->
-          <div class="xinglan-actor" id="xinglan-actor" style="left:69%;top:68%;" title="点击摸摸TA的头（写入真实触感并带冷却）">
-            <div class="actor-bubble" id="actor-bubble">
-              正在推开小屋窗户看看外面的天气……
-            </div>
-            <div class="sprite-stack">
-              <img class="sprite-img" id="xinglan-sprite-idle" src="./themes/neutral/assets/char/idle.svg" draggable="false" alt="伴侣" />
-              <img class="sprite-img hidden" id="xinglan-sprite-pat" src="./themes/neutral/assets/char/pat.svg" draggable="false" alt="摸头开心" />
-            </div>
-            <div class="actor-shadow"></div>
-            <div class="actor-tag" id="actor-loc-tag">★ 星伴 · 软垫小窝</div>
-            <div class="pat-cooldown-pill" id="pat-cd-pill" style="display:none;"></div>
-          </div>
+          <img class="room-layer" id="room-dawn" draggable="false" alt="清晨小屋" />
+          <img class="room-layer" id="room-day" draggable="false" alt="白日小屋" />
+          <img class="room-layer" id="room-dusk" draggable="false" alt="黄昏小屋" />
+          <img class="room-layer active" id="room-night" draggable="false" alt="夜间小屋" />
+          <img class="moss-mounted" id="moss-sprite-img" draggable="false" alt="GM Terminal" />
         </div>
+      </div>
+
+      <!-- Projected 3D -> 2D Screen-Space Interactive Hotspots & Companion Tag -->
+      <div class="overlay-3d" id="overlay-3d">
+        <div class="hotspot-anchor" data-obj="window" style="left:14%;top:35%;">
+          <div class="hotspot-ring">🪟</div>
+          <div class="hotspot-label">晴风窗台 · 气候与空调</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="kitchen" style="left:31%;top:35%;">
+          <div class="hotspot-ring">🍳</div>
+          <div class="hotspot-label">厨房灶台 & 合成工坊</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="storage" style="left:25%;top:65%;">
+          <div class="hotspot-ring">📦</div>
+          <div class="hotspot-label">次元仓库 · 储物与图鉴</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="journal" style="left:51%;top:27%;">
+          <div class="hotspot-ring">📚</div>
+          <div class="hotspot-label">书架 · 日记与时间线</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="relations" style="left:66%;top:23%;">
+          <div class="hotspot-ring">💛</div>
+          <div class="hotspot-label">拍立得羁绊墙</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="switches" style="left:66%;top:36%;">
+          <div class="hotspot-ring">⚡</div>
+          <div class="hotspot-label">电闸 · 开关、主题与黑名单</div>
+        </div>
+        <div class="hotspot-anchor moss-node" data-obj="moss" style="left:76%;top:12%;">
+          <div class="hotspot-ring">🔴</div>
+          <div class="hotspot-label">GM · 观测与调度终端</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="wardrobe" style="left:85%;top:31%;">
+          <div class="hotspot-ring">👗</div>
+          <div class="hotspot-label">试衣衣柜 & 全身镜</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="game_desk" style="left:41%;top:62%;">
+          <div class="hotspot-ring">🎲</div>
+          <div class="hotspot-label">客厅圆桌 · 棋牌与桌物</div>
+        </div>
+        <div class="hotspot-anchor" data-obj="bed_nook" style="left:85%;top:64%;">
+          <div class="hotspot-ring">🌙</div>
+          <div class="hotspot-label">软垫小窝 · 节律与状态效果</div>
+        </div>
+
+        <div class="xinglan-actor actor-3d-tag" id="xinglan-actor" style="left:65%;top:62%;" title="点击摸摸TA的头（写入真实触感并带冷却）">
+          <div class="actor-bubble" id="actor-bubble">
+            拖拽旋转 3D 箱庭，点家具互动哦～
+          </div>
+          <div class="actor-tag" id="actor-loc-tag">★ 星伴 · 软垫小窝</div>
+          <div class="pat-cooldown-pill" id="pat-cd-pill" style="display:none;"></div>
+        </div>
+      </div>
+
+      <div class="webgl-fallback" id="webgl-fallback" hidden>
+        当前浏览器未启用 WebGL，仍可直接点击上方家具锚点使用全部功能。
       </div>
     </main>
 
-    <!-- Bottom Floating Capsules: 4 Time Nodes x 4 Seasons + 5 Weather FX + Zoom -->
+    <!-- Bottom Floating Capsules: 4 Time Nodes x 4 Seasons + 6 Weather FX + 3D Orbit/Zoom -->
     <footer class="hud-float-bottom">
       <div class="liquid-glass bottom-capsule atmo-capsule">
         <span class="cap-lbl">时段：</span>
@@ -151,10 +154,11 @@
       <div class="liquid-glass bottom-capsule">
         <span class="cap-lbl" id="extractor-label">就绪</span>
         <span class="cap-sep">|</span>
+        <span class="cap-lbl" title="左键拖动场景旋转视角">🧊 3D</span>
         <button class="glass-btn" id="zoom-out" type="button">－</button>
         <span id="zoom-readout" class="zoom-val">100%</span>
         <button class="glass-btn" id="zoom-in" type="button">＋</button>
-        <button class="glass-btn" id="zoom-reset" type="button">复位 1:1</button>
+        <button class="glass-btn" id="zoom-reset" type="button">复位视角</button>
         <button class="glass-btn" id="btn-refresh" type="button">↻ 同步</button>
       </div>
     </footer>
@@ -178,7 +182,6 @@
         <div class="lightbox-body">
           <img id="lb-img" draggable="false" alt="大图预览" />
         </div>
-        <div class="muted-txt" id="lb-caption"></div>
       </div>
     </div>
 
@@ -186,6 +189,7 @@
 
     <script src="/api/plugin/page/bridge-sdk.js"></script>
     <script src="./charts.js"></script>
+    <script src="./scene3d.js"></script>
     <script type="module" src="./app.js"></script>
   </body>
 </html>

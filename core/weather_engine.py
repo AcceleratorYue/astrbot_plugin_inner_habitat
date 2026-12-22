@@ -99,6 +99,8 @@ class WeatherSnapshot:
     is_day: bool = True
     precip_mm: float = 0.0
     wind_kmh: float = 8.0
+    humidity_pct: float = 55.0
+    cloud_cover_pct: float = 25.0
     sunrise_hour: float = 6.8
     sunset_hour: float = 17.5
     updated_at: float = 0.0
@@ -132,6 +134,8 @@ class WeatherSnapshot:
             "is_day": bool(self.is_day),
             "precip_mm": round(float(self.precip_mm), 1),
             "wind_kmh": round(float(self.wind_kmh), 1),
+            "humidity_pct": round(float(self.humidity_pct), 0),
+            "cloud_cover_pct": round(float(self.cloud_cover_pct), 0),
             "sunrise_hour": round(float(self.sunrise_hour), 2),
             "sunset_hour": round(float(self.sunset_hour), 2),
             "updated_at": float(self.updated_at),
@@ -157,6 +161,8 @@ class WeatherSnapshot:
             is_day=bool(data.get("is_day", True)),
             precip_mm=float(data.get("precip_mm", 0.0)),
             wind_kmh=float(data.get("wind_kmh", 8.0)),
+            humidity_pct=float(data.get("humidity_pct", 84.0 if rain_snow else (72.0 if w_kind == "cloudy" else (58.0 if w_kind == "partly_cloudy" else 48.0)))),
+            cloud_cover_pct=float(data.get("cloud_cover_pct", 88.0 if rain_snow else (82.0 if w_kind == "cloudy" else (42.0 if w_kind == "partly_cloudy" else 18.0)))),
             sunrise_hour=float(data.get("sunrise_hour", 6.8)),
             sunset_hour=float(data.get("sunset_hour", 17.5)),
             updated_at=float(data.get("updated_at", 0.0)),
@@ -253,6 +259,8 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
     wind_kmh = 16.0 if ("风" in w_lbl or rain_snow) else 7.5
     apparent = temp_c - (0.12 * wind_kmh if temp_c < 18.0 else 0.0)
     lighting, is_day = _compute_lighting(hour_f, sunrise_h, sunset_h, w_lbl, rain_snow)
+    sim_hum = 88.0 if rain_snow else (72.0 if w_kind == "cloudy" else (58.0 if w_kind == "partly_cloudy" else (42.0 if season == "冬" else 52.0)))
+    sim_cloud = 85.0 if rain_snow else (82.0 if w_kind == "cloudy" else (42.0 if w_kind == "partly_cloudy" else 16.0))
 
     return WeatherSnapshot(
         source="pure_seasonal_sim",
@@ -267,6 +275,8 @@ def simulate_seasonal_weather(now: float | None = None, *, city_label: str = "�
         is_day=is_day,
         precip_mm=1.6 if rain_snow else 0.0,
         wind_kmh=wind_kmh,
+        humidity_pct=sim_hum,
+        cloud_cover_pct=sim_cloud,
         sunrise_hour=sunrise_h,
         sunset_hour=sunset_h,
         updated_at=now_ts,
@@ -329,7 +339,7 @@ async def fetch_open_meteo_weather(
 
         f_url = (
             f"https://api.open-meteo.com/v1/forecast?latitude={eff_lat:.4f}&longitude={eff_lon:.4f}"
-            "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day"
+            "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day,relative_humidity_2m,cloud_cover"
             "&daily=sunrise,sunset&timezone=auto&forecast_days=1"
         )
         data = await _async_http_json(f_url, 6.0)
@@ -345,6 +355,8 @@ async def fetch_open_meteo_weather(
         is_day_api = bool(int(cur.get("is_day", 1) or 0))
         w_lbl, rain_snow = WMO_CODE_ZH.get(wmo, ("微风多云", precip > 0.1))
         w_kind = infer_weather_kind(w_lbl, rain_snow, wmo_code=wmo)
+        hum_pct = float(cur.get("relative_humidity_2m", 85.0 if rain_snow else 55.0) or 55.0)
+        cloud_pct = float(cur.get("cloud_cover", 85.0 if rain_snow else 25.0) or 25.0)
 
         dt = datetime.fromtimestamp(now_ts)
         hour_f = dt.hour + dt.minute / 60.0
@@ -379,6 +391,8 @@ async def fetch_open_meteo_weather(
             is_day=is_day_api,
             precip_mm=round(precip, 1),
             wind_kmh=round(wind, 1),
+            humidity_pct=round(max(5.0, min(100.0, hum_pct)), 0),
+            cloud_cover_pct=round(max(0.0, min(100.0, cloud_pct)), 0),
             sunrise_hour=round(sunrise_h, 2),
             sunset_hour=round(sunset_h, 2),
             updated_at=now_ts,

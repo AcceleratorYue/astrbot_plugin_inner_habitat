@@ -147,7 +147,12 @@ class Projector:
         )
         phys = self.store.get_physiology(now=now)
         all_active = self.store.get_active_items()
-        desk_items = [it for it in all_active if it.location not in {"pantry", "ingredient_box"}]
+        desk_items = [
+            it
+            for it in all_active
+            if it.location in {"desk", "mailbox"}
+            and not it.namespace_id.startswith("curio:")
+        ]
         pantry_items = [it for it in all_active if it.location == "pantry"]
         placed_items = self.store.get_placed_items()
         salient_items = self._select_salient_items(
