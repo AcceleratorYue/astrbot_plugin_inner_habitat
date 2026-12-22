@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1-beta.2 (2026-12-22)
+**插件市场日志规范合规修复**（`service_compat.py` + 全仓合规测试覆盖扩展）：
+- **修复 `service_compat.py` 使用内置 `logging` 模块问题**：移除 `import logging` 与 `logging.getLogger("astrbot")`，严格改为 `from astrbot.api import logger`，并将 4 处日志调用改为 f-string 格式以与 AstrBot 宿主 logger 一致。
+- **扩大自动化合规检查范围 (`tests/unit/test_v21_6_beta_generic.py`)**：将 `import logging` / `from logging` / `logging.getLogger` / `urllib.request` / `requests` 扫描扩展到根目录全部业务 `.py` 文件（含 `service_compat.py`、`service_protocol.py`），避免后续新增顶层模块漏检。
+
 ## 0.23.1-beta.1 (2026-12-22)
 **WebGL 3D 沙盒箱庭室外实景与天穹重磅升级**（彻底解决雨雪漏进室内、季节表现偏弱、云层敷衍与背景空洞问题；保持零外部依赖、零 SVG、零私有配置）：
 - **修复雨雪穿透室内与 2D 叠层遮挡 (`views/habitatConsole/scene3d.js`, `app.js`, `styles.css`)**：

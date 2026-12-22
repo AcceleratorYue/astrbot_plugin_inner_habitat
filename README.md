@@ -5,13 +5,13 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.23.1--beta.1-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.23.1--beta.2-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![Unit Tests](https://img.shields.io/badge/unit%20tests-114%20passing-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 > **公开发行分支说明（`main` vs `xinglan`）**：
-> - **`main` 分支（当前 `v0.23.1-beta.1`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！全量支持 **外部气象 × 室内微气候（HVAC/窗控/雨露/热舒适）**、**MC 风格统一物品解析/6 容器储物/次元仓库/永久图鉴**、**双室药代动力学（PK）× MC 状态效果体系（PD）**，内置 **零依赖原生 WebGL 3D 沙盒/箱庭控制台**（含室外街景、鲜明四季、天穹日月星、软边缘体积云、严格室外雨雪与 10 处交互家具锚点）；零硬编码角色名/私人外观、零内置 SVG 房间贴图、严格遵守 AstrBot 插件市场审查规范；
+> - **`main` 分支（当前 `v0.23.1-beta.2`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！全量支持 **外部气象 × 室内微气候（HVAC/窗控/雨露/热舒适）**、**MC 风格统一物品解析/6 容器储物/次元仓库/永久图鉴**、**双室药代动力学（PK）× MC 状态效果体系（PD）**，内置 **零依赖原生 WebGL 3D 沙盒/箱庭控制台**（含室外街景、鲜明四季、天穹日月星、软边缘体积云、严格室外雨雪与 10 处交互家具锚点）；零硬编码角色名/私人外观、零内置 SVG 房间贴图、严格遵守 AstrBot 插件市场审查规范；
 > - **`xinglan` 分支（`-alpha` 系列）**：作者自用私人定制分支。
 
 </div>

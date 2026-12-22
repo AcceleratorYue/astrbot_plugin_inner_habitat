@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any, Callable, Sequence
 
-logger = logging.getLogger("astrbot")
+from astrbot.api import logger
 
 try:  # AstrBot >= 4.30.4
     from astrbot.api.star import (
@@ -49,10 +48,10 @@ def provide_services(context: Any, *registrations: tuple[type, Any]) -> bool:
         return True
     except RuntimeError as exc:
         # 单元测试直接 await plugin.initialize() 未走 StarManager._lifecycle 时容错跳过
-        logger.debug("跳过插件服务注册（非生命周期上下文）: %s", exc)
+        logger.debug(f"跳过插件服务注册（非生命周期上下文）: {exc}")
         return False
     except Exception as exc:
-        logger.warning("注册插件服务失败: %s", exc)
+        logger.warning(f"注册插件服务失败: {exc}")
         return False
 
 
@@ -67,10 +66,10 @@ def attach_component(context: Any, component: Any) -> bool:
         registry.attach(component)
         return True
     except RuntimeError as exc:
-        logger.debug("跳过服务组件挂载（非生命周期上下文）: %s", exc)
+        logger.debug(f"跳过服务组件挂载（非生命周期上下文）: {exc}")
         return False
     except Exception as exc:
-        logger.warning("挂载服务组件失败: %s", exc)
+        logger.warning(f"挂载服务组件失败: {exc}")
         return False
 
 

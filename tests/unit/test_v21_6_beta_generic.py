@@ -26,7 +26,7 @@ from plugin_api.web_api import HabitatWebApi  # noqa: E402
 
 class _MockPlugin:
     def __init__(self, root: Path, config: dict | None = None) -> None:
-        self._version = "0.23.1-beta.1"
+        self._version = "0.23.1-beta.2"
         self.context = None
         self._config = config or {"enable": True, "theme_id": "neutral", "persona_name": "小橘"}
         self._data_dir = root / "pdata"
@@ -198,21 +198,27 @@ class TestV216BetaGenericRelease(unittest.TestCase):
         from core.nl_interaction import parse_game_percent_command
         from tools.habitat_tools import SpaceToolsService
 
-        # 1. Zero `import logging` / `logging.getLogger` / `urllib.request` across ALL repo .py files!
-        for sub in ("main.py", "core", "tools", "plugin_api"):
-            t = PLUGIN_ROOT / sub
-            files = [t] if t.is_file() else list(t.rglob("*.py"))
-            for fp in files:
-                src = fp.read_text(encoding="utf-8")
-                self.assertFalse(
-                    re.search(r"\bimport logging\b|logging\.getLogger|urllib\.request", src),
-                    f"Compliance issue in {fp}",
-                )
+        # 1. Zero `import logging` / `from logging` / `logging.getLogger` / `urllib.request` / `requests` across ALL plugin .py files (including root helpers)!
+        checked_py = sorted(
+            fp
+            for fp in PLUGIN_ROOT.rglob("*.py")
+            if "tests" not in fp.parts and "scripts" not in fp.parts
+        )
+        self.assertIn(PLUGIN_ROOT / "service_compat.py", checked_py)
+        for fp in checked_py:
+            src = fp.read_text(encoding="utf-8")
+            self.assertFalse(
+                re.search(
+                    r"\bimport logging\b|\bfrom logging\b|logging\.getLogger|urllib\.request|\bimport requests\b|\bfrom requests\b",
+                    src,
+                ),
+                f"Compliance issue in {fp}",
+            )
 
         # 2. metadata.yaml conforms strictly to AstrBot Market validation
         meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
         self.assertEqual(meta["name"], "astrbot_plugin_inner_habitat")
-        self.assertEqual(meta["version"], "0.23.1-beta.1")
+        self.assertEqual(meta["version"], "0.23.1-beta.2")
         self.assertIn("desc", meta)
         self.assertNotIn("description", meta)
         self.assertEqual(meta.get("category"), "ai_context")
@@ -342,7 +348,7 @@ class TestV216BetaGenericRelease(unittest.TestCase):
         self.assertTrue(svg_path.is_file())
         svg_txt = svg_path.read_text(encoding="utf-8")
         ET.fromstring(svg_txt)
-        self.assertIn("v0.23.1-beta.1", svg_txt)
+        self.assertIn("v0.23.1-beta.2", svg_txt)
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("docs/assets/system_architecture.svg", readme)
 
