@@ -1,7 +1,7 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
 - **适用版本**：`v0.23.1-beta.1`（`main` 公开通用发行分支，原版 AstrBot `>= 4.30.2` 零补丁开箱即用）
-- **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db` 与 `.../space/`（支持配置 `persona_name` / `theme_id` / 自定义 `themes/<id>/`）
+- **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`（`SCHEMA_VERSION = 10`，含 `item_codex` 图鉴与双室 PK/状态效果字段）与 `.../space/`（默认内置零依赖原生 **WebGL 3D 沙盒箱庭**，支持配置 `persona_name` / `theme_id` / 自定义 2D `themes/<id>/`）
 
 ---
 
@@ -43,14 +43,14 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
 | `inject_enabled` | `true` | A/B 对照开关；关闭时仅记录事件与评估，不向主模型注入 `<inner_habitat_context>`。可用 `/habitat ab on|off` 热切。 |
 | `inject_minimal_when_neutral` | `false` | 中性平稳且桌面为空时是否注入极简占位；日常建议 `false` 省 token，测缓存一致性时可开 `true`。 |
 | `persona_name` / `world_name` | `""` / `""` | 自定义人格称谓与空间屋名（留空时自动从宿主 `PersonaManager` 读取默认人格）。 |
-| `theme_id` | `"neutral"` | WebUI 箱庭主题包 ID；内置等轴测轻量 SVG `neutral` 主题，也可放自定义包于 `plugin_data/.../themes/<id>/`。 |
-| `bridge_companion_plugins` | `true` | 向可选生态伴随插件（`attention_gate` / `reply_budget` / `suanle_bushuo`）在 `on_message` 广播生物钟调制信号；关闭或未装时使用纯内置自足门控。 |
+| `theme_id` | `"neutral"` | WebUI 主题包 ID；内置 `neutral` 默认使用 **原生 WebGL 3D 沙盒/箱庭**（`scene3d.js`，零 SVG 房间贴图），也可在 `plugin_data/.../themes/<id>/` 放入自定义 2D 图片主题包。 |
+| `bridge_companion_plugins` | `true` | 向可选生态伴随插件（`attention_gate` / `reply_budget` / `suanle_bushuo`）在 `on_message` 广播生物钟调制信号；在 AstrBot 4.30.5+ 中同时优先通过官方插件间服务协作（`quiet-status` / `special-days` / `image-generation`）。 |
 | `space_root` | `""` | 留空自动落盘于 `plugin_data/astrbot_plugin_inner_habitat/space/`；若宿主启用了工作区映射可填自定义路径。 |
 | `admin_qq` / `admin_umo` | `""` / `""` | 留空时仅信任宿主 `event.is_admin()` 且不唤醒跨端自主回合；启用 M3 时填入管理员个人会话 UMO（兼容任意平台前缀）。 |
-| `max_inject_chars` | `550` | 每轮临时注入上限字数；采用 `core > spatial > trim` 三级裁剪，优先保障心情余韵、未了挂念与分寸提示不被截断。 |
+| `max_inject_chars` | `680` | 每轮临时注入上限字数；采用 `core > spatial > trim` 三级裁剪，优先保障心情余韵、未了挂念、饮食状态效果与微气候体感不被截断。 |
 | `extraction_mode` | `significant_only` | `significant_only`（推荐默认，省去普通水群闲聊辅模型调用）/ `every_turn`（逐轮全量评估）/ `every_n_turns`（每 N 轮）。 |
 | `extraction_every_n` | `1` | `every_n_turns` 模式下的步长。 |
-| `extractor_provider_id` | `""` | 留空自动复用宿主 `functional_provider_id`；升级丢失 C2/C4 时可手填备用 Provider ID。 |
+| `extractor_provider_id` | `""` | 留空自动复用宿主 `functional_provider_id`（支持 `select_provider` 下拉选择）；升级丢失 C2/C4 时可手填备用 Provider ID。 |
 | `nl_interaction_enabled` | `true` | 开启群聊/私聊自然语言投喂与动作解析（L1 本地预筛 + L2 四否决确认）。 |
 | `nl_cooldown_seconds` | `60` | 同一普通成员触发空间互动的冷却秒数（管理员不受限）。 |
 | `nl_group_hourly_limit` | `30` | 单群每小时自然语言/快捷空间互动上限（防刷技术护栏）。 |
@@ -113,17 +113,22 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
 - `/habitat auto on|off`：在线启停 M3 自由自主生活环。
 - `/habitat wake`：手动触发一次隔离会话 `background_task` 自主生活回合（不设强制发言，由她自由选择整理空间或跨窗说话）。
 - `/habitat dream`：手动触发一次夜间做梦重评整理（生成 `生活/做梦/YYYY-MM-DD.md`、因果消解可重评债务并联动 `LivingMemory` 每日整理）。
-- `/habitat quiet [群号或UMO]`：精确诊断指定群组及管理员当前的静默规则命中情况（区分白名单群如 `751966140`、工作日豁免群如 `910170207` 及管理员全豁免）与昼夜生物钟阶段。
+- `/habitat quiet [群号或UMO]`：精确诊断指定群组及管理员当前的静默规则命中情况（区分白名单群、工作日豁免群及管理员全豁免）与昼夜生物钟阶段。
 - `/habitat test_event [物品名]`：写入一条可控物理投喂测试事件并刷新投影。
 - `/mail_item <JSON>`（或 `%寄 <JSON>`）：管理员结构化投寄包裹（兼容物品草案格式，自动剥离预设情绪台词，只留物理特征与可供性）。
 
 ### 2. 群友/日常快捷指令（`%` 开头，不吞无关 `%` 命令）
 - `%互动说明`（别名 `%怎么玩` / `%空间说明` / `%说明书`）：零延迟发送按当前人设实时渲染的**《群友互动说明书》**海报图。
-- `%喂 <物品名>`：向桌面递上食物/饮品（先放桌边，**不会直接篡改饱腹感**，等她自己 `eat`/`drink` 后才变化；严禁毒品、槟榔、香烟/电子烟）。
-- `%递 <物品名>`：递交小物或摆件。
+- `%喂 <物品名>`：向桌面递上食物/饮品（经统一 `ItemResolver` 解析 `namespace:id` 与 `#tags`，奇物自动隔离进次元仓库，**不会直接篡改饱腹感**，等她自己 `eat`/`drink` 后才变化；严禁毒品、槟榔、香烟/电子烟及危险爆炸物）。
+- `%递 <物品名>` / `%送 <物品名>`：递交小物或摆件（`%送` 优先识别为可陈列摆件）。
+- `%仓库` / `%次元仓库`：查看 6 容器储物总览（桌面/冰箱/次元仓库/角落/信箱/垃圾桶与图鉴计数）。
+- `%图鉴`：查看永久保留的 `item_codex` 物品收集图鉴（含累计收到/消耗与投喂达人）。
+- `%垃圾桶`：查看近期清理防误删缓冲列表（5 格上限，支持 WebUI 一键撤回恢复）。
+- `%开窗` / `%关窗` / `%透气`：调节小屋窗扇三档状态，联动室内 RC 热力学与湿气交换。
+- `%空调 [自动|制热|制冷|关闭] [目标温度]`：调控室内 HVAC 模式与目标温度（`16~30°C`）。
 - `%摸头 [附言]`：发起即时轻触互动（生成短时有效 `touch_trace` 体感）。
 - `%送信 <内容>`：往 `生活/信箱/` 留一封便条。
-- `%空间` / `%桌面`：查看当前桌面上摆着的东西与客观躯体节律。
+- `%空间` / `%桌面`：查看当前桌面上摆着的东西、室内外温度与客观躯体节律。
 
 ### 3. 自然语言隐式互动（无需记忆指令）
 - **触发方式**：在私聊直接表达，或在群聊中 `@机器人` / 提及配置中的 `persona_name` 或 `persona_aliases` / 使用 `*动作*` 戏谑体表达具体的给予、投喂、放桌、摸头、留纸条动作（如 `“@机器人 给你带了盒草莓大福，放桌角啦”`）。
@@ -134,36 +139,37 @@ python -m unittest discover -s tests/integration -p "test_*.py" -v
   4. 与主回复同时触发时短等最多 `800ms`，L2 落地后当轮立即可见。
 
 ### 4. 自主工具（LLM Tools）
-- `space_interact(action, target_event_id, target_surface, portions, note)`：`eat / drink / place / store_pantry / tidy / store / discard / inspect`，带动作觉察校验；`eat/drink` 时才真实更新饱腹度与水分。
-- `home_action(action, corner, activity)`：`check_room / check_pantry / move_corner / do_ritual`，切换小屋五大角落并做居家小事。
+- `space_interact(action, target_event_id, target_surface, portions, note)`：`eat / drink / place / store_pantry / move_fridge / move_vault / tidy / store / discard / trash / salvage / inspect / cleanup_stale`，带动作觉察校验；`eat/drink` 时才真实更新饱腹度、水分与双室 PK/状态效果。
+- `home_action(action, corner, activity, hvac_mode, hvac_target_c, window_state)`：`check_room / check_pantry / move_corner / do_ritual / set_hvac / set_window`，切换小屋五大角落、查看室内微气候或开关空调窗户。
 - `wardrobe_action(action, outfit_name, outfit_prompt, preset, extra_prompt)`：`list_outfits / change_outfit / create_outfit / take_home_photo` 管理衣柜穿搭。
 - `take_wardrobe_photo(extra_prompt, include_home_scene, include_desk_props, outfit_name, preset, aspect_ratio)`：【当前穿搭自拍 / 小屋近照专用】显式生成带当前衣柜穿搭（可选是否带入小屋角落与桌边小道具）的自拍或生活照；通用创意/参考图生图直走原生 `generate_image`。
-- `craft_item(action, recipe_id, render_image, share_in_reply)`：`list_recipes / check_ingredients / craft`，消耗原料储物箱制作手作饮品/点心/摆件/衣物，并支持直接渲染效果图与分享。
-- `play_board_game(action, game_type, move, mode, difficulty)`：游玩或查看空间 `gomoku / reversi / blackjack`（支持 `vs_xinglan`、`vs_bot` 三档难度、`pvp` 擂台、`solo_1v1`、`multi_xinglan_dealer`、`multi_gm_player_dealer`）。
+- `craft_item(action, recipe_id, render_image, share_in_reply)`：`list_recipes / check_ingredients / craft`，跨容器（含原料储物箱与次元仓库）检索并消耗原料制作手作饮品/点心/摆件/衣物，支持直接渲染效果图与分享。
+- `play_board_game(action, game_type, move, mode, difficulty)`：游玩或查看空间 `gomoku / reversi / blackjack`（支持与当前角色对战、`vs_bot` 三档难度、`pvp` 擂台、`solo_1v1`、角色坐庄多人桌与荷官抽庄多人桌）。
 - `space_write_trace(content, trace_type, source_ref, scope_tag)`：`diary` 写入今日生活日记；`scar` 强制携带 `source_ref` 与域标签（`#群:xxx` / `#全局`）写入 `刻痕.jsonl`。
 - `inner_thought_manage(op, content, urge_reason, thought_id)`：管理 `念头池`。
 - `recall_peer_context(target_query, limit)`：只读检索 `relation_evidence` 及 `livingmemory.db`（严格按 `mode=ro` 与群/私聊作用域隐私隔离）。
 
 ---
 
-## 五、可视化前端 WebUI 控制台（「内景与生活空间台」WebUI 3.0）
+## 五、可视化前端 WebUI 控制台（「内景与生活空间台」WebGL 3D 沙盒箱庭）
 
-本插件严格遵循 **AstrBot `v4.30+` Plugin View 规范**构建前端扩展页（`views/habitatConsole/`，通过 `window.AstrBotPluginView` Bridge 与 `context.register_web_api` 通信，支持 52 项后端动作全量联动）：
+本插件严格遵循 **AstrBot `v4.30+` Plugin View 规范**构建前端扩展页（`views/habitatConsole/`，通过 `window.AstrBotPluginView` Bridge 与 `context.register_web_api` 通信，支持 **61 项**后端动作全量联动）：
 - **入口位置**：打开 AstrBot WebUI（默认 `http://127.0.0.1:6185`）→ 左侧栏打开「**内景与生活空间台**」。
-- **液态玻璃（Liquid Glass）交互箱庭体验**：
-  - **可换肤 Theme Pack 架构**：内置精绘等轴测建筑 SVG `neutral` 主题包（`清晨 / 白日 / 黄昏 / 夜间`），支持放入 `plugin_data/astrbot_plugin_inner_habitat/themes/<id>/` 加载自定义主题（经受控 `media` 接口安全读取），并附带 5 大天象背景特效（仅作用于天空背景层）；
-  - **滚轮 / 触控板缩放与拖拽漫游**：支持以光标为中心的 `62%–250%` 平滑缩放与左键拖拽平移；
-  - **Q 版双形态伴侣贴纸**：随 `home.current_corner` 在屋内五个角落平滑走位；点顶栏 **「🐾 唤TA逛逛」** 触发真实移动，**直接点击角色贴纸** 会切换为开心摸头态、飘出爱心、真实写入 SQLite `touch_trace` 并执行 `60s` 持久化防刷冷却。
-- **实物直连的 9 大功能抽屉（点击屋内对应家具即滑出，无死板传统菜单栏）**：
-  1. **🍳 厨房灶台 & 冰蓝小冰箱**：四个子栏覆盖 **投喂与冰箱**（`eat`/`drink`/存冰箱/摆到五角落/投喂测试）、**工坊与配方**（`2~4` 槽位仿饥荒混搭合成、物性继承与翻车、图鉴增删与生图 Lightbox）、**定时补给排班**（预设导入/增删改/触发）以及 **GM 现实物性词典**（`25+` 条目点击可在线编辑 `catalog_upsert`）。
-  2. **🔴 右上墙角 GM 观测终端**：内含 **观测与对话**（24h 情感轨迹 SVG、方向环形图、11 工具 GM 独立顾问对谈与 Agent 级轮次定位 rail、可配 `gm_max_steps` 与 Phase 3 提案确认卡）、**What-If 参数沙盒**（内存反事实历史回放）、**双轨 CoT 三子视图**（评估摘要 / 多群隔离 / CAS 审计）及 **Issue 与观察**（支持导出开发者简报）。
-  3. **👗 试衣衣柜 & 椭圆形全身镜**：切换穿搭、节奏随换开关、同步至原生 `astrbot_plugin_image_generation`、增删自定义穿搭、站到镜前拍居家留影及 Lightbox 原图预览。
-  4. **🪟 晴风拱形落地窗**：查看当前四季/Open-Meteo 实时天气、手动即时同步、切换城市或强制纯模拟模式，查看窗台挂件与一键整理屋子。
-  5. **📚 原木大书架**：分页查看 `生活日记`、`做梦整理`（含手动触发做梦）、`带源刻痕` 与带月份/类型筛选的 `时空账本`。
-  6. **💛 拍立得羁绊相册墙**：检索与分页查看人物档案、每行内嵌四维关系雷达图，以及「主观校准」（保底阶段、主观标签、印象笔记与 `reset_arc` 破冰）。
-  7. **🎲 客厅圆桌棋牌观察台**：三栏展示 **当前牌桌与累计战绩**（缩略图放大预览、清理存档与轻量模型路由配置）、**历史战绩** 与 **规范化 `%` 游戏指令与规则书**。
-  8. **🌙 软垫小窝**：查看 Borbély 睡眠压力 S/C/W、分物质 PK/PD 代谢条（咖啡因/茶氨酸/酒精/糖/辣/温凉）、快慢心境余波、未了挂念与 `GLANCE.md`。
-  9. **⚡ 墙面电闸控制箱**：管理全量 **13 项系统总闸开关**（含 `bridge_companion_plugins` 伴随桥接与 Theme Pack 换肤）、**宿主能力探测矩阵**（6 项伴随插件与宿主 API 实时状态）、夜间睡眠打扰门控模式（`adaptive` / `deep_rest_gate`）、`session_blacklist` 黑名单与 `quiet_hours` 逐条拉黑，以及多协议端连通 / 整机休眠连续性探测与模拟。
+- **零依赖原生 WebGL 3D 沙盒/箱庭体验（`scene3d.js`）**：
+  - **完整室内 + 室外街景 + 天穹日月星**：移除内置 2D SVG 房间与角色贴图（仍保留用户自装 2D 图片主题包 `bridge_media` 回退兼容）；实时渲染浮空阁楼木屋及四周沿海街景（人行道、车道与斑马线、夜间路灯、3 栋坡顶邻里小屋与炊烟、长椅、邮筒、白栅栏、海湾帆船与旋转光束灯塔），内置解析级太阳/无缝新月/星空天穹 Shader；
+  - **鲜明四季 × 软体积云 × 零雨雪入室**：春樱/夏绿/秋枫/冬雪四季鲜明；6 档 Fresnel 羽化体积云量梯度（晴 `8%` / 多云 `35%` / 阴 `74%` / 雪 `82%` / 雨 `90%` / 雷 `98%` 含室外 3D 分叉闪电）；WebGL 3D 模式下自动停用全屏 2D 天气叠层，雨雪花瓣落叶严格裁剪在室外区域，绝不落入室内；
+  - **交互式 3D 视角与伴侣角色**：支持左键拖拽旋转 3D 视角、滚轮缩放、视角复位；3D 伴侣随 `home.current_corner` 在屋内五个角落间平滑走位，**直接点击角色**可触发摸头跳跃/爱心动画、真实写入 `touch_trace` 并执行 `60s` 持久化防刷冷却。
+- **3D 投影直连的 10 大功能抽屉（点击屋内对应家具即滑出）**：
+  1. **🍳 厨房灶台 & 冰蓝小冰箱**：四个子栏覆盖 **投喂与冰箱**（`eat`/`drink`/存冰箱/摆到五角落/投喂测试）、**工坊与配方**（`2~4` 槽位仿饥荒混搭合成、星砂夜灯、物性继承与翻车、图鉴增删与生图 Lightbox）、**定时补给排班**（预设导入/增删改/触发）以及 **GM 现实物性词典**（`25+` 条目点击可在线编辑 `catalog_upsert`）。
+  2. **📦 次元仓库 · 分容器储物与图鉴**：管理 6 大容器（客厅桌面 `8` / 小冰箱 `16` / 次元仓库 `64` / 五角落摆件 `20` / 空间信箱 `12` / 垃圾桶撤销缓冲 `5`）与永久 `item_codex` 图鉴；支持一键清过期/清奇物、跨容器转移、摆件拆解回收（`salvage_decor`）、撤回恢复与偏好标记。
+  3. **🔴 右上墙角 GM 观测终端**：内含 **观测与对话**（24h 情感轨迹、方向环形图、11 工具 GM 独立顾问对谈与 Agent 级轮次定位 rail、可配 `gm_max_steps` 与 Phase 3 提案确认卡）、**What-If 参数沙盒**（内存反事实历史回放）、**双轨 CoT 三子视图**（评估摘要 / 多群隔离 / CAS 审计）及 **Issue 与观察**（支持导出开发者简报）。
+  4. **👗 试衣衣柜 & 椭圆形全身镜**：切换穿搭（含 `thermal_clo` 保暖系数联动自动换衣）、节奏随换开关、通过 `image-generation` 服务同步换装底模、增删自定义穿搭、站到镜前拍居家留影及 Lightbox 原图预览。
+  5. **🪟 晴风拱形落地窗（室外气候 + HVAC/窗控）**：查看当前四季/Open-Meteo 实时温湿度与云量、手动即时同步、切换城市或强制纯模拟模式，并直接调控室内空调模式（`auto / heat / cool / off`）、目标温度（`16~30°C`）与窗扇三档（`closed / cracked_vent / open`），联动 3D 开窗动画与空调气流。
+  6. **📚 原木大书架**：分页查看 `生活日记`、`做梦整理`（含手动触发做梦）、`带源刻痕` 与带月份/类型筛选的 `时空账本`。
+  7. **💛 拍立得羁绊相册墙**：检索与分页查看人物档案、每行内嵌四维关系雷达图，以及「主观校准」（保底阶段、主观标签、印象笔记与 `reset_arc` 破冰）。
+  8. **🎲 客厅圆桌棋牌观察台**：三栏展示 **当前牌桌与累计战绩**（缩略图放大预览、清理存档与轻量模型路由配置）、**历史战绩** 与 **规范化 `%` 游戏指令与规则书**。
+  9. **🌙 软垫小窝**：查看 Borbély 睡眠压力 S/C/W、**12 种 MC 风格状态效果栏卡片**（自适应明暗对比、等级与倒计时条）、**双室 PK 吸收/代谢条**（`gut_depot -> plasma`）、快慢心境余波、未了挂念与 `GLANCE.md`。
+  10. **⚡ 墙面电闸控制箱**：管理全量 **13 项系统总闸开关**（含 `bridge_companion_plugins` 伴随桥接与 Theme Pack 换肤）、**宿主能力探测矩阵**（6 项伴随插件与宿主 API 实时状态）、夜间睡眠打扰门控模式（`adaptive` / `deep_rest_gate`）、`session_blacklist` 黑名单与 `quiet_hours` 逐条拉黑，以及多协议端连通 / 整机休眠连续性探测与模拟。
 
 ---
 

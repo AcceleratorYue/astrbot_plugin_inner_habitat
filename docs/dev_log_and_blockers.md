@@ -445,3 +445,15 @@ M0 上线前，本机 `cache_diag` 记录到的现网群聊 `napcat:GroupMessage
 
 - **问题核查**：用户实机截图标注顶栏存在 3 处排版缺陷：① `.brand-cluster` 固定 `max-width: 340px` 且子元素溢出未包裹，导致 `同步时间` 与 `饱腹` 胶囊碰撞重叠；② `#top-subtitle` 单行 `ellipsis` 加上长好感昵称挤占，使天气文案在 `多...` 处被截断；③ 顶栏图标仍显示占位「星」字而非专属 `logo.png`。
 - **修复与验证**：将 `logo.png` 引入 `views/habitatConsole/assets/logo.png` 并渲染为头像图标，重构 `.hud-float-top` 弹性防重叠布局与完整天气副标题显示，精简顶栏好感昵称；Playwright 实测验证 `brand-logo-img` 正常加载、`sync-pill` 与 `hud-vitals` 零几何重叠、`top-subtitle` 零裁剪溢出，全库 **93 / 93** 通过后热重载上线至 `v0.21.4`。
+
+## 三十八、v0.21.6-beta ~ v0.21.9-beta.1 公开通用版解耦、稳定性与官方服务契约适配（2026-12-13 ~ 2026-12-17）
+
+- **通用化与市场合规**：引入 `PersonaProfile` 4 级解析、`CapabilityMatrix`、`ThemeManager`、`lexicon.py` 与 `guide_card.py`，剥离私人 IP/硬编码称谓；全仓统一改用 `astrbot.api.logger` 与异步 `aiohttp`，补齐 18+ 平台适配器断连探测与 `@`/`Image` 归一化。
+- **情绪与动力学治理**：修复 `thought_pool` 过期/作用域隔离、`open_loops` 72h TTL 去重、`slow_mood` 中性衰减、静默旁观者防护与 48h `strained -> repairing` 冷却；校准 PK 零级酒精消除与 MEC 截止阈值；优化 `Projector` 预算至 `max_inject_chars=680`。
+- **AstrBot 4.30.5 官方服务适配**：补充 `service_compat.py` 与 `contract/habitat-state/__init__.pyi`，优先消费 `quiet-status`、`special-days`、`image-generation`（均保留旧版兜底），并适配 `ImageGenerationService v2.2.3`。
+
+## 三十九、v0.23.0-beta.1 ~ v0.23.1-beta.1 气候/储物/PK 状态效果同步与 WebGL 3D 沙盒箱庭重构（2026-12-22）
+
+- **核心系统全量同步（通用化）**：合并 RC 室内微气候（HVAC/窗控/雨露/穿堂风/`thermal_clo`）、6 容器统一储物与永久 `item_codex` 图鉴（`SCHEMA_VERSION=10`）、以及双室 PK（`gut_depot -> plasma`）× 12 种 MC 状态效果（`StatusEffectInstance`、双相后劲与解毒拮抗）；同步 `space_interact` / `home_action` 工具参数与 `%仓库` / `%图鉴` / `%垃圾桶` / `%开窗` / `%关窗` / `%透气` / `%空调` 指令。
+- **WebGL 3D 沙盒箱庭与室外实景重构**：移除 `themes/neutral` 内置 7 个 SVG 文件，新增零依赖原生 `views/habitatConsole/scene3d.js`（室内木屋 + 室外沿海街景 + 鲜明四季 + 全屏程序化 Sky Dome 太阳/无缝新月/星空 + 6 档软边缘 Fresnel 体积云与室外 3D 闪电）；停用 3D 模式下全屏 2D 天气叠层并以 `ROOM_EXCLUSION_XZ` 严格裁剪室外雨雪花瓣落叶，彻底消除雨雪漏入室内。
+- **验证**：`views/` 总体积 `292,771` 字节（零 IP/零违规/零 SVG）；**120 / 120** 测试全过（`113` 纯单元 + `1` 服务契约 + `6` 宿主 SDK 集成），Playwright WebGL2 四季/昼夜/雷雪实机截图零报错。

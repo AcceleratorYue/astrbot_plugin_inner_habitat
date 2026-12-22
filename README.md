@@ -11,7 +11,7 @@
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 > **公开发行分支说明（`main` vs `xinglan`）**：
-> - **`main` 分支（当前 `v0.23.1-beta.1`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！全量同步自用版三大核心系统——**外部气象 × 室内微气候（HVAC/窗控/雨露/热舒适）**、**MC 风格统一物品解析/6 容器储物/次元仓库/永久图鉴**、**双室药代动力学（PK）× MC 状态效果体系（PD）**，并全新升级为 **零依赖原生 WebGL 3D 沙盒/箱庭控制台**（移除内置 SVG 房间，支持鼠标拖拽旋转、缩放、开窗/空调/天候粒子与动态 3D 伴侣）；零硬编码角色名/私人外观、零大体积二进制资源、严格遵守 AstrBot 插件市场审查规范；
+> - **`main` 分支（当前 `v0.23.1-beta.1`，公开通用发行版）**：面向任意 **原版 AstrBot v4.30.2+** 用户开箱即用！全量支持 **外部气象 × 室内微气候（HVAC/窗控/雨露/热舒适）**、**MC 风格统一物品解析/6 容器储物/次元仓库/永久图鉴**、**双室药代动力学（PK）× MC 状态效果体系（PD）**，内置 **零依赖原生 WebGL 3D 沙盒/箱庭控制台**（含室外街景、鲜明四季、天穹日月星、软边缘体积云、严格室外雨雪与 10 处交互家具锚点）；零硬编码角色名/私人外观、零内置 SVG 房间贴图、严格遵守 AstrBot 插件市场审查规范；
 > - **`xinglan` 分支（`-alpha` 系列）**：作者自用私人定制分支。
 
 </div>
@@ -54,7 +54,7 @@
    · 不改 system_prompt (零毁缓存)        · 幂等投影: GLANCE/桌面/信箱/物件
                  │                                  ▲
                  ▼                                  │ 工具写回 / 消费
-   AstrBot 原生 Runner + 5 项空间工具 ──────────────┘
+   AstrBot 原生 Runner + 9 项自主工具 ──────────────┘
                  │
    on_agent_begin(100) + on_llm_response(120) + on_agent_done(-100)
                  │
@@ -81,20 +81,31 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 安装后在 AstrBot WebUI「插件管理」重载或启用本插件（仅依赖 `requirements.txt` 中的 `Pillow>=10.0.0`）：
 - **开箱安全默认**：首次启动自动读取宿主 `PersonaManager` 默认人格名，将账本建在 `data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`，空间目录建在 `.../space/`，管理员鉴权默认跟随宿主 `event.is_admin()`；支持在插件配置页覆盖 `persona_name`、`world_name`、`theme_id`、`space_root` 与 `admin_umo`。
 
-### 2. 常用指令与交互
-- **双轨离线/掉线检测与时间连续性（`v0.14.0`）**：
-  - **全协议端断连/掉线检测（`v0.21.6-beta.4` 兼容性升级）**：每 30 秒通过 `PlatformManager` 统一巡检已启用的外部协议端（对 `aiocqhttp`/OneBot 执行反向 WS + `get_status()` 深度探测；对 Telegram / Discord / 飞书 / 钉钉 / 企微 / Satori / KOOK / QQ官方等适配器探测 `Platform.status` 与客户端活跃信号；纯 WebChat 环境自动静默兼容），带防抖确认；离线期间拦截自主环向离线通道的无效外发并转存念头池，重连或收到任意外部入站消息瞬时解除；
+### 2. 核心系统与常用指令
+- **外部气象 × 室内微气候（HVAC / 窗控）× 沙盒体感耦合**：
+  - 默认运行零联网纯函数四季昼夜温差/湿度/云量模拟，填入 `weather_city` 后自动通过异步 `aiohttp` 同步 Open-Meteo 免 Key 实时气象与日出日落（区分 `partly_cloudy` 多云与 `cloudy` 阴天，15 分钟自动节流，支持 WebUI 手动即时同步）；
+  - 室内搭载一阶 RC 热力学与湿度平衡模型：支持 `auto / heat / cool / off` 空调控温（`16~30°C`）与 `closed / cracked_vent / open` 三档窗扇调控；实时计算雨露湿气积聚/烘干、穿堂风告警、冷热饮食体核偏移、服装 `thermal_clo` 保暖换衣联动，以及室温×容器腐坏倍率。
+- **沙盒化统一物品、6 容器储物、合成与永久图鉴**：
+  - 统一 `ItemResolver`（MC 式 `namespace:id` 与 `#tags`），支持违禁品/爆炸物拦截与基于 `PersonaProfile` 的角色自名防递归投喂；
+  - 落地 6 大容器（客厅桌面 / 茶水角小冰箱 / 次元仓库 / 五角落摆件 / 空间信箱 / 垃圾桶 5 格防误删撤销缓冲），支持同名栈自动堆叠、趣味奇物（`curio:*`）隔离收纳、跨容器合成检索、摆件拆解回收（`salvage_decor`）与消耗/清理后永久保留的 `item_codex` 图鉴；
+  - 仿《饥荒》烹饪锅 `culinary_values` 属性继承与 2~4 槽位自由混搭翻车机制，新增 `star_sand_night_lamp` 配方。
+- **双室药代动力学（PK）× Minecraft 状态效果体系（PD）**：
+  - 完整落地 `gut_depot -> plasma` 双室吸收与 4 类校准消除动力学：酒精肝脏 ADH **零级线性消除（`8.5 ml/h`）**、咖啡因（`t½=4.5h` / MEC `12mg`）与茶氨酸（`t½=2.5h` / MEC `6mg`）截断、糖分（`t½=0.75h` / `4g`）双相脉冲、辛辣/暖胃/冰凉 TRP 瞬时通道（`0.45~0.55h` / `0.20`），消除无意义指数拖尾；
+  - 上线 12 种带等级（`I`/`II`）、倒计时条、双相后劲（`宿醉微恙` / `糖晕犯困`）与真实解毒拮抗的 `StatusEffectInstance` 状态效果（`get_physiology(now=...)` 实时惰性推进），联动 `BiorhythmEngine` 与 WebUI MC 效果栏卡片。
+- **双轨离线/掉线检测与时间连续性**：
+  - **全协议端断连/掉线检测**：每 30 秒通过 `PlatformManager` 统一巡检已启用的外部协议端（对 `aiocqhttp`/OneBot 执行反向 WS + `get_status()` 深度探测；对 Telegram / Discord / 飞书 / 钉钉 / 企微 / Satori / KOOK / QQ 官方等适配器探测 `Platform.status` 与客户端活跃信号；纯 WebChat 环境自动静默兼容），带防抖确认；离线期间拦截自主环向离线通道的无效外发并转存念头池，重连或收到任意外部入站消息瞬时解除；
   - **整机休眠连续性与认知盲区围栏**：通过 30s 存活心跳与停机双锚点识别 >3 分钟的整机停摆休眠（过滤热重载）；苏醒与重连后自动写入 `生活/离线与休眠记录.md` 并在 `Projector` 临时块注入严格认知边界（明确标注休眠起止时长，期间外界一切无从知晓，严禁编造幻觉），同时支持 7 天内回溯提问唤醒。
-- **多维关系动力学与主观校准（`v0.15.0`）**：五阶关系（`初见 → 相识 → 熟人 → 挚友 → 偏爱`）与四维内部关系轴（熟稔/暖意/信赖/默契）驱动公私域表达权限、亲密玩笑缓冲、睡眠偏心调制与自主找人排序；支持免休眠罚的 48 小时后温和生疏衰减、冲突修复弧（`strained → repairing → steady`）及 WebUI / `/habitat relation` 主观校准。
-- **GM 自维护遥测与空间观测终端（`v0.16.0–v0.21.6`）**：零 Token 24h 遥测探针（注入截断率、情感方向占比、CAS 丢弃率、日志错误扫描）、去重 `gm_issues` 提案箱、存放于 `plugin_data/GM运行观察.md` 的隔离观察日志、基于 `Context.tool_loop_agent()` 的 **11 工具** 独立诊断与反事实沙盒模拟器（`gm_propose_action` 受控确认提案 + `gm_simulate_replay` What-If 历史参数回放 + `WorldCausalDirector` 因果串联 + 可配 `gm_max_steps` 与 Agent 级对话轮次导航）。
-- **真实世界物性容器、分物质代谢与沙盒合成 2.0（`v0.17.0–v0.18.0`）**：SQLite `item_catalog`（预置 25+ 常见食物/饮品/酒品/原料 + 未知物品 GM 一次性推理入库）、严禁毒品/槟榔/香烟烟草、特例支持酒品微醺/醉意、`inedible` 趣味恶搞小物，以及咖啡因/茶氨酸/酒精/糖/辛辣/温热/冰凉差异化半衰期代谢耦合 `BiorhythmEngine`；仿《饥荒》烹饪锅 `culinary_values` 属性继承与 2~4 槽位自由混搭翻车机制。
-- **四季昼夜与 Open-Meteo 双模气候引擎（`v0.19.0–v0.21.6`）**：默认运行零联网纯函数四季昼夜温差模拟，填入 `weather_city` 自动通过异步 `aiohttp` 同步 Open-Meteo 免 Key 实时天气与日出日落，支持 15 分钟自动节流与 WebUI 手动即时同步。
-- **液态玻璃可换肤箱庭 WebUI 3.0 与动态图解说明书（`v0.21.0–v0.21.6-beta.3`）**：内置精绘等轴测建筑 SVG `neutral` 主题包（支持 `plugin_data/.../themes/<id>/` 自定义换肤）、5 大天象背景特效（晴天阳光/月光、阴天云翳、雨天、雷阵雨、雪天）、9 处实物家具抽屉（含棋牌状态/战绩/规则观察台）与 52 项后端动作；群内支持 **`%互动说明` / `/habitat guide`** 按当前人格名实时渲染并发送图文说明书。
+- **多维关系动力学与主观校准**：五阶关系（`初见 → 相识 → 熟人 → 挚友 → 偏爱`）与四维内部关系轴（熟稔/暖意/信赖/默契）驱动公私域表达权限、亲密玩笑缓冲、睡眠偏心调制与自主找人排序；支持免休眠罚的 48 小时后温和生疏衰减、冲突修复弧（`strained → repairing → steady`、48h 冷却）、陌生人隔离与 WebUI / `/habitat relation` 主观校准。
+- **GM 自维护遥测与空间观测终端**：零 Token 24h 遥测探针（注入截断率、情感方向占比、CAS 丢弃率、日志错误扫描）、去重 `gm_issues` 提案箱、存放于 `plugin_data/GM运行观察.md` 的隔离观察日志、基于 `Context.tool_loop_agent()` 的 **11 工具** 独立诊断与反事实沙盒模拟器（`gm_propose_action` 受控确认提案 + `gm_simulate_replay` What-If 历史参数回放 + `WorldCausalDirector` 因果串联 + 可配 `gm_max_steps` 与 Agent 级对话轮次导航）。
+- **零依赖原生 WebGL 3D 沙盒/箱庭控制台与动态图解说明书**：
+  - 移除内置 2D SVG 房间与角色贴图（`views/` 总体积约 `293 KB`，保留用户自装 2D 图片主题包 `bridge_media` 回退兼容），使用纯原生 WebGL1/2 实时渲染等轴测 3D 浮空阁楼与 **完整室外沿海街景**（人行道、车道与斑马线、夜间路灯、3 栋坡顶邻里小屋与炊烟、长椅、邮筒、栅栏、海湾帆船与旋转光束灯塔）；
+  - **程序化 Sky Dome + 鲜明四季 + 软体积云 + 严格室外雨雪**：内置太阳（多层日冕+光芒）、无缝新月与星空；春樱/夏绿/秋枫/冬雪四季鲜明；6 档 Fresnel 羽化体积云量梯度（晴 `8%` / 多云 `35%` / 阴 `74%` / 雪 `82%` / 雨 `90%` / 雷 `98%` 含连续 3D 分叉闪电）；停用 3D 模式下全屏 2D 天气叠层并严格裁剪室内柱体，**彻底杜绝雨雪落入室内**；
+  - 支持鼠标左键拖拽旋转、滚轮缩放、视角复位、10 处 3D→2D 投影交互家具抽屉（含独立 **次元仓库** 与 **气候/HVAC 窗控** 面板）、自适应日/夜明暗的 **MC 状态效果栏卡片** 与 **61 项后端动作**；群内支持 **`%互动说明` / `/habitat guide`** 按当前人格名实时渲染并发送图文说明书。
 - **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat presence [status|probe|ack|sim_sleep]`、`/habitat blacklist [list|add|remove]`、`/habitat relation [view|pin|label|calm]`、`/habitat gm [patrol|issues|report]`、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat craft [list|ingredients|make|render]`、`/habitat game [rules|status|history|gomoku|reversi|blackjack]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/habitat guide`（面向群友公开）、`/mail_item <JSON>`
-- **主动工具集（9 项）**：`space_interact`、`home_action`、`wardrobe_action`、`take_wardrobe_photo`（当前穿搭自拍/生活近照专用）、`craft_item`、`play_board_game`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`
-- **日常互动指令**：`%互动说明` / `%怎么玩`（发送动态人格互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%五子棋 [角色|普通|进阶|大师|摆擂|应战|状态|提示|重开]`、`%下棋 [坐标|提示|状态]`、`%黑白棋 [角色|摆擂|应战|坐标|提示|状态|重开]`、`%21点 [单挑|多人|抽庄|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`、`%棋牌状态`、`%棋牌历史`、`%游戏规则 [五子棋|黑白棋|21点]`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
-- **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
-- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**内景与生活空间台**」（全屏液态玻璃海畔阁楼交互箱庭 + 9 处实物功能抽屉；含 `🧩 宿主能力探测矩阵` 实时显示伴随插件兼容状态）。
+- **主动工具集（9 项）**：`space_interact`（含 `move_fridge / move_vault / trash / salvage / cleanup_stale`）、`home_action`（含 `set_hvac / set_window`）、`wardrobe_action`、`take_wardrobe_photo`（当前穿搭自拍/生活近照专用）、`craft_item`、`play_board_game`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`
+- **日常互动指令**：`%互动说明` / `%怎么玩`（发送动态人格互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%送 <物品>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%仓库` / `%次元仓库`、`%图鉴`、`%垃圾桶`、`%开窗` / `%关窗` / `%透气`、`%空调 [自动|制热|制冷|关闭] [温度]`、`%五子棋 [角色|普通|进阶|大师|摆擂|应战|状态|提示|重开]`、`%下棋 [坐标|提示|状态]`、`%黑白棋 [角色|摆擂|应战|坐标|提示|状态|重开]`、`%21点 [单挑|多人|抽庄|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`、`%棋牌状态`、`%棋牌历史`、`%游戏规则 [五子棋|黑白棋|21点]`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
+- **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@机器人 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
+- **WebUI 控制台**：在 AstrBot WebUI 插件扩展页打开「**内景与生活空间台**」（全屏 WebGL 3D 沙盒箱庭 + 10 处实物功能抽屉；含 `🧩 宿主能力探测矩阵` 实时显示伴随插件与服务契约兼容状态）。
 
 ---
 
@@ -110,7 +121,11 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
   - `QuietHoursResolver` 在未安装 `astrbot_plugin_quiet_hours` 时，自动回退按配置的 `sleep_start_hour`～`sleep_end_hour` 判定夜间宵禁。
 - **启动期自检矩阵（`core/capabilities.py`）**：启动及 `on_plugin_loaded` 时通过 `CapabilityMatrix.probe(context)` 检测宿主能力与 6 个伴随插件，并在 WebUI「⚡ 墙面电闸 → 宿主能力探测矩阵」显示实际启用的桥接或降级策略。
 
-### 2. 可选外部伴随插件兼容矩阵（由配置 `bridge_companion_plugins` 控制，默认 `true`）
+### 2. 可选外部伴随插件兼容矩阵与 AstrBot 4.30.5 官方服务契约（由配置 `bridge_companion_plugins` 控制，默认 `true`）
+
+> 本插件在 AstrBot `4.30.5+` 环境中优先通过 `context.service` 官方插件间服务协作（附 `contract/habitat-state/__init__.pyi` 类型存根与 `service_compat.py` 兼容层），在旧版本或伴随插件缺失时均自动无感回退至旧版/内置闭环：
+> - **声明消费**：`quiet-status`（`acceleratoryue/astrbot_plugin_quiet_hours`）、`special-days`（`acceleratoryue/astrbot_plugin_special_days`）、`image-generation`（`railgun19457/astrbot_plugin_image_generation`）；
+> - **事件总线**：同时兼容 `event.extra` 跨插件调制信号。
 
 | 外部伴随插件 | 联动方式与作用域 | 缺失 / 关闭时的内置兜底 |
 |---|---|---|
@@ -137,49 +152,52 @@ astrbot_plugin_inner_habitat/
 ├── main.py                      # Star 生命周期、事件钩子、LLM 工具与管理指令入口
 ├── metadata.yaml                # 插件元数据与 AstrBot 4.30+ views 声明
 ├── _conf_schema.json            # WebUI 配置项 Schema（零私人配置出厂默认）
+├── contract/habitat-state/      # AstrBot 4.30.5+ 官方服务契约类型存根 (__init__.pyi)
+├── service_compat.py            # 官方插件间服务兼容层（缺失/旧宿主无感回退）
 ├── core/
-│   ├── models.py                # 数据契约（SpaceEvent / TurnEvidence / AppraisalResult / DynamicsParams）
+│   ├── models.py                # 数据契约（SpaceEvent / HomeState 微气候 / StatusEffectInstance / gut_depot）
 │   ├── config_utils.py          # 配置读取与 functional_provider_id 启动自检回退
-│   ├── memory_field.py          # SQLite WAL SSOT、CAS 顺序提交、会话分寸隔离与关系物证
-│   ├── space_gm.py              # 空间因果结算、时间线追加与幂等衍生投影重建
+│   ├── memory_field.py          # SQLite WAL SSOT（SCHEMA_VERSION=10）、item_codex、CAS 提交与 6 容器存储
+│   ├── space_gm.py              # 空间因果结算、垃圾桶/拆解回收、时间线追加与幂等衍生投影重建
 │   ├── projector.py             # 去数值暴露体感渲染（含 mention_policy 控制）与 temp TextPart 注入
 │   ├── cot_extractor.py         # 本轮切片提取、三阶段因果 ToM 与证据加权显著萃取器
 │   ├── affect_engine.py         # 双尺度张力动力学、内感受负荷 L_allo、EFE 四策略调节与做梦重评缓解
-│   ├── quiet_resolver.py        # 精准对齐 astrbot_plugin_quiet_hours 的分群/分用户/管理员静默门控
+│   ├── quiet_resolver.py        # 优先消费 quiet-status 服务并回退精确对齐分群/分用户/管理员静默门控
 │   ├── circadian.py             # 昼夜生物钟耦合、夜间做梦整理、日记归档与 LivingMemory 夜间联动
-│   ├── biorhythm.py             # Borbély 双过程 (S/C/W) + 社交电量与躯体调制核（v0.9.0）
-│   ├── home_space.py            # 五角落家感居家拓扑、动态天气光影、摆件溯源与整洁度引擎（v0.10.0）
-│   ├── multimodal_interaction.py # 图片/表情包/QQ商城表情多模态空间互动（Tier 0 + VLM）（v0.10.0）
-│   ├── supply_scheduler.py      # 多份茶水角补货、每日/周期/低生理兜底定时补给引擎（v0.10.0）
-│   ├── wardrobe.py              # 衣柜穿搭预设、生物钟换装与 astrbot_plugin_image_generation 联动（v0.11.0）
-│   ├── crafting.py              # 原料储物箱、具名配方+标签自由合成工坊与成品效果图渲染（v0.12.0）
-│   ├── game_corner.py           # 互动游戏角：五子棋/黑白棋/21点权威状态机、Pillow绘盘与明文规则（v0.13.0）
+│   ├── biorhythm.py             # Borbély 双过程 (S/C/W)、微气候/天候调制、社交电量与躯体代谢核
+│   ├── home_space.py            # 五角落拓扑、RC 室内微气候（HVAC/窗控/雨露/穿堂风）、热舒适与腐坏倍率
+│   ├── storage_engine.py        # 6 容器统一储物（桌面/冰箱/次元仓库/角落/信箱/垃圾桶）、栈堆叠与防误删缓冲
+│   ├── multimodal_interaction.py # 图片/表情包/QQ商城表情多模态空间互动（Tier 0 + VLM）
+│   ├── supply_scheduler.py      # 多份茶水角补货、每日/周期/低生理兜底定时补给引擎
+│   ├── wardrobe.py              # 衣柜穿搭预设、thermal_clo/waterproof 联动换衣与 image-generation 服务同步
+│   ├── crafting.py              # 跨容器原料检索、具名配方+标签混搭合成、星砂夜灯与 salvage_decor 拆解回收
+│   ├── game_corner.py           # 互动游戏角：五子棋/黑白棋/21点权威状态机、Pillow绘盘与明文规则
 │   ├── capabilities.py          # 宿主与伴随插件能力探测矩阵（零补丁原版自动降级与内建替代）
 │   ├── profile.py               # PersonaProfile 4 级解析（宿主人格/配置/档案/默认）与全提示词去硬编码
-│   ├── lexicon.py               # 外置自然语言动作词库、违禁品正则与称谓术语表
+│   ├── lexicon.py               # 外置自然语言动作词库、违禁品/爆炸物正则与称谓术语表
 │   ├── integrations.py          # 伴随插件 Ports & Adapters（BuiltinAttention 等内建门控 + 可选桥接开关）
 │   ├── guide_card.py            # 按当前 PersonaProfile 实时渲染群友互动说明书长图（%互动说明 / /habitat guide）
-│   ├── theme_manager.py         # WebUI Theme Pack 引擎（内置 neutral SVG 主题 + 用户自定义包安全媒体通道）
+│   ├── theme_manager.py         # WebUI Theme Pack 引擎（默认 webgl3d + 用户自定义 2D 主题包安全媒体通道）
 │   ├── continuity_monitor.py    # 全协议端在线探测（OneBot/Telegram/Discord/飞书/Satori等）、整机休眠与认知盲区围栏
-│   ├── relationship_engine.py   # 五阶多维关系动力学、免休眠衰减、修复弧与主观校准（v0.15.0）
-│   ├── item_catalog.py          # GM 物性辞典、违禁品拦截与分物质药代动力学代谢引擎（v0.17.0）
-│   ├── weather_engine.py        # 季节昼夜纯函数模拟与 Open-Meteo 免 Key 双模气候引擎（v0.19.0）
-│   ├── gm_sandbox.py            # Phase 4 What-If 参数沙盒回放模拟器与世界因果导演（v0.20.0）
-│   ├── gm_observer.py           # GM 24h 零Token遥测、去重Issue提案箱与plugin_data观察日志（v0.16.0）
-│   ├── gm_advisor.py            # 基于 Context.tool_loop_agent 的 11 工具 GM 顾问与受控提案子智能体（v0.16–v0.21.6）
-│   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析、违禁品拦截与冷却限流
-│   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、wake_main_agent 唤醒与防洪保护
+│   ├── relationship_engine.py   # 五阶多维关系动力学、免休眠衰减、修复弧（48h 冷却）与主观校准
+│   ├── item_catalog.py          # 统一 ItemResolver、双室 PK 动力学、12 种 MC 状态效果（PD）与解毒拮抗
+│   ├── weather_engine.py        # 含湿度/云量的四季昼夜模拟与 Open-Meteo 免 Key 双模气候引擎
+│   ├── gm_sandbox.py            # Phase 4 What-If 参数沙盒回放模拟器与世界因果导演
+│   ├── gm_observer.py           # GM 24h 零Token遥测、去重Issue提案箱与plugin_data观察日志
+│   ├── gm_advisor.py            # 基于 Context.tool_loop_agent 的 11 工具 GM 顾问与受控提案子智能体
+│   ├── nl_interaction.py        # 平台身份锚定、引用剥离、突发限流、L1/L2 自然语言解析与 % 快捷指令
+│   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、special-days 联动、wake_main_agent 唤醒与防洪保护
 ├── tools/
-│   └── habitat_tools.py         # 9 项 Agent 自主空间/衣柜/拍照/合成/棋牌/念头/溯源工具
+│   └── habitat_tools.py         # 9 项 Agent 自主工具（含 HVAC/窗控、分容器转移、拆解回收与垃圾桶清理）
 ├── plugin_api/
-│   └── web_api.py               # AstrBot 4.30+ astrbot.api.web 控制台后端接口（/theme + 52 项交互动作）
+│   └── web_api.py               # AstrBot 4.30+ astrbot.api.web 控制台后端接口（/theme + 61 项交互动作）
 ├── scripts/
 │   └── eval_calibration_ablation.py  # 参数网格标定、四组消融对照与线上日志回放评测脚本
 ├── views/
-│   └── habitatConsole/          # AstrBot 4.30+ WebUI 3.0（themes/neutral 等轴测轻量箱庭 + 5 天象特效 + charts.js）
+│   └── habitatConsole/          # 原生 WebGL 3D 沙盒/箱庭控制台（scene3d.js 室外街景/天穹/软体积云 + charts.js MC效果卡）
 ├── docs/                        # 完整设计、证据、运维手册、标定消融报告与实测留档
 └── tests/
-    ├── unit/                    # 纯标准库单元测试（107 项，零 astrbot 依赖）
+    ├── unit/                    # 纯单元测试（113 项纯标准库 + 1 项服务契约 test_service_contracts = 114 项）
     └── integration/             # 宿主 SDK 联合集成测试（6 项，需 AstrBot >=4.30 环境）
 ```
 
@@ -207,7 +225,7 @@ astrbot_plugin_inner_habitat/
 仓库已将**纯标准库单元测试**与**宿主 SDK 集成测试**严格分离：
 
 ```bash
-# 1. 纯单元测试（任意标准 Python 3.12+ 裸环境即可运行，零 astrbot 依赖，共 107 项；画图测试需 requirements.txt 声明的 Pillow>=10.0.0）
+# 1. 纯单元测试（113 项纯标准库 + 1 项服务契约测试 test_service_contracts.py，共 114 项；画图测试需 Pillow>=10.0.0）
 python -m unittest discover -s tests/unit -p "test_*.py" -v
 
 # 2. 宿主 SDK 集成测试（需在 AstrBot >=4.30 运行环境 Python 下执行，共 6 项）
