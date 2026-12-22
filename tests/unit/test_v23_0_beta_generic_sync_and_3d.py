@@ -130,11 +130,20 @@ class TestV230BetaGenericSyncAnd3D(unittest.TestCase):
         self.assertFalse(any(e.effect_id == "sugar_crash" for e in effs3))
         self.assertTrue(any("糖晕" in n for n in notes3))
 
-        # Verify WebGL 3D sandbox files present & SVG room files removed
+        # Verify WebGL 3D sandbox v3.2 (sky dome w/ analytical sun/moon, streetscape, outdoor-only weather, soft volumetric clouds)
         html = (PLUGIN_ROOT / "views" / "habitatConsole" / "index.html").read_text(encoding="utf-8")
         s3d = (PLUGIN_ROOT / "views" / "habitatConsole" / "scene3d.js").read_text(encoding="utf-8")
+        css = (PLUGIN_ROOT / "views" / "habitatConsole" / "styles.css").read_text(encoding="utf-8")
         self.assertIn("scene3d-canvas", html)
         self.assertIn("InnerHabitat3D", s3d)
+        self.assertIn("SKY_FS", s3d)
+        self.assertIn("ROOM_EXCLUSION_XZ", s3d)
+        self.assertIn("isBlockedZone", s3d)
+        self.assertIn("_drawStreetscapeOpaque", s3d)
+        self.assertIn("_drawClouds3D", s3d)
+        self.assertIn("uSoftMode", s3d)
+        self.assertIn("cloudCoveragePct", s3d)
+        self.assertIn('html[data-renderer="webgl3d"] #weather-canvas', css)
         self.assertFalse((PLUGIN_ROOT / "views" / "habitatConsole" / "themes" / "neutral" / "assets" / "rooms" / "day.svg").exists())
 
         # Verify WebUI set_climate + storage_cleanup + overview active_effects API routes
@@ -146,7 +155,7 @@ class TestV230BetaGenericSyncAnd3D(unittest.TestCase):
                 self.assertTrue(ok_cl)
                 self.assertEqual(cl_d["hvac_mode"], "heat")
                 ov = api.build_overview_payload()
-                self.assertEqual(ov["version"], "0.23.0-beta.1")
+                self.assertEqual(ov["version"], "0.23.1-beta.1")
                 self.assertIn("active_effects", ov["physiology"])
                 self.assertIn("gut_depot", ov["physiology"])
                 hm = api.build_home_payload()

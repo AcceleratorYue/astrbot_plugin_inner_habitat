@@ -406,6 +406,17 @@
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const { tod } = resolveEffectiveAtmo();
 
+      // In WebGL 3D mode, sky/sun/moon/clouds/rain/snow/lightning are rendered natively inside scene3d.js
+      // (strictly clipped outdoors so zero rain/snow ever leaks over the indoor room!).
+      if (state.use3D && scene3d && scene3d.ready) {
+        if (activeWeatherVisual === "thunder" && nowMs >= nextLightningAt) {
+          triggerLightningStrike();
+          nextLightningAt = nowMs + 2800 + Math.random() * 4400;
+        }
+        requestAnimationFrame(animateParticles);
+        return;
+      }
+
       if (activeWeatherVisual === "thunder" && nowMs >= nextLightningAt) {
         triggerLightningStrike();
         nextLightningAt = nowMs + 2600 + Math.random() * 4400;
@@ -633,6 +644,7 @@
     document.documentElement.setAttribute("data-tod", tod);
     document.documentElement.setAttribute("data-season", season);
     document.documentElement.setAttribute("data-weather", weather);
+    document.documentElement.setAttribute("data-renderer", state.use3D ? "webgl3d" : "2d");
     sync3DSceneState();
 
     ["dawn", "day", "dusk", "night"].forEach((k) => {
@@ -682,13 +694,16 @@
     scene3d = new window.InnerHabitat3D(scene3dCanvas, { onOverlayUpdate: apply3DOverlayProjection });
     if (scene3d.ready) {
       state.use3D = true;
+      document.documentElement.setAttribute("data-renderer", "webgl3d");
       window.__innerHabitat3D = scene3d;
     } else {
       state.use3D = false;
+      document.documentElement.setAttribute("data-renderer", "2d");
       if ($("webgl-fallback")) $("webgl-fallback").hidden = false;
     }
   } else {
     state.use3D = false;
+    document.documentElement.setAttribute("data-renderer", "2d");
     if ($("webgl-fallback")) $("webgl-fallback").hidden = false;
   }
 

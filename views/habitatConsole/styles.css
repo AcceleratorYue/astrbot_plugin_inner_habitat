@@ -1127,6 +1127,10 @@ textarea {
   touch-action: none;
 }
 .hidden-2d { display: none !important; }
+html[data-renderer="webgl3d"] #weather-canvas,
+html[data-renderer="webgl3d"] .weather-fx-overlay {
+  display: none !important;
+}
 .overlay-3d {
   position: absolute;
   inset: 0;
