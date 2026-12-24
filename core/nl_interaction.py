@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
@@ -370,7 +371,18 @@ def physiology_delta_for_arrival(act_kind: str, phys_hint: str, display_name: st
 
 
 class InteractionRateLimiter:
-    """Per-actor cooldown, group burst storm guard & hourly flood guard (technical safety only)."""
+    """Per-actor cooldown, group burst storm guard & hourly flood guard (technical safety only).
+
+    Cost/spam guard default: ``exempt_admin=False`` — admin identity does NOT bypass
+    cooldown / burst / hourly limits unless explicitly enabled via constructor
+    ``exempt_admin=True`` or per-call ``admin_exempt=True``. This prevents using admin status
+    to farm spatial gifts / head-pats that feed relation & affection counters.
+
+    Relation/affection non-exemption note: this class only gates spatial interaction entry.
+    Relation counter writes in ``main.py`` (``touch_relation_on_chat`` and
+    ``update_relation_after_appraisal``) take no admin flag and are only invoked AFTER a
+    successful appraisal + committed CAS (never before an LLM call).
+    """
 
     def __init__(
         self,
@@ -379,14 +391,22 @@ class InteractionRateLimiter:
         group_hourly_limit: int = 30,
         group_burst_limit: int = 5,
         group_burst_window_sec: int = 180,
+        exempt_admin: bool = False,
     ) -> None:
         self.cooldown_sec = max(0, int(cooldown_sec))
         self.group_hourly_limit = max(1, int(group_hourly_limit))
         self.group_burst_limit = max(1, int(group_burst_limit))
         self.group_burst_window_sec = max(30, int(group_burst_window_sec))
+        self.exempt_admin = bool(exempt_admin)
         self._actor_last: dict[str, float] = {}
         self._group_hits: dict[str, deque[float]] = defaultdict(deque)
         self._group_burst_hits: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.RLock()
+
+    def _is_exempt(self, is_admin: bool, admin_exempt: bool | None) -> bool:
+        if not is_admin:
+            return False
+        return self.exempt_admin if admin_exempt is None else bool(admin_exempt)
 
     def can_accept(
         self,
@@ -396,28 +416,31 @@ class InteractionRateLimiter:
         is_group: bool,
         is_admin: bool,
         now: float | None = None,
+        admin_exempt: bool | None = None,
     ) -> tuple[bool, str]:
         now = float(now if now is not None else time.time())
-        if not is_admin and self.cooldown_sec > 0:
-            last = self._actor_last.get(actor_id, 0.0)
-            rem = int(self.cooldown_sec - (now - last))
-            if rem > 0:
-                return False, f"互动太频繁啦，请等 {rem} 秒后再试。"
+        exempt = self._is_exempt(is_admin, admin_exempt)
+        with self._lock:
+            if not exempt and self.cooldown_sec > 0:
+                last = self._actor_last.get(actor_id, 0.0)
+                rem = int(self.cooldown_sec - (now - last))
+                if rem > 0:
+                    return False, f"互动太频繁啦，请等 {rem} 秒后再试。"
 
-        if is_group:
-            bdq = self._group_burst_hits[source_umo]
-            bcut = now - float(self.group_burst_window_sec)
-            while bdq and bdq[0] < bcut:
-                bdq.popleft()
-            if not is_admin and len(bdq) >= self.group_burst_limit:
-                return False, "桌边这会儿一下摆太满啦，先歇两三分钟消化一下再投喂吧~"
+            if is_group:
+                bdq = self._group_burst_hits[source_umo]
+                bcut = now - float(self.group_burst_window_sec)
+                while bdq and bdq[0] < bcut:
+                    bdq.popleft()
+                if not exempt and len(bdq) >= self.group_burst_limit:
+                    return False, "桌边这会儿一下摆太满啦，先歇两三分钟消化一下再投喂吧~"
 
-            dq = self._group_hits[source_umo]
-            cutoff = now - 3600.0
-            while dq and dq[0] < cutoff:
-                dq.popleft()
-            if not is_admin and len(dq) >= self.group_hourly_limit:
-                return False, "本群本小时的空间互动次数已达上限，歇一会儿吧。"
+                dq = self._group_hits[source_umo]
+                cutoff = now - 3600.0
+                while dq and dq[0] < cutoff:
+                    dq.popleft()
+                if not exempt and len(dq) >= self.group_hourly_limit:
+                    return False, "本群本小时的空间互动次数已达上限，歇一会儿吧。"
         return True, ""
 
     def check_and_consume(
@@ -428,22 +451,222 @@ class InteractionRateLimiter:
         is_group: bool,
         is_admin: bool,
         now: float | None = None,
+        admin_exempt: bool | None = None,
     ) -> tuple[bool, str]:
         now = float(now if now is not None else time.time())
-        ok, msg = self.can_accept(
-            actor_id=actor_id,
-            source_umo=source_umo,
-            is_group=is_group,
-            is_admin=is_admin,
-            now=now,
-        )
-        if not ok:
-            return False, msg
-        if is_group:
-            self._group_hits[source_umo].append(now)
-            self._group_burst_hits[source_umo].append(now)
-        self._actor_last[actor_id] = now
-        return True, ""
+        with self._lock:
+            ok, msg = self.can_accept(
+                actor_id=actor_id,
+                source_umo=source_umo,
+                is_group=is_group,
+                is_admin=is_admin,
+                now=now,
+                admin_exempt=admin_exempt,
+            )
+            if not ok:
+                return False, msg
+            if is_group:
+                self._group_hits[source_umo].append(now)
+                self._group_burst_hits[source_umo].append(now)
+            self._actor_last[actor_id] = now
+            return True, ""
+
+
+class LocalActionRateGuard:
+    """Atomic single-flight (in-flight gate) + hourly LLM budget pre-deduction guard.
+
+    Designed to be called BEFORE ``verify_nl_spatial_action`` / ``run_visual_l2_extraction``
+    (i.e. before any paid LLM HTTP request):
+    - ``try_begin_llm(actor_id, scope_key, now, hourly_cap=20)``:
+      * If an LLM task for ``(scope_key, actor_id)`` is already in flight -> immediately
+        returns ``(False, "inflight_busy")`` without calling LLM (10 concurrent messages
+        for the same actor yield at most 1 in-flight LLM call, NOT 10 paid calls).
+      * Atomically pre-deducts 1 unit from the hourly LLM bucket -> over ``hourly_cap``
+        returns ``(False, "hourly_llm_cap_exceeded")``.
+      * Optional ``cooldown_sec`` per ``(scope_key, actor_id)`` (default 0 disables extra
+        cooldown because ``InteractionRateLimiter`` already owns user-facing cooldowns).
+    - ``end_llm(actor_id, *, success_or_consume=True)`` releases the in-flight lease.
+      When ``success_or_consume=False`` (LLM threw / failed), the hourly pre-deducted token
+      is refunded (and any failed-call cooldown timestamp restored); on a consumed call
+      the hourly token stays deducted to prevent retry storms.
+    - ``to_dict()`` / ``from_dict()`` persist hourly buckets & cooldown timestamps to
+      ``runtime_meta`` so limits survive process restarts. In-flight leases are deliberately
+      reset on ``from_dict`` because no background LLM task survives a process restart.
+    """
+
+    def __init__(self, *, hourly_cap: int = 20, cooldown_sec: float = 0.0) -> None:
+        self.hourly_cap = max(0, int(hourly_cap))
+        self.cooldown_sec = max(0.0, float(cooldown_sec))
+        self._lock = threading.Lock()
+        self._hour_buckets: dict[str, list[int]] = {}
+        self._last_ts: dict[str, float] = {}
+        self._inflight: dict[str, int] = {}
+        # actor_id -> list of (compound_key, hour_bucket, began_ts, prev_last_ts)
+        self._leases: dict[str, list[tuple[str, int, float, float]]] = {}
+        self._named_inflight: dict[str, int] = {}
+
+    @staticmethod
+    def _ck(actor_id: str, scope_key: str) -> str:
+        return f"{scope_key or ''}::{actor_id or ''}"
+
+    def try_begin_llm(
+        self,
+        actor_id: str,
+        scope_key: str,
+        now: float | None = None,
+        hourly_cap: int | None = None,
+    ) -> tuple[bool, str]:
+        t = float(now if now is not None else time.time())
+        aid = str(actor_id or "")
+        ck = self._ck(aid, scope_key)
+        cap = self.hourly_cap if hourly_cap is None else int(hourly_cap)
+        hb = int(t // 3600)
+        with self._lock:
+            if int(self._inflight.get(ck, 0)) > 0:
+                return False, "inflight_busy"
+            cur = self._hour_buckets.get(ck)
+            if not cur or int(cur[0]) != hb:
+                cur = [hb, 0]
+            used = max(0, int(cur[1]))
+            self._hour_buckets[ck] = cur
+            if used >= max(0, cap):
+                cur[1] = used
+                return False, "hourly_llm_cap_exceeded"
+            prev_last = float(self._last_ts.get(ck, 0.0) or 0.0)
+            if self.cooldown_sec > 0 and prev_last > 0 and (t - prev_last) < self.cooldown_sec:
+                return False, "cooldown"
+            cur[1] = used + 1
+            self._last_ts[ck] = t
+            self._inflight[ck] = 1
+            self._leases.setdefault(aid, []).append((ck, hb, t, prev_last))
+            return True, "ok"
+
+    def end_llm(
+        self,
+        actor_id: str,
+        scope_key: str | None = None,
+        *,
+        success_or_consume: bool = True,
+        now: float | None = None,
+    ) -> None:
+        aid = str(actor_id or "")
+        t = float(now if now is not None else time.time())
+        cur_hb = int(t // 3600)
+        with self._lock:
+            leases = self._leases.get(aid)
+            if not leases:
+                return
+            pick_idx = -1
+            if scope_key is not None:
+                target_ck = self._ck(aid, scope_key)
+                for i in range(len(leases) - 1, -1, -1):
+                    if leases[i][0] == target_ck:
+                        pick_idx = i
+                        break
+            else:
+                pick_idx = len(leases) - 1
+            if pick_idx < 0:
+                return
+            ck, lease_hb, _began, prev_last = leases.pop(pick_idx)
+            if not leases:
+                self._leases.pop(aid, None)
+
+            cnt = int(self._inflight.get(ck, 0))
+            if cnt <= 1:
+                self._inflight.pop(ck, None)
+            else:
+                self._inflight[ck] = cnt - 1
+
+            if not success_or_consume:
+                cur = self._hour_buckets.get(ck)
+                if cur and int(cur[0]) == lease_hb and int(cur[1]) > 0:
+                    cur[1] = int(cur[1]) - 1
+                if prev_last > 0:
+                    self._last_ts[ck] = prev_last
+                else:
+                    self._last_ts.pop(ck, None)
+
+    def inflight_count(self, actor_id: str = "", scope_key: str = "") -> int:
+        with self._lock:
+            if actor_id and scope_key:
+                return int(self._inflight.get(self._ck(actor_id, scope_key), 0))
+            if actor_id:
+                return len(self._leases.get(actor_id, []))
+            return sum(int(v) for v in self._inflight.values())
+
+    def try_acquire_inflight(self, key: str, max_inflight: int = 1) -> bool:
+        """Generic named in-flight semaphore (e.g. per-group visual single-flight)."""
+        k = str(key or "")
+        with self._lock:
+            cur = int(self._named_inflight.get(k, 0))
+            if cur >= max(1, int(max_inflight)):
+                return False
+            self._named_inflight[k] = cur + 1
+            return True
+
+    def release_inflight(self, key: str) -> None:
+        k = str(key or "")
+        with self._lock:
+            cur = int(self._named_inflight.get(k, 0))
+            if cur <= 1:
+                self._named_inflight.pop(k, None)
+            else:
+                self._named_inflight[k] = cur - 1
+
+    def to_dict(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "version": 1,
+                "hourly_cap": self.hourly_cap,
+                "cooldown_sec": self.cooldown_sec,
+                "hour_buckets": {k: list(v) for k, v in self._hour_buckets.items()},
+                "last_ts": dict(self._last_ts),
+            }
+
+    def load_dict(self, data: Any) -> None:
+        if isinstance(data, str):
+            try:
+                data = json.loads(data) if data.strip() else {}
+            except Exception:
+                data = {}
+        if not isinstance(data, dict):
+            return
+        with self._lock:
+            if "hourly_cap" in data:
+                try:
+                    self.hourly_cap = max(0, int(data["hourly_cap"]))
+                except (TypeError, ValueError):
+                    pass
+            if "cooldown_sec" in data:
+                try:
+                    self.cooldown_sec = max(0.0, float(data["cooldown_sec"]))
+                except (TypeError, ValueError):
+                    pass
+            hb_in = data.get("hour_buckets") or {}
+            if isinstance(hb_in, dict):
+                for k, v in hb_in.items():
+                    if isinstance(v, (list, tuple)) and len(v) >= 2:
+                        try:
+                            self._hour_buckets[str(k)] = [int(v[0]), max(0, int(v[1]))]
+                        except (TypeError, ValueError):
+                            continue
+            ts_in = data.get("last_ts") or {}
+            if isinstance(ts_in, dict):
+                for k, v in ts_in.items():
+                    try:
+                        self._last_ts[str(k)] = float(v)
+                    except (TypeError, ValueError):
+                        continue
+            # Never restore stale in-flight leases after restart; active tasks died with process.
+            self._inflight.clear()
+            self._leases.clear()
+            self._named_inflight.clear()
+
+    @classmethod
+    def from_dict(cls, data: Any, **kwargs: Any) -> "LocalActionRateGuard":
+        g = cls(**kwargs)
+        g.load_dict(data)
+        return g
 
 
 async def verify_nl_spatial_action(
@@ -452,6 +675,9 @@ async def verify_nl_spatial_action(
     *,
     clean_text: str,
     identity: PlatformIdentity,
+    max_provider_attempts: int = 2,
+    cooldown_guard: Any = None,
+    request_budget: list[int] | None = None,
 ) -> ParsedNLResult:
     if not health.available or not health.provider_id or context is None:
         return ParsedNLResult(accepted=False, reason="extractor_unavailable")
@@ -470,6 +696,9 @@ async def verify_nl_spatial_action(
             prompt=prompt,
             system_prompt=L2_NL_SYSTEM_PROMPT,
             fallback_provider_ids=health.fallback_ids or None,
+            max_provider_attempts=max(1, min(int(max_provider_attempts or 2), 2)),
+            cooldown_guard=cooldown_guard,
+            request_budget=request_budget,
         )
         raw = str(getattr(resp, "completion_text", "") or "")
         return validate_l2_nl_json(raw)

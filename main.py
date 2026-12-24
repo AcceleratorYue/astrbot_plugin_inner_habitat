@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from pathlib import Path
@@ -143,12 +144,16 @@ from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
 from .core.biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
 from .core.config_utils import (
+    call_llm_with_safe_fallback,
     cfg_bool,
     cfg_get,
     cfg_int,
+    check_llm_budget_allowance,
+    get_shared_cooldown_guard,
     is_session_blacklisted,
     normalize_blacklist_entries,
-    resolve_extractor_provider,
+    resolve_extractor_health_strict,
+    resolve_extraction_provider_strict,
     resolve_game_provider,
     resolve_gm_provider,
 )
@@ -156,6 +161,7 @@ from .core.continuity_monitor import ContinuityMonitor, format_duration_zh
 from .core.cot_extractor import (
     ExtractorCircuitBreaker,
     collect_turn_evidence,
+    local_fallback_appraisal_result,
     run_appraisal_extraction,
 )
 from .core.gm_advisor import GMAdvisor, GMAdvisorTools
@@ -173,6 +179,7 @@ from .core.multimodal_interaction import (
 )
 from .core.nl_interaction import (
     InteractionRateLimiter,
+    LocalActionRateGuard,
     PlatformIdentity,
     detect_poke_to_self,
     extract_clean_body_and_targets,
@@ -194,7 +201,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.23.1-alpha"
+VERSION = "0.24.0-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -463,12 +470,15 @@ class InnerHabitatPlugin(Star):
             self._store,
             self._space_gm,
             livingmemory_db_path=self._resolve_livingmemory_db(),
+            config_getter=lambda k, d: cfg_get(self._config, k, d),
         )
         self._rate_limiter = InteractionRateLimiter(
             cooldown_sec=cfg_int(self._config, "nl_cooldown_seconds", 60),
             group_hourly_limit=cfg_int(self._config, "nl_group_hourly_limit", 30),
         )
-        self._extractor_health = resolve_extractor_provider(self.context, self._config)
+        self._extractor_health = resolve_extractor_health_strict(self.context, self._config)
+        get_shared_cooldown_guard().bind_store(self._store, "provider_cooldowns_json")
+        self._store.guard_config = dict(self._config) if isinstance(self._config, dict) else {}
         self._game_health = resolve_game_provider(self.context, self._config)
         self._gm_health = resolve_gm_provider(self.context, self._config, self._extractor_health)
         self._quiet_resolver = QuietHoursResolver(
@@ -572,7 +582,7 @@ class InnerHabitatPlugin(Star):
             return self._extractor_health
         self._last_ext_retry_ts = now_ts
         prev_ok = bool(self._extractor_health and self._extractor_health.available)
-        h = resolve_extractor_provider(self.context, self._config)
+        h = resolve_extractor_health_strict(self.context, self._config)
         self._extractor_health = h
         if h.available:
             self._game_health = resolve_game_provider(self.context, self._config)
@@ -623,6 +633,25 @@ class InnerHabitatPlugin(Star):
     async def run_gm_patrol_now(self, *, trigger_kind: str = "manual", force_llm: bool = False, now: float | None = None) -> dict[str, Any]:
         self._ensure_ready()
         assert self._store is not None
+        if force_llm and trigger_kind == "manual":
+            now_f = float(now if now is not None else time.time())
+            last_f = float(self._store.get_runtime_meta("last_manual_gm_llm_patrol_ts", "0") or 0.0)
+            if now_f - last_f < 60.0:
+                return {
+                    "obs_id": "cooldown_skipped",
+                    "trigger_kind": trigger_kind,
+                    "health_level": "cached_cooldown",
+                    "llm_analyzed": False,
+                    "new_issue_ids": [],
+                    "highlights": [],
+                    "summary_md": "刚刚已经做过一次手动 GM LLM 巡检（冷却 60 秒），请稍后再试。",
+                    "cooldown_skipped": True,
+                    "llm_skip_reason": "force_cooldown",
+                }
+            self._store.set_runtime_meta("last_manual_gm_llm_patrol_ts", str(now_f))
+        if force_llm and not str(cfg_get(self._config, "gm_provider_id", "") or "").strip():
+            if not (self._extractor_health and self._extractor_health.available):
+                force_llm = False
         gm_h = self._refresh_gm_provider()
         return await GMObserver.run_patrol(
             self._store,
@@ -636,6 +665,7 @@ class InnerHabitatPlugin(Star):
             obs_md_path=self._gm_obs_md_path(),
             trigger_kind=trigger_kind,
             force_llm=force_llm,
+            allow_llm_summary=cfg_bool(self._config, "gm_auto_llm_summary", False) if not force_llm else True,
             now=now,
         )
 
@@ -665,6 +695,8 @@ class InnerHabitatPlugin(Star):
         """When playing `vs_xinglan` Gomoku, let the lightweight game model pick one move from top tactical spots."""
         if not cfg_bool(self._config, "game_use_light_model", True):
             return ""
+        if not cfg_bool(self._config, "game_gomoku_llm_on_percent", False):
+            return ""
         if self._game_health is None or not self._game_health.available:
             return ""
         llm_fn = getattr(self.context, "llm_generate", None)
@@ -686,8 +718,22 @@ class InnerHabitatPlugin(Star):
                 f"候选高价值空位：{', '.join(cands)}。\n"
                 "只输出你决定落的这一个坐标（例如 F8），不要多余文字。"
             )
+            cd_map = getattr(self, "_game_llm_cd", None)
+            if cd_map is None:
+                cd_map = self._game_llm_cd = {}
+            cd_key = f"gomoku:{umo}"
+            now_cd = time.time()
+            if now_cd - float(cd_map.get(cd_key, 0.0)) < 60.0:
+                return ""
+            cd_map[cd_key] = now_cd
             resp = await asyncio.wait_for(
-                llm_fn(chat_provider_id=self._game_health.provider_id, prompt=prompt),
+                call_llm_with_safe_fallback(
+                    self.context,
+                    chat_provider_id=self._game_health.provider_id,
+                    prompt=prompt,
+                    forbid_host_default_fallback=True,
+                    cooldown_guard=get_shared_cooldown_guard(),
+                ),
                 timeout=1.8,
             )
             txt = str(getattr(resp, "completion_text", "") or "").strip().upper()
@@ -708,7 +754,7 @@ class InnerHabitatPlugin(Star):
         """Use the independent lightweight game model for a snappy 1-sentence mood-aware comment."""
         if not cfg_bool(self._config, "game_use_light_model", True):
             return base_msg
-        if not cfg_bool(self._config, "game_llm_commentary_on_percent", True):
+        if not cfg_bool(self._config, "game_llm_commentary_on_percent", False):
             return base_msg
         if self._game_health is None or not self._game_health.available:
             return base_msg
@@ -724,8 +770,22 @@ class InnerHabitatPlugin(Star):
                 f"刚发生的棋牌结算/落子结果：{base_msg}\n"
                 "请用第一人称口吻回一句自然鲜活的话（<=32字，带点此刻心情或吐槽），不要重复多余格式。"
             )
+            cd_map = getattr(self, "_game_llm_cd", None)
+            if cd_map is None:
+                cd_map = self._game_llm_cd = {}
+            cd_key = f"comm:{game_type}:{actor_name}"
+            now_cd = time.time()
+            if now_cd - float(cd_map.get(cd_key, 0.0)) < 60.0:
+                return base_msg
+            cd_map[cd_key] = now_cd
             resp = await asyncio.wait_for(
-                llm_fn(chat_provider_id=self._game_health.provider_id, prompt=prompt),
+                call_llm_with_safe_fallback(
+                    self.context,
+                    chat_provider_id=self._game_health.provider_id,
+                    prompt=prompt,
+                    forbid_host_default_fallback=True,
+                    cooldown_guard=get_shared_cooldown_guard(),
+                ),
                 timeout=2.2,
             )
             txt = str(getattr(resp, "completion_text", "") or "").strip()
@@ -802,6 +862,8 @@ class InnerHabitatPlugin(Star):
         )
 
     def _should_extract_turn(self, ev: TurnEvidence) -> bool:
+        if ev.is_autonomous and not cfg_bool(self._config, "evaluate_autonomous_turns", False):
+            return False
         mode = str(cfg_get(self._config, "extraction_mode", "significant_only") or "significant_only")
         if mode == "every_n_turns":
             n = max(1, cfg_int(self._config, "extraction_every_n", 1))
@@ -869,6 +931,19 @@ class InnerHabitatPlugin(Star):
             logger.debug(f"{LOG} Open-Meteo 天气同步跳过: {exc}")
         return None
 
+    def _get_action_guard(self) -> LocalActionRateGuard:
+        if getattr(self, "_local_action_guard", None) is None:
+            raw = self._store.get_runtime_meta("local_action_rate_guard_json", "{}") if self._store is not None else "{}"
+            self._local_action_guard = LocalActionRateGuard.from_dict(raw, hourly_cap=20)
+        return self._local_action_guard
+
+    def _save_action_guard(self) -> None:
+        if self._store is not None and getattr(self, "_local_action_guard", None) is not None:
+            self._store.set_runtime_meta(
+                "local_action_rate_guard_json",
+                json.dumps(self._local_action_guard.to_dict(), ensure_ascii=False),
+            )
+
     async def _run_nl_verification(
         self,
         *,
@@ -880,12 +955,49 @@ class InnerHabitatPlugin(Star):
         self._refresh_extractor_health()
         if self._extractor_health is None or not self._extractor_health.available:
             return False
-        res = await verify_nl_spatial_action(
-            self.context,
-            self._extractor_health,
-            clean_text=clean_text,
-            identity=identity,
+        # Rate limit & single-flight budget reserved BEFORE calling LLM (admin not exempt by default)
+        ok_rate, _ = self._rate_limiter.check_and_consume(
+            actor_id=identity.actor_id,
+            source_umo=identity.source_umo,
+            is_group=identity.is_group,
+            is_admin=identity.is_admin,
         )
+        if not ok_rate:
+            return False
+        lguard = self._get_action_guard()
+        scope_key = identity.source_umo or (f"group:{identity.group_id}" if identity.is_group else f"private:{identity.actor_id}")
+        ok_go, why_no = lguard.try_begin_llm(
+            identity.actor_id, scope_key, now=time.time(),
+            hourly_cap=cfg_int(self._config, "nl_llm_hourly_cap", 20),
+        )
+        self._save_action_guard()
+        if not ok_go:
+            if cfg_bool(self._config, "debug_log", True):
+                logger.debug(f"{LOG} NL L2 在飞闸/小时预算拦截 | {why_no} actor={identity.actor_id}")
+            return False
+        llm_consumed = True
+        try:
+            res = await verify_nl_spatial_action(
+                self.context,
+                self._extractor_health,
+                clean_text=clean_text,
+                identity=identity,
+                max_provider_attempts=2,
+                cooldown_guard=get_shared_cooldown_guard(),
+            )
+            llm_consumed = not res.reason.startswith(("l2_error:", "extractor_unavailable")) and (
+                "provider_in_cooldown" not in res.reason and "ProviderCooldownError" not in res.reason
+            )
+        except asyncio.CancelledError:
+            lguard.end_llm(identity.actor_id, scope_key, success_or_consume=False)
+            self._save_action_guard()
+            raise
+        except Exception:
+            lguard.end_llm(identity.actor_id, scope_key, success_or_consume=False)
+            self._save_action_guard()
+            return False
+        lguard.end_llm(identity.actor_id, scope_key, success_or_consume=llm_consumed)
+        self._save_action_guard()
         try:
             threshold = float(cfg_get(self._config, "nl_confidence_threshold", 0.80) or 0.80)
         except (TypeError, ValueError):
@@ -896,15 +1008,6 @@ class InnerHabitatPlugin(Star):
                     f"{LOG} 自然语言 L2 未确认投递 | actor={identity.actor_name}({identity.actor_id}) "
                     f"reason={res.reason} conf={res.confidence:.2f} text={clean_text[:40]!r}"
                 )
-            return False
-
-        ok_rate, _ = self._rate_limiter.check_and_consume(
-            actor_id=identity.actor_id,
-            source_umo=identity.source_umo,
-            is_group=identity.is_group,
-            is_admin=identity.is_admin,
-        )
-        if not ok_rate:
             return False
 
         created, eid = record_parsed_interaction(
@@ -941,6 +1044,8 @@ class InnerHabitatPlugin(Star):
     ) -> None:
         if self._shutting_down or self._store is None:
             return
+        if not cfg_bool(self._config, "item_profile_llm_enabled", False):
+            return
         try:
             catalog = self._store.list_item_catalog()
             if match_catalog_profile(item_name, catalog) is not None:
@@ -974,24 +1079,6 @@ class InnerHabitatPlugin(Star):
         self._refresh_extractor_health()
         if self._extractor_health is None:
             return False
-        res = await run_visual_l2_extraction(
-            context=self.context,
-            health=self._extractor_health,
-            payload=payload,
-            clean_text=clean_text,
-            actor_name=identity.actor_name,
-            is_group=identity.is_group,
-            at_bot=at_bot,
-            dedup_cache=self._visual_dedup,
-        )
-        if not res.accepted:
-            if cfg_bool(self._config, "debug_log", True):
-                logger.info(
-                    f"{LOG} 图片/表情包视觉判定未入空间 | actor={identity.actor_name}({identity.actor_id}) "
-                    f"reason={res.reason} conf={res.confidence:.2f}"
-                )
-            return False
-
         ok_rate, _ = self._rate_limiter.check_and_consume(
             actor_id=identity.actor_id,
             source_umo=identity.source_umo,
@@ -1000,7 +1087,54 @@ class InnerHabitatPlugin(Star):
         )
         if not ok_rate:
             return False
-
+        lguard = self._get_action_guard()
+        scope_key = identity.source_umo or (f"group:{identity.group_id}" if identity.is_group else f"private:{identity.actor_id}")
+        ok_go, _ = lguard.try_begin_llm(
+            identity.actor_id, scope_key, now=time.time(),
+            hourly_cap=cfg_int(self._config, "visual_llm_hourly_cap", 20),
+        )
+        self._save_action_guard()
+        if not ok_go:
+            return False
+        llm_consumed = True
+        try:
+            res = await run_visual_l2_extraction(
+                context=self.context,
+                health=self._extractor_health,
+                payload=payload,
+                clean_text=clean_text,
+                actor_name=identity.actor_name,
+                is_group=identity.is_group,
+                at_bot=at_bot,
+                dedup_cache=self._visual_dedup,
+                actor_id=identity.actor_id,
+                scope_id=identity.source_umo,
+                max_retries=0,
+                max_provider_attempts=2,
+                cooldown_guard=get_shared_cooldown_guard(),
+            )
+            if res.reason in {
+                "cross_context_cache_intent_required", "visual_no_directed_intent",
+                "group_intent_recheck_failed", "visual_provider_unavailable",
+            } or res.reason.startswith(("visual_llm_err:", "qq_face_", "mface_")):
+                llm_consumed = False
+        except asyncio.CancelledError:
+            lguard.end_llm(identity.actor_id, scope_key, success_or_consume=False)
+            self._save_action_guard()
+            raise
+        except Exception:
+            lguard.end_llm(identity.actor_id, scope_key, success_or_consume=False)
+            self._save_action_guard()
+            return False
+        lguard.end_llm(identity.actor_id, scope_key, success_or_consume=llm_consumed)
+        self._save_action_guard()
+        if not res.accepted:
+            if cfg_bool(self._config, "debug_log", True):
+                logger.info(
+                    f"{LOG} 图片/表情包视觉判定未入空间 | actor={identity.actor_name}({identity.actor_id}) "
+                    f"reason={res.reason} conf={res.confidence:.2f}"
+                )
+            return False
         created, eid = record_visual_interaction(
             self._space_gm,
             identity=identity,
@@ -1018,31 +1152,26 @@ class InnerHabitatPlugin(Star):
     async def _process_turn_appraisal(self, ev: TurnEvidence) -> None:
         if self._shutting_down or self._store is None or self._space_gm is None:
             return
-        if self._extractor_health is None or not self._extractor_health.available:
+        if ev.is_autonomous and not cfg_bool(self._config, "evaluate_autonomous_turns", False):
             return
-        if not self._breaker.allow():
-            if cfg_bool(self._config, "debug_log", True):
-                logger.debug(f"{LOG} 熔断器开启中，跳过本轮情绪评估 turn_seq={ev.turn_seq}")
-            return
+        dec = resolve_extraction_provider_strict(self._config, self.context)
+        cd_guard = get_shared_cooldown_guard()
+        pid_llm = (self._extractor_health.provider_id if self._extractor_health else "") or ""
+        can_call_llm = bool(
+            dec.allowed
+            and self._extractor_health is not None
+            and self._extractor_health.available
+            and self._extractor_health.provider_id
+            and self._breaker.allow()
+            and not (pid_llm and cd_guard.is_cooling_down(pid_llm))
+        )
+        task_started_ts = time.time()
 
         sem = self._eval_sem or asyncio.Semaphore(2)
         async with sem:
             if self._shutting_down:
                 return
             try:
-                # Never inflate relation counters on passive group kept_silent spectating, autonomous turns, or synthetic System/group-id events!
-                if (
-                    ev.actor_id
-                    and not ev.is_autonomous
-                    and not (ev.is_group and ev.kept_silent)
-                    and str(ev.actor_name or "").strip().lower() != "system"
-                    and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
-                ):
-                    self._store.touch_relation_on_chat(
-                        actor_id=ev.actor_id,
-                        actor_name=ev.actor_name,
-                        ts=ev.created_at,
-                    )
                 prev_snap = self._store.get_committed_snapshot()
                 peer_ctx = (
                     None
@@ -1071,23 +1200,54 @@ class InnerHabitatPlugin(Star):
                     if isinstance(x, dict) and str(x.get("summary") or "").strip()
                 ][:6]
 
-                appraisal = await run_appraisal_extraction(
-                    self.context,
-                    self._extractor_health,
-                    ev,
-                    prev_expectation=prev_exp,
-                    relation_summary=rel_summary,
-                    active_open_loops=loop_texts,
-                )
-                if not appraisal.valid:
-                    tripped = self._breaker.record_failure(appraisal.reject_reason)
-                    logger.warning(
-                        f"{LOG} 评估萃取未通过 | turn_seq={ev.turn_seq} reason={appraisal.reject_reason} "
-                        f"breaker_tripped={tripped}"
+                used_local_fallback = False
+                appraisal = None
+                if can_call_llm:
+                    raw_budget = self._store.get_runtime_meta("llm_budget_counters_json", "{}")
+                    ok_b, b_reason, new_budget = check_llm_budget_allowance(
+                        raw_budget,
+                        now=time.time(),
+                        max_per_hour=cfg_int(self._config, "appraisal_max_per_hour", 30),
+                        max_per_day=cfg_int(self._config, "appraisal_max_per_day", 120),
+                        key="appraisal",
                     )
-                    return
+                    if not ok_b:
+                        can_call_llm = False
+                        if cfg_bool(self._config, "debug_log", True):
+                            logger.info(f"{LOG} 后台评估预算耗尽转本地兜底 | {b_reason} seq={ev.turn_seq}")
+                    else:
+                        self._store.set_runtime_meta("llm_budget_counters_json", json.dumps(new_budget, ensure_ascii=False))
 
-                self._breaker.record_success()
+                if can_call_llm:
+                    task_started_ts = time.time()
+                    self._refresh_extractor_health()
+                    if self._extractor_health is not None:
+                        appraisal = await run_appraisal_extraction(
+                            self.context,
+                            self._extractor_health,
+                            ev,
+                            prev_expectation=prev_exp,
+                            relation_summary=rel_summary,
+                            active_open_loops=loop_texts,
+                            include_cot=cfg_bool(self._config, "appraisal_include_cot", False),
+                            max_total_requests=2,
+                            cooldown_guard=cd_guard,
+                        )
+                    if appraisal is not None and not appraisal.valid:
+                        rr = appraisal.reject_reason or ""
+                        if "provider_in_cooldown" not in rr and "ProviderCooldownError" not in rr:
+                            self._breaker.record_failure(rr)
+                        logger.info(
+                            f"{LOG} 评估萃取未通过（转零费用本地兜底，不重试网络/鉴权错误）| "
+                            f"turn_seq={ev.turn_seq} reason={rr}"
+                        )
+                        appraisal = None
+                if appraisal is None:
+                    appraisal = local_fallback_appraisal_result(ev.user_text, ev.assistant_text, now=time.time())
+                    used_local_fallback = True
+                    task_started_ts = time.time()
+                else:
+                    self._breaker.record_success()
                 now = time.time()
                 latest_snap = self._store.get_committed_snapshot()
                 circ_stat = self._autonomous.current_circadian(now=now) if self._autonomous else None
@@ -1131,15 +1291,30 @@ class InnerHabitatPlugin(Star):
                     umo=ev.umo,
                     turn_seq=ev.turn_seq,
                     base_state_version=ev.base_state_version,
-                    evidence_mode=ev.evidence_mode,
                     new_snapshot=new_snap,
-                    audit_payload=audit_payload,
+                    audit_payload={**audit_payload, "used_local_fallback": used_local_fallback},
+                    evidence_mode=(f"{ev.evidence_mode}_local" if used_local_fallback else ev.evidence_mode),
+                    max_stale_age_sec=120.0,
+                    task_started_at=task_started_ts,
                 )
                 if not accepted:
                     logger.info(
                         f"{LOG} 异步评估已过期丢弃（CAS）| turn_seq={ev.turn_seq} reason={reject_reason}"
                     )
                     return
+
+                # Relationship interaction counters are credited ONLY after successful LLM appraisal + CAS commit.
+                if (
+                    not used_local_fallback
+                    and ev.actor_id
+                    and not ev.is_autonomous
+                    and not (ev.is_group and ev.kept_silent)
+                    and str(ev.actor_name or "").strip().lower() != "system"
+                    and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
+                ):
+                    self._store.touch_relation_on_chat(
+                        actor_id=ev.actor_id, actor_name=ev.actor_name, ts=ev.created_at
+                    )
 
                 if not ev.is_autonomous:
                     peer_loops = list((peer_ctx or {}).get("open_loops") or [])
@@ -1167,7 +1342,8 @@ class InnerHabitatPlugin(Star):
                             now=now,
                         )
                     if (
-                        ev.actor_id
+                        not used_local_fallback
+                        and ev.actor_id
                         and not (ev.is_group and ev.kept_silent and appraisal.is_emotionally_neutral)
                         and str(ev.actor_name or "").strip().lower() != "system"
                         and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
@@ -1189,7 +1365,7 @@ class InnerHabitatPlugin(Star):
                                 now=now,
                             )
 
-                if not appraisal.is_emotionally_neutral or ep_meta["ape_level"] == "sharp_gap":
+                if not used_local_fallback and (not appraisal.is_emotionally_neutral or ep_meta["ape_level"] == "sharp_gap"):
                     self._store.insert_affect_episode(
                         episode_id=make_id("ep"),
                         ts=now,
@@ -1308,6 +1484,16 @@ class InnerHabitatPlugin(Star):
 
                 g_cmd = parse_game_percent_command(clean_text)
                 if g_cmd is not None and self._tools_svc is not None:
+                    hits_map = getattr(self, "_percent_game_hits", None)
+                    if hits_map is None:
+                        hits_map = self._percent_game_hits = {}
+                    now_g = time.time()
+                    arr = [t for t in hits_map.get(identity.actor_id, []) if now_g - t < 60.0]
+                    if len(arr) >= 20:
+                        event.stop_event()
+                        return
+                    arr.append(now_g)
+                    hits_map[identity.actor_id] = arr
                     g_act, g_type, g_arg = g_cmd
                     def_diff = str(cfg_get(self._config, "game_default_gomoku_difficulty", "hard") or "hard")
                     bot_ov = ""
@@ -1553,15 +1739,15 @@ class InnerHabitatPlugin(Star):
             nl_task = event.get_extra("_habitat_nl_task")
             if isinstance(nl_task, asyncio.Task) and not nl_task.done():
                 try:
-                    await asyncio.wait_for(asyncio.shield(nl_task), timeout=2.2)
-                except (asyncio.TimeoutError, Exception):
+                    await asyncio.wait({nl_task}, timeout=0.35)
+                except Exception:
                     pass
 
             vis_task = event.get_extra("_habitat_visual_task")
             if isinstance(vis_task, asyncio.Task) and not vis_task.done():
                 try:
-                    await asyncio.wait_for(asyncio.shield(vis_task), timeout=2.2)
-                except (asyncio.TimeoutError, Exception):
+                    await asyncio.wait({vis_task}, timeout=0.35)
+                except Exception:
                     pass
 
             admin_qq = str(cfg_get(self._config, "admin_qq", "") or "").strip()
@@ -1618,7 +1804,7 @@ class InnerHabitatPlugin(Star):
                 sleep_mode = str(cfg_get(self._config, "sleep_behavior_mode", "adaptive") or "adaptive").lower()
                 if sleep_mode != "soft_only" and not is_urgent:
                     req_bond = self._store.get_relation_bond(ident.actor_id)
-                    is_fav_peer = req_bond is not None and req_bond.stage in {"偏爱", "挚友"}
+                    is_fav_peer = (not ident.is_group) and req_bond is not None and req_bond.stage in {"偏爱", "挚友"}
                     if bio.phase == "deep_sleep":
                         if (bio.woken_turns_during_sleep >= 1 or bio.reply_desire <= 0.16) and not is_fav_peer:
                             event.set_extra("_habitat_sleep_silence_nudge", "strong")
@@ -1815,9 +2001,6 @@ class InnerHabitatPlugin(Star):
 
             if not self._should_extract_turn(ev):
                 return
-            self._refresh_extractor_health()
-            if self._extractor_health is None or not self._extractor_health.available:
-                return
             self._track_task(self._process_turn_appraisal(ev))
         except Exception:
             logger.exception(f"{LOG} on_agent_done 派发评估失败（不影响主流程）")
@@ -1930,8 +2113,9 @@ class InnerHabitatPlugin(Star):
                 unified_msg_origin=ident.source_umo or None,
                 sender_id=ident.actor_id if ident.source_umo else None,
                 group_id=ident.group_id or None,
-                is_admin=ident.is_admin,
+                is_admin=bool(event.is_admin()),
                 caller_type="user" if ident.source_umo else "system",
+                cooldown_sec=float(cfg_get(self._config, "photo_tool_cooldown_sec", 120.0) or 0.0),
             )
             return msg
         return self._tools_svc.wardrobe_action(
@@ -1982,8 +2166,9 @@ class InnerHabitatPlugin(Star):
             unified_msg_origin=ident.source_umo or None,
             sender_id=ident.actor_id if ident.source_umo else None,
             group_id=ident.group_id or None,
-            is_admin=ident.is_admin,
+            is_admin=bool(event.is_admin()),
             caller_type="user" if ident.source_umo else "system",
+            cooldown_sec=float(cfg_get(self._config, "photo_tool_cooldown_sec", 120.0) or 0.0),
         )
         return msg
 
@@ -2128,8 +2313,14 @@ class InnerHabitatPlugin(Star):
         assert self._tools_svc is not None
         if self._is_blacklisted_event(event):
             return "当前会话位于插件黑名单中，已保持静默隔离。"
+        ident = extract_platform_identity(
+            event, admin_qq=str(cfg_get(self._config, "admin_qq", "") or "").strip()
+        )
         return self._tools_svc.inner_thought_manage(
-            op=op, content=content, urge_reason=urge_reason, thought_id=thought_id
+            op=op, content=content, urge_reason=urge_reason, thought_id=thought_id,
+            caller_is_admin=(ident.is_admin and not ident.is_group),
+            caller_umo=ident.source_umo,
+            caller_actor_id=ident.actor_id,
         )
 
     @filter.llm_tool(name="recall_peer_context")
@@ -2309,14 +2500,28 @@ class InnerHabitatPlugin(Star):
         ok, msg = await self._autonomous.wake_once(reason="admin_manual_wake", force=True)
         yield event.plain_result(msg)
 
+    async def run_manual_dream_guarded(self) -> tuple[bool, str, dict[str, Any]]:
+        """OWNER-triggered manual dream with persistent force cooldown to stop click-spam paid LLM calls."""
+        self._ensure_ready()
+        assert self._store is not None and self._autonomous is not None
+        now_ts = time.time()
+        cd_sec = float(cfg_get(self._config, "dream_force_cooldown_sec", 1800.0) or 1800.0)
+        last_ts = float(self._store.get_runtime_meta("last_manual_dream_force_ts", "0") or 0.0)
+        if cd_sec > 0 and now_ts - last_ts < cd_sec:
+            remain = int(cd_sec - (now_ts - last_ts))
+            return False, f"距离上次手动做梦重评还不到冷却时间，请 {remain} 秒后再试（防止重复触发模型调用）。", {"reason": "manual_force_cooldown"}
+        if getattr(self._autonomous, "_running_lock", None) is not None and self._autonomous._running_lock.locked():
+            return False, "当前已有自主或整理回合在运行中，本次未触发做梦。", {"reason": "running_lock_busy"}
+        self._store.set_runtime_meta("last_manual_dream_force_ts", str(now_ts))
+        return await self._autonomous.trigger_dream_cycle(force=True)
+
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("dream")
     async def cmd_dream(self, event: AstrMessageEvent):
-        """[Admin] 立即运行一次夜间做梦重评与 LivingMemory 整理联动。"""
+        """[Admin] 立即运行一次夜间做梦重评（带手动冷却防刷，外部记忆插件整理默认不联动）。"""
         self._ensure_ready()
-        assert self._autonomous is not None
-        _, msg, _ = await self._autonomous.trigger_dream_cycle(force=True)
-        yield event.plain_result(msg)
+        ok_m, msg_m, _ = await self.run_manual_dream_guarded()
+        yield event.plain_result(msg_m)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("quiet")

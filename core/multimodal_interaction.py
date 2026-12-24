@@ -6,7 +6,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .config_utils import call_llm_with_safe_fallback
@@ -394,6 +394,50 @@ def validate_visual_l2_json(raw_text: str, *, threshold: float = 0.82) -> Parsed
     )
 
 
+_VISUAL_GIFT_CUE_RE = re.compile(
+    r"(给你|送你|喂你|投喂|喂食|喂给|端来|递给|捎给你|带给你|请你?(?:吃|喝|尝)|吃吧|喝吧|尝尝|收下|"
+    r"摸摸|揉揉|抱抱|亲亲|贴贴|顺毛|拍拍|送你|送你的|给你吃|给你喝|给你带了|送星澜)"
+)
+
+
+def _has_local_visual_intent(clean_text: str, *, at_bot: bool) -> bool:
+    return bool(at_bot or _VISUAL_GIFT_CUE_RE.search(str(clean_text or "")))
+
+
+def _visual_ctx_cache_key(
+    image_sha: str,
+    *,
+    actor_id: str,
+    actor_name: str,
+    scope_id: str,
+    is_group: bool,
+    at_bot: bool,
+) -> str:
+    who = actor_id.strip() if actor_id and actor_id.strip() else f"name:{(actor_name or '').strip()}"
+    where = (
+        scope_id.strip()
+        if scope_id and scope_id.strip()
+        else ("group" if is_group else f"private:{actor_id.strip() if actor_id else (actor_name or '').strip()}")
+    )
+    raw = f"{image_sha}|who={who}|where={where}|group={int(bool(is_group))}|at={int(bool(at_bot))}"
+    return "ctx:" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:24]
+
+
+def _copy_visual_result(
+    res: ParsedNLResult,
+    *,
+    accepted: bool | None = None,
+    reason: str | None = None,
+) -> ParsedNLResult:
+    return replace(
+        res,
+        accepted=res.accepted if accepted is None else accepted,
+        reason=res.reason if reason is None else reason,
+        physical_props=dict(res.physical_props or {}),
+        affordances=list(res.affordances or []),
+    )
+
+
 async def run_visual_l2_extraction(
     *,
     context: Any,
@@ -404,7 +448,28 @@ async def run_visual_l2_extraction(
     is_group: bool,
     at_bot: bool,
     dedup_cache: VisualDedupCache | None = None,
+    actor_id: str = "",
+    scope_id: str = "",
+    max_retries: int = 0,
+    max_provider_attempts: int = 2,
+    cooldown_guard: Any = None,
 ) -> ParsedNLResult:
+    """Run visual L2 classification with anti-cache-poisoning and bounded VLM calls.
+
+    Cache design (prevents cross-user gift poisoning & negative-cache false blocking):
+    - ``ctx_key`` includes image SHA + ``actor_id`` + ``scope_id`` + ``is_group`` + ``at_bot``:
+      exact same-context repeats reuse the full cached result with ZERO VLM calls.
+    - ``mat_key`` caches ONLY positive material profile (object category/props/sensory) for
+      cross-context reuse. A different actor/scope hitting ``mat_key`` NEVER inherits the
+      previous sender's ``accepted=True``: acceptance is re-derived from THIS message's
+      ``at_bot`` / gift intent text. Without local intent -> ``accepted=False``
+      (``reason="cross_context_cache_intent_required"``) and ZERO extra VLM calls.
+      Conversely a cached NEGATIVE (e.g. A's screenshot or wrong context) never blocks a
+      different sender B who explicitly gives the item — B falls through to fresh VLM.
+    - Group images without ``@bot`` and without gift keywords are rejected locally before VLM.
+    - Total underlying VLM requests per call are hard-bounded (default <= 2; ``max_retries``
+      defaults to 0 and only retries JSON parse errors, never 401/403/timeout/quota errors).
+    """
     # 1. Zero-LLM fast path for explicit Face / MarketFace
     fast = try_fast_face_or_mface_parse(payload)
     if fast is not None:
@@ -414,38 +479,95 @@ async def run_visual_l2_extraction(
     if not urls:
         return ParsedNLResult(accepted=False, reason="no_image_urls")
 
-    cache_key = payload.image_cache_keys[0] if payload.image_cache_keys else _image_key(urls[0])
+    image_sha = payload.image_cache_keys[0] if payload.image_cache_keys else _image_key(urls[0])
+    ctx_key = _visual_ctx_cache_key(
+        image_sha,
+        actor_id=actor_id,
+        actor_name=actor_name,
+        scope_id=scope_id,
+        is_group=is_group,
+        at_bot=at_bot,
+    )
+    mat_key = f"mat:{image_sha}"
+    has_intent = _has_local_visual_intent(clean_text, at_bot=at_bot)
+
     if dedup_cache is not None:
-        cached = dedup_cache.get(cache_key)
+        cached = dedup_cache.get(ctx_key)
         if cached is not None:
-            return cached
+            # Same actor + scope + addressing context: safe reuse; still re-check group directedness.
+            if cached.accepted and is_group and not at_bot and not has_intent:
+                return _copy_visual_result(cached, accepted=False, reason="group_intent_recheck_failed")
+            return _copy_visual_result(cached)
+
+        mat_entry = dedup_cache.get(mat_key)
+        if mat_entry is not None and mat_entry.accepted and mat_entry.display_name:
+            # Material-only reuse across contexts: NEVER inherit previous sender's positive acceptance.
+            if has_intent:
+                out = _copy_visual_result(mat_entry, accepted=True, reason=f"{mat_entry.reason or 'visual'}|mat_reuse")
+                dedup_cache.put(ctx_key, out)
+                return out
+            return _copy_visual_result(mat_entry, accepted=False, reason="cross_context_cache_intent_required")
+
+    # Zero-cost local gate for undirected group images (saves VLM calls on group meme spam).
+    if is_group and not at_bot and not has_intent:
+        return ParsedNLResult(accepted=False, reason="visual_no_directed_intent")
 
     if not health.available or not health.provider_id or context is None:
         return ParsedNLResult(accepted=False, reason="visual_provider_unavailable")
 
-    prompt = (
+    base_prompt = (
         f"发送者：{actor_name}\n"
         f"是否群聊：{is_group}（是否直接@星澜：{at_bot}）\n"
         f"附带文字：{clean_text or '（无文字，仅发送了图片/表情包）'}\n"
         "请看图判断这是否是对星澜的投喂、摸头抱抱互动或小礼物赠与，还是无关噪音截图。"
     )
-    try:
-        resp = await call_llm_with_safe_fallback(
-            context,
-            chat_provider_id=health.provider_id,
-            prompt=prompt,
-            image_urls=urls,
-            system_prompt=VISUAL_L2_SYSTEM_PROMPT,
-            fallback_provider_ids=health.fallback_ids or None,
-        )
+    max_prov = max(1, min(int(max_provider_attempts or 2), 2))
+    retries = max(0, min(int(max_retries or 0), 2))
+    total_cap = min(3, max_prov + retries) if retries > 0 else max(1, max_prov)
+    budget_box = [total_cap]
+    cur_prompt = base_prompt
+    last_fail = ParsedNLResult(accepted=False, reason="visual_not_extracted")
+
+    for attempt in range(retries + 1):
+        if budget_box[0] <= 0:
+            break
+        try:
+            resp = await call_llm_with_safe_fallback(
+                context,
+                chat_provider_id=health.provider_id,
+                prompt=cur_prompt,
+                image_urls=urls,
+                system_prompt=VISUAL_L2_SYSTEM_PROMPT,
+                fallback_provider_ids=health.fallback_ids or None,
+                max_provider_attempts=min(max_prov, budget_box[0]),
+                cooldown_guard=cooldown_guard,
+                request_budget=budget_box,
+            )
+        except Exception as exc:
+            # Network/timeout/401/403/quota/cooldown errors are NEVER retried here.
+            logger.debug(f"[InnerHabitat] 多模态视觉识别异常降级: {exc}")
+            return ParsedNLResult(accepted=False, reason=f"visual_llm_err:{type(exc).__name__}:{str(exc)[:120]}")
+
         raw_out = str(getattr(resp, "completion_text", "") or "")
         parsed = validate_visual_l2_json(raw_out)
-        if dedup_cache is not None:
-            dedup_cache.put(cache_key, parsed)
-        return parsed
-    except Exception as exc:
-        logger.debug(f"[InnerHabitat] 多模态视觉识别异常降级: {exc}")
-        return ParsedNLResult(accepted=False, reason=f"visual_llm_err:{exc}")
+        if parsed.accepted:
+            if dedup_cache is not None:
+                dedup_cache.put(ctx_key, _copy_visual_result(parsed))
+                dedup_cache.put(mat_key, _copy_visual_result(parsed))
+            return _copy_visual_result(parsed)
+
+        last_fail = parsed
+        # Only malformed JSON gets a retry (when explicitly allowed by max_retries & budget).
+        if parsed.reason.startswith("json_error:") or parsed.reason == "not_object":
+            if attempt < retries and budget_box[0] > 0:
+                cur_prompt = base_prompt + "\n\n[格式纠偏] 上次返回不是合法 JSON，请只输出规定的 JSON 对象。"
+                continue
+        # Deterministic rejection (noise/not_spatial/low_conf) is context-specific; cache under ctx_key only.
+        if dedup_cache is not None and not parsed.reason.startswith("json_error:"):
+            dedup_cache.put(ctx_key, _copy_visual_result(parsed))
+        return last_fail
+
+    return last_fail
 
 
 def record_visual_interaction(

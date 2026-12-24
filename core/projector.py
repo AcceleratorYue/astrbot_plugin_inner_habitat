@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from .affect_engine import AffectEngine
+from .affect_engine import AffectEngine, DIRECTION_ZH, _show_icon_enabled
 from .biorhythm import BiorhythmEngine, BiorhythmState
 from .continuity_monitor import ContinuityMonitor, ProtocolHealthSnapshot
 from .home_space import HomeSpaceEngine
@@ -69,6 +69,118 @@ def _format_desk_item_cue(item: ItemState, now: float, *, same_scope: bool = Fal
     return f"{sender}{_age_label(item.received_at, now)}放下的{name}{temp_txt}"
 
 
+def _complete_sentences(text: str) -> list[str]:
+    """Split mood text into complete Chinese sentences, each ending with 。 (never half-clauses)."""
+    raw = str(text or "").replace("\r", " ").replace("\n", "；")
+    out: list[str] = []
+    for part in raw.replace("。", "；").split("；"):
+        s = part.strip().strip("，,；;：:")
+        if not s:
+            continue
+        out.append(s + "。")
+    return out
+
+
+def _baseline_tone_sentence(baseline_mood: dict[str, Any]) -> str:
+    b = baseline_mood if isinstance(baseline_mood, dict) else {}
+    security = float(b.get("security", 0.5) or 0.5)
+    sleep_debt = float(b.get("sleep_debt", 0.0) or 0.0)
+    comfort = float(b.get("comfort", 0.5) or 0.5)
+    if sleep_debt >= 0.35:
+        return "底色上带着点缺觉的疲惫感。"
+    if security < 0.40:
+        return "安全感底子有点发虚，更想求稳。"
+    if comfort >= 0.62 and security >= 0.55:
+        return "心里底色安稳松弛，透着暖意。"
+    if security >= 0.56:
+        return "心里底子还算安稳踏实。"
+    return "底色平缓，不冷不淡。"
+
+
+def _boundary_tone_sentence(mention_policy: str) -> str:
+    if mention_policy == "tone_only":
+        return "此刻仅保留语气克制与边界感，不摊开细节。"
+    if mention_policy == "explicit_share":
+        return "语境契合时可自然提起这份在意。"
+    if mention_policy == "warm_express":
+        return "说话可自然带一点轻快暖意。"
+    return "顺其自然接话，不必刻意提起。"
+
+
+def build_mood_brief(
+    snap: CommittedSnapshot,
+    mood_line: str,
+    *,
+    mention_policy: str,
+    max_chars: int = 300,
+) -> str:
+    """Deterministic ordered mood brief, whole-sentence packed into max_chars budget.
+
+    Canonical segment order:
+      1) slow baseline mood sentence
+      2) current dominant/mixed mood sentences (from mood_line)
+      3) visible moodlet cards ONLY (show_icon != False, sorted by -weight then effect_id/dir)
+      4) action/expression boundary sentence
+    Every emitted unit is a complete sentence ending with 。; units that do not fit are
+    skipped whole (never truncated via [:N]). Pure function -> byte-identical per input state.
+    """
+    budget = max(220, min(360, int(max_chars or 300)))
+    ordered: list[str] = [_baseline_tone_sentence(snap.baseline_mood)]
+
+    mood_sents = _complete_sentences(mood_line)
+    ordered.extend(mood_sents)
+
+    visible_cards: list[tuple[float, str, str, str]] = []
+    for d, slot in (snap.fast_tensions or {}).items():
+        if not _show_icon_enabled(slot):
+            continue
+        try:
+            lvl = float(slot.get("level", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if lvl < 0.28:
+            continue
+        eff_id = str(slot.get("effect_id") or d)
+        visible_cards.append((lvl, eff_id, str(d), str(slot.get("concern") or "")))
+    visible_cards.sort(key=lambda x: (-round(x[0], 4), x[1], x[2], x[3]))
+    if visible_cards:
+        labels: list[str] = []
+        for _, _, d, _conc in visible_cards[:3]:
+            lbl = DIRECTION_ZH.get(d, "")
+            if lbl and lbl not in labels:
+                labels.append(lbl)
+        if labels:
+            ordered.append("可见心情：" + "、".join(labels) + "。")
+
+    ordered.append(_boundary_tone_sentence(mention_policy))
+
+    # Pack whole sentences in canonical order; core mood & boundary fit first if budget is tight.
+    chosen_indices: set[int] = set()
+    core_indices = [i for i, _ in enumerate(ordered) if i in (1, len(ordered) - 1)]
+    budget_left = budget
+    chosen_text: dict[int, str] = {}
+    for pass_indices in (core_indices, list(range(len(ordered)))):
+        for i in pass_indices:
+            if i in chosen_indices:
+                continue
+            s = ordered[i]
+            # Length of final joined string increases by len(s) since sentences concatenate directly.
+            if budget_left >= len(s):
+                chosen_indices.add(i)
+                chosen_text[i] = s
+                budget_left -= len(s)
+
+    out_parts: list[str] = []
+    for i in sorted(chosen_indices):
+        s = chosen_text[i]
+        # Skip exact duplicate sentences (e.g. overload hint repeated in boundary/drive).
+        if s in out_parts:
+            continue
+        out_parts.append(s)
+    result = "".join(out_parts)
+    return result if len(result) <= budget else ""
+
+
 class Projector:
     """Renders non-numeric experiential context solely from committed SSOT snapshots."""
 
@@ -79,11 +191,13 @@ class Projector:
         max_chars: int = 680,
         inject_minimal_when_neutral: bool = False,
         max_cross_group_seen: int = 3,
+        mood_brief_max_chars: int = 300,
     ) -> None:
         self.store = store
         self.max_chars = max(160, int(max_chars))
         self.inject_minimal_when_neutral = bool(inject_minimal_when_neutral)
         self.max_cross_group_seen = max(1, int(max_cross_group_seen))
+        self.mood_brief_max_chars = max(220, min(360, int(mood_brief_max_chars or 300)))
         self._last_advance_ts = 0.0
         self._last_was_trimmed = False
         self._last_was_hard_cut = False
@@ -199,7 +313,9 @@ class Projector:
             pos_fast = [
                 (d, slot)
                 for d, slot in (snap.fast_tensions or {}).items()
-                if d in {"approach", "care"} and isinstance(slot, dict) and float(slot.get("level", 0.0) or 0.0) >= 0.26
+                if d in {"approach", "care"}
+                and _show_icon_enabled(slot)
+                and float(slot.get("level", 0.0) or 0.0) >= 0.26
             ]
             if pos_fast:
                 d_top, s_top = max(pos_fast, key=lambda x: float(x[1].get("level", 0.0) or 0.0))
@@ -226,10 +342,15 @@ class Projector:
                 g_txt = _sanitize_untrusted(str(lp.get("summary") or ""), 42) if isinstance(lp, dict) else ""
                 if g_txt and g_txt not in loop_items:
                     loop_items.append(g_txt)
-        for debt in (snap.emotional_debt or [])[:1]:
-            d_txt = _sanitize_untrusted(str(debt.get("summary") or ""), 42)
-            if d_txt and d_txt not in loop_items:
-                loop_items.append(d_txt)
+        # Privacy guard: private/global emotional_debt raw summaries NEVER leak when allow_global_loops is False.
+        if allow_global_loops:
+            for debt in (snap.emotional_debt or []):
+                if not _show_icon_enabled(debt):
+                    continue
+                d_txt = _sanitize_untrusted(str(debt.get("summary") or ""), 42)
+                if d_txt and d_txt not in loop_items:
+                    loop_items.append(d_txt)
+                    break
         open_loops_txt = "；".join(loop_items[:2])
 
         body_parts: list[str] = []
@@ -264,8 +385,22 @@ class Projector:
         if is_casual_or_stranger and eff_mention in {"explicit_share", "warm_express"}:
             eff_mention = "soft_echo"
         elif bond is not None and bond.stage in {"偏爱", "挚友"} and not is_group and bond.bond_arc != "strained":
-            if eff_mention == "tone_only" and "irritated" not in (snap.fast_tensions or {}):
+            if eff_mention == "tone_only" and not snap.overload_active and "irritated" not in (snap.fast_tensions or {}):
                 eff_mention = "warm_express"
+
+        # Three-layer mood brief: baseline -> dominant mood -> visible cards -> boundary hint,
+        # whole-sentence packed into mood_brief_max_chars (220..360, default 300). Tail-only.
+        has_mood_signal = bool(mood_line or snap.allostatic_drive or snap.overload_active)
+        mood_brief = (
+            build_mood_brief(
+                snap,
+                mood_line,
+                mention_policy=eff_mention,
+                max_chars=self.mood_brief_max_chars,
+            )
+            if has_mood_signal
+            else ""
+        )
 
         if eff_mention == "tone_only" and mood_line:
             peer_bits.append("分寸：仅保留语气克制与边界感，暂不摊开细节")
@@ -318,9 +453,15 @@ class Projector:
             surface_min_turns=blackout_min_turns,
             now=now,
         )
+        if is_group and blackout_lines:
+            # Do not leak master device / NapCat / host hibernation details into group chats.
+            blackout_lines = [
+                "· 外部通信边界（客观事实）：此前有一段时间未能及时收发外界消息，那段时间里的外界动静无从知晓。"
+            ]
+            surfaced_blk_ids = []
         self._last_surfaced_blackout_ids = surfaced_blk_ids
 
-        has_signal = bool(mood_line or open_loops_txt or scoped_thought_line or body_line or peer_line or rhythm_line or home_lines or blackout_lines)
+        has_signal = bool(mood_brief or mood_line or open_loops_txt or scoped_thought_line or body_line or peer_line or rhythm_line or home_lines or blackout_lines)
         if not has_signal:
             if not self.inject_minimal_when_neutral:
                 return "", []
@@ -338,8 +479,8 @@ class Projector:
         optional_lines: list[tuple[str, str]] = []
         for bl in blackout_lines:
             optional_lines.append(("core", bl))
-        if mood_line:
-            optional_lines.append(("core", f"· 心情余韵：{mood_line}"))
+        if mood_brief:
+            optional_lines.append(("core", f"· 心情余韵：{mood_brief}"))
         if rhythm_line:
             optional_lines.append(("core", f"· 身体节律：{rhythm_line}"))
         if pace_line:
@@ -374,8 +515,16 @@ class Projector:
                 core_only = [e for e in optional_lines if e[0] == "core"]
                 rendered = _assemble(core_only)
                 if len(rendered) > eff_max:
+                    # Whole-line fallback (never slice a sentence in half with [:N]).
                     self._last_was_hard_cut = True
-                    rendered = rendered[: eff_max - 1].rstrip() + "…"
+                    packed: list[tuple[str, str]] = []
+                    cur_txt = header
+                    for entry in core_only:
+                        cand = _assemble(packed + [entry])
+                        if len(cand) <= eff_max:
+                            packed.append(entry)
+                            cur_txt = cand
+                    rendered = cur_txt or header[:eff_max]
 
         return rendered, surfaced_event_ids
 

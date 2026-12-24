@@ -1,0 +1,189 @@
+"""Lead integration tests for M2 bugfix store wiring (zero network, zero paid LLM API)."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from core.item_catalog import SubstanceMetabolismEngine
+from core.memory_field import MemoryFieldStore
+from core.models import CommittedSnapshot, SpaceEvent
+
+
+class TestV24StoreWiring(unittest.TestCase):
+    def setUp(self) -> None:
+        self.td = tempfile.TemporaryDirectory(prefix="ihh_v24_store_")
+        self.store = MemoryFieldStore(Path(self.td.name) / "ihh.db")
+
+    def tearDown(self) -> None:
+        self.store.close()
+        self.td.cleanup()
+
+    def _poke(self, actor_id: str, ts: float, key: str) -> None:
+        ev = SpaceEvent(
+            event_id=f"ev_{key}", ts=ts, kind="act", actor_id=actor_id, actor_name="主人",
+            source_umo=f"napcat:FriendMessage:{actor_id}", trust_tier="admin",
+            item_key="poke_to_self", display_name="戳一戳",
+            payload={"raw_text": "[摸头]"}, idempotency_key=f"idem_{key}",
+        )
+        self.store.record_space_event(ev, create_item=None, physiology_delta=None)
+
+    def test_01_touch_annoyance_persisted_and_admin_not_exempt(self):
+        admin_qq = "2394211873"
+        t0 = time.time() - 3600.0
+        # Space pokes slightly within cooldown for first 3, dense 4th triggers annoyance
+        for i, dt in enumerate((0, 5, 10, 12)):
+            self._poke(admin_qq, t0 + dt, f"a{i}")
+        b_after4 = self.store.get_relation(admin_qq)
+        phys = self.store.get_physiology()
+        self.assertIn("躲开", str(phys.touch_trace or ""), f"Expected dodge touch_trace, got {phys.touch_trace!r}")
+        w_after4 = float(b_after4["axes"]["warmth"])
+
+        # 5th and 6th pokes while annoyed give ZERO warmth gain
+        self._poke(admin_qq, t0 + 14, "a5")
+        self._poke(admin_qq, t0 + 16, "a6")
+        b_after6 = self.store.get_relation(admin_qq)
+        self.assertAlmostEqual(float(b_after6["axes"]["warmth"]), w_after4, places=5)
+
+        # Persisted annoyance survives closing & reopening DB
+        self.store.close()
+        self.store = MemoryFieldStore(Path(self.td.name) / "ihh.db")
+        self._poke(admin_qq, t0 + 20, "a7")
+        b_after7 = self.store.get_relation(admin_qq)
+        self.assertAlmostEqual(float(b_after7["axes"]["warmth"]), w_after4, places=5)
+
+    def test_02_delivery_zero_credit_eat_credit_weekly_cap_admin_not_exempt(self):
+        giver = "2394211873"  # admin QQ explicitly — must NOT be exempt
+        t0 = time.time() - 1800.0
+        event_ids = []
+        for i in range(6):
+            eid = f"gift_evt_{i}"
+            ev = SpaceEvent(
+                event_id=eid, ts=t0 + i, kind="feed", actor_id=giver, actor_name="主人",
+                source_umo=f"napcat:FriendMessage:{giver}", trust_tier="admin",
+                item_key=f"strawberry_gift_{i}", display_name="草莓蛋糕",
+                payload={"tags": ["sweet"]}, idempotency_key=f"feeds_{i}",
+            )
+            self.store.record_space_event(
+                ev, create_item={"physical_props": {"servings_total": 1, "servings_remaining": 1}, "location": "desk"},
+            )
+            event_ids.append(eid)
+
+        rel_arr = self.store.get_relation(giver)
+        self.assertIsNotNone(rel_arr, "Provenance relation row is registered for traceability")
+        self.assertEqual(int(rel_arr["feed_count"]), 0, "Delivery arrival must have 0 feed_count before eating!")
+
+        # Consume 1st -> positive gift gain
+        self.store.consume_event(event_ids[0], action="eat", now=t0 + 100)
+        rel1 = self.store.get_relation(giver)
+        self.assertIsNotNone(rel1)
+        self.assertEqual(int(rel1["feed_count"]), 1)
+        w1 = float(rel1["axes"]["warmth"])
+
+        # Consume 2nd (weekly 2nd still some credit)
+        self.store.consume_event(event_ids[1], action="eat", now=t0 + 200)
+        rel2 = self.store.get_relation(giver)
+        self.assertEqual(int(rel2["feed_count"]), 2)
+        w2 = float(rel2["axes"]["warmth"])
+        self.assertGreaterEqual(w2, w1)
+
+        # Consume 3rd..6th within same week -> weekly cap reached -> 0 warmth gain!
+        for i in range(2, 6):
+            self.store.consume_event(event_ids[i], action="eat", now=t0 + 300 + i * 10)
+        rel6 = self.store.get_relation(giver)
+        self.assertAlmostEqual(float(rel6["axes"]["warmth"]), w2, places=5, msg="Weekly gift cap must give 0 axis gain after cap!")
+
+    def test_03_offline_10h_no_wake_up_new_hangover_and_persist_peak(self):
+        now = time.time() - 12 * 3600.0
+        # High alcohol load in gut + plasma, simulating heavy drinking before a long offline period
+        plasma, depot, effs, _ = SubstanceMetabolismEngine.ingest_with_effects(
+            {}, {}, [], {"alcohol": 40.0}, item_name="高度白酒", category="drink", portions=1,
+            stomach_load=0.2, now=now,
+        )
+        with self.store._lock:
+            conn = self.store._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            conn.execute(
+                "UPDATE state_physiology SET substance_load_json=?, gut_depot_json=?, active_effects_json=?, updated_at=? WHERE id=1",
+                (json.dumps(plasma), json.dumps(depot), json.dumps([e.to_dict(now=now) for e in effs]), now),
+            )
+            conn.execute("COMMIT;")
+
+        self.store.advance_time(now=now + 10 * 3600.0)
+        phys_after = self.store.get_physiology()
+        eff_ids = [e["effect_id"] if isinstance(e, dict) else e.effect_id for e in (phys_after.active_effects or [])]
+        # Note: PhysiologyState may name it active_effects or from active_effects_json — verify via dict
+        raw_p = self.store.get_runtime_meta("pk_peak_tracker_json", "{}")
+        self.assertTrue(raw_p and raw_p != "{}")
+        pt = json.loads(raw_p)
+        self.assertIn("peak_alcohol", pt)
+        # Inspect state_physiology active_effects_json directly for exactness
+        conn = self.store._connect()
+        row = conn.execute("SELECT active_effects_json FROM state_physiology WHERE id=1").fetchone()
+        persisted_effs = json.loads(row[0] or "[]")
+        eff_ids = [e["effect_id"] for e in persisted_effs]
+        self.assertNotIn("hangover", eff_ids, f"After 10h offline alcohol cleared hours ago, hangover must NOT freshly spawn! Got {eff_ids}")
+
+    def test_04_cas_task_started_staleness_and_rebase_merge_and_strict(self):
+        now = time.time()
+        s1 = CommittedSnapshot(
+            fast_tensions={"care": {"level": 0.6, "concern": "S1关心", "updated_at": now}},
+            mood_summary_text="S1温暖", updated_at=now,
+        )
+        ok1, v1, _ = self.store.commit_affect_cas(
+            run_id="r1", umo="sess1", turn_seq=1, base_state_version=0, evidence_mode="cot",
+            new_snapshot=s1, audit_payload={},
+        )
+        self.assertTrue(ok1)
+
+        # Stale task started 200s ago (> max_stale_age_sec 120) must be rejected now!
+        s_old = CommittedSnapshot(mood_summary_text="慢任务旧结果", updated_at=now)
+        ok_old, _, r_old = self.store.commit_affect_cas(
+            run_id="r_old", umo="sess2", turn_seq=2, base_state_version=v1, evidence_mode="cot",
+            new_snapshot=s_old, audit_payload={}, task_started_at=now - 200.0, max_stale_age_sec=120.0,
+        )
+        self.assertFalse(ok_old)
+        self.assertIn("expired_async_task", r_old)
+
+        # Real race: while S2 (base_state_version=v1) is running LLM, S_mid commits first and bumps version to v1+1
+        s_mid = CommittedSnapshot(
+            fast_tensions={"care": {"level": 0.6, "concern": "S_mid关心", "updated_at": now + 0.5}},
+            mood_summary_text="中间提交", updated_at=now + 0.5,
+        )
+        ok_mid, v_mid, _ = self.store.commit_affect_cas(
+            run_id="r_mid", umo="sess_mid", turn_seq=2, base_state_version=v1, evidence_mode="cot",
+            new_snapshot=s_mid, audit_payload={}, task_started_at=time.time(),
+        )
+        self.assertTrue(ok_mid)
+        self.assertEqual(v_mid, v1 + 1)
+
+        # S2 arrives late carrying older base_state_version=v1 -> rebase merge preserves S_mid's 'care'
+        s2_stale = CommittedSnapshot(
+            fast_tensions={"approach": {"level": 0.5, "concern": "S2亲近", "updated_at": now + 1}},
+            mood_summary_text="S2开心", updated_at=now + 1,
+        )
+        ok2, v2, _ = self.store.commit_affect_cas(
+            run_id="r2", umo="sess2", turn_seq=3, base_state_version=v1, evidence_mode="cot",
+            new_snapshot=s2_stale, audit_payload={}, task_started_at=time.time(),
+        )
+        self.assertTrue(ok2)
+        self.assertEqual(v2, v_mid + 1)
+        cur = self.store.get_committed_snapshot()
+        self.assertIn("care", cur.fast_tensions, "Rebase merge must preserve S1's care tension instead of wiping it!")
+        self.assertIn("approach", cur.fast_tensions)
+
+        # strict_version=True rejects mismatched base version
+        ok_s, _, r_s = self.store.commit_affect_cas(
+            run_id="r3", umo="sess3", turn_seq=3, base_state_version=v1, evidence_mode="cot",
+            new_snapshot=CommittedSnapshot(mood_summary_text="strict测试", updated_at=time.time()),
+            audit_payload={}, strict_version=True,
+        )
+        self.assertFalse(ok_s)
+        self.assertIn("stale_state_version", r_s)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

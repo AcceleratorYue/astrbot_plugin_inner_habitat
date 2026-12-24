@@ -61,9 +61,14 @@ class TestV143RelationAliasCleanup(unittest.TestCase):
                 assert rel2 is not None
                 self.assertEqual(rel2["display_name"], "L-Ascorbic acid")
                 self.assertEqual(rel2["aliases"], ["维C"])
-                self.assertEqual(rel2["feed_count"], 1)
                 items = store.get_active_items()
                 self.assertIn("主人（维C）", items[0].provenance)
+                # Fixed anti-grind: delivery arrival on desk is 0 feed credit until actually eaten!
+                self.assertEqual(rel2["feed_count"], 0)
+                store.consume_event(items[0].event_id, action="eat", physiology_delta={"stomach_delta": 0.2})
+                rel3 = store.get_relation("2394211873")
+                self.assertIsNotNone(rel3)
+                self.assertEqual(rel3["feed_count"], 1)
             finally:
                 store.close()
 

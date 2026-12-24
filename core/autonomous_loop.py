@@ -530,6 +530,7 @@ class AutonomousController:
                 space_gm=self.space_gm,
                 livingmemory_db_path=self.livingmemory_db_path,
                 force=force,
+                config=self.config,
             )
 
     async def _clock_loop(self) -> None:

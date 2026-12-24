@@ -393,7 +393,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.23.1-alpha"),
+            "version": getattr(self.plugin, "_version", "0.24.0-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -1115,9 +1115,13 @@ class HabitatWebApi:
             return ok, msg, {}
 
         if action == "run_dream":
-            if self.plugin._autonomous is None:
-                return False, "自主控制器未初始化", {}
-            ok, msg, detail = await self.plugin._autonomous.trigger_dream_cycle(force=True)
+            guarded = getattr(self.plugin, "run_manual_dream_guarded", None)
+            if callable(guarded):
+                ok, msg, detail = await guarded()
+            else:
+                if self.plugin._autonomous is None:
+                    return False, "自主控制器未初始化", {}
+                ok, msg, detail = await self.plugin._autonomous.trigger_dream_cycle(force=True)
             return ok, msg, detail
 
         if action == "consume_item":
@@ -1422,7 +1426,7 @@ class HabitatWebApi:
             runner = getattr(self.plugin, "run_gm_patrol_now", None)
             if not callable(runner):
                 return False, "GM 巡检器未就绪", {}
-            res = await runner(trigger_kind="manual", force_llm=bool(payload.get("force_llm", True)))
+            res = await runner(trigger_kind="manual", force_llm=bool(payload.get("force_llm", False)))
             return (
                 True,
                 f"GM 体检完成（{res['health_level']}），新建/更新 {len(res['new_issue_ids'])} 条提案。",
@@ -2069,10 +2073,43 @@ class HabitatWebApi:
             {"status": "ok", "data": {"data_url": f"data:{mime};base64,{b64}", "name": target.name}}
         )
 
+    def _is_web_owner_request(self) -> tuple[bool, str]:
+        """OWNER check via AstrBot dashboard JWT username injected into plugin Web request."""
+        try:
+            uname = str(getattr(astrbot_web.request, "username", None) or "").strip()
+        except Exception:
+            uname = ""
+        allowed: set[str] = set()
+        ctx = getattr(self.plugin, "context", None)
+        if ctx is not None and callable(getattr(ctx, "get_config", None)):
+            try:
+                dcfg = (ctx.get_config() or {}).get("dashboard", {}) or {}
+                du = str(dcfg.get("username") or "").strip()
+                if du:
+                    allowed.add(du)
+            except Exception:
+                pass
+        if not allowed:
+            allowed.add("astrbot")
+        for extra in list(cfg_get(self.plugin._config, "web_owner_usernames", []) or []):
+            st = str(extra or "").strip()
+            if st:
+                allowed.add(st)
+        if uname and uname in allowed:
+            return True, uname
+        return False, uname or "anonymous"
+
     async def post_action(self):
         payload = await astrbot_web.request.json(default={})
         if not isinstance(payload, dict):
             return astrbot_web.error_response("请求体必须是 JSON 对象", status_code=400)
+        action_name = str(payload.get("action") or "").strip()
+        want_llm = bool(payload.get("force_llm", False))
+        if action_name in {"run_dream", "wake_once"} or (action_name == "gm_patrol_now" and want_llm):
+            ok_owner, who = self._is_web_owner_request()
+            if not ok_owner:
+                logger.warning(f"[InnerHabitat] 拦截非 OWNER Web 高成本操作: action={action_name} user={who!r}")
+                return astrbot_web.error_response("权限不足：触发付费模型需要宿主 OWNER 登录身份。", status_code=403)
         ok, msg, data = await self.execute_action(payload)
         if not ok:
             return astrbot_web.error_response(msg, status_code=400, data=data)

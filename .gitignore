@@ -12,3 +12,4 @@ dist/
 logs/
 *.bak*
 
+/CON

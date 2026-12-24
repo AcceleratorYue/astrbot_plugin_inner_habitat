@@ -247,6 +247,7 @@ class TestV06CircadianQuietAllostasis(unittest.TestCase):
                 space_gm=self.gm,
                 force=False,
                 now=t_0230,
+                lm_maintenance_enabled=True,
             )
         )
         self.assertTrue(ok, msg)
