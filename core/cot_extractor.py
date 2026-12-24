@@ -417,6 +417,8 @@ def build_extraction_prompt(
     prev_expectation: str = "",
     relation_summary: str = "",
     active_open_loops: list[str] | None = None,
+    include_cot: bool = True,
+    max_cot_chars: int = 4400,
 ) -> str:
     scene = "群聊" if ev.is_group else "私聊"
     parts = [
@@ -429,10 +431,18 @@ def build_extraction_prompt(
     if active_open_loops:
         parts.append(f"【当前挂着的未了事项】{'；'.join(active_open_loops[:3])}")
     parts.append(f"【本轮对方原话】{ev.user_text or '（空）'}")
-    if ev.cot_window_text:
-        parts.append(f"【本轮内部思考流（CoT 片段）】\n{ev.cot_window_text}")
+    if include_cot and ev.cot_window_text:
+        cap = max(0, int(max_cot_chars or 0))
+        cot_txt = re.sub(r"</?think[^>]*>", " ", ev.cot_window_text[:cap]).strip()
+        parts.append(f"【本轮内部思考流（CoT 片段）】\n{cot_txt}")
     else:
-        parts.append("【本轮内部思考流】无可用结构化 CoT，请严格结合原话与行为迹象推断。")
+        if not include_cot:
+            parts.append(
+                f"【本轮行为证据摘要（未外发原始 CoT）】"
+                f"场景模式={ev.evidence_mode}，选择沉默={ev.kept_silent}，工具调用次数={len(ev.tool_calls)}。"
+            )
+        else:
+            parts.append("【本轮内部思考流】无可用结构化 CoT，请严格结合原话与行为迹象推断。")
     if ev.tool_calls:
         parts.append(f"【本轮调用工具】{', '.join(ev.tool_calls)}")
     parts.append(f"【本轮最终行为/回应】{ev.assistant_text or '（无正文）'}")
@@ -478,6 +488,123 @@ def sanitize_bystander_appraisal(res: AppraisalResult, ev: TurnEvidence) -> Appr
     return res
 
 
+_LOCAL_STRONG_POS_RE = re.compile(
+    r"(我爱你|我最喜欢你|超级喜欢你|好喜欢你(?:呀|啊|哦)?|亲亲你)"
+)
+_LOCAL_STRONG_NEG_RE = re.compile(
+    r"(讨厌死你了|真让人恶心|你给我滚|滚开|别烦我了|我再也不理你(?:了)?|你太让我失望了)"
+)
+
+
+def local_fallback_appraisal(
+    text: str,
+    assistant_text: str = "",
+    *,
+    now: float = 0.0,
+) -> dict[str, Any]:
+    """Zero-LLM conservative appraisal dict (never calls any external provider).
+
+    Returns a JSON-serializable dict whose fields mirror ``AppraisalResult.to_digest_dict()``
+    plus ``valid`` / ``reject_reason`` (``salient_concerns`` are plain dicts), verified by
+    ``validate_and_normalize_appraisal``.
+
+    Policy:
+    - Default ``is_emotionally_neutral=True``, empty concerns, ``open_loop_action={"op":"none","summary":""}``
+      and ``expectation_next={"expect":"","prev_check":"none"}`` (never guesses ``sharp_gap``).
+    - Only very explicit, strong love/liking or rejection/anger phrases produce ONE gentle
+      ``fleeting`` concern anchored to the matched utterance.
+    - ``now`` and ``assistant_text`` are accepted for call-site signature symmetry; stateless.
+    """
+    _ = (now, assistant_text)
+    user_txt = str(text or "").strip()
+
+    pos_m = _LOCAL_STRONG_POS_RE.search(user_txt)
+    neg_m = _LOCAL_STRONG_NEG_RE.search(user_txt) if pos_m is None else None
+
+    if pos_m is not None:
+        raw: dict[str, Any] = {
+            "stage1_observation": "对方本轮明确说出亲近或喜爱的话语",
+            "stage2_mental_state": "对方以直接言语向角色传递善意与亲近",
+            "is_emotionally_neutral": False,
+            "salient_concerns": [
+                {
+                    "target_ref": "other",
+                    "concern": "对方直白的亲近话语让人感到温暖",
+                    "direction": "approach",
+                    "persistence": "fleeting",
+                    "evidence_type": "clear_utterance",
+                    "anchor": pos_m.group(0)[:40],
+                }
+            ],
+            "other_intent_tom": "直接向角色表达亲近喜爱",
+            "stance_hint": "自然领情回应即可",
+            "open_loop_action": {"op": "none", "summary": ""},
+            "expectation_next": {"expect": "", "prev_check": "none"},
+        }
+    elif neg_m is not None:
+        raw = {
+            "stage1_observation": "对方本轮出现明显强烈的排斥或生气措辞",
+            "stage2_mental_state": "对方此刻情绪激烈并对角色表达排斥",
+            "is_emotionally_neutral": False,
+            "salient_concerns": [
+                {
+                    "target_ref": "other",
+                    "concern": "对方突然的强烈排斥言辞带来警觉",
+                    "direction": "guard",
+                    "persistence": "fleeting",
+                    "evidence_type": "clear_utterance",
+                    "anchor": neg_m.group(0)[:40],
+                }
+            ],
+            "other_intent_tom": "对方在气头上表达强烈不满",
+            "stance_hint": "先收敛锋芒不顶撞，留意后续语气",
+            "open_loop_action": {"op": "none", "summary": ""},
+            "expectation_next": {"expect": "", "prev_check": "none"},
+        }
+    else:
+        raw = {
+            "stage1_observation": "常规对话回合，本地规则未见强烈情绪线索",
+            "stage2_mental_state": "",
+            "is_emotionally_neutral": True,
+            "salient_concerns": [],
+            "other_intent_tom": "",
+            "stance_hint": "",
+            "open_loop_action": {"op": "none", "summary": ""},
+            "expectation_next": {"expect": "", "prev_check": "none"},
+        }
+
+    res = validate_and_normalize_appraisal(json.dumps(raw, ensure_ascii=False))
+    if not res.valid:
+        return {
+            "stage1_observation": "",
+            "stage2_mental_state": "",
+            "salient_concerns": [],
+            "other_intent_tom": "",
+            "stance_hint": "",
+            "open_loop_action": {"op": "none", "summary": ""},
+            "expectation_next": {"expect": "", "prev_check": "none"},
+            "is_emotionally_neutral": True,
+            "valid": True,
+            "reject_reason": "",
+        }
+    out = res.to_digest_dict()
+    out["valid"] = True
+    out["reject_reason"] = ""
+    return out
+
+
+def local_fallback_appraisal_result(
+    text: str,
+    assistant_text: str = "",
+    *,
+    now: float = 0.0,
+) -> AppraisalResult:
+    """Convenience wrapper returning a validated ``AppraisalResult`` dataclass for ``main.py``."""
+    return validate_and_normalize_appraisal(
+        json.dumps(local_fallback_appraisal(text, assistant_text, now=now), ensure_ascii=False)
+    )
+
+
 async def run_appraisal_extraction(
     context: Any,
     health: ExtractorHealth,
@@ -488,45 +615,84 @@ async def run_appraisal_extraction(
     active_open_loops: list[str] | None = None,
     persona_name: str = "角色",
     role_brief: str = "",
+    include_cot: bool = True,
+    max_cot_chars: int = 4400,
+    max_total_requests: int = 2,
+    max_provider_attempts: int | None = None,
+    cooldown_guard: Any = None,
 ) -> AppraisalResult:
-    """Invoke auxiliary LLM with 1 retry on schema/validation failure."""
+    """Invoke auxiliary LLM with AT MOST ONE correction retry on JSON/schema failure only.
+
+    Cost invariants:
+    - Total underlying LLM HTTP attempts across ALL provider candidates and outer correction
+      retries is bounded by ``max_total_requests`` (default 2, hard-clamped to [1, 3]).
+    - Provider fallback is attempted only when ``health.fallback_ids`` is explicitly non-empty
+      (and then at most ``max_provider_attempts`` / 2 attempts); otherwise only the specified
+      extractor provider is called with ``fallback_provider_ids=[]`` (never borrows host chain).
+    - Any exception (timeout, 429, 401/403, 5xx, cooldown, provider unavailable) returns a failed
+      ``AppraisalResult`` IMMEDIATELY without outer retry. Only a successfully returned string
+      that fails JSON/Schema validation earns the single short correction retry.
+    """
     if not health.available or not health.provider_id:
         return AppraisalResult(valid=False, reject_reason="extractor_unavailable")
+
+    max_total = max(1, min(int(max_total_requests or 2), 3))
+    fb_list = [
+        str(x).strip()
+        for x in (health.fallback_ids or [])
+        if str(x).strip() and str(x).strip() != health.provider_id
+    ]
+    if max_provider_attempts is not None:
+        per_call_attempts = max(1, min(int(max_provider_attempts), max_total))
+    else:
+        per_call_attempts = min(2, max_total) if fb_list else 1
 
     prompt = build_extraction_prompt(
         ev,
         prev_expectation=prev_expectation,
         relation_summary=relation_summary,
         active_open_loops=active_open_loops,
+        include_cot=include_cot,
+        max_cot_chars=max_cot_chars,
     )
 
     if context is None:
         return AppraisalResult(valid=False, reject_reason="context_missing_llm_generate")
 
     sys_prompt = build_extraction_system_prompt(persona_name=persona_name, role_brief=role_brief)
+    budget_box = [max_total]
     last_err = ""
     cur_prompt = prompt
-    for attempt in range(2):
+    outer_attempts = min(2, max_total)
+    for attempt in range(outer_attempts):
         try:
             resp = await call_llm_with_safe_fallback(
                 context,
                 chat_provider_id=health.provider_id,
                 prompt=cur_prompt,
                 system_prompt=sys_prompt,
-                fallback_provider_ids=health.fallback_ids or None,
-            )
-            raw_txt = str(getattr(resp, "completion_text", "") or "")
-            parsed = validate_and_normalize_appraisal(raw_txt)
-            if parsed.valid:
-                return sanitize_bystander_appraisal(parsed, ev)
-            last_err = parsed.reject_reason
-            cur_prompt = (
-                prompt
-                + f"\n\n[校验纠偏：上一次输出未通过校验，原因：{last_err}。"
-                + "请严格输出合法 JSON，不含任何情绪打分键，且每条 salient_concerns 必须含非空 anchor。]"
+                fallback_provider_ids=fb_list or None,
+                max_provider_attempts=per_call_attempts,
+                forbid_host_default_fallback=not fb_list,
+                cooldown_guard=cooldown_guard,
+                request_budget=budget_box,
             )
         except Exception as exc:  # noqa: BLE001
-            last_err = f"{type(exc).__name__}:{exc}"
-            if attempt == 0:
-                continue
+            last_err = f"{type(exc).__name__}:{str(exc)[:140]}"
+            return AppraisalResult(valid=False, reject_reason=last_err or "llm_exception")
+
+        raw_txt = str(getattr(resp, "completion_text", "") or "")
+        parsed = validate_and_normalize_appraisal(raw_txt)
+        if parsed.valid:
+            return sanitize_bystander_appraisal(parsed, ev)
+
+        last_err = parsed.reject_reason
+        if attempt == 0 and budget_box[0] > 0 and outer_attempts > 1:
+            cur_prompt = (
+                prompt
+                + f"\n\n[格式纠偏：上次输出未通过校验（{last_err[:60]}）。"
+                + "请只输出一个合法 JSON 对象，不要 Markdown，不要数值评分键，concern 须含非空 anchor。]"
+            )
+            continue
+        break
     return AppraisalResult(valid=False, reject_reason=last_err or "extraction_failed")

@@ -155,7 +155,7 @@ class TestV230BetaGenericSyncAnd3D(unittest.TestCase):
                 self.assertTrue(ok_cl)
                 self.assertEqual(cl_d["hvac_mode"], "heat")
                 ov = api.build_overview_payload()
-                self.assertEqual(ov["version"], "0.23.1-beta.2")
+                self.assertEqual(ov["version"], "0.24.0-beta.1")
                 self.assertIn("active_effects", ov["physiology"])
                 self.assertIn("gut_depot", ov["physiology"])
                 hm = api.build_home_payload()

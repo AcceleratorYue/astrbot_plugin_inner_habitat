@@ -280,6 +280,11 @@ class SupplyRule:
         }
 
 
+PK_CONCENTRATION_EFFECT_IDS: frozenset[str] = frozenset({
+    "caffeinated", "caffeine_jitter", "zen_tea", "tipsy", "drunk",
+    "sugar_rush", "cozy_warmth", "spicy_kick", "frost_chill",
+})
+
 _ROMAN_TIERS: tuple[str, ...] = ("I", "II", "III", "IV", "V")
 
 
@@ -298,6 +303,12 @@ class StatusEffectInstance:
     ambient: bool = False
     cue_text: str = ""
     modifiers: dict[str, float] = field(default_factory=dict)
+    # "pk_concentration" = driven by PK concentration bands; "direct_apply" = direct timed buff (never wiped by PK band sync)
+    managed_by: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.managed_by:
+            self.managed_by = "pk_concentration" if self.effect_id in PK_CONCENTRATION_EFFECT_IDS else "direct_apply"
 
     @property
     def tier_label(self) -> str:
@@ -327,6 +338,7 @@ class StatusEffectInstance:
             "ambient": bool(self.ambient),
             "cue_text": self.cue_text,
             "modifiers": {k: round(float(v), 4) for k, v in (self.modifiers or {}).items()},
+            "managed_by": self.managed_by,
         }
 
     @classmethod
@@ -349,6 +361,7 @@ class StatusEffectInstance:
                 for k, v in (data.get("modifiers") or {}).items()
                 if isinstance(v, (int, float))
             },
+            managed_by=str(data.get("managed_by") or ""),
         )
 
 
@@ -454,6 +467,13 @@ class CommittedSnapshot:
     negative_streak_turns: int = 0
     negative_streak_since: float = 0.0
     updated_at: float = 0.0
+    # Three-layer emotion state: 12h slow baseline EMA, dominant mood hysteresis & non-lethal overload guard
+    baseline_mood: dict[str, float] = field(default_factory=dict)
+    dominant_direction: str = ""
+    dominant_since: float = 0.0
+    dominant_strength: float = 0.0
+    overload_active: bool = False
+    overload_since: float = 0.0
 
     @classmethod
     def from_json(cls, raw: str | dict[str, Any] | None) -> "CommittedSnapshot":
@@ -480,6 +500,12 @@ class CommittedSnapshot:
             negative_streak_turns=int(data.get("negative_streak_turns", 0) or 0),
             negative_streak_since=float(data.get("negative_streak_since", 0.0) or 0.0),
             updated_at=float(data.get("updated_at", 0.0) or 0.0),
+            baseline_mood={str(k): float(v) for k, v in (data.get("baseline_mood") or {}).items() if isinstance(v, (int, float))},
+            dominant_direction=str(data.get("dominant_direction") or ""),
+            dominant_since=float(data.get("dominant_since", 0.0) or 0.0),
+            dominant_strength=float(data.get("dominant_strength", 0.0) or 0.0),
+            overload_active=bool(data.get("overload_active", False)),
+            overload_since=float(data.get("overload_since", 0.0) or 0.0),
         )
 
     def to_json(self) -> str:
@@ -502,6 +528,12 @@ class CommittedSnapshot:
                 "negative_streak_turns": self.negative_streak_turns,
                 "negative_streak_since": self.negative_streak_since,
                 "updated_at": self.updated_at,
+                "baseline_mood": dict(self.baseline_mood or {}),
+                "dominant_direction": self.dominant_direction,
+                "dominant_since": self.dominant_since,
+                "dominant_strength": round(self.dominant_strength, 4),
+                "overload_active": bool(self.overload_active),
+                "overload_since": self.overload_since,
             },
             ensure_ascii=False,
         )
@@ -611,4 +643,10 @@ class DynamicsParams:
     weight_debt: float = 0.40
     use_momentum: bool = True
     use_allostasis: bool = True
+    baseline_half_life_sec: float = 12.0 * 3600.0   # 12h slow baseline EMA
+    min_dominant_dwell_sec: float = 180.0            # 3-minute minimum dwell on surface dominant mood
+    dominant_hysteresis_gap: float = 0.14
+    soft_cap_fast_level: float = 1.35
+    overload_threshold: float = 1.35
+    overload_release_threshold: float = 0.85
 

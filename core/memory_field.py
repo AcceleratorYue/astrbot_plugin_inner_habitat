@@ -374,6 +374,9 @@ class MemoryFieldStore:
                 ("pinned_min_stage", "TEXT NOT NULL DEFAULT ''"),
                 ("relationship_label", "TEXT NOT NULL DEFAULT ''"),
                 ("last_decay_at", "REAL NOT NULL DEFAULT 0.0"),
+                ("stage_since", "REAL NOT NULL DEFAULT 0.0"),
+                ("active_seconds_in_stage", "REAL NOT NULL DEFAULT 0.0"),
+                ("last_active_day_key", "TEXT NOT NULL DEFAULT ''"),
             ]
             for col_name, col_ddl in rel_migrations:
                 if col_name not in rel_cols:
@@ -865,7 +868,7 @@ class MemoryFieldStore:
                     touch = str(row["touch_trace"])
                     touch_exp = float(row["touch_expires_at"])
                     last_feed = float(row["last_feed_at"])
-                    if "stomach_delta" in physiology_delta:
+                    if "stomach_delta" in physiology_delta and float(physiology_delta.get("stomach_delta") or 0.0) > 0:
                         stomach = max(
                             0.0, min(1.0, stomach + float(physiology_delta["stomach_delta"]))
                         )
@@ -903,19 +906,243 @@ class MemoryFieldStore:
                     )
 
                 if event.actor_id and event.trust_tier != "self":
-                    self._touch_relation_locked(
-                        conn,
-                        actor_id=event.actor_id,
-                        actor_name=event.actor_name,
-                        ts=event.ts,
-                        is_feed=(event.kind == "feed"),
-                    )
+                    self._apply_space_event_relation_locked(conn, event=event, create_item=create_item)
 
                 conn.execute("COMMIT;")
                 return True, event.event_id
             except Exception:
                 conn.execute("ROLLBACK;")
                 raise
+
+    @staticmethod
+    def _guard_get_json_conn(conn: sqlite3.Connection, key: str) -> dict[str, Any]:
+        row = conn.execute("SELECT value FROM runtime_meta WHERE key = ?", (key,)).fetchone()
+        if not row:
+            return {}
+        try:
+            v = json.loads(row[0] or "{}")
+            return v if isinstance(v, dict) else {}
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _guard_put_json_conn(conn: sqlite3.Connection, key: str, data: dict[str, Any]) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES (?, ?)",
+            (key, json.dumps(data, ensure_ascii=False)),
+        )
+
+    def _get_or_create_bond_locked(self, conn: sqlite3.Connection, aid: str, aname: str, ts: float) -> RelationshipBond | None:
+        row = conn.execute("SELECT * FROM relation_evidence WHERE actor_id = ?", (aid,)).fetchone()
+        if row is not None:
+            return self._row_to_bond(row)
+        if self._is_blocked_relation_name(aname, aid):
+            return None
+        b_new = RelationshipBond(
+            actor_id=aid,
+            display_name=aname,
+            interact_count=0,
+            feed_count=0,
+            affection_evidence=0,
+            last_seen_ms=int(ts * 1000),
+            last_decay_at=ts,
+            stage_since=ts,
+        )
+        conn.execute(
+            """
+            INSERT INTO relation_evidence
+            (actor_id, display_name, stage, peak_stage, affection_evidence, interact_count,
+             feed_count, judged_count, aliases_json, category, attribution, last_seen_at, note,
+             axes_json, bond_arc, arc_reason, arc_updated_at, repair_progress, pinned_min_stage,
+             relationship_label, last_decay_at)
+            VALUES (?, ?, ?, ?, ?, ?, 0, 0, '[]', '人', '他', ?, '', ?, ?, '', ?, 0, '', '', ?)
+            """,
+            (
+                aid,
+                b_new.display_name,
+                b_new.stage,
+                b_new.peak_stage,
+                b_new.affection_evidence,
+                b_new.interact_count,
+                b_new.last_seen_ms,
+                json.dumps(b_new.axes_dict()),
+                b_new.bond_arc,
+                ts,
+                ts,
+            ),
+        )
+        return b_new
+
+    def _apply_touch_credit_locked(self, conn: sqlite3.Connection, *, actor_id: str, actor_name: str, ts: float) -> tuple[bool, dict[str, Any]]:
+        from .relationship_engine import apply_touch_credit, TouchGuardConfig
+
+        aid = (actor_id or "").strip()
+        if not aid or aid in {"self", "space_supply", "webui_admin", "space_system"} or aid.startswith("group:"):
+            return False, {"reason": "system_actor"}
+        day_key = time.strftime("%Y-%m-%d", time.localtime(ts))
+        gkey = f"touch_guard_v1:{aid}"
+        gj = self._guard_get_json_conn(conn, gkey)
+        daily_pats = int(gj.get("daily_pats", 0) or 0) if str(gj.get("day_key") or "") == day_key else 0
+        th_raw = gj.get("touch_history") or []
+        touch_history = [float(x) for x in th_raw if isinstance(x, (int, float))]
+        annoyed_until = float(gj.get("annoyed_until", 0.0) or 0.0)
+
+        cfg_over = getattr(self, "guard_config", None) or {}
+        tcfg = TouchGuardConfig(
+            cooldown_sec=float(cfg_over.get("touch_credit_cooldown_sec", 90.0) or 90.0),
+            annoy_threshold=max(2, int(cfg_over.get("touch_annoyance_threshold", 4) or 4)),
+            annoy_duration_sec=float(cfg_over.get("touch_annoyance_duration_sec", 1200.0) or 1200.0),
+        )
+        res = apply_touch_credit(
+            now=ts,
+            touch_history=touch_history,
+            is_annoyed_until=annoyed_until,
+            daily_pats=daily_pats,
+            day_key=day_key,
+            config=tcfg,
+        )
+        self._guard_put_json_conn(conn, gkey, {
+            "touch_history": list(res.new_touch_history),
+            "annoyed_until": float(res.annoyed_until),
+            "daily_pats": int(res.new_daily_pats),
+            "day_key": res.day_key or day_key,
+        })
+
+        if res.is_annoyed:
+            # Non-lethal "被摸烦了躲开" feedback in physiology touch trace (visible in Projector & UI)
+            conn.execute(
+                "UPDATE state_physiology SET touch_trace = ?, touch_expires_at = ?, updated_at = ? WHERE id = 1",
+                ("被摸得有点烦了，先躲开护住脑袋缓一缓", max(ts + 600.0, float(res.annoyed_until)), ts),
+            )
+            return False, {"dodge": True, "reason": res.reason, "credit_gain_scale": 0.0}
+
+        scale = float(res.credit_gain_scale)
+        if scale <= 0.0:
+            return False, {"dodge": False, "reason": res.reason, "credit_gain_scale": 0.0}
+
+        bond = self._get_or_create_bond_locked(conn, aid, actor_name, ts)
+        if bond is None:
+            return False, {"reason": "blocked_name"}
+        pre = (bond.familiarity, bond.warmth, bond.playfulness, bond.trust)
+        RelationshipEngine.apply_interaction_event(bond, kind="pat", now=ts, same_day_recent=False)
+        bond.familiarity = max(0.0, min(1.0, pre[0] + (bond.familiarity - pre[0]) * scale))
+        bond.warmth = max(0.0, min(1.0, pre[1] + (bond.warmth - pre[1]) * scale))
+        bond.playfulness = max(0.0, min(1.0, pre[2] + (bond.playfulness - pre[2]) * scale))
+        bond.trust = max(0.0, min(1.0, pre[3] + (bond.trust - pre[3]) * scale))
+        bond.interact_count = int(bond.interact_count or 0) + 1
+        bond.last_seen_ms = int(ts * 1000)
+        if actor_name and not self._is_blocked_relation_name(actor_name, aid):
+            bond.display_name = actor_name
+        RelationshipEngine.evaluate_stage_hysteresis(bond, now=ts)
+        self._save_bond_locked(conn, bond)
+        return True, {"dodge": False, "reason": res.reason, "credit_gain_scale": scale}
+
+    def _apply_gift_consumption_credit_locked(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        irow: sqlite3.Row,
+        props: dict[str, Any],
+        prof: ItemProfile,
+        ts: float,
+        portions: int,
+    ) -> dict[str, Any]:
+        from .relationship_engine import compute_gift_credit
+
+        giver_id = str(irow["sender_id"] or "").strip()
+        giver_name = str(irow["sender_name"] or "").strip()
+        if not giver_id or giver_id in {"self", "space_supply", "webui_admin", "space_system"} or giver_id.startswith("group:"):
+            return {"applied": False, "reason": "non_gift_source"}
+
+        day_key = time.strftime("%Y-%m-%d", time.localtime(ts))
+        week_key = time.strftime("%Y-%W", time.localtime(ts))
+        gkey = f"gift_guard_v1:{giver_id}"
+        gj = self._guard_get_json_conn(conn, gkey)
+        daily_full = int(gj.get("daily_full_used", 0) or 0) if str(gj.get("day_key") or "") == day_key else 0
+        weekly_full = int(gj.get("weekly_full_used", 0) or 0) if str(gj.get("week_key") or "") == week_key else 0
+        kind_counts = dict(gj.get("gift_kind_counts") or {}) if str(gj.get("day_key") or "") == day_key else {}
+
+        tags_raw = props.get("tags") if isinstance(props.get("tags"), list) else []
+        tags = [str(t) for t in tags_raw if str(t).strip()]
+        dname = str(irow["display_name"] or "")
+        cat = str(getattr(prof, "category", "food") or "food")
+        if cat == "drink" and "drink" not in tags:
+            tags.append("drink")
+        if cat in {"food", "ingredient"} and "food" not in tags:
+            tags.append("food")
+        for kw, tg in (("草莓", "sweet"), ("甜", "sweet"), ("糖", "sweet"), ("茶", "tea"), ("咖啡", "coffee"), ("酒", "alcohol"), ("酿", "alcohol"), ("贝壳", "shell"), ("风铃", "shell")):
+            if kw in dname and tg not in tags:
+                tags.append(tg)
+        taste_map = {"sweet": 1.15, "tea": 1.1, "coffee": 1.05, "shell": 1.2, "alcohol": 0.85}
+        item_ref = str(irow["item_key"] or dname or "gift")
+
+        # Anti-grind caps apply to whole consume batch (bounded servings), never per-portion multiplier exploit
+        gc = compute_gift_credit(
+            item_id=item_ref,
+            tags=tags,
+            taste_map=taste_map,
+            day_key=day_key,
+            week_key=week_key,
+            daily_full_used=daily_full,
+            weekly_full_used=weekly_full,
+            gift_kind_counts=kind_counts,
+            base_gain=1.0,
+        )
+        self._guard_put_json_conn(conn, gkey, {
+            "daily_full_used": int(gc.daily_full_next),
+            "weekly_full_used": int(gc.weekly_full_next),
+            "gift_kind_counts": dict(gc.new_kind_counts or {}),
+            "day_key": day_key,
+            "week_key": week_key,
+        })
+
+        if gc.multiplier <= 0 or not any(float(v or 0.0) > 0 for v in (gc.axis_gains or {}).values()):
+            return {"applied": False, "reason": gc.reason, "multiplier": gc.multiplier}
+
+        bond = self._get_or_create_bond_locked(conn, giver_id, giver_name, ts)
+        if bond is None:
+            return {"applied": False, "reason": "blocked_name"}
+        gains = gc.axis_gains or {}
+        bond.warmth = max(0.0, min(1.0, float(bond.warmth) + float(gains.get("warmth", 0.0) or 0.0)))
+        bond.trust = max(0.0, min(1.0, float(bond.trust) + float(gains.get("trust", 0.0) or 0.0)))
+        bond.familiarity = max(0.0, min(1.0, float(bond.familiarity) + float(gains.get("familiarity", 0.0) or 0.0)))
+        bond.playfulness = max(0.0, min(1.0, float(bond.playfulness) + float(gains.get("playfulness", 0.0) or 0.0)))
+        bond.feed_count = int(bond.feed_count or 0) + 1
+        bond.interact_count = int(bond.interact_count or 0) + 1
+        if gc.is_full_credit:
+            bond.affection_evidence = int(bond.affection_evidence or 0) + 1
+        bond.last_seen_ms = int(ts * 1000)
+        if giver_name and not self._is_blocked_relation_name(giver_name, giver_id):
+            bond.display_name = giver_name
+        min_hold_h = float((getattr(self, "guard_config", None) or {}).get("relationship_stage_min_hold_hours", 24.0) or 24.0)
+        RelationshipEngine.evaluate_stage_hysteresis(bond, now=ts, min_hold_sec=max(3600.0, min_hold_h * 3600.0))
+        self._save_bond_locked(conn, bond)
+        return {"applied": True, "multiplier": gc.multiplier, "giver_id": giver_id, "reason": gc.reason}
+
+    def _apply_space_event_relation_locked(self, conn: sqlite3.Connection, *, event: SpaceEvent, create_item: dict[str, Any] | None) -> None:
+        # Item delivery/mail arrival registers provenance relation row (0 feed_count, 0 axis gain) until consumed!
+        if event.kind in {"feed", "mail"} and create_item is not None:
+            aid = str(event.actor_id or "").strip()
+            if aid and not aid.startswith("group:") and aid not in {"self", "space_supply", "webui_admin", "space_system"}:
+                self._get_or_create_bond_locked(conn, aid, str(event.actor_name or "").strip(), event.ts)
+            return
+        is_touch = event.kind in {"poke", "touch"} or (
+            event.kind == "act"
+            and (
+                str(event.item_key or "") in {"poke_to_self", "pat", "head_pat", "touch"}
+                or str(event.display_name or "") in {"戳一戳", "摸头", "摸摸头"}
+            )
+        )
+        if is_touch:
+            self._apply_touch_credit_locked(conn, actor_id=event.actor_id, actor_name=event.actor_name, ts=event.ts)
+            return
+        self._touch_relation_locked(
+            conn,
+            actor_id=event.actor_id,
+            actor_name=event.actor_name,
+            ts=event.ts,
+            is_feed=False,
+        )
 
     @staticmethod
     def _is_blocked_relation_name(name: str, actor_id: str = "") -> bool:
@@ -1081,6 +1308,9 @@ class MemoryFieldStore:
             pinned_min_stage=str(row["pinned_min_stage"] or "") if "pinned_min_stage" in keys else "",
             relationship_label=str(row["relationship_label"] or "") if "relationship_label" in keys else "",
             last_decay_at=float(row["last_decay_at"] or 0.0) if "last_decay_at" in keys else 0.0,
+            stage_since=float(row["stage_since"] or 0.0) if "stage_since" in keys else 0.0,
+            active_seconds_in_stage=float(row["active_seconds_in_stage"] or 0.0) if "active_seconds_in_stage" in keys else 0.0,
+            last_active_day_key=str(row["last_active_day_key"] or "") if "last_active_day_key" in keys else "",
         )
 
     @staticmethod
@@ -1091,7 +1321,8 @@ class MemoryFieldStore:
             SET display_name=?, stage=?, peak_stage=?, affection_evidence=?, interact_count=?,
                 feed_count=?, judged_count=?, aliases_json=?, last_seen_at=?, note=?,
                 axes_json=?, bond_arc=?, arc_reason=?, arc_updated_at=?, repair_progress=?,
-                pinned_min_stage=?, relationship_label=?, last_decay_at=?
+                pinned_min_stage=?, relationship_label=?, last_decay_at=?,
+                stage_since=?, active_seconds_in_stage=?, last_active_day_key=?
             WHERE actor_id = ?
             """,
             (
@@ -1113,6 +1344,9 @@ class MemoryFieldStore:
                 bond.pinned_min_stage,
                 bond.relationship_label,
                 bond.last_decay_at,
+                float(getattr(bond, "stage_since", 0.0) or 0.0),
+                float(getattr(bond, "active_seconds_in_stage", 0.0) or 0.0),
+                str(getattr(bond, "last_active_day_key", "") or ""),
                 bond.actor_id,
             ),
         )
@@ -1122,6 +1356,7 @@ class MemoryFieldStore:
         now = float(now if now is not None else time.time())
         changed_items = 0
         home_now = self.get_home_state()
+        th_target_contrib = 0.0
         with self._lock:
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE;")
@@ -1144,6 +1379,13 @@ class MemoryFieldStore:
                     effs_raw = json.loads(phys["active_effects_json"] or "[]") if "active_effects_json" in p_keys else []
                     from datetime import datetime as _dt
                     _dto = _dt.fromtimestamp(now)
+                    peak_tracker_raw = conn.execute("SELECT value FROM runtime_meta WHERE key='pk_peak_tracker_json'").fetchone()
+                    try:
+                        peak_tracker = json.loads(peak_tracker_raw[0] or "{}") if peak_tracker_raw else {}
+                    except Exception:
+                        peak_tracker = {}
+                    if not isinstance(peak_tracker, dict):
+                        peak_tracker = {}
                     new_loads, new_depot, new_effs = SubstanceMetabolismEngine.step_pk_and_effects(
                         loads_raw,
                         depot_raw,
@@ -1152,12 +1394,27 @@ class MemoryFieldStore:
                         now=now,
                         stomach_load=stomach,
                         hour_f=_dto.hour + _dto.minute / 60.0,
+                        peak_tracker=peak_tracker,
                     )
                     eff = SubstanceMetabolismEngine.evaluate_effects(
-                        new_loads, active_effects=new_effs, hour_f=_dto.hour + _dto.minute / 60.0, now=now
+                        new_loads, active_effects=new_effs, hour_f=_dto.hour + _dto.minute / 60.0, now=now, gut_depot=new_depot
                     )
                     if eff["extra_hydration_drain"] > 0 and dt_hours > 0:
-                        hydration = max(0.0, hydration - eff["extra_hydration_drain"] * min(1.0, dt_hours))
+                        hydration = max(0.0, hydration - eff["extra_hydration_drain"] * dt_hours)
+                    conn.execute(
+                        "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('pk_peak_tracker_json', ?)",
+                        (json.dumps(peak_tracker, ensure_ascii=False),),
+                    )
+                    try:
+                        prev_c_row = conn.execute("SELECT value FROM runtime_meta WHERE key='status_thermal_contrib'").fetchone()
+                        prev_c = float(prev_c_row[0] or 0.0) if prev_c_row else 0.0
+                    except Exception:
+                        prev_c = 0.0
+                    th_target_contrib = round(float(eff.get("thermal_body_offset", 0.0) or 0.0) * 0.6 - prev_c, 4)
+                    conn.execute(
+                        "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('status_thermal_contrib', ?)",
+                        (str(round(float(eff.get("thermal_body_offset", 0.0) or 0.0) * 0.6, 4)),),
+                    )
                     buffs_raw = json.loads(phys["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
                     new_buffs = {
                         bk: bv for bk, bv in buffs_raw.items()
@@ -1242,6 +1499,14 @@ class MemoryFieldStore:
             except Exception:
                 conn.execute("ROLLBACK;")
                 raise
+        if abs(th_target_contrib) > 1e-6:
+            try:
+                h_after = self.get_home_state()
+                h_after.body_temp_offset = max(-10.0, min(10.0, float(h_after.body_temp_offset or 0.0) + th_target_contrib))
+                h_after.updated_at = now
+                self.save_home_state(h_after)
+            except Exception:
+                pass
         return {"changed_items": changed_items, "expired_thoughts": expired_thoughts}
 
     def mark_events_seen(self, event_ids: list[str], now: float | None = None) -> None:
@@ -1323,6 +1588,7 @@ class MemoryFieldStore:
                 if action in {"eat", "drink"} and irow is not None:
                     total = max(1, int(props.get("servings_total", 1) or 1))
                     rem = int(props.get("servings_remaining", total) or total)
+                    portions = min(max(1, int(portions)), max(1, rem))
                     new_rem = max(0, rem - portions)
                     props["servings_total"] = total
                     props["servings_remaining"] = new_rem
@@ -1467,6 +1733,13 @@ class MemoryFieldStore:
                     depot_raw = json.loads(prow["gut_depot_json"] or "{}") if "gut_depot_json" in p_keys else {}
                     effs_raw = json.loads(prow["active_effects_json"] or "[]") if "active_effects_json" in p_keys else []
                     buffs_raw = json.loads(prow["active_buffs_json"] or "{}") if "active_buffs_json" in p_keys else {}
+                    pk_row = conn.execute("SELECT value FROM runtime_meta WHERE key='pk_peak_tracker_json'").fetchone()
+                    try:
+                        pk_tracker = json.loads(pk_row[0] or "{}") if pk_row else {}
+                    except Exception:
+                        pk_tracker = {}
+                    if not isinstance(pk_tracker, dict):
+                        pk_tracker = {}
                     p_delta = dict(physiology_delta or {})
 
                     # Sync physical/PK decay up to `now` BEFORE adding new dose (fixes pre-ingest zero-decay bug!)
@@ -1478,6 +1751,7 @@ class MemoryFieldStore:
                         loads_raw, depot_raw, effs_raw = SubstanceMetabolismEngine.step_pk_and_effects(
                             loads_raw, depot_raw, effs_raw, dt_hours=dt_prev_h, now=now,
                             stomach_load=stomach, hour_f=_dto.hour + _dto.minute / 60.0,
+                            peak_tracker=pk_tracker,
                         )
                     else:
                         effs_raw = [StatusEffectInstance.from_dict(x) for x in effs_raw]
@@ -1497,6 +1771,7 @@ class MemoryFieldStore:
                                 portions=portions,
                                 stomach_load=stomach,
                                 now=now,
+                                peak_tracker=pk_tracker,
                             )
                             if "stomach_delta" not in p_delta and float(prof.phys_effects.get("satiety", 0.0) or 0.0) != 0.0:
                                 p_delta["stomach_delta"] = float(prof.phys_effects["satiety"]) * portions
@@ -1508,9 +1783,19 @@ class MemoryFieldStore:
                                 "summary": prof.gm_reasoning[:40],
                                 "expires_at": now + 3 * 3600.0,
                             }
+                            raw_direct = (prof.phys_effects or {}).get("direct_effects") or (prof.phys_effects or {}).get("status_effects") or []
+                            if isinstance(raw_direct, list):
+                                direct_specs = [x for x in raw_direct if isinstance(x, dict) and x.get("effect_id")]
+                                if direct_specs:
+                                    effs_raw = SubstanceMetabolismEngine.apply_direct_effects(
+                                        effs_raw, direct_specs, now=now, item_name=str(irow["display_name"])
+                                    )
+                            self._apply_gift_consumption_credit_locked(
+                                conn, irow=irow, props=props, prof=prof, ts=now, portions=portions
+                            )
                             self._apply_item_mood_ripple_locked(conn, str(irow["display_name"]), prof, loads_raw, now, active_effects=effs_raw)
 
-                    if "stomach_delta" in p_delta:
+                    if "stomach_delta" in p_delta and float(p_delta.get("stomach_delta") or 0.0) > 0:
                         stomach = max(
                             0.0, min(1.0, stomach + float(p_delta["stomach_delta"]))
                         )
@@ -1519,11 +1804,14 @@ class MemoryFieldStore:
                         hydration = max(
                             0.0, min(1.0, hydration + float(p_delta["hydration_delta"]))
                         )
-                        last_feed = now
                     if "warmth_stimulus" in p_delta:
                         warmth = str(p_delta["warmth_stimulus"])
                     if "taste_trace" in p_delta:
                         taste = str(p_delta["taste_trace"])
+                    conn.execute(
+                        "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('pk_peak_tracker_json', ?)",
+                        (json.dumps(pk_tracker, ensure_ascii=False),),
+                    )
                     conn.execute(
                         """
                         UPDATE state_physiology
@@ -1677,6 +1965,10 @@ class MemoryFieldStore:
         app_delta = float(mood.get("approach_delta", 0.0) or 0.0)
         care_delta = float(mood.get("care_delta", 0.0) or 0.0)
         calm_v = float(mood.get("calm", 0.0) or 0.0)
+        comfort_v = float(mood.get("comfort", 0.0) or 0.0)
+        if comfort_v > 0:
+            care_delta += comfort_v * 0.5
+            calm_v = max(calm_v, comfort_v * 0.6)
 
         if eff["alcohol_state"] == "tipsy":
             app_delta += 0.08
@@ -1730,9 +2022,10 @@ class MemoryFieldStore:
 
         snap.fast_tensions = ft
         snap.updated_at = now
+        snap.state_version = int(row["state_version"] or 0) + 1
         conn.execute(
-            "UPDATE affect_state SET fast_tensions_json=?, committed_snapshot_json=?, updated_at=? WHERE id=1",
-            (json.dumps(ft, ensure_ascii=False), snap.to_json(), now),
+            "UPDATE affect_state SET state_version=?, fast_tensions_json=?, committed_snapshot_json=?, updated_at=? WHERE id=1",
+            (snap.state_version, json.dumps(ft, ensure_ascii=False), snap.to_json(), now),
         )
 
     def list_item_catalog(self) -> list[ItemProfile]:
@@ -2898,6 +3191,7 @@ class MemoryFieldStore:
         ev: TurnEvidence,
         *,
         now: float | None = None,
+        verified_loop_resolution: bool = False,
     ) -> RelationshipBond | None:
         if not actor_id:
             return None
@@ -2913,7 +3207,7 @@ class MemoryFieldStore:
                     conn.execute("ROLLBACK;")
                     return None
                 bond = self._row_to_bond(row)
-                RelationshipEngine.apply_turn_appraisal(bond, appraisal=appraisal, ev=ev, now=now_ts)
+                RelationshipEngine.apply_turn_appraisal(bond, appraisal=appraisal, ev=ev, now=now_ts, verified_loop_resolution=verified_loop_resolution)
                 self._save_bond_locked(conn, bond)
                 conn.execute("COMMIT;")
                 return bond
@@ -3043,6 +3337,8 @@ class MemoryFieldStore:
         new_snapshot: CommittedSnapshot,
         audit_payload: dict[str, Any],
         max_stale_age_sec: float = 120.0,
+        task_started_at: float = 0.0,
+        strict_version: bool = False,
     ) -> tuple[bool, int, str]:
         """Strictly ordered CAS commit for asynchronous post-turn updates."""
         now = time.time()
@@ -3051,7 +3347,7 @@ class MemoryFieldStore:
             conn.execute("BEGIN IMMEDIATE;")
             try:
                 row = conn.execute(
-                    "SELECT state_version, last_committed_turn_seq, updated_at FROM affect_state WHERE id = 1"
+                    "SELECT state_version, last_committed_turn_seq, updated_at, committed_snapshot_json FROM affect_state WHERE id = 1"
                 ).fetchone()
                 cur_ver = int(row["state_version"])
                 last_global_seq = int(row["last_committed_turn_seq"])
@@ -3062,10 +3358,14 @@ class MemoryFieldStore:
                 last_umo_seq = int(last_umo_row["mseq"]) if last_umo_row is not None else 0
 
                 reject_reason = ""
+                version_mismatch = bool(base_state_version and int(base_state_version) != cur_ver)
+                ref_started = float(task_started_at or 0.0) or float(new_snapshot.updated_at or 0.0)
                 if turn_seq <= last_umo_seq:
                     reject_reason = f"stale_turn_seq:{turn_seq}<={last_umo_seq}"
-                elif new_snapshot.updated_at and (now - new_snapshot.updated_at) > max_stale_age_sec:
+                elif ref_started and (now - ref_started) > max_stale_age_sec:
                     reject_reason = "expired_async_task"
+                elif strict_version and version_mismatch:
+                    reject_reason = f"stale_state_version:{base_state_version}!={cur_ver}"
 
                 if reject_reason:
                     conn.execute(
@@ -3087,6 +3387,55 @@ class MemoryFieldStore:
                     )
                     conn.execute("COMMIT;")
                     return False, cur_ver, reject_reason
+
+                if version_mismatch and not strict_version:
+                    # Cross-UMO concurrent task completed with an older base snapshot:
+                    # rebase-merge fields so one session's update never silently wipes another session's emotion fields!
+                    cur_committed = CommittedSnapshot.from_json(str(row["committed_snapshot_json"] or ""))
+                    merged = CommittedSnapshot.from_json(new_snapshot.to_json())
+                    # Merge fast tensions per direction (keep higher level / fresher anchor)
+                    ft: dict[str, Any] = {k: dict(v) for k, v in (cur_committed.fast_tensions or {}).items() if isinstance(v, dict)}
+                    for k, v in (merged.fast_tensions or {}).items():
+                        if not isinstance(v, dict):
+                            continue
+                        old_v = ft.get(k)
+                        if not isinstance(old_v, dict) or float(v.get("level", 0) or 0) >= float(old_v.get("level", 0) or 0):
+                            ft[k] = dict(v)
+                    merged.fast_tensions = ft
+                    sm_levels = dict((cur_committed.slow_mood or {}).get("levels") or {})
+                    sm_vel = dict((cur_committed.slow_mood or {}).get("velocity") or {})
+                    for k, v in ((merged.slow_mood or {}).get("levels") or {}).items():
+                        try:
+                            sm_levels[k] = max(float(sm_levels.get(k, 0.0)), float(v))
+                        except Exception:
+                            pass
+                    merged.slow_mood = {**dict(merged.slow_mood or {}), "levels": sm_levels, "velocity": sm_vel}
+                    # Union open loops by summary & debts by summary (keep max weight)
+                    loops = list(cur_committed.open_loops or [])
+                    seen_summaries = {str(x.get("summary") or "") for x in loops if isinstance(x, dict)}
+                    for lp in (merged.open_loops or []):
+                        if isinstance(lp, dict) and str(lp.get("summary") or "") not in seen_summaries:
+                            loops.append(lp)
+                            seen_summaries.add(str(lp.get("summary") or ""))
+                    merged.open_loops = loops[:8]
+                    debts = list(cur_committed.emotional_debt or [])
+                    dmap = {str(d.get("summary") or ""): dict(d) for d in debts if isinstance(d, dict)}
+                    for d in (merged.emotional_debt or []):
+                        if isinstance(d, dict):
+                            key = str(d.get("summary") or "")
+                            if key not in dmap or float(d.get("weight", 0) or 0) >= float(dmap[key].get("weight", 0) or 0):
+                                dmap[key] = dict(d)
+                    merged.emotional_debt = list(dmap.values())[:5]
+                    # Preserve baseline/dominant state monotonically
+                    bm = dict(cur_committed.baseline_mood or {})
+                    bm.update({k: v for k, v in (merged.baseline_mood or {}).items() if v is not None})
+                    merged.baseline_mood = bm
+                    if cur_committed.dominant_direction and merged.dominant_direction != cur_committed.dominant_direction:
+                        merged.dominant_direction = cur_committed.dominant_direction
+                        merged.dominant_since = cur_committed.dominant_since
+                        merged.dominant_strength = cur_committed.dominant_strength
+                    new_snapshot = merged
+                    audit_payload = {**dict(audit_payload or {}), "rebase_merged": True}
 
                 next_ver = cur_ver + 1
                 next_seq_val = max(last_global_seq, turn_seq)

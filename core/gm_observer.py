@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -460,6 +461,9 @@ class GMObserver:
         trigger_kind: str = "manual",
         force_llm: bool = False,
         now: float | None = None,
+        allow_llm_summary: bool | None = None,
+        force_llm_min_interval_sec: float = 60.0,
+        auto_llm_min_interval_sec: float = 3600.0,
     ) -> dict[str, Any]:
         now_ts = float(now if now is not None else time.time())
         tele = collect_telemetry_snapshot(
@@ -497,17 +501,62 @@ class GMObserver:
             if is_new or anom["severity"] == "bug":
                 new_issue_ids.append(iid)
 
-        # Decide whether an LLM reflection call is justified
-        has_new_issue = any(
-            (store.get_gm_issue(iid) or {}).get("occurrences", 1) == 1 for iid in new_issue_ids
+        # Decide whether an LLM reflection call is justified (cost-guarded):
+        # - force_llm=True (OWNER manual trigger): at most ONE LLM request this patrol,
+        #   throttled by force_llm_min_interval_sec (default 60s) against button spam.
+        # - force_llm=False (scheduled/hourly patrol): auto LLM summary is OFF by default
+        #   (gm_auto_llm_summary=False) -> 0 LLM, local template only. Even when explicitly
+        #   enabled, requires high-priority issues (critical/error/warn/bug, NEVER pure info)
+        #   AND a changed high-priority issue fingerprint set persisted in runtime_meta.
+        high_severities = {"critical", "error", "warn", "bug"}
+        high_fps = sorted(
+            {
+                str(a.get("fingerprint") or "")
+                for a in tele["anomalies"]
+                if str(a.get("severity") or "").strip().lower() in high_severities and str(a.get("fingerprint") or "")
+            }
         )
-        should_call_llm = bool(
-            (force_llm or trigger_kind == "daily" or has_new_issue)
-            and context is not None
+        fp_digest = (
+            hashlib.sha1(json.dumps(high_fps, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+            if high_fps
+            else ""
+        )
+        last_fp = store.get_runtime_meta("gm_last_llm_issue_fingerprint", "") or ""
+        last_llm_ts = float(store.get_runtime_meta("last_gm_llm_ts", "0") or 0.0)
+
+        base_llm_ready = bool(
+            context is not None
             and gm_health is not None
             and gm_health.available
             and gm_health.provider_id
         )
+        should_call_llm = False
+        llm_skip_reason = ""
+        if not base_llm_ready:
+            llm_skip_reason = "llm_provider_unavailable"
+        elif force_llm:
+            if allow_llm_summary is False:
+                llm_skip_reason = "disabled_by_caller"
+            elif last_llm_ts > 0 and (now_ts - last_llm_ts) < max(0.0, float(force_llm_min_interval_sec)):
+                llm_skip_reason = "force_cooldown"
+            else:
+                should_call_llm = True
+        else:
+            auto_allowed = (
+                bool(allow_llm_summary)
+                if allow_llm_summary is not None
+                else cfg_bool(config, "gm_auto_llm_summary", False)
+            )
+            if not auto_allowed:
+                llm_skip_reason = "auto_llm_disabled_by_default"
+            elif not high_fps:
+                llm_skip_reason = "no_high_priority_issues_only_info_or_none"
+            elif fp_digest == last_fp:
+                llm_skip_reason = "high_priority_fingerprint_unchanged"
+            elif last_llm_ts > 0 and (now_ts - last_llm_ts) < max(0.0, float(auto_llm_min_interval_sec)):
+                llm_skip_reason = "auto_llm_interval_guard"
+            else:
+                should_call_llm = True
 
         summary_md = (
             f"近24h注入 {tele['inject']['inject_total_24h']} 轮（截断率 {int(tele['inject']['trim_rate']*100)}%）、"
@@ -519,6 +568,10 @@ class GMObserver:
         llm_analyzed = False
 
         if should_call_llm and context is not None:
+            # Record attempt timestamp & fingerprint BEFORE calling so a failing provider
+            # or repeated hourly patrol cannot burn LLM calls on identical fingerprints.
+            store.set_runtime_meta("last_gm_llm_ts", str(int(now_ts)))
+            store.set_runtime_meta("gm_last_llm_issue_fingerprint", fp_digest)
             try:
                 prompt = (
                     "以下是 InnerHabitat 插件最近 24 小时的确定性运行遥测快照，请进行系统级巡检归纳：\n"
@@ -530,6 +583,8 @@ class GMObserver:
                     prompt=prompt,
                     system_prompt=GM_PATROL_SYSTEM_PROMPT,
                     fallback_provider_ids=gm_health.fallback_ids or None,
+                    max_provider_attempts=1,
+                    forbid_host_default_fallback=True,
                 )
                 parsed = _extract_json_block(str(getattr(resp, "completion_text", "") or ""))
                 if parsed:
@@ -594,4 +649,6 @@ class GMObserver:
             "highlights": highlights,
             "new_issue_ids": new_issue_ids,
             "metrics": tele,
+            "llm_skip_reason": "" if should_call_llm else llm_skip_reason,
+            "llm_issue_fingerprint": fp_digest,
         }

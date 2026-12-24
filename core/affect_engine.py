@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import difflib
 import math
+import re
 from typing import Any
 
 from .models import (
@@ -85,18 +87,66 @@ def _bigram_jaccard(a: str, b: str) -> float:
     return len(sa & sb) / float(len(sa | sb))
 
 
-def _loops_overlap(a: str, b: str, *, jaccard_thr: float = 0.45) -> bool:
+def _normalize_loop_text(s: str) -> str:
+    """Strip whitespace/punctuation and lowercase for semantic loop comparison."""
+    return re.sub(r"[\W_]+", "", str(s or "").lower(), flags=re.UNICODE)
+
+
+def _loop_text_similarity(a: str, b: str) -> tuple[float, float]:
+    na, nb = _normalize_loop_text(a), _normalize_loop_text(b)
+    if not na or not nb:
+        return 0.0, 0.0
+    ratio = difflib.SequenceMatcher(None, na, nb).ratio()
+    return ratio, _bigram_jaccard(na, nb)
+
+
+def _loops_overlap(a: str, b: str, *, jaccard_thr: float = 0.50) -> bool:
+    """Holistic open-loop similarity: a shared 7-char phrase alone NEVER proves overlap.
+
+    Uses normalized text SequenceMatcher ratio + character bigram Jaccard + length ratio,
+    so two distinct topics merely sharing a stock phrase (e.g. "今天天气真不错") stay separate.
+    """
     if not a or not b:
         return False
-    if a == b or a in b or b in a or _bigram_jaccard(a, b) >= jaccard_thr:
+    na, nb = _normalize_loop_text(a), _normalize_loop_text(b)
+    if not na or not nb:
+        return False
+    if na == nb:
         return True
-    # Also detect shared >=7-char core tail/subclause (e.g., "...；续挂待对方回音")
-    if len(a) >= 7 and len(b) >= 7:
-        for i in range(0, len(a) - 6):
-            sub = a[i : i + 7]
-            if sub in b:
-                return True
+    ratio, jac = _loop_text_similarity(na, nb)
+    len_ratio = min(len(na), len(nb)) / float(max(len(na), len(nb), 1))
+    min_jac = max(0.50, float(jaccard_thr or 0.50))
+    if (na in nb or nb in na) and len_ratio >= 0.58 and ratio >= 0.70:
+        return True
+    if ratio >= 0.72 and jac >= min_jac and len_ratio >= 0.50:
+        return True
     return False
+
+
+def _cap_open_loops(loops: list[dict[str, Any]], max_loops: int) -> list[dict[str, Any]]:
+    """Evict oldest/lowest-priority loops beyond max_loops instead of dropping newest silently."""
+    limit = max(1, int(max_loops))
+    ordered = sorted(
+        enumerate(loops),
+        key=lambda pair: (
+            float(pair[1].get("updated_at") or pair[1].get("created_at") or 0.0),
+            -pair[0],
+        ),
+        reverse=True,
+    )
+    kept = [item for _, item in sorted(ordered[:limit], key=lambda pair: pair[0])]
+    return kept
+
+
+def _make_loop_entry(summary: str, now: float) -> dict[str, Any]:
+    return {
+        "id": make_id("loop"),
+        "summary": summary,
+        "original_summary": summary,
+        "created_at": now,
+        "updated_at": now,
+        "revisions": [],
+    }
 
 
 def _update_open_loops(
@@ -105,6 +155,7 @@ def _update_open_loops(
     now: float,
     *,
     ttl_hours: float = 72.0,
+    max_loops: int = 6,
 ) -> list[dict[str, Any]]:
     op = str(action.get("op") or "none").lower()
     summary = str(action.get("summary") or "").strip()
@@ -119,49 +170,63 @@ def _update_open_loops(
         s_txt = str(x.get("summary") or "").strip()
         if not s_txt:
             continue
-        if any(_loops_overlap(s_txt, str(k.get("summary") or ""), jaccard_thr=0.45) for k in loops):
+        if any(_loops_overlap(s_txt, str(k.get("summary") or "")) for k in loops):
             continue
         loops.append(dict(x))
 
     if op == "none" or not summary:
-        return loops[:6]
+        return _cap_open_loops(loops, max_loops)
     if op == "add":
         for i, item in enumerate(loops):
             old_s = str(item.get("summary") or "")
-            if _loops_overlap(old_s, summary, jaccard_thr=0.42):
+            if _loops_overlap(old_s, summary):
+                item.setdefault("original_summary", old_s)
                 item["summary"] = summary
                 item["updated_at"] = now
                 if i > 0:
                     loops.insert(0, loops.pop(i))
-                return loops[:6]
-        loops.insert(0, {"id": make_id("loop"), "summary": summary, "created_at": now, "updated_at": now})
+                return _cap_open_loops(loops, max_loops)
+        loops.insert(0, _make_loop_entry(summary, now))
     elif op == "resolve":
         key_tokens = [tok for tok in (summary[:6], summary[-4:]) if len(tok) >= 2]
         loops = [
             item
             for item in loops
-            if not _loops_overlap(summary, str(item.get("summary", "")), jaccard_thr=0.38)
+            if not _loops_overlap(summary, str(item.get("summary", "")))
             and not any(tok in str(item.get("summary", "")) for tok in key_tokens)
         ]
     elif op == "revise":
         best_idx = -1
-        best_sim = 0.0
+        best_score = 0.0
         for i, item in enumerate(loops):
-            sim = _bigram_jaccard(summary, str(item.get("summary", "")))
-            if sim > best_sim:
-                best_sim = sim
+            old_s = str(item.get("summary") or "")
+            ratio, jac = _loop_text_similarity(summary, old_s)
+            matched = _loops_overlap(summary, old_s) or (ratio >= 0.62 and jac >= 0.40)
+            if not matched:
+                continue
+            score = 0.5 * ratio + 0.5 * jac
+            if score > best_score:
+                best_score = score
                 best_idx = i
-        if best_idx >= 0 and best_sim >= 0.25:
+        if best_idx >= 0:
+            item = loops[best_idx]
+            old_s = str(item.get("summary") or "")
+            item.setdefault("original_summary", old_s or summary)
+            if not item.get("created_at"):
+                item["created_at"] = now
+            revs = list(item.get("revisions") or [])
+            if not revs and old_s and old_s != summary:
+                revs.append(old_s)
+            revs.append(summary)
+            item["revisions"] = revs
             loops[best_idx]["summary"] = summary
             loops[best_idx]["updated_at"] = now
             if best_idx > 0:
                 loops.insert(0, loops.pop(best_idx))
-        elif loops:
-            loops[0]["summary"] = summary
-            loops[0]["updated_at"] = now
         else:
-            loops.insert(0, {"id": make_id("loop"), "summary": summary, "created_at": now, "updated_at": now})
-    return loops[:6]
+            # Unmatched revise NEVER overwrites loops[0]; append as a fresh loop instead.
+            loops.insert(0, _make_loop_entry(summary, now))
+    return _cap_open_loops(loops, max_loops)
 
 
 update_open_loops = _update_open_loops
@@ -251,14 +316,17 @@ def _render_mood_summary(
     hysteresis_threshold: float = 0.50,
     *,
     allow_slow_bias: bool = True,
+    overload_active: bool = False,
 ) -> str:
     """
     Synthesize natural, non-numeric mood text.
     Strictly preserves coexisting tensions (never averages opposing feelings to 'calm').
+    Hidden moodlets (`show_icon=False`) never surface as visible phrases here, though they
+    still contribute to internal weights, slow mood, dominant mood and load.
     """
     active_fast: list[tuple[str, float, str]] = []
     for direction, slot in fast_tensions.items():
-        if not isinstance(slot, dict):
+        if not _show_icon_enabled(slot):
             continue
         lvl = float(slot.get("level", 0.0) or 0.0)
         if lvl >= 0.28:
@@ -306,8 +374,197 @@ def _render_mood_summary(
 
     if allostatic_drive:
         phrases.append(allostatic_drive)
+    if overload_active and "情绪有点过载" not in "；".join(phrases):
+        phrases.append("情绪有点过载，需要安静缓一缓")
 
     return "；".join(phrases)
+
+
+BASELINE_NEUTRAL = {"security": 0.5, "sleep_debt": 0.0, "comfort": 0.5}
+
+DOMINANT_DIRECTION_ORDER = ("approach", "care", "curious", "irritated", "guard", "withdraw")
+POSITIVE_POLARITY = {"approach", "care", "curious"}
+NEGATIVE_POLARITY = {"irritated", "guard", "withdraw"}
+
+OVERLOAD_HINT = "情绪有点过载，需要安静缓一缓"
+
+
+def _show_icon_enabled(slot: Any) -> bool:
+    if not isinstance(slot, dict):
+        return False
+    if slot.get("show_icon") is False:
+        return False
+    meta = slot.get("meta") or slot.get("moodlet_meta")
+    if isinstance(meta, dict) and meta.get("show_icon") is False:
+        return False
+    return True
+
+
+def _evolve_baseline_mood(
+    prev_base: dict[str, Any] | None,
+    *,
+    dt_sec: float,
+    target: dict[str, float],
+    params: DynamicsParams,
+) -> dict[str, float]:
+    """12h half-life EMA toward target mood baseline; never jumps on a single utterance."""
+    prev_d = prev_base if isinstance(prev_base, dict) else {}
+    half_life = max(60.0, float(getattr(params, "baseline_half_life_sec", 43200.0) or 43200.0))
+    alpha = 1.0 - math.pow(0.5, max(0.0, float(dt_sec)) / half_life)
+    out: dict[str, float] = {}
+    for key, neutral_val in BASELINE_NEUTRAL.items():
+        cur = float(prev_d.get(key, neutral_val) or neutral_val)
+        tgt = max(0.0, min(1.0, float(target.get(key, neutral_val))))
+        nv = cur + (tgt - cur) * alpha
+        out[key] = round(max(0.0, min(1.0, nv)), 4)
+    return out
+
+
+def _baseline_target_from_inputs(
+    appraisal: AppraisalResult | None,
+    *,
+    fatigue_level: float = 0.0,
+    physio_bias: dict[str, float] | None = None,
+    relation_stage: str = "",
+) -> dict[str, float]:
+    pb = physio_bias if isinstance(physio_bias, dict) else {}
+    anxiety_bias, fatigue_bias, warmth_offset = _parse_physio_bias(pb)
+    fatigue_eff = max(0.0, min(1.0, float(fatigue_level or 0.0) + fatigue_bias))
+
+    pos_w = 0.0
+    cur_w = 0.0
+    neg_w = 0.0
+    if appraisal is not None and not appraisal.is_emotionally_neutral:
+        for idx, c in enumerate(appraisal.salient_concerns or []):
+            w = PERSISTENCE_IMPULSE.get(c.persistence, 0.35) * (RANK_DECAY[idx] if idx < len(RANK_DECAY) else 0.6)
+            if c.direction in {"approach", "care"}:
+                pos_w += w
+            elif c.direction == "curious":
+                cur_w += w
+            elif c.direction in NEGATIVE_DIRECTIONS:
+                neg_w += w * STRAIN_DIRECTION_WEIGHT.get(c.direction, 1.0)
+
+    rel_sec_bonus = 0.04 if relation_stage in {"挚友", "偏爱"} else 0.0
+    security_t = 0.5 + 0.35 * min(1.0, pos_w) - 0.38 * min(1.0, neg_w) + rel_sec_bonus
+    comfort_t = 0.5 + 0.28 * min(1.0, pos_w) + 0.08 * min(1.0, cur_w) - 0.40 * min(1.0, neg_w) - 0.30 * fatigue_eff - 0.15 * anxiety_bias + 0.12 * warmth_offset
+    sleep_t = 0.02 + 0.72 * fatigue_eff + 0.35 * anxiety_bias
+    return {
+        "security": max(0.05, min(0.97, security_t)),
+        "sleep_debt": max(0.0, min(1.0, sleep_t)),
+        "comfort": max(0.05, min(0.97, comfort_t)),
+    }
+
+
+def _safe_bias_float(val: Any) -> float:
+    if isinstance(val, bool):
+        return 1.0 if val else 0.0
+    try:
+        return float(val or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _parse_physio_bias(pb: dict[str, Any]) -> tuple[float, float, float]:
+    """Normalize physio_bias inputs (anxiety_bias, frag_bump, caffeine_overdose, fatigue_bias...)."""
+    anxiety = (
+        max(0.0, _safe_bias_float(pb.get("anxiety_bias")))
+        + 0.5 * max(0.0, _safe_bias_float(pb.get("frag_bump")))
+        + 0.4 * max(0.0, _safe_bias_float(pb.get("caffeine_overdose")))
+        + 0.3 * max(0.0, _safe_bias_float(pb.get("palpitation_bias")))
+    )
+    fatigue = (
+        max(0.0, _safe_bias_float(pb.get("fatigue_bias")))
+        + 0.25 * max(0.0, _safe_bias_float(pb.get("sleep_debt_bias")))
+    )
+    warmth = _safe_bias_float(pb.get("warmth_offset"))
+    return min(2.0, anxiety), min(2.0, fatigue), warmth
+
+
+def _soft_cap_level(level: float, soft_cap: float) -> float:
+    """Smooth C1 soft saturation above soft_cap*0.6, asymptotically bounded by soft_cap."""
+    lvl = max(0.0, float(level or 0.0))
+    cap = max(0.2, float(soft_cap or 1.35))
+    knee = cap * 0.6
+    if lvl <= knee:
+        return lvl
+    span = max(1e-6, cap - knee)
+    return knee + span * (1.0 - math.exp(-(lvl - knee) / span))
+
+
+def _dominant_effective_weights(fast_tensions: dict[str, Any], params: DynamicsParams) -> dict[str, float]:
+    soft: dict[str, float] = {}
+    for d in DOMINANT_DIRECTION_ORDER:
+        slot = fast_tensions.get(d) if isinstance(fast_tensions, dict) else None
+        lvl = float(slot.get("level", 0.0) or 0.0) if isinstance(slot, dict) else 0.0
+        soft[d] = _soft_cap_level(lvl, params.soft_cap_fast_level)
+    pos_total = sum(soft[d] for d in POSITIVE_POLARITY)
+    neg_total = sum(soft[d] for d in NEGATIVE_POLARITY)
+    eff: dict[str, float] = {}
+    for d in DOMINANT_DIRECTION_ORDER:
+        pol_total = pos_total if d in POSITIVE_POLARITY else neg_total
+        eff[d] = 0.85 * soft[d] + 0.15 * pol_total
+    return eff
+
+
+def _update_dominant_mood(
+    prev: CommittedSnapshot,
+    fast_tensions: dict[str, Any],
+    *,
+    now: float,
+    params: DynamicsParams,
+) -> tuple[str, float, float]:
+    """Cross-polarity competition + 3-minute minimum dwell + hysteresis gap.
+
+    Switching to a different non-empty direction requires BOTH dwell >= min_dominant_dwell_sec
+    and candidate effective weight > current effective weight + dominant_hysteresis_gap.
+    First-time assignment (empty prev.dominant_direction) is immediate.
+    """
+    eff = _dominant_effective_weights(fast_tensions, params)
+    prev_dom = str(prev.dominant_direction or "")
+    prev_since = float(prev.dominant_since or 0.0)
+    if prev_dom and prev_since <= 0.0:
+        prev_since = float(prev.updated_at or now)
+
+    cands = [d for d in DOMINANT_DIRECTION_ORDER if eff[d] >= 0.25]
+    best_cand = ""
+    if cands:
+        best_cand = max(
+            cands,
+            key=lambda d: (round(eff[d], 6), 1 if d == prev_dom else 0, -DOMINANT_DIRECTION_ORDER.index(d)),
+        )
+
+    if not prev_dom:
+        chosen = best_cand
+        chosen_since = float(now) if chosen else 0.0
+    elif best_cand == prev_dom:
+        chosen = prev_dom
+        chosen_since = prev_since
+    else:
+        dwell_ok = (now - prev_since) >= float(params.min_dominant_dwell_sec)
+        if best_cand:
+            margin_ok = eff[best_cand] > eff.get(prev_dom, 0.0) + float(params.dominant_hysteresis_gap)
+        else:
+            # Returning to calm/neutral once current dominant tension has genuinely ebbed.
+            margin_ok = eff.get(prev_dom, 0.0) < 0.20
+        if dwell_ok and margin_ok:
+            chosen = best_cand
+            chosen_since = float(now) if chosen else 0.0
+        else:
+            chosen = prev_dom
+            chosen_since = prev_since
+
+    strength = round(max(0.0, eff.get(chosen, 0.0)), 4) if chosen else 0.0
+    return chosen, chosen_since, strength
+
+
+def _overload_signal(allo_load: float, fast_tensions: dict[str, Any], params: DynamicsParams) -> float:
+    cap = max(0.2, float(params.soft_cap_fast_level or 1.35))
+    neg_fast_sum = 0.0
+    for d in NEGATIVE_DIRECTIONS:
+        slot = fast_tensions.get(d) if isinstance(fast_tensions, dict) else None
+        if isinstance(slot, dict):
+            neg_fast_sum += min(cap, max(0.0, float(slot.get("level", 0.0) or 0.0)))
+    return max(float(allo_load or 0.0), round(neg_fast_sum, 4))
 
 
 def _derive_arousal_tier(concerns: list[SalientConcern], prev_check: str) -> str:
@@ -361,6 +618,7 @@ class AffectEngine:
         relation_stage: str = "",
         relation_playfulness: float = 0.0,
         params: DynamicsParams = DEFAULT_PARAMS,
+        physio_bias: dict[str, float] | None = None,
     ) -> tuple[CommittedSnapshot, dict[str, Any]]:
         dt = max(0.0, now - (prev.updated_at or now))
         fast_decay_neg = _decay_factor(dt, params.fast_half_life_sec)
@@ -368,8 +626,11 @@ class AffectEngine:
         slow_decay_neg = _decay_factor(dt, params.slow_half_life_sec)
         slow_decay_pos = _decay_factor(dt, params.slow_half_life_sec * 1.25)
         debt_decay = _decay_factor(dt, params.debt_half_life_sec)
+        pb = physio_bias if isinstance(physio_bias, dict) else {}
+        anxiety_bias, fatigue_bias, warmth_offset = _parse_physio_bias(pb)
+        was_overloaded = bool(prev.overload_active)
 
-        # 1. Fast tension pool decay (positive lingers 1.5x gentler)
+        # 1. Fast tension pool decay (positive lingers 1.5x gentler; preserve show_icon/meta/effect_id)
         fast_tensions: dict[str, Any] = {}
         for direction, slot in (prev.fast_tensions or {}).items():
             if not isinstance(slot, dict):
@@ -378,6 +639,7 @@ class AffectEngine:
             lvl = float(slot.get("level", 0.0) or 0.0) * df
             if lvl >= 0.08:
                 fast_tensions[direction] = {
+                    **slot,
                     "level": round(lvl, 4),
                     "concern": str(slot.get("concern") or ""),
                     "anchor": str(slot.get("anchor") or ""),
@@ -385,12 +647,15 @@ class AffectEngine:
                 }
 
         # 2. Evidence-weighted salient concern injection + balanced cross-inhibition
+        # Non-lethal overload protection damps fresh negative impulses by 0.5x while overloaded.
         high_trust_peer = relation_stage in {"挚友", "偏爱"} or relation_playfulness >= 0.55
         for idx, c in enumerate(appraisal.salient_concerns):
             base_imp = PERSISTENCE_IMPULSE.get(c.persistence, 0.35)
             ev_w = EVIDENCE_WEIGHT.get(getattr(c, "evidence_type", "clear_utterance"), 0.85)
             rank_w = RANK_DECAY[idx] if idx < len(RANK_DECAY) else 0.60
             pos_boost = 1.18 if c.direction in POSITIVE_DIRECTIONS else 1.0
+            if c.direction in NEGATIVE_DIRECTIONS and was_overloaded:
+                pos_boost *= 0.5
             # High-trust peers enjoy a playful banter buffer against fleeting irritation
             if high_trust_peer and c.direction == "irritated" and c.persistence == "fleeting":
                 pos_boost = 0.45
@@ -407,11 +672,26 @@ class AffectEngine:
             prev_lvl = float(cur.get("level", 0.0) or 0.0)
             new_lvl = _clamp(prev_lvl + impulse * (1.0 - min(0.85, prev_lvl / 1.8)))
             fast_tensions[c.direction] = {
+                **(cur if isinstance(cur, dict) else {}),
                 "level": round(new_lvl, 4),
                 "concern": c.concern,
                 "anchor": c.anchor,
                 "updated_at": now,
             }
+
+        # 2b. Physiological anomaly bias: modulate EXISTING negative/positive cards & load in place.
+        # Never creates an extra duplicate anxiety card / effect_id entry.
+        if anxiety_bias > 0.0:
+            nudge = min(0.30, 0.35 * anxiety_bias)
+            neg_targets = [d for d in ("irritated", "guard") if d in fast_tensions]
+            for d in neg_targets:
+                slot = fast_tensions[d]
+                slot["level"] = round(_clamp(float(slot.get("level", 0.0) or 0.0) + nudge), 4)
+        if warmth_offset != 0.0:
+            pos_nudge = max(-0.20, min(0.20, 0.20 * warmth_offset))
+            for d in ("approach", "care"):
+                if d in fast_tensions and pos_nudge > 0:
+                    fast_tensions[d]["level"] = round(_clamp(float(fast_tensions[d].get("level", 0.0) or 0.0) + pos_nudge), 4)
 
         # 3. Second-order Slow Mood Field (EMA + optional momentum velocity)
         # Note: neutral turns only allow natural exponential decay without letting lingering fast_tensions re-pump slow_mood.
@@ -467,7 +747,7 @@ class AffectEngine:
                 debt_list.append(copy_item)
 
         effective_prev_exp = prev.last_expectation if prev_expectation is None else prev_expectation
-        if prev_check == "sharp_gap" and effective_prev_exp:
+        if prev_check == "sharp_gap" and effective_prev_exp and not appraisal.is_emotionally_neutral:
             debt_list.insert(
                 0,
                 {
@@ -487,6 +767,9 @@ class AffectEngine:
             fatigue_level=fatigue_level,
             params=params,
         )
+        if anxiety_bias > 0.0:
+            # Physiological heart-racing raises perceived load directly without extra moodlet cards.
+            allo_load = round(min(3.0, allo_load + min(0.45, 0.65 * anxiety_bias)), 4)
         allo_policy, allo_drive = select_efe_regulation_policy(
             allostatic_load=allo_load,
             slow_levels=new_levels,
@@ -502,6 +785,28 @@ class AffectEngine:
             (new_levels.get(d, 0.0) * (0.70 if d == "guard" else 1.0) for d in NEGATIVE_DIRECTIONS),
             default=0.0,
         )
+        overload_sig = _overload_signal(allo_load, fast_tensions, params)
+        if was_overloaded:
+            overload_active = overload_sig >= params.overload_release_threshold
+        else:
+            overload_active = overload_sig >= params.overload_threshold
+        if overload_active:
+            overload_since = float(prev.overload_since or now) if was_overloaded else float(now)
+        else:
+            overload_since = 0.0
+
+        baseline_target = _baseline_target_from_inputs(
+            appraisal,
+            fatigue_level=fatigue_level,
+            physio_bias=pb,
+            relation_stage=relation_stage,
+        )
+        base_dt = dt if prev.updated_at > 0 else max(dt, 60.0)
+        baseline_mood = _evolve_baseline_mood(prev.baseline_mood, dt_sec=base_dt, target=baseline_target, params=params)
+        dominant_direction, dominant_since, dominant_strength = _update_dominant_mood(
+            prev, fast_tensions, now=now, params=params
+        )
+
         if neg_slow_peak >= params.hysteresis_threshold:
             neg_streak_turns = prev.negative_streak_turns + 1
             neg_streak_since = prev.negative_streak_since or now
@@ -514,13 +819,28 @@ class AffectEngine:
             slow_mood,
             allo_drive,
             hysteresis_threshold=params.hysteresis_threshold,
+            overload_active=overload_active,
         )
         last_exp = str(appraisal.expectation_next.get("expect") or "")
         stance_hint = appraisal.stance_hint
-        arousal_tier = _derive_arousal_tier(appraisal.salient_concerns, prev_check)
+        arousal_tier = _derive_arousal_tier(
+            [] if appraisal.is_emotionally_neutral else appraisal.salient_concerns,
+            "none" if appraisal.is_emotionally_neutral else prev_check,
+        )
         mention_policy = _derive_mention_policy(appraisal.salient_concerns, arousal_tier, allo_policy)
         if allo_policy == "expression_modulation" and not stance_hint:
             stance_hint = "心里绷着时说话留三分余地，不必硬撑或急着倾倒情绪"
+        if overload_active:
+            mention_policy = "tone_only"
+            if not stance_hint:
+                stance_hint = "现在情绪有点满，先安静缓一缓，不用急着回应"
+        elif mention_policy in {"explicit_share", "warm_express"}:
+            # Negative guard/withdraw pool outweighing warmth gently dampens approach expression.
+            cap_s = max(0.2, float(params.soft_cap_fast_level or 1.35))
+            pos_pool = sum(_soft_cap_level(float((fast_tensions.get(d) or {}).get("level", 0.0) or 0.0), cap_s) for d in ("approach", "care"))
+            neg_pool = sum(_soft_cap_level(float((fast_tensions.get(d) or {}).get("level", 0.0) or 0.0), cap_s) for d in ("guard", "withdraw"))
+            if neg_pool > pos_pool and neg_pool >= 0.45:
+                mention_policy = "warm_express" if mention_policy == "explicit_share" else "soft_echo"
 
         new_snap = CommittedSnapshot(
             state_version=prev.state_version,
@@ -540,6 +860,12 @@ class AffectEngine:
             negative_streak_turns=neg_streak_turns,
             negative_streak_since=neg_streak_since,
             updated_at=now,
+            baseline_mood=baseline_mood,
+            dominant_direction=dominant_direction,
+            dominant_since=dominant_since,
+            dominant_strength=dominant_strength,
+            overload_active=overload_active,
+            overload_since=overload_since,
         )
 
         episode_meta = {
@@ -606,6 +932,8 @@ class AffectEngine:
             allo_drive or (f"睡过一觉后：{reappraisal_note}" if reappraisal_note else ""),
             hysteresis_threshold=params.hysteresis_threshold,
         )
+        dream_overload = bool(prev.overload_active and new_load >= params.overload_release_threshold)
+        dom_dir, dom_since, dom_str = _update_dominant_mood(prev, new_fast, now=now, params=params)
 
         cleaned_loops = _update_open_loops(prev.open_loops, {"op": "none", "summary": ""}, now)
         return CommittedSnapshot(
@@ -625,6 +953,12 @@ class AffectEngine:
             negative_streak_turns=0 if not allo_policy else prev.negative_streak_turns,
             negative_streak_since=0.0 if not allo_policy else prev.negative_streak_since,
             updated_at=now,
+            baseline_mood=dict(prev.baseline_mood or {}),
+            dominant_direction=dom_dir,
+            dominant_since=dom_since,
+            dominant_strength=dom_str,
+            overload_active=dream_overload,
+            overload_since=float(prev.overload_since or now) if dream_overload else 0.0,
         )
 
     @staticmethod
@@ -634,10 +968,13 @@ class AffectEngine:
         now: float,
         allow_slow_bias: bool = True,
         params: DynamicsParams = DEFAULT_PARAMS,
+        fatigue_level: float = 0.0,
     ) -> CommittedSnapshot:
         """
         Pure read-only time-decay projection for Projector so long idle/sleep gaps
         accurately decay stale tension before rendering the next turn's prompt.
+        Recomputes allostatic_load and EFE policy/drive so stale regulation text is
+        never spliced into the tail once tensions have decayed away.
         """
         dt = max(0.0, now - (prev.updated_at or now))
         fast_decay_neg = _decay_factor(dt, params.fast_half_life_sec)
@@ -672,18 +1009,48 @@ class AffectEngine:
             if w >= 0.12:
                 new_debt.append({**item, "weight": round(w, 4)})
 
+        new_load = compute_allostatic_load(
+            new_levels,
+            new_debt,
+            fatigue_level=max(0.0, min(1.0, float(fatigue_level or 0.0))),
+            params=params,
+        )
+        new_policy, new_drive = select_efe_regulation_policy(
+            allostatic_load=new_load,
+            slow_levels=new_levels,
+            debt_list=new_debt,
+            fatigue_level=max(0.0, min(1.0, float(fatigue_level or 0.0))),
+            params=params,
+        )
+        overload_sig = _overload_signal(new_load, new_fast, params)
+        view_overload = bool(prev.overload_active and overload_sig >= params.overload_release_threshold)
+        view_mention = prev.mention_policy
+        if view_overload:
+            view_mention = "tone_only"
+
+        baseline_mood = _evolve_baseline_mood(
+            prev.baseline_mood,
+            dt_sec=dt,
+            target=BASELINE_NEUTRAL,
+            params=params,
+        )
+        dom_dir, dom_since, dom_str = _update_dominant_mood(prev, new_fast, now=now, params=params)
+
         cleaned_loops = _update_open_loops(prev.open_loops, {"op": "none", "summary": ""}, now)
         has_structured_mood = bool(prev.fast_tensions or (prev.slow_mood or {}).get("levels"))
         if has_structured_mood:
             mood_txt = _render_mood_summary(
                 new_fast,
                 new_slow,
-                prev.allostatic_drive if new_fast or new_debt else "",
+                new_drive,
                 hysteresis_threshold=params.hysteresis_threshold,
                 allow_slow_bias=allow_slow_bias,
+                overload_active=view_overload,
             )
         else:
             mood_txt = prev.mood_summary_text if dt <= 4 * 3600.0 else ""
+            if view_overload and mood_txt and OVERLOAD_HINT not in mood_txt:
+                mood_txt = f"{mood_txt}；{OVERLOAD_HINT}"
         return CommittedSnapshot(
             state_version=prev.state_version,
             last_committed_turn_seq=prev.last_committed_turn_seq,
@@ -691,10 +1058,10 @@ class AffectEngine:
             slow_mood=new_slow,
             open_loops=cleaned_loops,
             emotional_debt=new_debt,
-            allostatic_drive=prev.allostatic_drive if new_fast or new_debt else "",
-            allostatic_load=prev.allostatic_load,
-            allostatic_policy=prev.allostatic_policy,
-            mention_policy=prev.mention_policy,
+            allostatic_drive=new_drive,
+            allostatic_load=new_load,
+            allostatic_policy=new_policy,
+            mention_policy=view_mention,
             stance_hint=prev.stance_hint,
             other_intent_tom=prev.other_intent_tom,
             mood_summary_text=mood_txt,
@@ -702,6 +1069,12 @@ class AffectEngine:
             negative_streak_turns=prev.negative_streak_turns,
             negative_streak_since=prev.negative_streak_since,
             updated_at=prev.updated_at,
+            baseline_mood=baseline_mood,
+            dominant_direction=dom_dir,
+            dominant_since=dom_since,
+            dominant_strength=dom_str,
+            overload_active=view_overload,
+            overload_since=float(prev.overload_since or prev.updated_at or now) if view_overload else 0.0,
         )
 
     @staticmethod
@@ -759,4 +1132,10 @@ class AffectEngine:
             negative_streak_turns=prev.negative_streak_turns,
             negative_streak_since=prev.negative_streak_since,
             updated_at=now,
+            baseline_mood=dict(prev.baseline_mood or {}),
+            dominant_direction=prev.dominant_direction,
+            dominant_since=prev.dominant_since,
+            dominant_strength=prev.dominant_strength,
+            overload_active=bool(prev.overload_active and new_load >= params.overload_release_threshold),
+            overload_since=prev.overload_since if prev.overload_active else 0.0,
         )

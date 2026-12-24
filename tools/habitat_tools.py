@@ -64,12 +64,23 @@ class SpaceToolsService:
         livingmemory_db_path: Path | None = None,
         persona_name: str = "",
         appearance_anchor: str = "",
+        config_getter: Any = None,
     ) -> None:
         self.store = store
         self.space_gm = space_gm
         self.livingmemory_db_path = livingmemory_db_path
         self.persona_name = (persona_name or getattr(space_gm, "persona_name", "") or "星伴").strip()
         self.appearance_anchor = (appearance_anchor or "").strip()
+        self._config_getter = config_getter
+        self._photo_last_by_actor: dict[str, float] = {}
+
+    def _cfg_val(self, key: str, default: Any) -> Any:
+        if callable(self._config_getter):
+            try:
+                return self._config_getter(key, default)
+            except Exception:
+                return default
+        return default
 
     def space_interact(
         self,
@@ -221,20 +232,41 @@ class SpaceToolsService:
         content: str = "",
         urge_reason: str = "",
         thought_id: str = "",
+        caller_is_admin: bool = True,
+        caller_umo: str = "",
+        caller_actor_id: str = "",
     ) -> str:
         action = (op or "").strip().lower()
         if action == "list":
             rows = self.store.get_thought_pool(limit=15)
             if not rows:
                 return "当前念头池里空空的。"
+            if not caller_is_admin:
+                ext = [r for r in rows if str(r.get("source") or "") == "external_request"]
+                if not ext:
+                    return "现在没有外部转达待整理的诉求（角色私人内心念头仅本人可查看）。"
+                return "\n".join(f"- {r['thought_id']}: {r['content']}" for r in ext[:8])
             return "\n".join(
                 f"- {r['thought_id']}: {r['content']}（缘由：{r['urge_reason']}）"
                 for r in rows
             )
         if action == "add":
-            txt = (content or "").strip()
+            txt = _sanitize_untrusted((content or "").strip(), 120 if not caller_is_admin else 160)
             if not txt:
                 return "添加念头失败：content 不能为空。"
+            if not caller_is_admin:
+                # External requests never masquerade as unbound inner "self" thoughts (anti prompt-injection loop)
+                tid = self.store.add_thought(
+                    thought_id=make_id("th"),
+                    content=txt[:120],
+                    urge_reason=f"来自外部会话的转达：{(urge_reason or '想对角色说的话')[:80]}",
+                    source="external_request",
+                    target_actor_id=str(caller_actor_id or "")[:64],
+                    target_umo=str(caller_umo or "")[:120],
+                    metadata={"origin_actor_id": str(caller_actor_id or ""), "origin_umo": str(caller_umo or "")},
+                )
+                self.space_gm.rebuild_projections()
+                return f"已把这条想对角色说的话记下来转达（{tid}）。"
             tid = self.store.add_thought(
                 thought_id=make_id("th"),
                 content=txt[:160],
@@ -247,6 +279,8 @@ class SpaceToolsService:
             tid = (thought_id or "").strip()
             if not tid:
                 return "消解念头失败：请提供 thought_id。"
+            if not caller_is_admin:
+                return "访客不能直接划掉角色的念头，请直接对她表达想法～"
             ok = self.store.resolve_thought(tid)
             self.space_gm.rebuild_projections()
             return f"已划掉念头 {tid}。" if ok else f"未找到活跃念头 {tid}。"
@@ -283,16 +317,32 @@ class SpaceToolsService:
                 uri = f"file:{lm_path.as_posix()}?mode=ro"
                 con = sqlite3.connect(uri, uri=True, timeout=3.0)
                 try:
-                    rows = con.execute(
-                        """
-                        SELECT text, metadata, updated_at
-                        FROM documents
-                        WHERE text LIKE ?
-                        ORDER BY updated_at DESC
-                        LIMIT ?
-                        """,
-                        (f"%{q}%", max(1, min(12, limit * 3))),
-                    ).fetchall()
+                    if is_admin_private and not is_group:
+                        # Owner in own private DM: explicitly authorized cross-session recall about target
+                        rows = con.execute(
+                            """
+                            SELECT text, metadata, updated_at
+                            FROM documents
+                            WHERE text LIKE ?
+                            ORDER BY updated_at DESC
+                            LIMIT ?
+                            """,
+                            (f"%{q}%", max(1, min(12, limit * 4))),
+                        ).fetchall()
+                    else:
+                        # Group chats and non-admin visitors: strict current-session SQL filter only!
+                        rows = con.execute(
+                            """
+                            SELECT text, metadata, updated_at
+                            FROM documents
+                            WHERE text LIKE ?
+                              AND (json_extract(metadata, '$.source_session_id') = ?
+                                   OR json_extract(metadata, '$.session_id') = ?)
+                            ORDER BY updated_at DESC
+                            LIMIT ?
+                            """,
+                            (f"%{q}%", current_umo, current_umo, max(1, min(12, limit * 3))),
+                        ).fetchall()
                 finally:
                     con.close()
 
@@ -305,10 +355,9 @@ class SpaceToolsService:
                     except Exception:
                         meta = {}
                     src_session = str(meta.get("source_session_id") or meta.get("session_id") or "")
-                    # Enforce privacy boundary: in group chats NEVER leak other sessions' or private memories!
-                    if is_group and not is_admin_private:
-                        if src_session != current_umo:
-                            continue
+                    # Strict same-session privacy for all non-admin-private callers (fixes non-admin DM cross-session leak).
+                    if not is_admin_private and (not src_session or src_session != current_umo):
+                        continue
                     snippet = _sanitize_untrusted(str(text_val or ""), 140)
                     if snippet:
                         lines.append(f"[记忆参考] {snippet}")
@@ -385,8 +434,21 @@ class SpaceToolsService:
         group_id: str | None = None,
         is_admin: bool = False,
         caller_type: str = "user",
+        wardrobe_sync_enabled: bool = True,
+        cooldown_sec: float | None = 0.0,
     ) -> tuple[bool, str, list[str]]:
         """Render a scene-consistent home photo via official image-generation service or public_api."""
+        now_cd = time.time()
+        # cooldown_sec=0 (default direct call / WebUI) keeps unthrottled; LLM tool wrapper passes config cooldown explicitly.
+        cd_sec = float(cooldown_sec or 0.0)
+        if caller_type != "system" and cd_sec > 0:
+            cd_key = str(sender_id or unified_msg_origin or "anonymous")
+            eff_cd = cd_sec * (0.25 if is_admin else 1.0)
+            last_t = self._photo_last_by_actor.get(cd_key, 0.0)
+            if now_cd - last_t < eff_cd:
+                remain = max(1, int(eff_cd - (now_cd - last_t)))
+                return False, f"拍照太频繁啦，请 {remain} 秒后再试～", []
+            self._photo_last_by_actor[cd_key] = now_cd
         img_svc = await require_service(
             context, "railgun19457/astrbot_plugin_image_generation", "image-generation", timeout=0
         )
@@ -416,12 +478,13 @@ class SpaceToolsService:
         home = self.store.advance_home_state(now=now_ts)
         desk_items = [it for it in self.store.get_active_items() if it.location != "pantry"]
 
-        await WardrobeEngine.sync_to_image_generation_async(
-            context,
-            wardrobe,
-            persona_name=self.persona_name,
-            appearance_anchor=self.appearance_anchor,
-        )
+        if wardrobe_sync_enabled and bool(self._cfg_val("wardrobe_image_sync", True)):
+            await WardrobeEngine.sync_to_image_generation_async(
+                context,
+                wardrobe,
+                persona_name=self.persona_name,
+                appearance_anchor=self.appearance_anchor,
+            )
         if img_svc is not None and callable(getattr(img_svc, "list_templates", None)):
             tpl_map = await img_svc.list_templates()
             personas_list = list(tpl_map.get("personas") or [])

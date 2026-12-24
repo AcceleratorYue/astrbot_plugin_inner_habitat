@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.24.0-beta.1 (2026-12-25)
+稳定性与费用安全专项修复版（`main` 公开通用发行版；纯 bug 修复与旧逻辑校正，无内核重写；数据库自动增量补列、向前兼容，无需手动迁移）。
+
+### 后台付费 API 防偷烧与预算笼子（重点修复）
+- **杜绝空抽取模型偷用宿主付费模型**：新增 `allow_host_model_for_extraction`（默认 `False`），`extractor_provider_id` 留空时不再借用宿主 functional/主聊天付费模型，改走零费用本地规则评估兜底（`local_fallback_appraisal_result`）；即使旧配置为 `extraction_mode=every_turn` 也不会偷烧付费 API；显式打开 `allow_host_model_for_extraction=True` 或填写专用轻量 `extractor_provider_id` 才走模型评估。
+- **单次评估调用硬上限（消灭 6 次放大）**：`call_llm_with_safe_fallback` 改为逐候选单次调用（禁止把 `fallback_provider_ids` 交给宿主跨链盲重试），401/403/402/400/额度不足等不可重试错误立即失败不换家，`429`/超时最多换 1 家；`run_appraisal_extraction` 仅在「返回文本但 JSON 解析/Schema 校验失败」时最多纠偏 1 次（共享请求预算硬顶 `max_total_requests≤2`，网络/鉴权错误绝不重试）。
+- **持久化预算与冷却**：新增小时/日抽取额度（`appraisal_max_per_hour=30`、`appraisal_max_per_day=120`）落盘到 `runtime_meta`；`ProviderCooldownGuard` 对 401/403 冷却 30 分钟、429 冷却 5 分钟并持久化到 SQLite（重启仍有效）；`evaluate_autonomous_turns=False` 默认自主环回合不触发回合后付费评估，`appraisal_include_cot=False` 默认不外发整段裸 CoT。
+- **L2 自然语言 / 视觉先扣限流再调模型**：修复原来「先调 LLM/VLM 后 `check_and_consume`」导致并发 10 条全过闸只入账 1 条白烧 9 次的漏洞；接入 `LocalActionRateGuard`（同会话同用户 single-flight 在飞闸 + 小时配额原子预扣，重启持久化，非缓存快路径失败退回额度）与提前执行的 `InteractionRateLimiter`（默认不再豁免 admin 频率冷却）；`on_llm_request` 等待后台 L2 任务从 `shield 2.2s` 降为不阻塞主模型的非 shield `0.35s` 短等。
+- **真 CAS 与关系计数后入账**：修复 `commit_affect_cas` 从不比较 `base_state_version`、`now - updated_at` 只测计算后几毫秒导致过期判断永不触发的问题——新增 `task_started_at` 真实任务起点过期判断（默认开启跨会话旧基线 rebase 合并避免互相覆盖情绪字段，另支持 `strict_version`）；`touch_relation_on_chat` 和关系轴评估从「调 LLM 前预加」移到「LLM 评估成功且 CAS 提交成功之后」，本地兜底不乱加关系好感。
+- **做梦与外部 LivingMemory 隐藏付费链治理**：`run_dream_consolidation_cycle` 改为先占位幂等 + 先完成核心 DB 提交再写文件投影（文件写失败只告警不重跑 LLM，CAS 失败不写文件/念头/刻痕；异常释放占位）；手动 `force` 做梦新增持久化冷却（`dream_force_cooldown_sec=1800`、命令与 WebUI 共用 `run_manual_dream_guarded` 且锁忙不占冷却）；默认关闭外部 LivingMemory 私有维护器联动（`dream_lm_maintenance_enabled=False`，阻止外部记忆插件在其内部偷偷调用付费 LLM），手动显式开启也限 20h 最小间隔。
+- **修复做梦读取 LivingMemory 时间类型与跨会话泄漏**：原 SQL 将 epoch 浮点秒直接与 ISO 文本 `created_at` 比较导致全库历史都被误判为「最近 24 小时」——改为统一 epoch 数值提取比较并排除已删除/私有跨会话记录，限制条数。
+- **GM 巡检默认纯本地模板**：`gm_auto_llm_summary=False` 默认定时巡检 0 LLM；开启后仅高优严重度异常（排除纯 `info` 提示）且异常指纹变化时才总结；手动 `force_llm` 限 ≤1 次请求并有 60 秒冷却与显式模型校验。新物品物性推断 LLM（`item_profile_llm_enabled`）默认关闭；`%`游戏 LLM 吐槽（`game_llm_commentary_on_percent`）与 LLM 五子棋选点（`game_gomoku_llm_on_percent`）默认走本地算法/模板，显式开启也加 60s 冷却、禁宿主跨链 fallback 且游戏 `%` 指令加防刷屏频率上限。
+- **视觉 L2 缓存投毒修复**：视觉缓存区分「上下文键（图+发送者+会话+@）」与「物性键」，跨用户/跨群命中物性缓存时不再继承他人的「已投喂接受」结论（按当前消息本地意图重算，防止别人缓存结果替他人送礼入账）。
+
+### 状态系统：合并 Bug、`managed_by` 双轨分离与离线真实结算
+- **`_upsert_effect` 不可变 copy-on-write 与 MC 合并规则**：入口深拷贝卡片对象，绝不原地改调用方列表或卡片字段；合并身份改为 `(effect_id, managed_by)`——**高等级覆盖新等级与时长、同等级到期取 `max`、低等级直接忽略不续命**（彻底删除旧版低等级把高等级剩余时间拉长一半的错误公式）。
+- **`managed_by` 双轨不打架**：区分 `pk_concentration`（血药浓度分档驱动）与 `direct_apply`（直接时间 Buff / 派生后劲 / 饱腹卡）；PK 浓度同步只管理 PK 浓度卡，**绝不删除或覆盖同名的直接时间 Buff**（喝一口直接触发的心悸不会被浓度同步立刻抹掉，同名两轨可独立并存互不影响）。
+- **浓度分档持续同步 + 阈值单一真源 `BAND_SPECS`**：PK 浓度卡在浓度仍处档位时按当前负荷持续续租/升降档（不再固定 5400s 到点消失而血浆仍超标）；`ingest_with_effects`、`step_pk_and_effects` 与 `evaluate_effects` 共用同一套浓度分档阈值（修复旧 `tipsy 6~19`、`sugar 45`、`spice 2.2`、`cold 1.6` 阈值漂移）；`evaluate_effects` 拆分 direct 与 PK 来源叠加（彻底去掉 `if live_effs` 因身上有无无关卡如「满足饱腹」导致效果跳变的逻辑）；茶氨酸缓冲/冷刺激解辣写入**持久化拮抗抑制窗**（防下一轮浓度同步把降下去的卡等级立刻拉回去）。
+- **离线真实跨阈结算（`peak_tracker` 持久化）**：按 0.15h 物理积分小片精确记录跨阈时刻 `t_cross` 与周期峰值 `_cycle_peak_*` / 历史峰值 `peak_*`，宿醉 `hangover`（`t_alc_cross + 7200s`）与糖晕 `sugar_crash`（`t_sugar_cross + 3600s`）按真实跨阈时刻生成并在窗口内保留、窗口结束后自然消失——离线 10 小时回来宿醉早在几小时前结束就绝不「早上一醒来才新长 2 小时宿醉」，10h 大步与 600×1 分钟小步一致，峰值与抑制窗持久化到 `runtime_meta.pk_peak_tracker_json` 重启不丢。
+- **生理小修复**：`extra_hydration_drain` 按实际 `dt_hours` 积分（不再只扣 `min(1, dt_hours)` 一小时量）；纯喝水不再刷新 `last_feed_at` 触发「刚吃饱」错觉；吃喝份数按剩余可食用份数 `min(requested, remaining)` 夹紧（剩 1 份不再算 20 份药量）；`thermal_body_offset` 状态热偏移以幂等差额法接入体感体温（暖胃/辣意/冰爽真正有温度手感）；`mood_effects["comfort"]` 字段接入心情涟漪并在写回时递增 `state_version`。
+
+### 情绪场与人物关系：三层情绪优化、四维衰减/双阈值与硬防刷
+- **三层情绪（Sims 4 Moodlets × RimWorld Thoughts 思想）**：底层 12h 慢滑底色 `baseline_mood`（`security`/`sleep_debt`/`comfort` EMA 回归基线）→ 中层 `fast_tensions` Moodlet 卡权重（支持生理异常通过 `physio_bias` 只偏置已有紧张度与底色，**不重复生成额外焦虑卡**；`show_icon=False` 内隐项只参与内部计算不在可见卡列表弹出）→ 表层主导情绪（软上限平滑压缩 + 正负极性竞争 + **3 分钟最短驻留 + 双阈值迟滞 gap** 防每分钟横跳）+ **非致死情绪过载保护**（过载时削减恶性堆叠并温和收敛表达为 `tone_only`）。
+- **情绪动力学局部 bug 修复**：中性 appraisal（`is_emotionally_neutral=True`）不再因 `prev_check="sharp_gap"` 凭空生情绪债务；`revise` 无匹配时不再覆盖 `open_loops[0]`，命中时保留 `original_summary`/`created_at` 并追加 `revisions` 版本链；废除「共享 7 个连续汉字就判重复」改整体相似度+长度比阈值；`project_decayed_view` 衰减后重算 `allostatic_load` 并清除过期调节文案；简报批露改为固定排序 + `mood_brief_max_chars=300`（220–360）**整句装箱**（绝不半句硬切）且绝不动 `system_prompt`。
+- **四维关系与阶段双阈值**：`trust` 补上慢速半衰期衰减（28 天，受宽限期与 blackout 豁免及保底约束）；删除 `peak_stage>=挚友` 后阈值永久打 `0.78` 折的自我加速 bug，新增 `evaluate_stage_hysteresis`（单步晋升、低阶 6h/高阶 24h 最短驻留、`T_down=0.86*T_up` 降阶迟滞、本阶有效互动活跃时长门槛、历史 `pinned_min_stage` 保底，新增 `stage_since`/`active_seconds_in_stage`/`last_active_day_key` 增量列持久化）；游戏/手作互动同步刷新 `last_seen_ms`；修复 `estranged` 一次聊天立即洗白为需累计 4 次真实非触摸互动才恢复；模型口头 `open_loop_action.op="resolve"` 未经实际核实匹配不再白加 `trust`。
+- **硬防刷（全部持久化，管理员身份一律不豁免）**：
+  - **送礼/投喂「实际吃下才入账」**：投递/邮件到达只建溯源档案行（`feed_count=0`、好感轴零增长），真正在 `consume_event` 被吃下/喝下时才把好感结算给**原送礼人 `sender_id`**；应用口味标签矩阵与同款递减、每日满额 1 次（后续部分递减）与每周满额 2 次上限（同周第 3 次起 0 收益），冷却不跨群重置。
+  - **摸头持久化信用冷却与「被摸烦了躲开」**：90s 信用冷却、2h 窗口递减曲线、每日 8 次计信用上限；**10 分钟内原始摸头尝试 ≥4 次**立即触发持久化「被摸烦躲开」（默认 20 分钟内摸头 0 好感收益，体温 `touch_trace` 提示躲开护头），重启后冷却与厌烦状态仍在；**管理员 QQ 同样受限不豁免**。
+  - **摸头绝不算道歉**：从 `_APOLOGY_WORDS` 移除 `"摸摸头"`/`"抱抱"`/`"哄"` 身体动作词，动作/触摸类事件永不置 `is_apology`、永不加 `repair_progress`，道歉弧只能靠真诚语言道歉积累。
+- **Gossip 与隐私/权限正交**：内置 MC 风格 `can_propagate_gossip`/`relay_gossip_step`（**先检查 `never_gossip` 与同群 `scope_id` 边界再做随机掷骰**——拒绝路径 RNG 调用数为 0；最多 3 跳、随跳数与时间衰减、只影响话题权重不改长期信任）；修复 Projector 把全局 `emotional_debt` 私聊冲突摘要泄漏到群友/陌生尾块的问题（加 `allow_global_loops` 守卫）、群聊隐藏宿主协议端/设备掉线细节；深睡「亲近豁免」仅限私聊，好感/阶段再高也不授予 MEMBER 管理权限。
+- **工具隐私与注入防护**：`recall_peer_context` 修复非管理员**私聊**也能跨会话检索他人 LivingMemory 私聊记忆的漏洞（非 OWNER 私聊一律 SQL+内存双保险限定当前 `scope`）；`inner_thought_manage` 对非私聊管理员调用者改为 `source="external_request"` 绑定来源（杜绝群友输入伪装成角色自身 `self` 念头回流主人私聊的提示注入，且访客不能划掉角色私人念头/查看全量私人念头）；生图工具尊重 `wardrobe_image_sync` 开关，外部透传 `is_admin` 改为严格宿主 `event.is_admin()`，LLM 工具调用非管理员有默认 120s 冷却。
+- **WebUI 安全**：`post_action` 对 `run_dream`、`wake_once` 和带 LLM 的 `gm_patrol_now` 强制校验 Dashboard JWT `username`（OWNER 白名单），非 OWNER 返回 403；Web 手动 GM LLM 巡检 `force_llm` 默认改为 `False`（纯本地 0 API）。
+
 ## 0.23.1-beta.2 (2026-12-22)
 **插件市场日志规范合规修复**（`service_compat.py` + 全仓合规测试覆盖扩展）：
 - **修复 `service_compat.py` 使用内置 `logging` 模块问题**：移除 `import logging` 与 `logging.getLogger("astrbot")`，严格改为 `from astrbot.api import logger`，并将 4 处日志调用改为 f-string 格式以与 AstrBot 宿主 logger 一致。

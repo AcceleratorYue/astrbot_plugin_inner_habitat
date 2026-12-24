@@ -99,10 +99,11 @@
     "default": 1
   },
   "extractor_provider_id": {
-    "description": "辅助评估模型 Provider ID（留空时自动尝试宿主 functional_provider_id 或默认回退链）",
+    "description": "辅助评估模型 Provider ID（留空默认走零费用本地规则兜底，不自动借宿主模型）",
     "type": "string",
     "default": "",
-    "_special": "select_provider"
+    "_special": "select_provider",
+    "hint": "默认留空时若 allow_host_model_for_extraction=false 则绝不借用宿主付费聊天/functional 模型；显式选择低延迟轻量模型最稳。"
   },
   "nl_interaction_enabled": {
     "description": "M2 自然语言投喂与空间动作解析开关",
@@ -243,7 +244,8 @@
   "game_llm_commentary_on_percent": {
     "description": "群内/私聊发送 %下棋 / %黑白棋 / %21点 时附带轻量小模型心境短吐槽",
     "type": "bool",
-    "default": true
+    "default": false,
+    "hint": "默认关闭使用本地模板吐槽（0 API，且有防刷屏冷却）；旧配置若已开启会自动受每主体冷却与禁跨链 fallback 保护。"
   },
   "presence_monitor_enabled": {
     "description": "启用全协议端断线与整机休眠检测（兼容 OneBot/NapCat、Telegram、Discord、飞书、钉钉、企微、Satori、KOOK、QQ官方等全部适配器）",
@@ -337,5 +339,107 @@
     "description": "输出详细调试日志",
     "type": "bool",
     "default": true
+  },
+  "allow_host_model_for_extraction": {
+    "description": "允许情绪抽取在抽取模型留空时回退宿主功能模型（烧钱风险开关）",
+    "type": "bool",
+    "hint": "默认关闭：抽取模型（extractor_provider_id）留空时不再偷偷调用宿主付费聊天模型，改用零费用的本地规则评估；只有显式打开此开关才允许回退宿主模型，且仍受小时/日预算与冷却保护。",
+    "default": false
+  },
+  "appraisal_include_cot": {
+    "description": "情绪评估是否附带原始思维链（CoT）文本",
+    "type": "bool",
+    "hint": "默认关闭：只发送精简行为/文本证据给抽取模型以省 token 与保护隐私；开启后才附带截断后的 CoT 摘录。",
+    "default": false
+  },
+  "appraisal_max_per_hour": {
+    "description": "后台情绪抽取每小时最大 LLM 调用次数（预算硬顶）",
+    "type": "int",
+    "hint": "超过后自动改用本地规则评估（0 API），防止循环或高频聊天把抽取费打爆。",
+    "default": 30
+  },
+  "appraisal_max_per_day": {
+    "description": "后台情绪抽取每日最大 LLM 调用次数（预算硬顶）",
+    "type": "int",
+    "default": 120
+  },
+  "evaluate_autonomous_turns": {
+    "description": "自主生活环回合是否也触发回合后 LLM 情绪抽取",
+    "type": "bool",
+    "hint": "默认关闭：自主后台回合不额外触发回合后付费评估，避免自循环烧钱。",
+    "default": false
+  },
+  "dream_lm_maintenance_enabled": {
+    "description": "做梦时联动触发外部 LivingMemory 私有整理器（含其付费 LLM）",
+    "type": "bool",
+    "hint": "默认关闭：不在本插件做梦流程里偷偷触发外部记忆插件的内部 LLM 整理任务；仅在你明确知情其花费时开启。",
+    "default": false
+  },
+  "dream_force_cooldown_sec": {
+    "description": "手动强制重做梦（force）的最小冷却秒数",
+    "type": "float",
+    "default": 1800.0
+  },
+  "gm_auto_llm_summary": {
+    "description": "GM 定时自动巡检是否调用 LLM 总结",
+    "type": "bool",
+    "hint": "默认关闭：定时巡检用本地遥测模板（0 API）；仅手动 force_llm 且仅管理员可触发单次 LLM 总结。",
+    "default": false
+  },
+  "game_gomoku_llm_on_percent": {
+    "description": "%五子棋 是否让 LLM 选点",
+    "type": "bool",
+    "hint": "默认关闭使用内置强算法 AI（0 API 秒回不超时）；开启后也受禁跨链 fallback 保护。",
+    "default": false
+  },
+  "photo_tool_cooldown_sec": {
+    "description": "非管理员调用角色拍照工具的最小冷却秒数",
+    "type": "float",
+    "hint": "防止群友在工具循环里反复调用外部付费生图服务；管理员也受 1/4 冷却防连发。",
+    "default": 120.0
+  },
+  "touch_credit_cooldown_sec": {
+    "description": "摸头计好感的信用冷却秒数（硬防刷，管理员不豁免）",
+    "type": "float",
+    "default": 90.0
+  },
+  "touch_annoyance_threshold": {
+    "description": "10 分钟内摸头达到此次数触发「被摸烦了躲开」",
+    "type": "int",
+    "default": 4
+  },
+  "touch_annoyance_duration_sec": {
+    "description": "被摸烦后持续躲开不收受好感的时间（秒）",
+    "type": "float",
+    "default": 1200.0
+  },
+  "relationship_stage_min_hold_hours": {
+    "description": "关系升阶最短驻留小时数（阶段滞回防震荡）",
+    "type": "float",
+    "default": 24.0
+  },
+  "item_profile_llm_enabled": {
+    "description": "新入库陌生物品调用 GM 模型自动推断物性卡片（隐藏 LLM 花费开关）",
+    "type": "bool",
+    "hint": "默认关闭：不额外为物品词典打 LLM；开启后也仅在有明确 GM/抽取模型的环境生效。",
+    "default": false
+  },
+  "nl_llm_hourly_cap": {
+    "description": "单用户单群每小时自然语言 L2 LLM 判定次数硬上限（原子预扣，重启仍有效）",
+    "type": "int",
+    "default": 20
+  },
+  "visual_llm_hourly_cap": {
+    "description": "单用户单群每小时视觉 VLM 判定次数硬上限（缓存命中不计）",
+    "type": "int",
+    "default": 20
+  },
+  "web_owner_usernames": {
+    "description": "额外允许在 WebUI 触发付费模型/做梦/唤醒的登录用户名列表（留空仅用宿主 dashboard 管理员用户名）",
+    "type": "list",
+    "items": {
+      "type": "string"
+    },
+    "default": []
   }
 }
