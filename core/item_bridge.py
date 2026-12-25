@@ -13,6 +13,9 @@
 from __future__ import annotations
 
 import json
+import copy
+import hashlib
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -54,6 +57,47 @@ def _safe_slug(text: str, limit: int = 40) -> str:
     while "__" in s:
         s = s.replace("__", "_")
     return (s or "item")[:limit]
+
+
+def _normalize_forge_recipe_type(raw: Any) -> str:
+    from .item_recipes import RECIPE_TYPE_SHAPELESS
+
+    s = str(raw or "").strip().lower()
+    if s in {
+        "", "shapeless", "craft", "shaped", "crafting",
+        "crafting_shapeless", "minecraft:crafting_shapeless", "ihh:shapeless",
+    }:
+        return RECIPE_TYPE_SHAPELESS
+    raise ValueError(f"自定义造物工坊配方暂支持无序合成类型 shapeless（也接受 craft/shaped），不支持 `{raw}`")
+
+
+def _summarize_custom_components(dc: dict[str, Any]) -> str:
+    parts: list[str] = []
+    food = dc.get("ihh:food")
+    if isinstance(food, dict):
+        parts.append(f"可食用（饱腹约 {float(food.get('nutrition', 0.0) or 0.0):.2f}）")
+    ph = dc.get("ihh:pharma")
+    if isinstance(ph, dict):
+        pk = ph.get("pk") if isinstance(ph.get("pk"), dict) else {}
+        pk_labels = {
+            "satiety": "饱腹", "sugar": "甜暖糖分", "warm_comfort": "温养暖身",
+            "hydration": "润喉补水", "caffeine": "咖啡因提神", "alcohol": "微醺酒意",
+            "theanine": "茶氨酸宁神", "spice": "辛香暖意",
+        }
+        pk_txt = "、".join(f"{pk_labels.get(k, k)} {float(v):.2f}" for k, v in list(pk.items())[:4] if isinstance(v, (int, float)))
+        parts.append("药理调理（" + (pk_txt or "温和载荷") + "）")
+    mood = dc.get("ihh:mood_effects")
+    if isinstance(mood, dict) and mood:
+        parts.append("情绪涟漪（" + "、".join(str(k) for k in list(mood.keys())[:3]) + "）")
+    if dc.get("ihh:brew"):
+        parts.append("酒饮风味")
+    if dc.get("ihh:mood_aura"):
+        parts.append("摆放展示光环")
+    if dc.get("ihh:equippable"):
+        parts.append("可穿戴配饰")
+    if dc.get("ihh:lore"):
+        parts.append("附风味手记")
+    return " + ".join(parts[:4]) if parts else "基础组件特性已写入"
 
 
 class ComponentItemBridge:
@@ -108,6 +152,290 @@ class ComponentItemBridge:
         self._slot_config = None
         rb = self.get_recipe_book()
         return {"items": len(self.get_registry().all_ids()), "recipes": len(rb)}
+
+    # ------------------------------------------------------------------
+    # Custom component item forge workshop (strictly scoped to ihh:custom_*)
+    # ------------------------------------------------------------------
+    def normalize_custom_item_id(self, raw: str, fallback_name: str = "") -> str:
+        raw_s = str(raw or "").strip()
+        fb_s = str(fallback_name or "").strip()
+        text = raw_s or fb_s or "item"
+        core = text
+        if ":" in core and core.split(":", 1)[0].strip().lower() in {"ihh", "mc", "minecraft", "custom"}:
+            core = core.split(":", 1)[1]
+        core = core.strip()
+        if core.lower().startswith("custom_"):
+            core_body = core[len("custom_"):].strip()
+        else:
+            core_body = core
+
+        if core_body and re.fullmatch(r"[a-zA-Z0-9_]+", core_body):
+            body_slug = core_body.lower().strip("_") or "item"
+        elif core_body and all(ord(ch) < 128 for ch in core_body):
+            body_slug = _safe_slug(core_body, limit=48)
+        else:
+            hash_src = (core_body or text).strip() or "item"
+            body_slug = "u" + hashlib.sha1(hash_src.encode("utf-8")).hexdigest()[:10]
+
+        item_id = f"ihh:custom_{body_slug}"
+        reg = self.get_registry()
+        suffix = 2
+        while True:
+            existing = reg.get(item_id)
+            if existing is not None and not item_id.startswith("ihh:custom_"):
+                item_id = f"ihh:custom_{body_slug}_{suffix}"
+                suffix += 1
+                continue
+            break
+        return item_id
+
+    def validate_custom_component_spec(self, params: dict[str, Any]) -> tuple[bool, str]:
+        from .item_components import (
+            BUILTIN_COMPONENT_SPECS,
+            ComponentValidationError,
+            normalize_component_id,
+            validate_components_map,
+        )
+        from .item_recipes import RecipeEntry
+
+        if not isinstance(params, dict):
+            return False, "造物参数必须是字典（dict）。"
+        display_name = str(params.get("display_name") or "").strip()
+        if not display_name:
+            return False, "display_name（物品显示名）不能为空。"
+        if len(display_name) > 40:
+            return False, f"display_name 过长（{len(display_name)} 字），请控制在 40 字以内。"
+
+        raw_components = params.get("components")
+        if not isinstance(raw_components, dict) or not raw_components:
+            return False, "components 必须是非空组件字典。"
+
+        reg = self.get_registry()
+        allowed_keys = set(BUILTIN_COMPONENT_SPECS.keys())
+        for d in reg.definitions():
+            if not d.item_id.startswith("ihh:custom_"):
+                allowed_keys.update(d.default_components.keys())
+
+        norm_components: dict[str, Any] = {}
+        for raw_k, val in raw_components.items():
+            try:
+                cid = normalize_component_id(str(raw_k))
+            except Exception as exc:
+                return False, f"组件键 {raw_k!r} 无法规范化：{exc}"
+            if cid not in allowed_keys:
+                return False, f"不支持的未知组件键 `{raw_k}`（规范名 `{cid}`）；仅允许已注册的合法组件键。"
+            if val is None:
+                return False, f"组件 `{cid}` 的值不能为 None（自定义物品默认组件须给出具体值）。"
+            norm_components[cid] = val
+
+        try:
+            validated_map = validate_components_map(norm_components)
+            item_id_preview = self.normalize_custom_item_id(str(params.get("item_id") or ""), display_name)
+            definition = ItemDefinition(item_id=item_id_preview, default_components=validated_map)
+            _stack = ItemStack(item_id=item_id_preview, count=1).materialize(definition)
+        except ComponentValidationError as exc:
+            return False, f"组件数值或类型不合法：{exc}"
+        except Exception as exc:
+            return False, f"组件定义校验失败：{exc}"
+
+        recipe = params.get("recipe")
+        if recipe is not None:
+            if not isinstance(recipe, dict):
+                return False, "recipe 若提供必须是字典（dict）。"
+            ingredients = recipe.get("ingredients")
+            if not isinstance(ingredients, list) or not ingredients:
+                return False, "recipe.ingredients 必须是非空原料列表。"
+            for idx, ing in enumerate(ingredients):
+                if not isinstance(ing, dict):
+                    return False, f"第 {idx + 1} 个原料必须是包含 item 或 tag 的字典。"
+                item_ref = str(ing.get("item") or "").strip()
+                tag_ref = str(ing.get("tag") or "").strip()
+                if item_ref and (item_ref.startswith("#") or item_ref.startswith("tag:")):
+                    tag_ref = tag_ref or item_ref
+                    item_ref = ""
+                if not item_ref and not tag_ref:
+                    return False, f"第 {idx + 1} 个原料必须提供非空 item 或 tag。"
+                cnt = ing.get("count", 1)
+                if isinstance(cnt, bool) or not isinstance(cnt, int) or cnt < 1:
+                    return False, f"第 {idx + 1} 个原料的 count 必须是 ≥1 的整数。"
+                if item_ref:
+                    if item_ref == item_id_preview:
+                        return False, f"配方不能自引用产物自身 `{item_id_preview}`。"
+                    if not item_ref.startswith("ihh:") or reg.get(item_ref) is None:
+                        return False, f"配方原料物品 `{item_ref}` 无效：须为 `ihh:` 命名空间且已存在于物品注册表。"
+            rc = recipe.get("result_count", 1)
+            if isinstance(rc, bool) or not isinstance(rc, int) or not (1 <= rc <= 64):
+                return False, "recipe.result_count 必须是 1~64 之间的整数。"
+            try:
+                rtype = _normalize_forge_recipe_type(recipe.get("type"))
+                recipe_id = str(recipe.get("recipe_id") or f"ihh:custom_recipe_{item_id_preview.split(':', 1)[1]}").strip()
+                RecipeEntry.from_dict({
+                    "recipe_id": recipe_id,
+                    "type": rtype,
+                    "ingredients": ingredients,
+                    "result_item": item_id_preview,
+                    "result_count": rc,
+                    "name": display_name,
+                })
+            except Exception as exc:
+                return False, f"配方结构解析失败：{exc}"
+
+        return True, f"组件与配方参数校验通过（物品 `{display_name}`，共 {len(validated_map)} 项组件）。"
+
+    def forge_custom_component_item(self, params: dict[str, Any]) -> tuple[bool, str, dict]:
+        from .item_recipes import CraftInput, RecipeEntry, plan_craft
+
+        ok_v, reason_v = self.validate_custom_component_spec(params)
+        if not ok_v:
+            return False, reason_v, {}
+
+        display_name = str(params.get("display_name") or "").strip()
+        item_id = self.normalize_custom_item_id(str(params.get("item_id") or ""), display_name)
+        slug = item_id.split(":", 1)[1]
+        reg = self.get_registry()
+        existing_def = reg.get(item_id)
+        if existing_def is not None and not item_id.startswith("ihh:custom_"):
+            return False, f"拒绝覆盖官方非自定义物品 `{item_id}`。", {}
+        if existing_def is not None and params.get("overwrite") is False:
+            return False, f"自定义物品 `{item_id}` 已存在，且本次参数指定 overwrite=False，未执行覆盖。", {}
+
+        raw_dc = copy.deepcopy(dict(params.get("components") or {}))
+        if "ihh:item_name" not in raw_dc and "item_name" not in raw_dc:
+            raw_dc["ihh:item_name"] = display_name
+        raw_dc["ihh:item_name"] = display_name
+        recipe = params.get("recipe") if isinstance(params.get("recipe"), dict) else None
+        if recipe is not None:
+            norm_dc_tmp = ItemDefinition(item_id=item_id, default_components=raw_dc).default_components
+            if "ihh:tool" not in norm_dc_tmp and "ihh:max_stack_size" not in norm_dc_tmp:
+                raw_dc["ihh:max_stack_size"] = 16
+        item_def_obj = ItemDefinition(item_id=item_id, default_components=raw_dc)
+        dc_final = item_def_obj.default_components
+
+        recipe_dict: dict[str, Any] | None = None
+        recipe_id = ""
+        if recipe is not None:
+            recipe_id = str(recipe.get("recipe_id") or f"ihh:custom_recipe_{slug}").strip()
+            recipe_dict = {
+                "recipe_id": recipe_id,
+                "type": _normalize_forge_recipe_type(recipe.get("type")),
+                "ingredients": copy.deepcopy(list(recipe.get("ingredients") or [])),
+                "result_item": item_id,
+                "result_count": int(recipe.get("result_count", 1) or 1),
+                "name": display_name,
+            }
+            RecipeEntry.from_dict(recipe_dict)
+
+        def_dir = DATA_PACK_DIR / "definitions" / "custom"
+        rec_dir = DATA_PACK_DIR / "recipes" / "custom"
+        def_path = def_dir / f"{slug}.json"
+        rec_path = rec_dir / f"{slug}.json"
+        targets = [def_path] + ([rec_path] if recipe_dict is not None else [])
+        backups: dict[Path, bytes | None] = {p: (p.read_bytes() if p.exists() else None) for p in targets}
+
+        try:
+            def_dir.mkdir(parents=True, exist_ok=True)
+            def_path.write_text(
+                json.dumps({"definitions": [item_def_obj.to_dict()]}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            if recipe_dict is not None:
+                rec_dir.mkdir(parents=True, exist_ok=True)
+                rec_path.write_text(
+                    json.dumps({"recipes": [recipe_dict]}, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+
+            self.reload_datapacks()
+            reg_after = self.get_registry()
+            if reg_after.get(item_id) is None:
+                raise RuntimeError("热重载后物品注册表中未找到新写入的定义。")
+
+            if recipe_dict is not None:
+                rb_after = self.get_recipe_book()
+                loaded_rec = rb_after.get(recipe_id)
+                if loaded_rec is None:
+                    raise RuntimeError(f"热重载后配方书未找到配方 `{recipe_id}`。")
+                check_inputs: list[CraftInput] = []
+                for idx, ing in enumerate(loaded_rec.ingredients):
+                    cnt = max(1, int(ing.count or 1)) * 2
+                    st_ing = None
+                    if ing.tag:
+                        cand_ids = sorted(reg_after.items_in_tag(ing.tag))
+                        if cand_ids:
+                            st_ing = reg_after.create_stack(cand_ids[0], count=cnt)
+                        else:
+                            all_ids = sorted(reg_after.all_ids())
+                            if all_ids:
+                                st_ing = reg_after.create_stack(all_ids[0], count=cnt).with_component("ihh:tags", [ing.tag])
+                    elif ing.item and reg_after.get(ing.item) is not None:
+                        st_ing = reg_after.create_stack(ing.item, count=cnt)
+                    if st_ing is not None:
+                        check_inputs.append(CraftInput(ref=f"forge_check_{idx}", stack=st_ing))
+                plan_chk = plan_craft(loaded_rec, check_inputs, reg_after)
+                if not plan_chk.ok:
+                    raise RuntimeError(f"配方内存预检未通过：{plan_chk.reason}")
+        except Exception as exc:
+            for p, data in backups.items():
+                try:
+                    if data is None:
+                        if p.exists():
+                            p.unlink()
+                    else:
+                        p.write_bytes(data)
+                except Exception:
+                    pass
+            try:
+                self.reload_datapacks()
+            except Exception:
+                pass
+            return False, f"自定义物品锻造失败，已回滚本次文件改动：{exc}", {}
+
+        comp_summary = _summarize_custom_components(dc_final)
+        if recipe_dict is not None:
+            ing_parts = []
+            for el in recipe_dict["ingredients"]:
+                if isinstance(el, dict):
+                    target = f"#{str(el.get('tag')).lstrip('#')}" if el.get("tag") else str(el.get("item") or "?")
+                    cnt = int(el.get("count", 1) or 1)
+                    ing_parts.append(f"{target}×{cnt}" if cnt > 1 else target)
+            recipe_summary = f"配方「{recipe_id}」原料：{' + '.join(ing_parts)}，每次产出 ×{recipe_dict['result_count']}"
+        else:
+            recipe_summary = "未附合成配方（可直接作为数据包物品或后续补配方）"
+        msg = f"已锻造自定义物品「{display_name}」（`{item_id}`）并热重载生效。效果：{comp_summary}；{recipe_summary}。"
+        return True, msg, {
+            "item_id": item_id,
+            "display_name": display_name,
+            "recipe_id": recipe_id,
+            "slug": slug,
+        }
+
+    def remove_custom_component_item(self, item_id: str) -> tuple[bool, str]:
+        raw = str(item_id or "").strip()
+        if not raw.lower().startswith("ihh:custom_"):
+            return False, "非自定义物品，拒绝删除"
+        slug = raw.split(":", 1)[1].strip().lower()
+        if not slug or not slug.startswith("custom_") or "/" in slug or "\\" in slug or ".." in slug:
+            return False, "非自定义物品，拒绝删除"
+
+        norm_id = f"ihh:{slug}"
+        def_dir = DATA_PACK_DIR / "definitions" / "custom"
+        rec_dir = DATA_PACK_DIR / "recipes" / "custom"
+        def_path = def_dir / f"{slug}.json"
+        rec_path = rec_dir / f"{slug}.json"
+        try:
+            for p in (def_path, rec_path):
+                if p.exists() and p.is_file():
+                    p.unlink()
+            for d in (def_dir, rec_dir):
+                try:
+                    if d.is_dir() and not any(d.iterdir()):
+                        d.rmdir()
+                except OSError:
+                    pass
+            self.reload_datapacks()
+        except Exception as exc:
+            return False, f"移除自定义物品 `{norm_id}` 失败：{exc}"
+        return True, f"已移除自定义物品 `{norm_id}`（定义与配方文件已清理）并热重载数据包。"
 
     # ------------------------------------------------------------------
     # ItemStack <-> items_state row conversion (materialized)
@@ -1214,11 +1542,9 @@ class ComponentItemBridge:
                                     break
 
                         if not merged_into:
-                            ev_id = f"evpack_{now_ts:.6f}".replace(".", "")[-16:] + "_" + str(len(conn.execute("SELECT event_id FROM space_events").fetchall()))[-4:]
-                            # Simpler collision-free via make_id
-                            from .models import make_id as _mk
-                            ev_id = _mk("evpack")
-                            item_pk = _mk("itm")
+                            from .models import make_id
+                            ev_id = make_id("evpack")
+                            item_pk = make_id("itm")
                             produced_uid = item_pk
                             ip = self.build_profile_dict_for_datapack(out_st)
                             p_new: dict[str, Any] = {
@@ -1246,7 +1572,7 @@ class ComponentItemBridge:
                                  item_key, display_name, payload_json, idempotency_key)
                                 VALUES (?, ?, 'craft', ?, ?, 'space:craft', 'self', ?, ?, ?, ?)
                                 """,
-                                (ev_id, now_ts, str(actor_id or "self"), str(actor_name or "角色"), out_st.item_id, out_st.display_name(reg.get(out_st.item_id)), json.dumps({"recipe_id": recipe.recipe_id, "component_stack": out_st.to_dict()}, ensure_ascii=False), _mk("idem")),
+                                (ev_id, now_ts, str(actor_id or "self"), str(actor_name or "角色"), out_st.item_id, out_st.display_name(reg.get(out_st.item_id)), json.dumps({"recipe_id": recipe.recipe_id, "component_stack": out_st.to_dict()}, ensure_ascii=False), make_id("idem")),
                             )
                             conn.execute(
                                 "INSERT INTO event_consumption (event_id, status, seen_count) VALUES (?, 'unseen', 0)",

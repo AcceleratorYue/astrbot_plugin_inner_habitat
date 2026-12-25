@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.26.0-alpha (2026-12-25)
+内置 GM（550W MOSS）2.0 四包全量升级：源码精读与三层情绪提案回滚、v0.25 零 Token 硬探针与 Issue 复验闭环、认识送礼人与新工坊的世界生活导演与 GM 造物工坊、真实基线回放沙盒与 QQ 内 GM 交互。GM 模型保持现有配置不变；设计原则为**效果优先**。
+
+- **A · 诊断准确性与受控提案闭环（工具 11 → 12）**
+  - 新增 `gm_read_code_lines` 按行号读取完整函数源码（单次最多 250 行、仅限插件内源码/文档白名单路径），`gm_search_plugin_source` 增加 `context_lines` 上下文扩窗与返回预算；系统提示词要求下代码结论/Issue 前必须读函数体核实，杜绝单行 grep 脑补。
+  - `gm_inspect_space_modules` 新增 `item_components`（数据包组件/物化/批次溯源 FIFO）、`pharma`/`physiology`（双室 PK 与药理状态卡）、`mood`（三层情绪基线/主导方向滞回）、`relationship`（新互动曲线与阶段滞回）、`weather`、`autonomous` 模块指南。
+  - `gm_propose_action` 支持 5 类提案并在**落库前做强可执行校验**：`config_patch`（新增多键 `patches` 批量修改、白名单扩充至安全体验键）、`maintenance_op`（限定 `rebuild_projections`/`reload_component_pack`/`reconcile_auras`）、`relation_calibrate`（预检人物存在）、`cleanup_affect_residue`（同步清理 `baseline_mood` 与新主导方向字段）、`forge_component_item`（GM 造物组件+配方预检）。死提案不再落库。
+  - **一键回滚**：`apply_gm_proposal` / `dismiss_gm_proposal` / `rollback_gm_proposal` 抽为模块级共用函数，应用前记录 `rollback_snapshot` 旧值快照；新增 Web API `gm_proposal_rollback` 与 WebUI「↩ 回滚」按钮，可恢复配置、`ihh:custom_` 锻造物品与配方、三层情绪字段。
+- **B · v0.25 零 Token 硬探针与 Issue 复验闭环**
+  - 遥测快照新增 `components`、`pharma`、`mood_layers`、`cooldowns` 结构化区块；新增 6 组确定性硬探针：批次剩余负值（`bug`）、孤儿溯源批次、存活物品未物化 `stack_json`、光环/过期状态卡残留、药理负荷 NaN/异常负值、主导方向超 72h 卡滞且与近 24h 评估方向脱节。
+  - **Issue 自动复验**：复验期内已标 `resolved` 的问题若探针再次命中自动重开为 `open` 并记录复验说明；错误日志类问题 24h 错误归零自动确认闭环。巡检 LLM 触发补充「超 12h 未做 LLM 分析」周期触发（保留指纹变化触发，不误开新烧钱链）。
+- **C · 世界生活导演升级与 GM 造物工坊**
+  - 修掉 `craft_pack` 事件 ID 切片把 `evpack_` 前缀切掉的 bug（统一用 `make_id("evpack")`）；`WorldCausalDirector` 同时识别 `craft_`/`evpack_` 新组件工坊产物。
+  - 导演新增**收礼回响契机**（读 `item_provenance` 原送礼人 `origin_name`/`origin_actor_id` 生成自然挂念念头并锚定目标人），亲友目标按阶段与近期互动轮换，每天最多 2 条不重复生活契机 + 按 ISO 周去重的自省素材。
+  - **GM 造物**：`forge_component_item` 确认后写入 `data/item_components/definitions/custom/` 与 `recipes/custom/`（标准格式被 `load_directory` 与共享 mtime 名称匹配自动识别），`reload_datapacks()` 后立刻支持 `%` 投喂匹配与 `craft_pack` 制作；回滚仅删 `ihh:custom_` 文件，绝不碰官方物品。
+- **D · 真实参数回放与 QQ 内 GM 交互**
+  - `CounterfactualSandbox.replay_recent` 基线改用线上真实生效 `DynamicsParams`，支持新三层情绪参数（`baseline_half_life_hours`、`min_dominant_dwell_sec`、`dominant_hysteresis_gap`、`soft_cap_fast_level`、`overload_threshold` 等）对比，输出主导切换次数、过载轮数、基线情绪与 `diff_summary`。
+  - `/habitat gm` 新增 `ask <问题>`（QQ 直接对话 GM 子智能体，带工具取证摘要）、`proposals`（查看提案列表）、`apply <id>` / `dismiss <id>` / `rollback <id>`，与 WebUI 共用同一套执行逻辑。
+
+
+
 ## 0.25.5-alpha (2026-12-25)
 **效果优先，开销其次**专项回调版：去除上一阶段以「防烧钱/防刷」为名过度阉割互动效果与日常体验的设计，改用「柔和递减与有温度的曲线」保证正常互动好玩、有反馈，同时保留防失控高顶。
 

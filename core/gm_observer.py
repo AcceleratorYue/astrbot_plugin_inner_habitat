@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import time
 from collections import Counter
@@ -131,6 +132,132 @@ def collect_telemetry_snapshot(
                     kept_silent_24h += 1
             except Exception:
                 pass
+
+    # 1b. Deterministic SQL probes for provenance, component stacks, physiology effects & auras (read-only)
+    with store._lock:
+        conn = store._connect()
+        neg_prov_cnt = int(
+            conn.execute("SELECT COUNT(*) FROM item_provenance WHERE qty_remaining < -0.0001").fetchone()[0]
+        )
+        neg_prov_samples = [
+            f"{r[0]}(rem={r[1]})"
+            for r in conn.execute(
+                "SELECT stack_uid, qty_remaining FROM item_provenance WHERE qty_remaining < -0.0001 ORDER BY prov_id DESC LIMIT 5"
+            ).fetchall()
+        ]
+        orphan_prov_cnt = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM item_provenance p LEFT JOIN items_state i ON i.item_id = p.stack_uid "
+                "WHERE i.item_id IS NULL"
+            ).fetchone()[0]
+        )
+        orphan_prov_samples = [
+            str(r[0])
+            for r in conn.execute(
+                "SELECT DISTINCT p.stack_uid FROM item_provenance p LEFT JOIN items_state i ON i.item_id = p.stack_uid "
+                "WHERE i.item_id IS NULL ORDER BY p.stack_uid LIMIT 5"
+            ).fetchall()
+        ]
+        unmat_cnt = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM items_state WHERE status NOT IN ('consumed','archived','trashed') "
+                "AND (stack_json IS NULL OR TRIM(stack_json) = '')"
+            ).fetchone()[0]
+        )
+        unmat_samples = [
+            f"{r[0]}({r[1]})"
+            for r in conn.execute(
+                "SELECT item_id, display_name FROM items_state WHERE status NOT IN ('consumed','archived','trashed') "
+                "AND (stack_json IS NULL OR TRIM(stack_json) = '') ORDER BY updated_at DESC LIMIT 5"
+            ).fetchall()
+        ]
+        comp_row = conn.execute(
+            """
+            SELECT
+                SUM(CASE WHEN status NOT IN ('consumed','archived','trashed') THEN 1 ELSE 0 END) AS active_items,
+                SUM(CASE WHEN status NOT IN ('consumed','archived','trashed')
+                          AND stack_json IS NOT NULL AND TRIM(stack_json) != '' THEN 1 ELSE 0 END) AS materialized_stacks,
+                SUM(CASE WHEN item_key LIKE 'ihh:custom_%' OR item_id LIKE 'ihh:custom_%' THEN 1 ELSE 0 END) AS custom_datapack_items
+            FROM items_state
+            """
+        ).fetchone()
+        prov_stat_row = conn.execute(
+            "SELECT COUNT(*) AS batch_rows, COUNT(DISTINCT stack_uid) AS distinct_stacks FROM item_provenance"
+        ).fetchone()
+        prows = conn.execute(
+            "SELECT * FROM items_state WHERE placed_slot IS NOT NULL AND placed_slot != '' "
+            "AND status NOT IN ('trashed','consumed','archived')"
+        ).fetchall()
+        prow_phys = conn.execute(
+            "SELECT substance_load_json, gut_depot_json, active_effects_json FROM state_physiology WHERE id=1"
+        ).fetchone()
+
+    def _loads_json(raw: Any, default: Any) -> Any:
+        try:
+            return json.loads(raw) if raw else default
+        except Exception:
+            return default
+
+    loads_raw = _loads_json(prow_phys["substance_load_json"] if prow_phys else "{}", {})
+    depot_raw = _loads_json(prow_phys["gut_depot_json"] if prow_phys else "{}", {})
+    effs_raw = _loads_json(prow_phys["active_effects_json"] if prow_phys else "[]", [])
+    loads_dict: dict[str, Any] = dict(loads_raw) if isinstance(loads_raw, dict) else {}
+    depot_dict: dict[str, Any] = dict(depot_raw) if isinstance(depot_raw, dict) else {}
+    effs_list: list[dict[str, Any]] = [e for e in effs_raw if isinstance(e, dict)] if isinstance(effs_raw, list) else []
+
+    # Expected furniture aura effect_ids from currently placed furniture (same rules as item_bridge._reconcile_auras_conn)
+    valid_aura_eids: set[str] = set()
+    aura_eval_ok = False
+    bridge = None
+    recipes_pack_size: int | None = None
+    try:
+        bridge = store.component_bridge()
+    except Exception:
+        bridge = None
+    if bridge is not None:
+        try:
+            from .item_bridge import AURA_OFF_LOCATIONS, _safe_slug
+            from .item_equip import compute_active_auras
+
+            sources: list[Any] = []
+            for r in prows:
+                loc = str(r["location"] or "shelf")
+                if loc in AURA_OFF_LOCATIONS:
+                    continue
+                st = bridge.stack_from_row(r)
+                sources.append((st, str(r["placed_slot"]), loc, str(r["status"] or "placed")))
+            aura_map = compute_active_auras(sources, registry=bridge.get_registry())
+            for s in aura_map.values():
+                eid_new = str(s.get("effect_id") or "")
+                if not eid_new:
+                    continue
+                if eid_new.startswith("aura_") or eid_new in {"wardrobe_warmth", "curio_adornment"}:
+                    valid_aura_eids.add(eid_new)
+                else:
+                    valid_aura_eids.add(f"aura_{_safe_slug(eid_new, 24)}")
+            aura_eval_ok = True
+        except Exception:
+            aura_eval_ok = False
+        try:
+            recipes_pack_size = int(len(bridge.get_recipe_book()))
+        except Exception:
+            recipes_pack_size = None
+
+    active_cooldowns: dict[str, float] = {}
+    try:
+        cd_raw = json.loads(store.get_runtime_meta("provider_cooldowns_json", "{}") or "{}")
+    except Exception:
+        cd_raw = {}
+    if isinstance(cd_raw, dict):
+        for pid, ent in cd_raw.items():
+            if not isinstance(ent, dict):
+                continue
+            try:
+                until_v = float(ent.get("cooldown_until") if ent.get("cooldown_until") is not None else ent.get("until") or 0.0)
+            except Exception:
+                continue
+            if math.isfinite(until_v) and until_v > now_ts:
+                active_cooldowns[str(pid)] = round(until_v - now_ts, 1)
 
     total_dirs = sum(dir_counts.values())
     neg_dirs = dir_counts.get("guard", 0) + dir_counts.get("withdraw", 0) + dir_counts.get("irritated", 0)
@@ -298,6 +425,176 @@ def collect_telemetry_snapshot(
             }
         )
 
+    # 5b. New v0.25 zero-token hard-invariant probes (deterministic SQL/Python, no LLM guessing)
+    if neg_prov_cnt > 0:
+        anomalies.append(
+            {
+                "fingerprint": "item_provenance_negative_remaining",
+                "severity": "bug",
+                "category": "runtime_error",
+                "title": f"溯源批次剩余数量出现负值 ({neg_prov_cnt} 行)",
+                "diagnosis": (
+                    f"item_provenance 中有 {neg_prov_cnt} 行 qty_remaining < 0，违反 FIFO 消耗批次数量硬不变量。"
+                    f"示例 stack_uid：{', '.join(neg_prov_samples[:5])}。"
+                ),
+                "suggested_action": {
+                    "type": "code_fix",
+                    "key": "item_provenance.qty_remaining",
+                    "recommended_value": "排查超扣路径并将负值批次钳制回 0",
+                    "reason": "负剩余批次会导致来源统计与赠礼心意结算失真",
+                },
+            }
+        )
+
+    if orphan_prov_cnt > 0:
+        anomalies.append(
+            {
+                "fingerprint": "item_provenance_orphan_batches",
+                "severity": "warn",
+                "category": "runtime_error",
+                "title": f"溯源批次存在无对应物品的孤儿行 ({orphan_prov_cnt} 行)",
+                "diagnosis": (
+                    f"item_provenance 中有 {orphan_prov_cnt} 行的 stack_uid 在 items_state 中完全找不到对应 item_id"
+                    f"（垃圾桶内物品仍保留在 items_state 中，不计孤儿）。示例 uid：{', '.join(orphan_prov_samples[:5])}。"
+                ),
+                "suggested_action": {
+                    "type": "code_fix",
+                    "key": "item_provenance.stack_uid",
+                    "recommended_value": "核查物品物理删除/合并路径是否同步清理或转移溯源批次",
+                    "reason": "孤儿溯源批次无法再关联到真实堆叠，造成来源追踪悬空",
+                },
+            }
+        )
+
+    if unmat_cnt > 0:
+        anomalies.append(
+            {
+                "fingerprint": "item_stack_json_unmaterialized",
+                "severity": "warn",
+                "category": "runtime_error",
+                "title": f"存活物品存在未物化组件堆叠 ({unmat_cnt} 件)",
+                "diagnosis": (
+                    f"共 {unmat_cnt} 件存活物品（非 consumed/archived/trashed）的 stack_json 为空或 NULL，"
+                    "说明存在绕过组件桥接回填的写入旁路。示例："
+                    + ", ".join(unmat_samples[:5])
+                    + "。"
+                ),
+                "suggested_action": {
+                    "type": "code_fix",
+                    "key": "items_state.stack_json",
+                    "recommended_value": "补齐所有 items_state 写入入口的 stack_json/stack_hash 物化并运行回填",
+                    "reason": "未物化堆叠会回退到易漂移的动态默认组件，违背组件数据包 SSOT",
+                },
+            }
+        )
+
+    expired_eff_ids: list[str] = []
+    residual_aura_ids: list[str] = []
+    aura_effect_count = 0
+    for ef in effs_list:
+        eid = str(ef.get("effect_id") or "unknown")
+        is_aura_eid = eid.startswith("aura_") or eid in {"wardrobe_warmth", "curio_adornment"}
+        if is_aura_eid:
+            aura_effect_count += 1
+        exp_raw = ef.get("expires_at") if ef.get("expires_at") is not None else ef.get("ends_at")
+        try:
+            exp_ts = float(exp_raw or 0.0)
+        except Exception:
+            exp_ts = 0.0
+        if exp_ts > 0 and exp_ts < now_ts - 120.0:
+            expired_eff_ids.append(eid)
+            continue
+        if exp_ts > now_ts and is_aura_eid and aura_eval_ok and eid.startswith("aura_") and eid not in valid_aura_eids:
+            residual_aura_ids.append(eid)
+
+    if len(expired_eff_ids) >= 3 or residual_aura_ids:
+        sample_eids = list(dict.fromkeys(expired_eff_ids + residual_aura_ids))[:4]
+        parts: list[str] = []
+        if expired_eff_ids:
+            parts.append(f"已过期超 2 分钟仍未清理的效果 {len(expired_eff_ids)} 个（阈值 >=3）")
+        if residual_aura_ids:
+            parts.append(f"来源家具已不再处于有效摆放状态的光环效果 {len(residual_aura_ids)} 个")
+        anomalies.append(
+            {
+                "fingerprint": "aura_or_status_effect_residue",
+                "severity": "warn",
+                "category": "extractor",
+                "title": f"存在未清理的过期状态效果/残留光环 ({len(expired_eff_ids)}过期/{len(residual_aura_ids)}残光)",
+                "diagnosis": (
+                    "state_physiology.active_effects_json 异常：" + "；".join(parts)
+                    + f"。示例 effect_id：{', '.join(sample_eids[:4])}。"
+                ),
+                "suggested_action": {
+                    "type": "code_fix",
+                    "key": "state_physiology.active_effects_json",
+                    "recommended_value": "检查代谢清理链路或手动触发一次 reconcile_auras",
+                    "reason": "过期效果与撤摆家具残留光环会继续投射体感提示，造成状态与实物不一致",
+                },
+            }
+        )
+
+    pharma_bad_items: list[str] = []
+    for ch_name, ch_map in (("substance_load", loads_dict), ("gut_depot", depot_dict)):
+        for k, v in ch_map.items():
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                pharma_bad_items.append(f"{ch_name}.{k}={str(v)[:30]}(非数值)")
+                continue
+            fv = float(v)
+            if not math.isfinite(fv) or fv < -0.01:
+                pharma_bad_items.append(f"{ch_name}.{k}={v!r}"[:60])
+    if pharma_bad_items:
+        anomalies.append(
+            {
+                "fingerprint": "pharma_load_abnormal_value",
+                "severity": "warn",
+                "category": "extractor",
+                "title": f"药理浓度或胃肠残留出现非法数值 ({len(pharma_bad_items)} 项)",
+                "diagnosis": (
+                    f"substance_load / gut_depot 中出现 NaN/Infinity 或显著负值（<-0.01）的通道值，共 {len(pharma_bad_items)} 项。"
+                    f"示例：{', '.join(pharma_bad_items[:5])}。"
+                ),
+                "suggested_action": {
+                    "type": "code_fix",
+                    "key": "substance_load_json/gut_depot_json",
+                    "recommended_value": "定位产生负值/NaN 的代谢或药理写入并做非负与有限数校验",
+                    "reason": "非有限或异常负向药理浓度会污染后续药效评估与体感行",
+                },
+            }
+        )
+
+    dom_dir = str(getattr(snap, "dominant_direction", "") or "")
+    dom_strength_val = float(getattr(snap, "dominant_strength", 0.0) or 0.0)
+    dom_since_val = float(getattr(snap, "dominant_since", 0.0) or 0.0)
+    dom_age_h = max(0.0, (now_ts - dom_since_val) / 3600.0) if dom_since_val > 0 else 0.0
+    dom_dir_cnt = int(dir_counts.get(dom_dir, 0)) if dom_dir else 0
+    dom_dir_ratio = (dom_dir_cnt / total_dirs) if total_dirs else 0.0
+    if (
+        dom_dir
+        and dom_strength_val >= 0.35
+        and dom_age_h >= 72.0
+        and total_dirs >= 10
+        and (dom_dir_cnt == 0 or dom_dir_ratio < 0.05)
+    ):
+        anomalies.append(
+            {
+                "fingerprint": "mood_dominant_direction_stuck",
+                "severity": "info",
+                "category": "affect",
+                "title": f"表层主导方向 {dom_dir} 持续 {dom_age_h:.0f}h 未切换且近24h新刺激已脱钩",
+                "diagnosis": (
+                    f"dominant_direction={dom_dir} 强度 {dom_strength_val:.2f} 已维持约 {dom_age_h:.1f} 小时，"
+                    f"但近 24h 共 {total_dirs} 个关切方向中该方向仅出现 {dom_dir_cnt} 次（{dom_dir_ratio*100:.1f}%），"
+                    "提示表层主导方向滞回可能卡在旧方向上，与当前情绪刺激脱节。"
+                ),
+                "suggested_action": {
+                    "type": "admin_check",
+                    "key": "dominant_direction",
+                    "recommended_value": "抽查 _update_dominant_mood 滞回阈值与 dominant_since 刷新逻辑",
+                    "reason": "仅在新刺激方向占比>=10且旧主导强度>=0.35超72h无呼应时提示，供管理员确认",
+                },
+            }
+        )
+
     health_level = "healthy"
     if any(a["severity"] == "bug" for a in anomalies):
         health_level = "degraded"
@@ -309,6 +606,31 @@ def collect_telemetry_snapshot(
         "ts_str": datetime.fromtimestamp(now_ts).strftime("%Y-%m-%d %H:%M:%S"),
         "health_level": health_level,
         "inject": inject_stats,
+        "components": {
+            "active_items": int((comp_row["active_items"] if comp_row else 0) or 0),
+            "materialized_stacks": int((comp_row["materialized_stacks"] if comp_row else 0) or 0),
+            "provenance_batch_rows": int((prov_stat_row["batch_rows"] if prov_stat_row else 0) or 0),
+            "provenance_distinct_stacks": int((prov_stat_row["distinct_stacks"] if prov_stat_row else 0) or 0),
+            "custom_datapack_items": int((comp_row["custom_datapack_items"] if comp_row else 0) or 0),
+            "recipes_pack_size": recipes_pack_size,
+        },
+        "pharma": {
+            "active_effect_count": len(effs_list),
+            "aura_effect_count": aura_effect_count,
+            "plasma_loads": loads_dict,
+            "gut_depot": depot_dict,
+        },
+        "mood_layers": {
+            "dominant_direction": dom_dir,
+            "dominant_strength": round(dom_strength_val, 4),
+            "dominant_age_hours": round(dom_age_h, 2),
+            "baseline_mood": dict(getattr(snap, "baseline_mood", {}) or {}),
+            "overload_active": bool(getattr(snap, "overload_active", False)),
+        },
+        "cooldowns": {
+            "active_cooldowns": active_cooldowns,
+            "count": len(active_cooldowns),
+        },
         "affect_24h": {
             "eval_total": eval_total_24h,
             "kept_silent": kept_silent_24h,
@@ -476,6 +798,19 @@ class GMObserver:
             now=now_ts,
         )
 
+        # Snapshot pre-existing issues BEFORE upsert: upsert_gm_issue auto-resets resolved -> open
+        # (and bumps occurrences / last_seen_at) when an anomaly recurs, so capture resolved_at here.
+        pre_issues_snapshot, _ = store.list_gm_issues(status="all", limit=200)
+        pre_resolved_by_fp: dict[str, dict[str, Any]] = {}
+        for _iss in pre_issues_snapshot:
+            if str(_iss.get("status") or "") != "resolved":
+                continue
+            _res_at = float(_iss.get("resolved_at") or 0.0)
+            if _res_at > 0.0 and (now_ts - _res_at) <= 7 * 86400.0:
+                _fp = str(_iss.get("fingerprint") or "")
+                if _fp:
+                    pre_resolved_by_fp[_fp] = _iss
+
         # Upsert deterministic anomaly tickets first (deduplicated by fingerprint)
         active_fps = {a["fingerprint"] for a in tele["anomalies"]}
         if tele["extractor"].get("available") and "extractor_unavailable_no_error" not in active_fps:
@@ -551,12 +886,21 @@ class GMObserver:
                 llm_skip_reason = "auto_llm_disabled_by_default"
             elif not high_fps:
                 llm_skip_reason = "no_high_priority_issues_only_info_or_none"
-            elif fp_digest == last_fp:
-                llm_skip_reason = "high_priority_fingerprint_unchanged"
-            elif last_llm_ts > 0 and (now_ts - last_llm_ts) < max(0.0, float(auto_llm_min_interval_sec)):
-                llm_skip_reason = "auto_llm_interval_guard"
             else:
-                should_call_llm = True
+                try:
+                    last_analysis_ts = float(store.get_runtime_meta("gm_last_llm_analysis_ts", "0") or 0.0)
+                except Exception:
+                    last_analysis_ts = 0.0
+                fp_changed = fp_digest != last_fp
+                # Periodic 12h refresh: even when high-priority fingerprints are unchanged, allow a real
+                # GM narrative summary rather than permanent local template fallback.
+                periodic_summary_due = (now_ts - last_analysis_ts) >= 12 * 3600.0
+                if not (fp_changed or periodic_summary_due):
+                    llm_skip_reason = "high_priority_fingerprint_unchanged"
+                elif last_llm_ts > 0 and (now_ts - last_llm_ts) < max(0.0, float(auto_llm_min_interval_sec)):
+                    llm_skip_reason = "auto_llm_interval_guard"
+                else:
+                    should_call_llm = True
 
         summary_md = (
             f"近24h注入 {tele['inject']['inject_total_24h']} 轮（截断率 {int(tele['inject']['trim_rate']*100)}%）、"
@@ -571,6 +915,7 @@ class GMObserver:
             # Record attempt timestamp & fingerprint BEFORE calling so a failing provider
             # or repeated hourly patrol cannot burn LLM calls on identical fingerprints.
             store.set_runtime_meta("last_gm_llm_ts", str(int(now_ts)))
+            store.set_runtime_meta("gm_last_llm_analysis_ts", str(int(now_ts)))
             store.set_runtime_meta("gm_last_llm_issue_fingerprint", fp_digest)
             try:
                 prompt = (
@@ -621,6 +966,70 @@ class GMObserver:
             except Exception:
                 pass
 
+        # Issue closure verification (pure local, 0 LLM):
+        # - Re-verify resolved issues from last 7d: if fingerprint recurs in current anomalies,
+        #   ensure status is open (upsert may already have flipped it) and append audit note to diagnosis.
+        # - Only auto-resolve runtime_error_log_recent tickets when ERROR logs have been clean for 24h.
+        cur_fps = {str(a.get("fingerprint") or "") for a in tele["anomalies"] if str(a.get("fingerprint") or "")}
+        cur_issues_all, _ = store.list_gm_issues(status="all", limit=200)
+        cur_by_fp = {str(x.get("fingerprint") or ""): x for x in cur_issues_all}
+        now_str = datetime.fromtimestamp(now_ts).strftime("%Y-%m-%d %H:%M:%S")
+        reopened_issue_ids: list[str] = []
+        reopened_fps: list[str] = []
+        for fp in sorted(pre_resolved_by_fp):
+            if fp not in cur_fps:
+                continue
+            iss = cur_by_fp.get(fp)
+            if not iss:
+                continue
+            iid = str(iss["issue_id"])
+            prev_res_ts = float(pre_resolved_by_fp[fp].get("resolved_at") or 0.0)
+            resolved_time_str = datetime.fromtimestamp(prev_res_ts).strftime("%Y-%m-%d %H:%M:%S")
+            note = f"复验未通过：已于 {resolved_time_str} 标记解决，但在 {now_str} 再次命中探针，自动重新打开。"
+            old_diag = str(iss.get("diagnosis") or "").strip()
+            new_diag = old_diag if note in old_diag else (old_diag + "\n" + note)[-600:]
+            with store._lock:
+                conn = store._connect()
+                conn.execute("BEGIN IMMEDIATE;")
+                try:
+                    conn.execute(
+                        "UPDATE gm_issues SET diagnosis=?, status='open', resolved_at=0.0 WHERE issue_id=?",
+                        (new_diag, iid),
+                    )
+                    conn.execute("COMMIT;")
+                except Exception:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK;")
+                    raise
+            reopened_issue_ids.append(iid)
+            reopened_fps.append(fp)
+
+        auto_closed_issue_ids: list[str] = []
+        if int(tele["logs"].get("error_count") or 0) == 0:
+            for iss in cur_issues_all:
+                if str(iss.get("status") or "") != "open":
+                    continue
+                if str(iss.get("fingerprint") or "") != "runtime_error_log_recent":
+                    continue
+                if "runtime_error_log_recent" in cur_fps:
+                    continue
+                if str(iss.get("category") or "") != "runtime_error":
+                    continue
+                sa = iss.get("suggested_action")
+                if not isinstance(sa, dict) or str(sa.get("type") or "") != "code_fix":
+                    continue
+                iid = str(iss["issue_id"])
+                if store.update_gm_issue_status(iid, "resolved", now=now_ts):
+                    auto_closed_issue_ids.append(iid)
+
+        if reopened_issue_ids:
+            highlights.append(
+                f"复验未通过：{len(reopened_issue_ids)} 条已解决 Issue 再次命中探针，已自动重新打开（{', '.join(reopened_fps[:3])}）"
+            )
+        if auto_closed_issue_ids:
+            highlights.append(f"错误日志 24h 已无复发，自动闭环 {len(auto_closed_issue_ids)} 条 issue")
+        highlights = highlights[:8]
+
         obs_id = make_id("obs")
         store.insert_gm_observation(
             obs_id=obs_id,
@@ -648,6 +1057,8 @@ class GMObserver:
             "summary_md": summary_md,
             "highlights": highlights,
             "new_issue_ids": new_issue_ids,
+            "reopened_issue_ids": reopened_issue_ids,
+            "auto_closed_issue_ids": auto_closed_issue_ids,
             "metrics": tele,
             "llm_skip_reason": "" if should_call_llm else llm_skip_reason,
             "llm_issue_fingerprint": fp_digest,

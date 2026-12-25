@@ -1073,7 +1073,7 @@
 
           <div class="sub-glass">
             <h4>
-              <span>🧠 MOSS 顾问对谈 (11 工具 · 上限 ${curSteps} 步)</span>
+              <span>🧠 MOSS 顾问对谈 (12 工具 · 上限 ${curSteps} 步)</span>
               <div class="form-row">
                 <button class="glass-btn small" id="btn-gm-patrol" type="button">立即体检</button>
                 <button class="glass-btn small" id="btn-gm-clear" type="button">清空</button>
@@ -1137,7 +1137,7 @@
               <div class="item-row" style="flex-direction:column;align-items:stretch;">
                 <div><strong>${esc(pr.title)}</strong> <span class="muted-txt">[${esc(pr.status)}]</span></div>
                 <div class="muted-txt">${esc(pr.summary)}</div>
-                ${pr.status === "pending" ? `<div class="form-row"><button class="glass-btn small cta" data-gm-prop-ok="${esc(pr.proposal_id)}" type="button">确认应用</button><button class="glass-btn small" data-gm-prop-no="${esc(pr.proposal_id)}" type="button">忽略</button></div>` : `<div class="muted-txt">${esc(pr.result_msg || "")}</div>`}
+                ${pr.status === "pending" ? `<div class="form-row"><button class="glass-btn small cta" data-gm-prop-ok="${esc(pr.proposal_id)}" type="button">确认应用</button><button class="glass-btn small" data-gm-prop-no="${esc(pr.proposal_id)}" type="button">忽略</button></div>` : pr.status === "applied" ? `<div class="form-row"><button class="glass-btn small" data-gm-prop-rb="${esc(pr.proposal_id)}" type="button">↩ 回滚</button></div><div class="muted-txt">${esc(pr.result_msg || "")}</div>` : `<div class="muted-txt">${esc(pr.result_msg || "")}</div>`}
               </div>
             `).join("")}
           </div>` : ""}
@@ -2190,6 +2190,9 @@
     });
     bodyEl.querySelectorAll("[data-gm-prop-no]").forEach((b) => {
       b.addEventListener("click", () => runAction({ action: "gm_proposal_dismiss", proposal_id: b.getAttribute("data-gm-prop-no") }));
+    });
+    bodyEl.querySelectorAll("[data-gm-prop-rb]").forEach((b) => {
+      b.addEventListener("click", () => runAction({ action: "gm_proposal_rollback", proposal_id: b.getAttribute("data-gm-prop-rb") }));
     });
     $("btn-gm-sandbox")?.addEventListener("click", async () => {
       try {

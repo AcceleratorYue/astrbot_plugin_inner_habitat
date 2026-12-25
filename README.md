@@ -11,7 +11,7 @@
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-6%20passing-4e73df?style=flat-square)
 
 > **分支与版本规范**：
-> - **`xinglan` 分支（`-alpha` 系列，当前 `v0.21.7-alpha`）**：面向自用定制环境的完整版，包含星澜专属海畔阁楼美术资产、16 张四时四季实景大背景、550W/MOSS 壁挂终端与深度插件生态耦合；
+> - **`xinglan` 分支（`-alpha` 系列，当前 `v0.26.0-alpha`）**：面向自用定制环境的完整版，包含星澜专属海畔阁楼美术资产、16 张四时四季实景大背景、550W/MOSS 壁挂终端与深度插件生态耦合；
 > - **`main` 分支（未来 `-beta.x` 系列）**：预留用于去定制化、零第三方 IP 资产、开箱即用可换皮的公共通用发行版。
 
 </div>
@@ -86,11 +86,11 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
   - **NapCat 协议端断连/QQ掉线检测**：每 30 秒结合 `aiocqhttp` 反向 WS 连接池、OneBot `get_status()` 与被动心跳/生命周期事件探测，带防抖确认；离线期间拦截自主环向 QQ 的无效发信并转存念头池，重连或收到入站消息瞬时解除；
   - **整机休眠连续性与认知盲区围栏**：通过 30s 存活心跳与停机双锚点识别 >3 分钟的整机停摆休眠（过滤热重载）；苏醒与重连后自动写入 `生活/离线与休眠记录.md` 并在 `Projector` 临时块注入严格认知边界（明确标注休眠起止时长，期间外界一切无从知晓，严禁编造幻觉），同时支持 7 天内回溯提问唤醒。
 - **多维关系动力学与主观校准（`v0.15.0`）**：五阶关系（`初见 → 相识 → 熟人 → 挚友 → 偏爱`）与四维内部关系轴（熟稔/暖意/信赖/默契）驱动公私域表达权限、亲密玩笑缓冲、睡眠偏心调制与自主找人排序；支持免休眠罚的 48 小时后温和生疏衰减、冲突修复弧（`strained → repairing → steady`）及 WebUI / `/habitat relation` 主观校准。
-- **GM 自维护遥测与 550W/MOSS 顾问终端（`v0.16.0–v0.20.0`）**：零 Token 24h 遥测探针（注入截断率、情感方向占比、CAS 丢弃率、日志错误扫描）、去重 `gm_issues` 提案箱、存放于 `plugin_data/GM运行观察.md` 的隔离观察日志、基于 `Context.tool_loop_agent()` 的 **11 工具** 独立诊断与反事实沙盒模拟器（`gm_propose_action` 受控确认提案 + `gm_simulate_replay` What-If 历史参数回放 + `WorldCausalDirector` 因果串联）。
+- **GM 自维护遥测、造物工坊与 550W/MOSS 顾问终端（`v0.26.0-alpha` 全面升级）**：基于 `Context.tool_loop_agent()` 的 **12 工具** 隔离子智能体（新增 `gm_read_code_lines` 按行读完整函数源码、扩充 `gm_search_plugin_source` 上下文，杜绝只看单行 grep 脑补代码）；覆盖 v0.25 组件物品/批次溯源、药理 PK 与状态卡、光环残留、三层情绪基线/主导方向驻留的**零 Token 确定性硬探针**；去重 `gm_issues` 提案箱支持复发自动重开闭环；`gm_propose_action` 两阶段确认提案（前置参数可执行校验，支持多键 `config_patch`、`forge_component_item` 组件物品+配方造物工坊），确认应用前自动记录旧值快照并支持 **一键回滚（含回滚恢复 `baseline_mood`/主导方向等三层情绪字段）**；`gm_simulate_replay` 基于线上真实参数基线回放并支持三层情绪参数；`WorldCausalDirector` 识别新手作与新组件工坊产物、读 `item_provenance` 原送礼人与天气状态投递生活契机。
 - **真实世界物性容器、分物质代谢与沙盒合成 2.0（`v0.17.0–v0.18.0`）**：SQLite `item_catalog`（预置 25+ 常见食物/饮品/酒品/原料 + 未知物品 GM 一次性推理入库）、严禁毒品/槟榔/香烟烟草、特例支持酒品微醺/醉意、`inedible` 趣味恶搞小物，以及咖啡因/茶氨酸/酒精/糖/辛辣/温热/冰凉差异化半衰期代谢耦合 `BiorhythmEngine`；仿《饥荒》烹饪锅 `culinary_values` 属性继承与 2~4 槽位自由混搭翻车机制。
 - **四季昼夜与 Open-Meteo 双模气候引擎（`v0.19.0`）**：默认运行零联网纯函数四季昼夜温差模拟，填入 `weather_city` 自动同步 Open-Meteo 免 Key 实时天气与日出日落，联动小屋光影、寒凉防冻换装与 `Projector`。
 - **液态玻璃互动箱庭 WebUI 3.0 与群友图解说明书（`v0.21.0–v0.21.2`）**：高精四时（清晨/白日/黄昏/夜间）海畔阁楼实景箱庭，支持滚轮/触控板缩放拖拽、季节天气粒子、Q 版双形态星澜贴纸跨区走位与持久化摸头冷却、`550W/MOSS` 壁挂摄像头与 9 处实物直连 51 个后端动作；群内支持 **`%互动说明` / `/habitat guide`** 一键发出星澜口吻图文说明书卡片。
-- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat presence [status|probe|ack|sim_sleep]`、`/habitat blacklist [list|add|remove]`、`/habitat relation [view|pin|label|calm]`、`/habitat gm [patrol|issues|report]`、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat craft [list|ingredients|make|render]`、`/habitat game [rules|gomoku|reversi|blackjack]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/habitat guide`（面向群友公开）、`/mail_item <JSON>`
+- **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat presence [status|probe|ack|sim_sleep]`、`/habitat blacklist [list|add|remove]`、`/habitat relation [view|pin|label|calm]`、`/habitat gm [patrol|issues|report|ask|proposals|apply|dismiss|rollback]`（支持在 QQ 直接问 GM、查看/批/忽略/回滚提案）、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat craft [list|ingredients|make|render]`、`/habitat game [rules|gomoku|reversi|blackjack]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/habitat guide`（面向群友公开）、`/mail_item <JSON>`
 - **主动工具集（9 项）**：`space_interact`、`home_action`、`wardrobe_action`、`take_wardrobe_photo`（当前穿搭自拍/生活近照专用）、`craft_item`、`play_board_game`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`
 - **日常互动指令**：`%互动说明` / `%星澜说明书` / `%怎么玩`（发送星澜图文互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%送 <礼物/摆件>`、`%摸头`、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%仓库`、`%图鉴`、`%垃圾桶`、`%开窗`/`%关窗`/`%透气`、`%空调 [自动|制热|制冷|关闭] [温度]`、`%五子棋 [角色|普通|进阶|大师|摆擂|应战|状态|提示|重开]`、`%下棋 [坐标|提示|状态]`、`%黑白棋 [角色|摆擂|应战|坐标|提示|状态|重开]`、`%21点 [单挑|多人|抽庄|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`、`%棋牌状态`、`%棋牌历史`、`%游戏规则`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
 - **自然语言互动**：在私聊中直接表达，或在群聊中 `@机器人` / 呼唤配置的 `bot_names` 描述投喂、放桌、摸头等具体动作（例如 `@星澜 给你端来一碗热白饭，放桌上啦`），或直接发食物/摸头表情包。
@@ -139,9 +139,9 @@ astrbot_plugin_inner_habitat/
 │   ├── relationship_engine.py   # 五阶多维关系动力学、免休眠衰减、修复弧与主观校准（v0.15.0）
 │   ├── item_catalog.py          # GM 物性辞典、违禁品拦截与分物质药代动力学代谢引擎（v0.17.0）
 │   ├── weather_engine.py        # 季节昼夜纯函数模拟与 Open-Meteo 免 Key 双模气候引擎（v0.19.0）
-│   ├── gm_sandbox.py            # Phase 4 What-If 参数沙盒回放模拟器与世界因果导演（v0.20.0）
-│   ├── gm_observer.py           # GM 24h 零Token遥测、去重Issue提案箱与plugin_data观察日志（v0.16.0）
-│   ├── gm_advisor.py            # 基于 Context.tool_loop_agent 的 11 工具 GM 顾问与受控提案子智能体（v0.16–v0.20）
+│   ├── gm_sandbox.py            # What-If 真实参数回放沙盒与升级世界因果导演（含原送礼人/新工坊溯源，v0.26.0）
+│   ├── gm_observer.py           # GM 零Token全系统硬探针（组件溯源/光环/PK/三层情绪）、Issue 复验闭环与观察日志
+│   ├── gm_advisor.py            # 基于 Context.tool_loop_agent 的 12 工具 GM 顾问、源码精读与受控造物/回滚提案子智能体
 │   ├── nl_interaction.py        # 平台身份锚定、引用剥离、L1/L2 自然语言解析、违禁品拦截与冷却限流
 │   └── autonomous_loop.py       # 隔离 autonomous_cid 管理、background_task 唤醒与防洪保护
 ├── assets/

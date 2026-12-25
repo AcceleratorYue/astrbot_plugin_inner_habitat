@@ -109,3 +109,28 @@
 ### 4. 主权自省催化（激活 `EXTRA_PROMPT.md` 与 `skills/`）
 - **边界尊重**：不越俎代庖替星澜写 `EXTRA_PROMPT.md` 或 `skills/`。
 - **实现方式**：在每周一次的 GM 巡检总结里，如果观测到连续出现 ≥ 3 次的可复用交互模式（例如 *“群友连续一周高频邀战五子棋且偏爱高难度”、“某位老友每次考完试必来讨放松”*），GM 只在 **星澜自主环 (`build_autonomous_prompt`) 的“本周生活规律观察”小框** 里递上一条中性事实素材，由星澜自己在自主思考后决定是否写进她的 `日记/`、`EXTRA_PROMPT.md` 或沉淀为一个 `skills/<名>/SKILL.md`。
+
+---
+
+## 五、GM 2.0 四包升级落地（`v0.26.0-alpha`，自用 `xinglan`）
+
+> 设计原则按作者最新裁决执行：**实现效果优先，节省开销其次；不为省钱阉割诊断、造物与生活导演能力。** GM 模型默认保持管理员配置（`gm_provider_id` 未改动），通过增强取证工具与确定性硬探针直接提升准确率。
+
+### 1. A 包：诊断准确性与受控提案闭环（工具 11 → 12）
+- **源码精读工具 `gm_read_code_lines`**：按文件与行号区间（单次最多 250 行，限制在仓库内源码/文档/配置白名单路径，拒绝 `data/` 与越界路径）读取完整函数体；`gm_search_plugin_source` 支持 `context_lines` 上下文扩窗与更高返回预算。系统提示词要求写代码结论/Issue 前必须读函数体核实，杜绝单行 grep 脑补行号。
+- **空间模块地图扩容**：`gm_inspect_space_modules` 在原 5 模块基础上补齐 `item_components`（数据包组件/物化/批次溯源 FIFO/合并键）、`pharma`/`physiology`（双室 PK 与状态卡）、`mood`（三层情绪基线与主导方向滞回）、`relationship`（新温和曲线与阶段滞回）、`weather`、`autonomous`。
+- **提案前置可执行校验与多键补丁**：`config_patch` 支持单键或 `patches` 多键批量调整（白名单扩充至安全体验参数）；`maintenance_op` 限定已实现操作（`rebuild_projections` / `reload_component_pack` / `reconcile_auras`）；`relation_calibrate` 预检目标人物存在；`forge_component_item` 经 `ComponentItemBridge.validate_custom_component_spec` 预检。所有失败提案直接拒绝落库，不再产生「点了确认才报错」的死提案。
+- **三层情绪清理与一键回滚**：`cleanup_affect_residue` 同步清理 `baseline_mood` 与命中方向的 `dominant_direction`/`dominant_strength` 并重置驻留计时。每次 `apply` 前把修改前旧值/字段快照写入提案 `rollback_snapshot`，通过模块级 `apply_gm_proposal` / `dismiss_gm_proposal` / `rollback_gm_proposal`（Web API 与 QQ 共用）执行，新增 `gm_proposal_rollback` 动作与 WebUI「↩ 回滚」按钮（仅 `applied` 状态可回滚）。
+
+### 2. B 包：v0.25 全系统零 Token 硬探针与 Issue 复验闭环
+- 新增确定性硬探针：`item_provenance_negative_remaining`（批次剩余负值，`bug`）、`item_provenance_orphan_batches`（孤儿溯源批次）、`item_stack_json_unmaterialized`（存活物品未物化快照）、`aura_or_status_effect_residue`（过期状态卡残留/光环源已撤）、`pharma_load_abnormal_value`（药理负荷 NaN/异常负值）、`mood_dominant_direction_stuck`（主导方向超 3 天未变且与近 24h 评估刺激方向脱节）。同时在遥测快照中暴露 `components` / `pharma` / `mood_layers` / `cooldowns` 四组结构化指标。
+- **Issue 复验闭环**：已标 `resolved` 且处于复验观察期（7 天）内的 issue，一旦其指纹对应的探针异常再次命中，自动重新打开为 `open` 并在诊断与 highlights 中记录「复验未通过自动重开」；`runtime_error_log_recent` 在 24h 错误归零后自动闭环确认。
+- **巡检 LLM 触发**：保留指纹变化触发，并新增「距上次 LLM 分析超 12h」周期触发（开启 `gm_auto_llm_summary` 时），避免指纹未变就永远只做模板体检。
+
+### 3. C 包：世界生活导演升级与 GM 造物工坊
+- **`WorldCausalDirector` 升级**：修复只认 `craft_` 事件前缀漏掉新组件工坊产物的缺陷（同时修掉 `craft_pack` 事件 ID `[-16:]` 把 `evpack_` 前缀切没的 bug），识别 `craft_`/`evpack_` 双前缀；新增**收礼回响契机**（读取 `item_provenance` 的 `origin_name`/`origin_actor_id` 与物品来源，生成「某人送来的某物还在手边…」自然念头并锚定 `target_actor_id`）；目标亲友结合阶段与近期互动轮换而非永远固定第 1 人；每天最多 2 条去重生活契机 + 按 ISO 周去重的主权自省素材。
+- **GM 造物工坊**：在 GM 对话框描述想要的药膳/果酒/点心，GM 生成 `forge_component_item` 提案（含 `components` 与 `recipe` 原料配方）。确认应用后由 `ComponentItemBridge.forge_custom_component_item` 写入 `data/item_components/definitions/custom/<slug>.json` 与 `recipes/custom/<slug>.json`（标准格式，天然被 `load_directory`/`rglob` 与共享 mtime 名称匹配加载），`reload_datapacks()` 后立即可被 `%` 投喂匹配、`list_pack` 检索与 `craft_pack` 制作；回滚通过 `remove_custom_component_item` 仅删 `ihh:custom_` 文件并热重载，绝不触碰官方物品。
+
+### 4. D 包：真实基线回放沙盒与 QQ 内 GM 交互
+- **回放模拟**：`CounterfactualSandbox.replay_recent` 基线改为按线上真实生效 `DynamicsParams` 构建（`baseline_source` 标明来源），新增可调 `baseline_half_life_hours`、`min_dominant_dwell_sec`、`dominant_hysteresis_gap`、`soft_cap_fast_level`、`overload_threshold`、`overload_release_threshold`，并在对比结果中输出 `dominant_switches`、`overload_turns`、`final_baseline_mood` 与 `diff_summary`。
+- **QQ 内 GM 交互**：管理员指令 `/habitat gm` 在 `patrol / issues / report` 外新增 `ask <问题>`（QQ 直接跟 GM 子智能体对谈，带工具调用摘要）、`proposals`（查看提案列表）、`apply <id>` / `dismiss <id>` / `rollback <id>`（与 WebUI 共用同一执行与回滚实现）。

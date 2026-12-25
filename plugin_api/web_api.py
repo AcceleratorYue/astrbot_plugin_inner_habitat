@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import time
 from datetime import datetime
@@ -255,6 +256,384 @@ def _infer_feed_specs(
     }
 
 
+def _gm_cfg_get(plugin: Any, key: str) -> Any:
+    cfg = getattr(plugin, "_config", None)
+    if cfg is None:
+        return None
+    try:
+        return cfg.get(key)
+    except Exception:
+        return getattr(cfg, key, None)
+
+
+def _gm_save_cfg(plugin: Any, key: str, value: Any) -> None:
+    saver = getattr(plugin, "_save_cfg_value", None)
+    if callable(saver):
+        saver(key, value)
+    else:
+        plugin._config[key] = value
+
+
+def _gm_sync_guard_config(plugin: Any) -> None:
+    store = getattr(plugin, "_store", None)
+    cfg = getattr(plugin, "_config", None)
+    if store is not None and cfg is not None:
+        try:
+            store.guard_config = dict(cfg)
+        except Exception:
+            logger.warning("同步 store.guard_config 失败", exc_info=True)
+
+
+def _gm_rebuild_projections(plugin: Any) -> None:
+    space_gm = getattr(plugin, "_space_gm", None)
+    if space_gm is not None and callable(getattr(space_gm, "rebuild_projections", None)):
+        space_gm.rebuild_projections()
+
+
+def _gm_commit_affect_snapshot(store: Any, snap: Any, *, run_id_prefix: str, audit_payload: dict[str, Any]) -> tuple[bool, str]:
+    snap.updated_at = time.time()
+    ok_cas, _ver, reason_cas = store.commit_affect_cas(
+        run_id=make_id(run_id_prefix),
+        umo="gm:console",
+        turn_seq=store.next_turn_seq(),
+        base_state_version=snap.state_version,
+        evidence_mode="gm_cleanup",
+        new_snapshot=snap,
+        audit_payload=audit_payload,
+        task_started_at=time.time(),
+        strict_version=True,
+    )
+    return bool(ok_cas), str(reason_cas or "")
+
+
+def _gm_apply_cleanup_to_snapshot(snap: Any, dirs: list[str]) -> None:
+    for d in dirs:
+        if isinstance(snap.fast_tensions, dict):
+            snap.fast_tensions.pop(d, None)
+        sm = snap.slow_mood
+        if isinstance(sm, dict):
+            lv = sm.get("levels")
+            if isinstance(lv, dict):
+                lv.pop(d, None)
+            else:
+                sm.pop(d, None)
+        if isinstance(snap.baseline_mood, dict):
+            snap.baseline_mood.pop(d, None)
+    if snap.dominant_direction in dirs:
+        snap.dominant_direction = ""
+        snap.dominant_strength = 0.0
+        snap.dominant_since = time.time()
+    snap.negative_streak_turns = 0
+    snap.allostatic_load = 0.0
+
+
+def _gm_restore_affect_fields(snap: Any, fields_before: dict[str, Any]) -> None:
+    snap.fast_tensions = copy.deepcopy(fields_before.get("fast_tensions") or {})
+    snap.slow_mood = copy.deepcopy(fields_before.get("slow_mood") or {})
+    snap.baseline_mood = copy.deepcopy(fields_before.get("baseline_mood") or {})
+    snap.dominant_direction = str(fields_before.get("dominant_direction") or "")
+    snap.dominant_strength = float(fields_before.get("dominant_strength") or 0.0)
+    snap.dominant_since = float(fields_before.get("dominant_since") or 0.0)
+    snap.overload_active = bool(fields_before.get("overload_active", False))
+    if "negative_streak_turns" in fields_before:
+        snap.negative_streak_turns = int(fields_before.get("negative_streak_turns") or 0)
+    if "allostatic_load" in fields_before:
+        snap.allostatic_load = float(fields_before.get("allostatic_load") or 0.0)
+
+
+def _gm_patches_from_params(pr: dict[str, Any]) -> dict[str, Any]:
+    raw_p = pr.get("patches")
+    if isinstance(raw_p, dict) and raw_p:
+        return {str(k): v for k, v in raw_p.items()}
+    k = str(pr.get("key") or "").strip()
+    if k:
+        return {k: pr.get("value")}
+    return {}
+
+
+async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
+    """Apply a pending GM proposal with pre-recorded rollback_snapshot. Shared by WebUI & /habitat gm apply."""
+    store = getattr(plugin, "_store", None)
+    if store is None:
+        return False, "存储层尚未初始化，无法应用提案"
+    pid = str(proposal_id or "").strip()
+    if not pid:
+        return False, "缺少 proposal_id"
+    prop = store.get_gm_proposal(pid)
+    if prop is None:
+        return False, f"未找到提案 {pid}"
+    if prop.get("status") != "pending":
+        return False, f"提案 {pid} 当前状态为 {prop.get('status')}，仅 pending 状态可应用。"
+
+    at = str(prop.get("action_type") or "")
+    pr = dict(prop.get("params") or {})
+    snapshot: dict[str, Any] = {"action_type": at, "recorded_at": time.time()}
+
+    # Pre-validate all static constraints BEFORE writing rollback_snapshot and executing.
+    if at == "config_patch":
+        patches = _gm_patches_from_params(pr)
+        if not patches:
+            return False, "config_patch 缺少有效的 patches 或 key/value 参数"
+        for k in patches:
+            if k not in GMAdvisorTools.SAFE_CONFIG_PATCH_KEYS:
+                return False, f"拒绝执行非白名单配置键 `{k}`"
+        cfg = getattr(plugin, "_config", {}) or {}
+        snapshot["patches"] = copy.deepcopy(patches)
+        snapshot["patches_before"] = {k: copy.deepcopy(cfg.get(k)) for k in patches}
+    elif at == "maintenance_op":
+        op_name = str(pr.get("op") or "").strip()
+        if op_name not in {"rebuild_projections", "reload_component_pack", "reconcile_auras"}:
+            return False, f"未知维护动作 `{op_name}`"
+        snapshot["op"] = op_name
+    elif at == "relation_calibrate":
+        aid = str(pr.get("actor_id") or "").strip()
+        if not aid:
+            return False, "relation_calibrate 缺少 actor_id"
+        rels = store.get_all_relations()
+        info = rels.get(aid)
+        if info is None:
+            return False, f"未找到人物 {aid}"
+        snapshot["actor_id"] = aid
+        snapshot["relation_before"] = {
+            "pinned_min_stage": str(info.get("保底阶段") or ""),
+            "relationship_label": info.get("主观标签"),
+            "note": info.get("印象笔记"),
+        }
+        snapshot["reset_arc"] = bool(pr.get("reset_arc", False))
+    elif at == "cleanup_affect_residue":
+        raw_dirs = pr.get("directions")
+        dirs = [str(x) for x in raw_dirs] if isinstance(raw_dirs, list) and raw_dirs else ["guard", "withdraw"]
+        valid_dirs = {"approach", "guard", "withdraw", "curious", "care", "irritated"}
+        if any(d not in valid_dirs for d in dirs):
+            return False, f"cleanup_affect_residue 方向非法：{dirs}"
+        snapshot["directions"] = dirs
+    elif at == "forge_component_item":
+        bridge = store.component_bridge()
+        if not callable(getattr(bridge, "forge_custom_component_item", None)):
+            return False, "自定义物品锻造接口尚未就绪（forge_custom_component_item 缺失）"
+    else:
+        return False, f"不支持的提案动作 `{at}`"
+
+    prop["rollback_snapshot"] = snapshot
+    store.save_gm_proposal(prop)
+
+    try:
+        result_msg = ""
+        if at == "config_patch":
+            patches = snapshot["patches"]
+            for k, v in patches.items():
+                _gm_save_cfg(plugin, k, v)
+            _gm_sync_guard_config(plugin)
+            result_msg = "已将配置 " + "、".join(f"`{k}` 更新为 `{v}`" for k, v in patches.items())
+
+        elif at == "maintenance_op":
+            op_name = snapshot["op"]
+            bridge = store.component_bridge() if op_name in {"reload_component_pack", "reconcile_auras"} else None
+            if op_name == "rebuild_projections":
+                _gm_rebuild_projections(plugin)
+                result_msg = "已重建全部衍生投影文件"
+            elif op_name == "reload_component_pack":
+                stats = bridge.reload_datapacks()
+                result_msg = f"已热重载组件物品与配方数据包（{stats}）"
+            elif op_name == "reconcile_auras":
+                info_r = bridge.reconcile_auras()
+                result_msg = f"已重新对账展示光环与状态联动（{info_r}）"
+
+        elif at == "relation_calibrate":
+            aid = snapshot["actor_id"]
+            ok_c, bond = store.calibrate_relation(
+                aid,
+                pinned_min_stage=pr.get("pinned_min_stage") if "pinned_min_stage" in pr else None,
+                relationship_label=pr.get("relationship_label") if "relationship_label" in pr else None,
+                note=pr.get("note") if "note" in pr else None,
+                reset_arc=bool(pr.get("reset_arc", False)),
+            )
+            if not ok_c or bond is None:
+                return False, f"未找到人物 {aid}，校准未生效"
+            _gm_rebuild_projections(plugin)
+            result_msg = f"已校准 {getattr(bond, 'display_name', '') or aid}({aid}) 关系"
+
+        elif at == "cleanup_affect_residue":
+            dirs = snapshot["directions"]
+            snap = store.get_committed_snapshot()
+            snapshot["snapshot_fields_before"] = {
+                "fast_tensions": copy.deepcopy(snap.fast_tensions or {}),
+                "slow_mood": copy.deepcopy(snap.slow_mood or {}),
+                "baseline_mood": copy.deepcopy(snap.baseline_mood or {}),
+                "dominant_direction": snap.dominant_direction,
+                "dominant_strength": snap.dominant_strength,
+                "dominant_since": snap.dominant_since,
+                "overload_active": bool(snap.overload_active),
+                "negative_streak_turns": int(snap.negative_streak_turns or 0),
+                "allostatic_load": float(snap.allostatic_load or 0.0),
+            }
+            # Persist full rollback snapshot BEFORE mutating committed affect state.
+            store.save_gm_proposal(prop)
+            _gm_apply_cleanup_to_snapshot(snap, dirs)
+            ok_cas, reason_cas = _gm_commit_affect_snapshot(
+                store, snap, run_id_prefix="gmclean",
+                audit_payload={"cleaned_directions": dirs, "proposal_id": pid},
+            )
+            if not ok_cas:
+                return False, f"清理情绪残留 CAS 提交被拒绝（{reason_cas}），快照未变更"
+            _gm_rebuild_projections(plugin)
+            result_msg = f"已清理残留方向 {dirs}（含快张力、慢心境、基线情绪与主导方向）"
+
+        elif at == "forge_component_item":
+            bridge = store.component_bridge()
+            ok_f, msg_f, info = bridge.forge_custom_component_item(pr)
+            if not ok_f:
+                return False, msg_f or "自定义物品锻造失败"
+            info_d = dict(info or {})
+            snapshot["forge_info"] = info_d
+            store.save_gm_proposal(prop)
+            result_msg = (
+                f"已锻造自定义组件物品「{info_d.get('display_name')}」（{info_d.get('item_id')}）"
+                + (f"并注册配方 {info_d['recipe_id']}" if info_d.get("recipe_id") else "")
+                + "，数据包已热重载。"
+            )
+
+        store.mark_gm_proposal(pid, "applied", result_msg=result_msg)
+        return True, result_msg
+    except Exception as e:
+        # Best-effort compensation so failed apply never leaves half-applied side effects.
+        try:
+            if at == "config_patch" and snapshot.get("patches_before") is not None:
+                for k, old_v in snapshot["patches_before"].items():
+                    _gm_save_cfg(plugin, k, old_v)
+                _gm_sync_guard_config(plugin)
+            elif at == "cleanup_affect_residue" and snapshot.get("snapshot_fields_before") is not None:
+                snap_now = store.get_committed_snapshot()
+                _gm_restore_affect_fields(snap_now, snapshot["snapshot_fields_before"])
+                _gm_commit_affect_snapshot(
+                    store, snap_now, run_id_prefix="gmundocl",
+                    audit_payload={"undo_partial_cleanup": pid},
+                )
+                _gm_rebuild_projections(plugin)
+            elif at == "forge_component_item":
+                bridge = store.component_bridge()
+                f_info = snapshot.get("forge_info") or {}
+                cand_id = str(f_info.get("item_id") or "").strip()
+                if not cand_id and callable(getattr(bridge, "normalize_custom_item_id", None)):
+                    cand_id = str(bridge.normalize_custom_item_id(str(pr.get("item_id") or ""), str(pr.get("display_name") or "")))
+                if cand_id.startswith("ihh:custom_") and bridge.get_registry().get(cand_id) is not None and callable(getattr(bridge, "remove_custom_component_item", None)):
+                    bridge.remove_custom_component_item(cand_id)
+            store.save_gm_proposal(prop)
+        except Exception:
+            logger.warning(f"提案 {pid} 异常后的补偿回滚未完成", exc_info=True)
+        return False, f"执行提案异常：{type(e).__name__}: {e}"
+
+
+async def dismiss_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
+    """Dismiss a pending GM proposal. Shared by WebUI & /habitat gm dismiss."""
+    store = getattr(plugin, "_store", None)
+    if store is None:
+        return False, "存储层尚未初始化"
+    pid = str(proposal_id or "").strip()
+    if not pid:
+        return False, "缺少 proposal_id"
+    prop = store.get_gm_proposal(pid)
+    if prop is None:
+        return False, f"未找到提案 {pid}"
+    if prop.get("status") != "pending":
+        return False, f"提案 {pid} 当前状态为 {prop.get('status')}，仅 pending 状态可忽略。"
+    ok = store.mark_gm_proposal(pid, "dismissed", result_msg="管理员暂不执行")
+    return (True, f"已忽略提案 {pid}") if ok else (False, f"忽略提案失败：{pid}")
+
+
+async def rollback_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
+    """Rollback an applied GM proposal using its rollback_snapshot. Shared by WebUI & /habitat gm rollback."""
+    store = getattr(plugin, "_store", None)
+    if store is None:
+        return False, "存储层尚未初始化"
+    pid = str(proposal_id or "").strip()
+    if not pid:
+        return False, "缺少 proposal_id"
+    prop = store.get_gm_proposal(pid)
+    if prop is None:
+        return False, f"未找到提案 {pid}"
+    if prop.get("status") != "applied":
+        return False, f"提案 {pid} 当前状态为 {prop.get('status')}，仅 applied（已应用）状态可回滚。"
+
+    snap_info_root = prop.get("rollback_snapshot")
+    if not isinstance(snap_info_root, dict) or not snap_info_root:
+        return False, f"提案 {pid} 缺少有效的 rollback_snapshot 回滚快照，无法安全回滚"
+
+    at = str(prop.get("action_type") or snap_info_root.get("action_type") or "")
+    try:
+        if at == "config_patch":
+            patches_before = snap_info_root.get("patches_before")
+            if not isinstance(patches_before, dict) or not patches_before:
+                return False, "回滚快照中缺少 patches_before，无法恢复配置"
+            for k, old_v in patches_before.items():
+                _gm_save_cfg(plugin, k, old_v)
+            _gm_sync_guard_config(plugin)
+            result_msg = "已回滚恢复配置旧值：" + "、".join(f"`{k}`={v}" for k, v in patches_before.items())
+
+        elif at == "forge_component_item":
+            f_info = snap_info_root.get("forge_info")
+            item_id = str((f_info or {}).get("item_id") or "").strip() if isinstance(f_info, dict) else ""
+            if not item_id:
+                return False, "回滚快照缺少 forge_info.item_id，无法安全移除自定义物品"
+            bridge = store.component_bridge()
+            ok_rm, msg_rm = bridge.remove_custom_component_item(item_id)
+            if not ok_rm:
+                return False, f"回滚移除自定义物品失败：{msg_rm}"
+            result_msg = f"已回滚并移除自定义物品（{item_id}）：{msg_rm}"
+
+        elif at == "cleanup_affect_residue":
+            fields_before = snap_info_root.get("snapshot_fields_before")
+            if not isinstance(fields_before, dict) or "baseline_mood" not in fields_before:
+                return False, "回滚快照缺少 snapshot_fields_before，无法恢复情绪快照"
+            snap = store.get_committed_snapshot()
+            _gm_restore_affect_fields(snap, fields_before)
+            ok_cas, reason_cas = _gm_commit_affect_snapshot(
+                store, snap, run_id_prefix="gmrbcl",
+                audit_payload={"rollback_cleanup_proposal": pid},
+            )
+            if not ok_cas:
+                return False, f"回滚情绪快照 CAS 提交被拒绝（{reason_cas}）"
+            _gm_rebuild_projections(plugin)
+            result_msg = "已回滚清理操作，恢复提案应用前的快张力/慢心境/基线情绪/主导方向等快照字段"
+
+        elif at == "relation_calibrate":
+            rb = snap_info_root.get("relation_before")
+            aid = str(snap_info_root.get("actor_id") or (prop.get("params") or {}).get("actor_id") or "").strip()
+            if not isinstance(rb, dict) or not aid:
+                return False, "回滚快照缺少 relation_before 或 actor_id，无法恢复关系字段"
+            ok_c, bond = store.calibrate_relation(
+                aid,
+                pinned_min_stage=str(rb.get("pinned_min_stage") or ""),
+                relationship_label=rb.get("relationship_label"),
+                note=rb.get("note"),
+                reset_arc=False,
+            )
+            if not ok_c or bond is None:
+                return False, f"回滚关系校准失败：未找到人物 {aid}"
+            _gm_rebuild_projections(plugin)
+            result_msg = f"已尽力恢复 {aid} 的保底阶段、主观标签与印象笔记"
+            if snap_info_root.get("reset_arc"):
+                result_msg += "（注：原提案重置了关系弧 reset_arc，关系弧状态无法自动精确还原，请人工核对）"
+            else:
+                result_msg += "（注：实时四维轴与阶段活跃进度未做整行冻结，如有自然变动请人工核对）"
+
+        elif at == "maintenance_op":
+            op_name = str(snap_info_root.get("op") or (prop.get("params") or {}).get("op") or "")
+            if op_name == "rebuild_projections":
+                _gm_rebuild_projections(plugin)
+                result_msg = "已回滚（重建衍生投影为幂等操作，已重新确认投影与当前状态一致）"
+            else:
+                result_msg = "已刷新类操作无需数据回滚，已再次确认状态"
+
+        else:
+            return False, f"不支持的提案动作 `{at}`，无法回滚"
+
+        store.mark_gm_proposal(pid, "rolled_back", result_msg=result_msg)
+        return True, result_msg
+    except Exception as e:
+        return False, f"回滚提案异常：{type(e).__name__}: {e}"
+
+
 class HabitatWebApi:
     """Expose overview, space, evaluations, relations, and control actions via AstrBot register_web_api."""
 
@@ -393,7 +772,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.25.5-alpha"),
+            "version": getattr(self.plugin, "_version", "0.26.0-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -1447,7 +1826,7 @@ class HabitatWebApi:
                 iid,
                 config=self.plugin._config,
                 log_path=log_p,
-                version=str(getattr(self.plugin, "_version", "0.25.5-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.26.0-alpha")),
             )
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
@@ -1499,7 +1878,7 @@ class HabitatWebApi:
                 space_gm=getattr(self.plugin, "_space_gm", None),
                 extractor_health=getattr(self.plugin, "_extractor_health", None),
                 gm_health=gm_h,
-                version=str(getattr(self.plugin, "_version", "0.25.5-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.26.0-alpha")),
             )
             res = await GMAdvisor.chat(
                 context=ctx,
@@ -1541,72 +1920,18 @@ class HabitatWebApi:
 
         if action == "gm_proposal_apply":
             pid = str(payload.get("proposal_id") or "").strip()
-            prop = self.plugin._store.get_gm_proposal(pid)
-            if prop is None:
-                return False, f"未找到提案 {pid}", {}
-            if prop.get("status") != "pending":
-                return False, f"提案 {pid} 当前状态为 {prop.get('status')}，不可重复应用。", {}
-            at = str(prop.get("action_type") or "")
-            pr = dict(prop.get("params") or {})
-            result_msg = ""
-            if at == "config_patch":
-                k = str(pr.get("key") or "").strip()
-                if k not in GMAdvisorTools.SAFE_CONFIG_PATCH_KEYS:
-                    return False, f"拒绝执行非白名单配置键 `{k}`", {}
-                saver = getattr(self.plugin, "_save_cfg_value", None)
-                if callable(saver):
-                    saver(k, pr.get("value"))
-                else:
-                    self.plugin._config[k] = pr.get("value")
-                result_msg = f"已将配置 `{k}` 更新为 `{pr.get('value')}`"
-            elif at == "relation_calibrate":
-                aid = str(pr.get("actor_id") or "").strip()
-                ok_c, bond = self.plugin._store.calibrate_relation(
-                    aid,
-                    pinned_min_stage=pr.get("pinned_min_stage") if "pinned_min_stage" in pr else None,
-                    relationship_label=pr.get("relationship_label") if "relationship_label" in pr else None,
-                    note=pr.get("note") if "note" in pr else None,
-                    reset_arc=bool(pr.get("reset_arc", False)),
-                )
-                if not ok_c or bond is None:
-                    return False, f"未找到人物 {aid}", {}
-                self.plugin._space_gm.rebuild_projections()
-                result_msg = f"已校准 {bond.display_name}({aid}) 关系"
-            elif at == "cleanup_affect_residue":
-                dirs = [str(x) for x in (pr.get("directions") or ["guard", "withdraw"])]
-                snap = self.plugin._store.get_committed_snapshot()
-                for d in dirs:
-                    snap.fast_tensions.pop(d, None)
-                    (snap.slow_mood.get("levels") or {}).pop(d, None)
-                snap.negative_streak_turns = 0
-                snap.allostatic_load = 0.0
-                self.plugin._store.commit_affect_cas(
-                    run_id=make_id("gmclean"),
-                    umo="gm:console",
-                    turn_seq=self.plugin._store.next_turn_seq(),
-                    base_state_version=snap.state_version,
-                    evidence_mode="gm_cleanup",
-                    new_snapshot=snap,
-                    audit_payload={"cleaned_directions": dirs},
-                )
-                self.plugin._space_gm.rebuild_projections()
-                result_msg = f"已清理残留方向 {dirs}"
-            elif at == "maintenance_op":
-                op_name = str(pr.get("op") or "rebuild_projections")
-                if op_name == "rebuild_projections":
-                    self.plugin._space_gm.rebuild_projections()
-                    result_msg = "已重建全部衍生投影文件"
-                else:
-                    return False, f"未知维护动作 `{op_name}`", {}
-            else:
-                return False, f"不支持的提案动作 `{at}`", {}
-            self.plugin._store.mark_gm_proposal(pid, "applied", result_msg=result_msg)
-            return True, f"提案已确认应用：{result_msg}", {"proposal_id": pid, "result": result_msg}
+            ok, msg = await apply_gm_proposal(self.plugin, pid)
+            return ok, msg, {"proposal_id": pid, "result": msg}
 
         if action == "gm_proposal_dismiss":
             pid = str(payload.get("proposal_id") or "").strip()
-            ok = self.plugin._store.mark_gm_proposal(pid, "dismissed", result_msg="管理员暂不执行")
-            return ok, f"已忽略提案 {pid}" if ok else f"未找到提案 {pid}", {}
+            ok, msg = await dismiss_gm_proposal(self.plugin, pid)
+            return ok, msg, {"proposal_id": pid, "result": msg}
+
+        if action == "gm_proposal_rollback":
+            pid = str(payload.get("proposal_id") or "").strip()
+            ok, msg = await rollback_gm_proposal(self.plugin, pid)
+            return ok, msg, {"proposal_id": pid, "result": msg}
 
         if action == "weather_set":
             w_mode = str(payload.get("weather_mode") or "auto").strip()
@@ -1718,6 +2043,13 @@ class HabitatWebApi:
                 slow_half_life_hours=float(payload["slow_half_life_hours"]) if payload.get("slow_half_life_hours") else None,
                 hysteresis_threshold=float(payload["hysteresis_threshold"]) if payload.get("hysteresis_threshold") else None,
                 slow_alpha=float(payload["slow_alpha"]) if payload.get("slow_alpha") else None,
+                baseline_half_life_hours=float(payload["baseline_half_life_hours"]) if payload.get("baseline_half_life_hours") else None,
+                min_dominant_dwell_sec=float(payload["min_dominant_dwell_sec"]) if payload.get("min_dominant_dwell_sec") else None,
+                dominant_hysteresis_gap=float(payload["dominant_hysteresis_gap"]) if payload.get("dominant_hysteresis_gap") else None,
+                soft_cap_fast_level=float(payload["soft_cap_fast_level"]) if payload.get("soft_cap_fast_level") else None,
+                overload_threshold=float(payload["overload_threshold"]) if payload.get("overload_threshold") else None,
+                overload_release_threshold=float(payload["overload_release_threshold"]) if payload.get("overload_release_threshold") else None,
+                config=self.plugin._config,
             )
             return True, f"已完成 {res.get('turns_replayed', 0)} 轮历史沙盒反事实回放对比。", res
 

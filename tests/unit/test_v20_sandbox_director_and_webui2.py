@@ -95,7 +95,7 @@ class TestV20SandboxDirectorAndWebUI2(unittest.TestCase):
             finally:
                 st.close()
 
-    def test_03_logo_png_and_11_gm_tools_present(self) -> None:
+    def test_03_logo_png_and_12_gm_tools_present(self) -> None:
         logo = PLUGIN_ROOT / "logo.png"
         self.assertTrue(logo.is_file())
         self.assertGreater(logo.stat().st_size, 5000)
@@ -105,7 +105,7 @@ class TestV20SandboxDirectorAndWebUI2(unittest.TestCase):
             try:
                 svc = GMAdvisorTools(plugin_root=PLUGIN_ROOT, store=st, config={})
                 ts = svc.build_toolset([])
-                self.assertEqual(len(ts.tools), 11)
+                self.assertEqual(len(ts.tools), 12)
                 self.assertIn("gm_simulate_replay", [t.name for t in ts.tools])
             finally:
                 st.close()

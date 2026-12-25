@@ -14,6 +14,11 @@ from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
 try:
+    from astrbot.core.star.filter.command import GreedyStr
+except ImportError:  # pragma: no cover
+    GreedyStr = str  # type: ignore
+
+try:
     from .service_compat import (
         ServiceRequirement,
         attach_component,
@@ -201,7 +206,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.25.5-alpha"
+VERSION = "0.26.0-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -2836,11 +2841,48 @@ class InnerHabitatPlugin(Star):
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("gm")
-    async def cmd_gm(self, event: AstrMessageEvent, sub: str = "issues", arg: str = ""):
-        """[Admin] GM 运行观察与自维护系统：/habitat gm [patrol | issues | report <issue_id>]"""
+    async def cmd_gm(
+        self,
+        event: AstrMessageEvent,
+        sub: str = "issues",
+        arg: str = "",
+        rest: GreedyStr = GreedyStr,
+    ):
+        """[Admin] GM 运行观察、顾问问答与受控提案审批：
+        /habitat gm [patrol | issues | report <issue_id> | proposals | apply <id> | dismiss <id> | rollback <id> | ask <问题>]
+        """
         self._ensure_ready()
         assert self._store is not None
-        op = (sub or "issues").strip().lower()
+        sub_text = str(sub or "").strip()
+        op = (sub_text or "issues").lower()
+        arg_text = arg.strip() if isinstance(arg, str) else ""
+        rest_text = rest.strip() if isinstance(rest, str) else ""
+        arg_all = " ".join(x for x in (arg_text, rest_text) if x).strip()
+
+        raw_msg = ""
+        try:
+            raw_val = event.get_message_str() or getattr(event, "message_str", "")
+            raw_msg = (raw_val or "").strip() if isinstance(raw_val, str) else ""
+        except Exception:
+            fb = getattr(event, "message_str", "")
+            raw_msg = fb.strip() if isinstance(fb, str) else ""
+
+        third_tail = ""
+        if raw_msg:
+            m = re.search(r"^\S+\s+gm\s+\S+\s*(.*)$", raw_msg, re.IGNORECASE | re.DOTALL)
+            if m:
+                third_tail = (m.group(1) or "").strip()
+
+        ask_ops = {"ask", "chat", "问"}
+        known_ops = {
+            "patrol", "issues", "report",
+            *ask_ops,
+            "proposals", "prop", "提案",
+            "apply", "ok", "确认",
+            "dismiss", "ignore", "no", "忽略",
+            "rollback", "rb", "回滚",
+        }
+
         if op == "patrol":
             res = await self.run_gm_patrol_now(trigger_kind="manual", force_llm=True)
             yield event.plain_result(
@@ -2849,16 +2891,116 @@ class InnerHabitatPlugin(Star):
                 f"- 观察文件：{self._gm_obs_md_path()}"
             )
             return
-        if op == "report" and arg.strip():
+
+        if op == "report" and (arg_text or third_tail):
+            issue_id = arg_text or third_tail
             brief = export_issue_developer_brief(
                 self._store,
-                arg.strip(),
+                issue_id,
                 config=self._config,
                 log_path=self._gm_log_path(),
                 version=VERSION,
             )
             yield event.plain_result(brief[:1800])
             return
+
+        question = ""
+        if op in ask_ops:
+            question = third_tail or arg_all
+        elif op not in known_ops and sub_text:
+            # 允许直接输入 /habitat gm <问题> 或直接以 sub 传问题文本
+            question = (sub_text + (" " + arg_all if arg_all else "")).strip()
+
+        if question or op in ask_ops:
+            if not question:
+                yield event.plain_result("用法：/habitat gm ask <想问 GM 的问题>（例如：星澜今天为什么不爱说话？）")
+                return
+            gm_h = (
+                self._refresh_gm_provider()
+                if callable(getattr(self, "_refresh_gm_provider", None))
+                else resolve_gm_provider(self.context, self._config, getattr(self, "_extractor_health", None))
+            )
+            if gm_h is None or not getattr(gm_h, "available", False) or not getattr(gm_h, "provider_id", ""):
+                warning = str(getattr(gm_h, "warning", "") or "").strip() if gm_h is not None else ""
+                detail = warning or "请先在插件设置中配置 gm_provider_id（或可用的 extractor_provider_id）"
+                yield event.plain_result(f"GM 模型未就绪/当前不可用：{detail}")
+                return
+            try:
+                sender_fn = getattr(event, "get_sender_id", None)
+                sender_id = sender_fn() if callable(sender_fn) else "admin"
+            except Exception:
+                sender_id = "admin"
+            session_id = f"qq:{sender_id or 'admin'}"
+            svc_fn = getattr(self, "_build_gm_tools_svc", None)
+            tools_svc = svc_fn() if callable(svc_fn) else None
+            res = await GMAdvisor.chat(
+                context=self.context,
+                gm_health=gm_h,
+                tools_svc=tools_svc,
+                store=self._store,
+                user_message=question,
+                session_id=session_id,
+            )
+            if not res.get("ok"):
+                yield event.plain_result(str(res.get("reply") or "GM 暂未能生成回答"))
+                return
+            reply = str(res.get("reply") or "").strip()[:1800] or "GM 暂未能生成回答"
+            tool_names: list[str] = []
+            for tr in res.get("tool_traces") or []:
+                if isinstance(tr, dict):
+                    tn = str(tr.get("tool") or tr.get("name") or tr.get("tool_name") or "").strip()
+                else:
+                    tn = str(getattr(tr, "tool", None) or getattr(tr, "name", None) or tr or "").strip()
+                if tn and tn not in tool_names:
+                    tool_names.append(tn)
+            if tool_names:
+                reply += "\n\n（GM 本轮调用了工具：" + ", ".join(tool_names)[:80] + "）"
+            if res.get("degraded_fallback"):
+                reply += "\n（提示：本轮子智能体工具循环异常/未完整取证，以上为回退内容）"
+            yield event.plain_result(reply)
+            return
+
+        if op in {"proposals", "prop", "提案"}:
+            props = list(self._store.list_gm_proposals() or [])
+            if not props:
+                yield event.plain_result("当前暂无 GM 调整提案。")
+                return
+            ordered = sorted(
+                reversed(props),
+                key=lambda x: 0 if str(x.get("status") or "").lower() == "pending" else 1,
+            )
+            shown = ordered[:10]
+            lines = [f"GM 调整提案（共 {len(props)} 条，显示 {len(shown)} 条）："]
+            for pr in shown:
+                st = str(pr.get("status") or "unknown")
+                pid_s = str(pr.get("proposal_id") or "?")
+                at_s = str(pr.get("action_type") or "?")
+                title_s = str(pr.get("title") or pr.get("summary") or "")
+                lines.append(f"[{st}] {pid_s} | {at_s} | {title_s}")
+            if any(str(pr.get("status") or "").lower() == "pending" for pr in props):
+                lines.append("用 `/habitat gm apply <id>` 确认、`dismiss <id>` 忽略、`rollback <id>` 回滚已应用项")
+            yield event.plain_result("\n".join(lines))
+            return
+
+        if op in {"apply", "ok", "确认", "dismiss", "ignore", "no", "忽略", "rollback", "rb", "回滚"}:
+            raw_tokens = raw_msg.split() if raw_msg else []
+            raw_last = raw_tokens[-1] if len(raw_tokens) >= 4 else ""
+            pid = (arg_text or rest_text or raw_last).strip()
+            if not pid:
+                yield event.plain_result("用法：/habitat gm apply <proposal_id>（或 dismiss <id> 忽略、rollback <id> 回滚已应用项）")
+                return
+            if op in {"apply", "ok", "确认"}:
+                from .plugin_api.web_api import apply_gm_proposal
+                ok_r, msg_r = await apply_gm_proposal(self, pid)
+            elif op in {"dismiss", "ignore", "no", "忽略"}:
+                from .plugin_api.web_api import dismiss_gm_proposal
+                ok_r, msg_r = await dismiss_gm_proposal(self, pid)
+            else:
+                from .plugin_api.web_api import rollback_gm_proposal
+                ok_r, msg_r = await rollback_gm_proposal(self, pid)
+            yield event.plain_result(("✅ " if ok_r else "❌ ") + str(msg_r or ""))
+            return
+
         issues, total = self._store.list_gm_issues(status="active", limit=8)
         if not issues:
             yield event.plain_result("GM Issue 提案箱当前无未处理隐患（使用 `/habitat gm patrol` 可立即让 GM 体检一次）。")
