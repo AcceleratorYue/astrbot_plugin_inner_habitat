@@ -906,7 +906,7 @@ class MemoryFieldStore:
                     )
 
                 if event.actor_id and event.trust_tier != "self":
-                    self._apply_space_event_relation_locked(conn, event=event, create_item=create_item)
+                    self._apply_space_event_relation_locked(conn, event=event, create_item=create_item, physiology_delta=physiology_delta)
 
                 conn.execute("COMMIT;")
                 return True, event.event_id
@@ -1053,6 +1053,8 @@ class MemoryFieldStore:
         giver_name = str(irow["sender_name"] or "").strip()
         if not giver_id or giver_id in {"self", "space_supply", "webui_admin", "space_system"} or giver_id.startswith("group:"):
             return {"applied": False, "reason": "non_gift_source"}
+        if props.get("gift_credited"):
+            return {"applied": False, "reason": "item_already_credited"}
 
         day_key = time.strftime("%Y-%m-%d", time.localtime(ts))
         week_key = time.strftime("%Y-%W", time.localtime(ts))
@@ -1096,6 +1098,14 @@ class MemoryFieldStore:
             "week_key": week_key,
         })
 
+        # Mark item as credited in physical_props_json atomically in the same transaction so re-placing a curio
+        # or eating a multi-portion cake in pieces never multiplies gift credit.
+        props["gift_credited"] = True
+        conn.execute(
+            "UPDATE items_state SET physical_props_json=?, updated_at=? WHERE event_id=?",
+            (json.dumps(props, ensure_ascii=False), ts, str(irow["event_id"])),
+        )
+
         if gc.multiplier <= 0 or not any(float(v or 0.0) > 0 for v in (gc.axis_gains or {}).values()):
             return {"applied": False, "reason": gc.reason, "multiplier": gc.multiplier}
 
@@ -1119,19 +1129,26 @@ class MemoryFieldStore:
         self._save_bond_locked(conn, bond)
         return {"applied": True, "multiplier": gc.multiplier, "giver_id": giver_id, "reason": gc.reason}
 
-    def _apply_space_event_relation_locked(self, conn: sqlite3.Connection, *, event: SpaceEvent, create_item: dict[str, Any] | None) -> None:
+    def _apply_space_event_relation_locked(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        event: SpaceEvent,
+        create_item: dict[str, Any] | None,
+        physiology_delta: dict[str, Any] | None = None,
+    ) -> None:
         # Item delivery/mail arrival registers provenance relation row (0 feed_count, 0 axis gain) until consumed!
         if event.kind in {"feed", "mail"} and create_item is not None:
             aid = str(event.actor_id or "").strip()
             if aid and not aid.startswith("group:") and aid not in {"self", "space_supply", "webui_admin", "space_system"}:
                 self._get_or_create_bond_locked(conn, aid, str(event.actor_name or "").strip(), event.ts)
             return
-        is_touch = event.kind in {"poke", "touch"} or (
-            event.kind == "act"
-            and (
-                str(event.item_key or "") in {"poke_to_self", "pat", "head_pat", "touch"}
-                or str(event.display_name or "") in {"戳一戳", "摸头", "摸摸头"}
-            )
+        dname_l = str(event.display_name or "").lower()
+        item_key_l = str(event.item_key or "").strip().lower()
+        is_touch = (
+            event.kind in {"poke", "touch"}
+            or item_key_l in {"poke_to_self", "pat", "head_pat", "touch"}
+            or (event.kind == "act" and any(k in dname_l for k in ("摸", "揉", "拍拍", "轻拍", "戳", "rua", "顺毛", "捏脸", "pat", "poke")))
         )
         if is_touch:
             self._apply_touch_credit_locked(conn, actor_id=event.actor_id, actor_name=event.actor_name, ts=event.ts)
@@ -1714,6 +1731,15 @@ class MemoryFieldStore:
                         """,
                         (loc, now, event_id),
                     )
+
+                # Non-edible keepsakes (心意小物, e.g. 贝壳/风铃/手作饰品) are received ("收下") rather than eaten:
+                # credit original giver on place/pantry/collect via the same daily/weekly cap and once-per-item guard.
+                if action in {"place", "store_pantry", "store", "move_vault", "collect"} and irow is not None and not props.get("gift_credited"):
+                    prof_keep = self._lookup_item_profile_locked(conn, str(irow["display_name"] or ""), props)
+                    if prof_keep.inedible:
+                        self._apply_gift_consumption_credit_locked(
+                            conn, irow=irow, props=props, prof=prof_keep, ts=now, portions=1
+                        )
 
                 thermal_eaten = ""
                 consumed_ns_id = ""

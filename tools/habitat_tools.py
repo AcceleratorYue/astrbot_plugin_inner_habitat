@@ -317,20 +317,13 @@ class SpaceToolsService:
                 uri = f"file:{lm_path.as_posix()}?mode=ro"
                 con = sqlite3.connect(uri, uri=True, timeout=3.0)
                 try:
-                    if is_admin_private and not is_group:
-                        # Owner in own private DM: explicitly authorized cross-session recall about target
-                        rows = con.execute(
-                            """
-                            SELECT text, metadata, updated_at
-                            FROM documents
-                            WHERE text LIKE ?
-                            ORDER BY updated_at DESC
-                            LIMIT ?
-                            """,
-                            (f"%{q}%", max(1, min(12, limit * 4))),
-                        ).fetchall()
-                    else:
-                        # Group chats and non-admin visitors: strict current-session SQL filter only!
+                    # Documented policy (docs/architecture_v0.2.md:242 & operations_manual.md):
+                    # privacy boundary is group-vs-private ("群场景绝不泄漏私聊秘密"); private DMs and
+                    # autonomous cross-object lookup intentionally recall peer memories across sessions.
+                    if is_group and not is_admin_private:
+                        # Push group session + visibility filter into SQL WHERE BEFORE LIMIT so the group
+                        # can actually find older matching group memories instead of being starved out by
+                        # newer private-DM rows from the global top limit*3.
                         rows = con.execute(
                             """
                             SELECT text, metadata, updated_at
@@ -338,10 +331,23 @@ class SpaceToolsService:
                             WHERE text LIKE ?
                               AND (json_extract(metadata, '$.source_session_id') = ?
                                    OR json_extract(metadata, '$.session_id') = ?)
+                              AND COALESCE(json_extract(metadata, '$.visibility'), '') != 'private'
+                              AND COALESCE(json_extract(metadata, '$.is_private'), 0) != 1
                             ORDER BY updated_at DESC
                             LIMIT ?
                             """,
-                            (f"%{q}%", current_umo, current_umo, max(1, min(12, limit * 3))),
+                            (f"%{q}%", current_umo, current_umo, max(1, min(24, limit * 4))),
+                        ).fetchall()
+                    else:
+                        rows = con.execute(
+                            """
+                            SELECT text, metadata, updated_at
+                            FROM documents
+                            WHERE text LIKE ?
+                            ORDER BY updated_at DESC
+                            LIMIT ?
+                            """,
+                            (f"%{q}%", max(1, min(24, limit * 4))),
                         ).fetchall()
                 finally:
                     con.close()
@@ -355,9 +361,12 @@ class SpaceToolsService:
                     except Exception:
                         meta = {}
                     src_session = str(meta.get("source_session_id") or meta.get("session_id") or "")
-                    # Strict same-session privacy for all non-admin-private callers (fixes non-admin DM cross-session leak).
-                    if not is_admin_private and (not src_session or src_session != current_umo):
-                        continue
+                    # Enforce privacy boundary: in group chats NEVER leak other sessions' or private memories!
+                    if is_group and not is_admin_private:
+                        if src_session != current_umo:
+                            continue
+                        if str(meta.get("visibility") or "") == "private" or meta.get("is_private") in (True, 1, "1"):
+                            continue
                     snippet = _sanitize_untrusted(str(text_val or ""), 140)
                     if snippet:
                         lines.append(f"[记忆参考] {snippet}")

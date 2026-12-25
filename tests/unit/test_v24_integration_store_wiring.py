@@ -184,6 +184,82 @@ class TestV24StoreWiring(unittest.TestCase):
         self.assertFalse(ok_s)
         self.assertIn("stale_state_version", r_s)
 
+    def test_05_recall_peer_context_documented_group_private_policy(self):
+        from tools.habitat_tools import SpaceToolsService
+        import sqlite3 as _sql
+
+        # Build tiny fake LivingMemory db with newer DM rows crowding older group rows
+        lm_path = Path(self.td.name) / "lm_test.db"
+        c = _sql.connect(str(lm_path))
+        c.execute("CREATE TABLE documents (doc_id TEXT PRIMARY KEY, text TEXT, metadata TEXT, updated_at REAL)")
+        c.execute("INSERT INTO documents VALUES (?, ?, ?, ?)", ("g1", "【群】小橘 分享过烤红薯秘方", '{"source_session_id":"grp1","visibility":"public"}', 100.0))
+        for i in range(40):
+            c.execute("INSERT INTO documents VALUES (?, ?, ?, ?)", (f"d{i}", f"别人私聊悄悄说的小秘密 {i}", '{"source_session_id":"dm_other","visibility":"private"}', 200.0 + i))
+        c.execute("INSERT INTO documents VALUES (?, ?, ?, ?)", ("g_dm", "小橘 在另一私聊窗口提过喜欢草莓蛋糕", '{"source_session_id":"dm_other"}', 90.0))
+        c.commit(); c.close()
+
+        svc = SpaceToolsService(store=self.store, space_gm=None, livingmemory_db_path=lm_path)
+        # Group non-admin: sees group memory (SQL pushdown prevents DM crowding), never sees DM secret
+        g_out = svc.recall_peer_context(target_query="小橘", current_umo="grp1", is_group=True, is_admin_private=False, limit=3)
+        self.assertIn("烤红薯秘方", g_out)
+        self.assertNotIn("小秘密", g_out)
+        self.assertNotIn("另一私聊窗口", g_out)
+        # Non-admin private DM: documented cross-object peer recall allowed (restored old design)
+        p_out = svc.recall_peer_context(target_query="小橘", current_umo="dm_me", is_group=False, is_admin_private=False, limit=5)
+        self.assertIn("喜欢草莓蛋糕", p_out)
+        # Admin private DM: also cross-session recall
+        a_out = svc.recall_peer_context(target_query="小橘", current_umo="admin_dm", is_group=False, is_admin_private=True, limit=5)
+        self.assertIn("烤红薯秘方", a_out)
+
+    def test_06_nl_touch_keywords_and_curio_receive_single_credit(self):
+        giver = "2394211873"
+        t0 = time.time() - 600.0
+        # 1) NL pat with non-standard item_key & name "揉揉脑袋" still goes through touch guard (4th within window triggers dodge)
+        for i in range(4):
+            ev = SpaceEvent(
+                event_id=f"nlt_{i}", ts=t0 + i * 2, kind="act", actor_id=giver, actor_name="主人",
+                source_umo="napcat:FriendMessage:2394211873", trust_tier="admin",
+                item_key="custom_act_99", display_name="揉揉脑袋",
+                payload={"raw_text": "揉揉脑袋"}, idempotency_key=f"nlt_{i}",
+            )
+            self.store.record_space_event(ev, create_item=None, physiology_delta={"touch_trace": "刚才似乎被轻轻揉了一下"})
+        self.assertIn("躲开", str(self.store.get_physiology().touch_trace or ""))
+
+        # 2) Non-edible keepsake (贝壳风铃) credits on place ("收下"), never double-credits on later store/collect
+        eid_keep = "keep_evt_1"
+        ev_k = SpaceEvent(
+            event_id=eid_keep, ts=t0 + 50, kind="feed", actor_id="keepsake_giver_001", actor_name="阿橘",
+            source_umo="napcat:FriendMessage:keepsake_giver_001", trust_tier="member",
+            item_key="shell_windchime", display_name="贝壳风铃",
+            payload={"item_profile": {"item_key": "shell_windchime", "category": "curio", "inedible": True, "display_aliases": ["贝壳风铃"]}},
+            idempotency_key="keep_idem_1",
+        )
+        self.store.record_space_event(ev_k, create_item={"physical_props": {"servings_total": 1, "servings_remaining": 1}})
+        self.assertEqual(int(self.store.get_relation("keepsake_giver_001")["feed_count"]), 0)
+        self.store.consume_event(eid_keep, action="place", new_location="shelf", now=t0 + 80)
+        r1 = self.store.get_relation("keepsake_giver_001")
+        self.assertEqual(int(r1["feed_count"]), 1)
+        w1 = float(r1["axes"]["warmth"])
+        # Store same keepsake again -> zero extra feed_count or warmth
+        self.store.consume_event(eid_keep, action="store", now=t0 + 120)
+        r2 = self.store.get_relation("keepsake_giver_001")
+        self.assertEqual(int(r2["feed_count"]), 1)
+        self.assertAlmostEqual(float(r2["axes"]["warmth"]), w1, places=5)
+
+        # 3) Multi-portion cake partial-eaten twice credits giver only once per item
+        eid_cake = "cake_evt_1"
+        ev_c = SpaceEvent(
+            event_id=eid_cake, ts=t0 + 200, kind="feed", actor_id="keepsake_giver_002", actor_name="小莓",
+            source_umo="napcat:FriendMessage:keepsake_giver_002", trust_tier="member",
+            item_key="strawberry_cake", display_name="草莓蛋糕",
+            payload={"tags": ["sweet"]}, idempotency_key="cake_idem_1",
+        )
+        self.store.record_space_event(ev_c, create_item={"physical_props": {"servings_total": 5, "servings_remaining": 5}})
+        self.store.consume_event(eid_cake, action="eat", portions=1, now=t0 + 210)
+        self.store.consume_event(eid_cake, action="eat", portions=1, now=t0 + 260)
+        rc = self.store.get_relation("keepsake_giver_002")
+        self.assertEqual(int(rc["feed_count"]), 1, "One gift item credited once even if eaten in multiple sittings")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

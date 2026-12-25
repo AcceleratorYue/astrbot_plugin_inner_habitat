@@ -1,6 +1,6 @@
 # `astrbot_plugin_inner_habitat` 完整运行与运维手册
 
-- **适用版本**：`v0.24.0-beta.1`（`main` 公开通用发行分支，原版 AstrBot `>= 4.30.2` 零补丁开箱即用）
+- **适用版本**：`v0.24.0-beta.2`（`main` 公开通用发行分支，原版 AstrBot `>= 4.30.2` 零补丁开箱即用）
 - **开源默认数据根**：`data/plugin_data/astrbot_plugin_inner_habitat/habitat.db`（`SCHEMA_VERSION = 10`，含 `item_codex` 图鉴与双室 PK/状态效果字段）与 `.../space/`（默认内置零依赖原生 **WebGL 3D 沙盒箱庭**，支持配置 `persona_name` / `theme_id` / 自定义 2D `themes/<id>/`）
 
 ---

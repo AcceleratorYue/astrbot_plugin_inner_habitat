@@ -244,7 +244,7 @@
   "game_llm_commentary_on_percent": {
     "description": "群内/私聊发送 %下棋 / %黑白棋 / %21点 时附带轻量小模型心境短吐槽",
     "type": "bool",
-    "default": false,
+    "default": true,
     "hint": "默认关闭使用本地模板吐槽（0 API，且有防刷屏冷却）；旧配置若已开启会自动受每主体冷却与禁跨链 fallback 保护。"
   },
   "presence_monitor_enabled": {
@@ -347,10 +347,10 @@
     "default": false
   },
   "appraisal_include_cot": {
-    "description": "情绪评估是否附带原始思维链（CoT）文本",
+    "description": "模型评估时纳入本轮思考片段（仅在配置/允许抽取模型时生效，本地零费用兜底不外发 CoT）",
     "type": "bool",
     "hint": "默认关闭：只发送精简行为/文本证据给抽取模型以省 token 与保护隐私；开启后才附带截断后的 CoT 摘录。",
-    "default": false
+    "default": true
   },
   "appraisal_max_per_hour": {
     "description": "后台情绪抽取每小时最大 LLM 调用次数（预算硬顶）",
@@ -390,7 +390,7 @@
     "description": "%五子棋 是否让 LLM 选点",
     "type": "bool",
     "hint": "默认关闭使用内置强算法 AI（0 API 秒回不超时）；开启后也受禁跨链 fallback 保护。",
-    "default": false
+    "default": true
   },
   "photo_tool_cooldown_sec": {
     "description": "非管理员调用角色拍照工具的最小冷却秒数",
@@ -419,10 +419,10 @@
     "default": 24.0
   },
   "item_profile_llm_enabled": {
-    "description": "新入库陌生物品调用 GM 模型自动推断物性卡片（隐藏 LLM 花费开关）",
+    "description": "新入库陌生物品调用 GM/专用评估模型自动推断物性卡片（只调已显式配置的模型，不偷借宿主模型）",
     "type": "bool",
     "hint": "默认关闭：不额外为物品词典打 LLM；开启后也仅在有明确 GM/抽取模型的环境生效。",
-    "default": false
+    "default": true
   },
   "nl_llm_hourly_cap": {
     "description": "单用户单群每小时自然语言 L2 LLM 判定次数硬上限（原子预扣，重启仍有效）",

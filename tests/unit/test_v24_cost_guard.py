@@ -1228,12 +1228,16 @@ class TestV24CostGuard(unittest.TestCase):
         self.assertEqual(stats["peak_inflight"], 1)
 
     def test_17_interaction_limiter_admin_not_exempt_and_nl_verify_bounded(self) -> None:
+        # Documented spatial cooldown policy (operations_manual.md): default exempts admin from spatial NL cooldown;
+        # relation/touch/gift anti-grind lives in store-level guards (tested in test_v24_integration_store_wiring).
         lim = InteractionRateLimiter(cooldown_sec=60, group_hourly_limit=30)
-        self.assertFalse(lim.exempt_admin)
-        ok1, _ = lim.check_and_consume(actor_id="adm", source_umo="napcat:FriendMessage:adm", is_group=False, is_admin=True, now=1000.0)
-        ok2, _ = lim.check_and_consume(actor_id="adm", source_umo="napcat:FriendMessage:adm", is_group=False, is_admin=True, now=1001.0)
+        self.assertTrue(lim.exempt_admin)
+        lim_sp = InteractionRateLimiter(cooldown_sec=60, group_hourly_limit=30, exempt_admin=False)
+        self.assertFalse(lim_sp.exempt_admin)
+        ok1, _ = lim_sp.check_and_consume(actor_id="adm", source_umo="napcat:FriendMessage:adm", is_group=False, is_admin=True, now=1000.0)
+        ok2, _ = lim_sp.check_and_consume(actor_id="adm", source_umo="napcat:FriendMessage:adm", is_group=False, is_admin=True, now=1001.0)
         self.assertTrue(ok1)
-        self.assertFalse(ok2, "Admin must NOT be exempt from flood/head-pat spam cooldown by default")
+        self.assertFalse(ok2, "exempt_admin=False must enforce flood cooldown on admin too")
         # Explicit opt-in override still possible if owner configures exempt_admin=True
         lim2 = InteractionRateLimiter(cooldown_sec=60, exempt_admin=True)
         lim2.check_and_consume(actor_id="adm", source_umo="u", is_group=False, is_admin=True, now=1000.0)

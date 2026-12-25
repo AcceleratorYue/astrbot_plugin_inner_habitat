@@ -56,7 +56,7 @@ DEFAULTS: dict[str, Any] = {
     "game_use_light_model": True,
     "game_provider_id": "",
     "game_default_gomoku_difficulty": "hard",  # normal | hard | master
-    "game_llm_commentary_on_percent": False,
+    "game_llm_commentary_on_percent": True,
     "game_gomoku_llm_on_percent": False,
     "presence_monitor_enabled": True,
     "napcat_probe_interval_seconds": 30,
@@ -77,7 +77,7 @@ DEFAULTS: dict[str, Any] = {
     "debug_log": True,
     # --- Cost guard / anti-runaway defaults (v24 hardening) ---
     "allow_host_model_for_extraction": False,
-    "appraisal_include_cot": False,
+    "appraisal_include_cot": True,
     "appraisal_max_per_hour": 30,
     "appraisal_max_per_day": 120,
     "evaluate_autonomous_turns": False,
@@ -86,7 +86,7 @@ DEFAULTS: dict[str, Any] = {
     "dream_force_cooldown_sec": 1800.0,
     "gm_auto_llm_summary": False,
     "photo_tool_cooldown_sec": 120.0,
-    "item_profile_llm_enabled": False,
+    "item_profile_llm_enabled": True,
     "nl_llm_hourly_cap": 20,
     "visual_llm_hourly_cap": 20,
     "web_owner_usernames": [],

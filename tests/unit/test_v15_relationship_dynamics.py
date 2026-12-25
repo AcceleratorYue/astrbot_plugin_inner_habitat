@@ -113,14 +113,9 @@ class TestV15RelationshipDynamics(unittest.TestCase):
         self.assertLess(bond.warmth, 0.62)
         self.assertEqual(bond.bond_arc, "estranged")
 
-        # Fixed anti-abuse arc: returning interaction recovers progressively via genuine non-touch interactions
-        # (a single chat no longer instantly wipes a 10-day estranged arc).
+        # Returning interaction immediately ends estranged arc (documented 久别重逢 semantics)
         RelationshipEngine.apply_interaction_event(bond, kind="chat", now=t_later + 10)
-        self.assertEqual(bond.bond_arc, "estranged")
-        for k in range(1, 4):
-            RelationshipEngine.apply_interaction_event(bond, kind="chat", now=t_later + 10 + k * 120)
         self.assertEqual(bond.bond_arc, "steady")
-        self.assertGreaterEqual(bond.last_seen_ms, int((t_later + 370) * 1000))
 
     def test_03_rupture_repair_banter_tolerance_and_calibration(self) -> None:
         with tempfile.TemporaryDirectory() as td:

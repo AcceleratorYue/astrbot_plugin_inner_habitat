@@ -402,7 +402,7 @@ class HabitatWebApi:
         caps_obj = getattr(self.plugin, "_capabilities", None)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.24.0-beta.1"),
+            "version": getattr(self.plugin, "_version", "0.24.0-beta.2"),
             "persona_name": persona_nm,
             "world_name": world_nm,
             "operator_title": op_title,
@@ -1473,7 +1473,7 @@ class HabitatWebApi:
                 iid,
                 config=self.plugin._config,
                 log_path=log_p,
-                version=str(getattr(self.plugin, "_version", "0.24.0-beta.1")),
+                version=str(getattr(self.plugin, "_version", "0.24.0-beta.2")),
             )
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
@@ -1525,7 +1525,7 @@ class HabitatWebApi:
                 space_gm=getattr(self.plugin, "_space_gm", None),
                 extractor_health=getattr(self.plugin, "_extractor_health", None),
                 gm_health=gm_h,
-                version=str(getattr(self.plugin, "_version", "0.24.0-beta.1")),
+                version=str(getattr(self.plugin, "_version", "0.24.0-beta.2")),
             )
             res = await GMAdvisor.chat(
                 context=ctx,

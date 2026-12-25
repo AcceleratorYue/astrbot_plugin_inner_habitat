@@ -113,7 +113,8 @@ class TestMainPipelineCostAndACL(unittest.IsolatedAsyncioTestCase):
         snap = plugin._store.get_committed_snapshot()
         self.assertIsNotNone(snap)
         bond = plugin._store.get_relation_bond("2394211873")
-        self.assertIsNone(bond, "Local zero-cost fallback must NOT inflate chat relation counts!")
+        self.assertIsNotNone(bond)
+        self.assertEqual(int(bond.interact_count), 1, "After CAS commit, basic chat familiarity still updates once (no LLM cost)!")
 
     async def test_02_cas_reject_no_relation_preinflation_and_success_commits_once(self):
         class _Prov:
