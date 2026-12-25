@@ -1,0 +1,879 @@
+{
+  "_credit": "风味/面点/酿酒模型灵感与部分静态数值参考自 agy-kitchen / agy-wheat / agy-dionysus（原作者：洛烟晚和他的猫猫 Gemini），已重写为 Python 原生组件化实现；数据包为离线确定性生成。",
+  "definitions": [
+    {
+      "item_id": "ihh:jade_plum_hairpin",
+      "default_components": {
+        "ihh:item_name": "青玉梅花发簪",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "hairpin"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.08,
+            "slot": "hairpin"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.03,
+            "slot": "hairpin"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:hairpin"
+        ],
+        "ihh:lore": [
+          "羊脂白玉雕成五瓣梅花，簪尾垂着细细的银流苏。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:starlight_tassel_hairpin",
+      "default_components": {
+        "ihh:item_name": "星砂流苏发簪",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "hairpin"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.09,
+            "slot": "hairpin"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.02,
+            "slot": "hairpin"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:hairpin"
+        ],
+        "ihh:lore": [
+          "深蓝琉璃里封着细碎星砂，走动时流光溢彩。"
+        ],
+        "ihh:rarity": "uncommon"
+      }
+    },
+    {
+      "item_id": "ihh:pearl_glow_necklace",
+      "default_components": {
+        "ihh:item_name": "海珠柔光项链",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "necklace"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.07,
+            "slot": "necklace"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.04,
+            "slot": "necklace"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:necklace"
+        ],
+        "ihh:lore": [
+          "圆润海珠贴着锁骨泛着温柔珠光，衬得颈线柔和。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:moonstone_earring",
+      "default_components": {
+        "ihh:item_name": "月光石泪滴耳坠",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "earring"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.06,
+            "slot": "earring"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.03,
+            "slot": "earring"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:earring"
+        ],
+        "ihh:lore": [
+          "月光石随角度流转蓝色光晕，像把月色戴在耳畔。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:crimson_knot_earring",
+      "default_components": {
+        "ihh:item_name": "红绳同心耳结",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "earring"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.05,
+            "slot": "earring"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.04,
+            "slot": "earring"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:earring"
+        ],
+        "ihh:lore": [
+          "细红绳编成的同心结小巧讨喜，带着一点古意。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:silver_vine_ring",
+      "default_components": {
+        "ihh:item_name": "银藤缠绕戒指",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "ring"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.05,
+            "slot": "ring"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.03,
+            "slot": "ring"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:ring"
+        ],
+        "ihh:lore": [
+          "细细银藤缠绕指间，叶脉纹路精致入微。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:amber_heart_ring",
+      "default_components": {
+        "ihh:item_name": "琥珀暖阳戒指",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "ring"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.1,
+            "slot": "ring"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.03,
+            "slot": "ring"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:ring"
+        ],
+        "ihh:lore": [
+          "金珀里凝着一缕蜜色阳光，握着手心都觉得暖融融的。"
+        ],
+        "ihh:rarity": "uncommon"
+      }
+    },
+    {
+      "item_id": "ihh:sandalwood_bracelet",
+      "default_components": {
+        "ihh:item_name": "老山檀香手串",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "bracelet"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.03,
+            "slot": "bracelet"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.06,
+            "slot": "bracelet"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:bracelet"
+        ],
+        "ihh:lore": [
+          "深褐木珠散发着若有似无的沉静檀香，拨动珠子心便静了。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:velvet_thigh_ring",
+      "default_components": {
+        "ihh:item_name": "丝绒星扣腿环",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "thigh_ring"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.06,
+            "slot": "thigh_ring"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.02,
+            "slot": "thigh_ring"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:thigh_ring"
+        ],
+        "ihh:lore": [
+          "细窄酒红丝绒带配一枚小巧星形银扣，俏皮不张扬。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:seashell_anklet",
+      "default_components": {
+        "ihh:item_name": "碎贝细脚链",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "anklet"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.05,
+            "slot": "anklet"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.03,
+            "slot": "anklet"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:anklet"
+        ],
+        "ihh:lore": [
+          "天然小贝壳串成的细脚链，每一步都像踩在沙滩边。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:mermaid_whale_tail",
+      "default_components": {
+        "ihh:item_name": "人鱼鲸尾腰饰",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "whale_tail"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.1,
+            "slot": "whale_tail"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.04,
+            "slot": "whale_tail"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:whale_tail"
+        ],
+        "ihh:lore": [
+          "流线型银白鲸尾轻垂腰间，鳞片闪着细碎珠光，仿佛深海童话。"
+        ],
+        "ihh:rarity": "uncommon"
+      }
+    },
+    {
+      "item_id": "ihh:camellia_brooch",
+      "default_components": {
+        "ihh:item_name": "白山茶珐琅胸针",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "brooch"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.07,
+            "slot": "brooch"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.03,
+            "slot": "brooch"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:brooch"
+        ],
+        "ihh:lore": [
+          "象牙白珐琅山茶花瓣层叠，金色花蕊点亮素色衣领。"
+        ],
+        "ihh:rarity": "common"
+      }
+    },
+    {
+      "item_id": "ihh:kitten_plush_headband",
+      "default_components": {
+        "ihh:item_name": "猫耳绒绒发箍",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "headband"
+        },
+        "ihh:attribute_modifiers": [
+          {
+            "attribute": "charm",
+            "operation": "add",
+            "amount": 0.09,
+            "slot": "headband"
+          },
+          {
+            "attribute": "calm",
+            "operation": "add",
+            "amount": 0.05,
+            "slot": "headband"
+          }
+        ],
+        "ihh:curios": {
+          "cosmetic_allowed": true
+        },
+        "ihh:tags": [
+          "curio:accessory",
+          "curio:headband"
+        ],
+        "ihh:lore": [
+          "毛茸茸的奶油色猫耳发箍，戴上后整个人都变软萌了三分。"
+        ],
+        "ihh:rarity": "uncommon"
+      }
+    },
+    {
+      "item_id": "ihh:camel_wool_coat",
+      "default_components": {
+        "ihh:item_name": "驼色羊绒大衣",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:outer"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 2,
+          "group": "outer",
+          "exclusive_group": "outer"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 1.25,
+          "waterproof": 0.2,
+          "windproof": 0.4
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:outer"
+        ],
+        "ihh:lore": [
+          "剪裁利落的驼色双面羊绒大衣，落肩线条温柔又有气场。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:cloud_down_puffer",
+      "default_components": {
+        "ihh:item_name": "云朵白羽绒服",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:outer"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 2,
+          "group": "outer",
+          "exclusive_group": "outer"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 1.65,
+          "waterproof": 0.35,
+          "windproof": 0.5
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:outer"
+        ],
+        "ihh:lore": [
+          "蓬松得像云朵一样的白色羽绒服，把寒风严严实实挡在外面。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:storm_trench_coat",
+      "default_components": {
+        "ihh:item_name": "英伦高防水风衣",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:outer"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 2,
+          "group": "outer",
+          "exclusive_group": "outer"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 1.05,
+          "waterproof": 0.95,
+          "windproof": 0.85
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:outer"
+        ],
+        "ihh:lore": [
+          "高密度防风防水科技面料风衣，暴雨天也能体面干爽地散步。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:milk_knit_sweater",
+      "default_components": {
+        "ihh:item_name": "奶白软糯针织衫",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:top"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 1,
+          "group": "top",
+          "exclusive_group": "top"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 0.75,
+          "waterproof": 0.05,
+          "windproof": 0.1
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:top"
+        ],
+        "ihh:lore": [
+          "贴身穿柔软不扎的奶白针织衫，像被暖阳晒过的棉花包裹。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:charcoal_pleated_skirt",
+      "default_components": {
+        "ihh:item_name": "深灰羊毛百褶裙",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:bottom"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 1,
+          "group": "bottom",
+          "exclusive_group": "bottom"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 0.45,
+          "waterproof": 0.08,
+          "windproof": 0.1
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:bottom"
+        ],
+        "ihh:lore": [
+          "垂坠挺括的深灰百褶裙，裙摆随着步伐轻轻晃动。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:fleece_leggings",
+      "default_components": {
+        "ihh:item_name": "加绒保暖打底裤",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:socks"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 1,
+          "group": "socks",
+          "exclusive_group": "socks"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 0.5,
+          "waterproof": 0.05,
+          "windproof": 0.1
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:socks"
+        ],
+        "ihh:lore": [
+          "内里细绒绵密贴腿，秋冬叠穿的保暖小心机。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:leather_ankle_boots",
+      "default_components": {
+        "ihh:item_name": "黑色真皮短靴",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:shoes"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 1,
+          "group": "shoes",
+          "exclusive_group": "shoes"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 0.3,
+          "waterproof": 0.75,
+          "windproof": 0.3
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:shoes"
+        ],
+        "ihh:lore": [
+          "头层牛皮短靴鞋型利落，鞋底防滑又悄悄拉长比例。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:wool_beret",
+      "default_components": {
+        "ihh:item_name": "焦糖色羊毛贝雷帽",
+        "ihh:max_stack_size": 1,
+        "ihh:equippable": {
+          "slot": "wardrobe:head"
+        },
+        "ihh:wardrobe_layer": {
+          "layer": 1,
+          "group": "head",
+          "exclusive_group": "head"
+        },
+        "ihh:thermal_insulation": {
+          "clo": 0.2,
+          "waterproof": 0.1,
+          "windproof": 0.1
+        },
+        "ihh:tags": [
+          "wardrobe:clothing",
+          "wardrobe:head"
+        ],
+        "ihh:lore": [
+          "斜斜戴上的羊毛贝雷帽自带法式文艺滤镜。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:sea_salt_diffuser_stone",
+      "default_components": {
+        "ihh:item_name": "海盐香薰扩香石",
+        "ihh:max_stack_size": 16,
+        "ihh:placed_slot": "",
+        "ihh:mood_aura": {
+          "group": "sleep_calm",
+          "effect_id": "aura_sleep_calm_seasalt",
+          "name": "海盐香薰扩香石",
+          "icon": "🌙",
+          "category": "positive",
+          "cue": "海盐与白麝香气息缓慢弥散，呼吸不自觉跟着慢了下来",
+          "strength": 1.3,
+          "duration_sec": 120.0,
+          "modifiers": {
+            "sleep_drive_offset": 0.04,
+            "frag_bump": -0.03
+          }
+        },
+        "ihh:tags": [
+          "furniture:decor",
+          "furniture:aura"
+        ],
+        "ihh:lore": [
+          "['多孔火山石滴上海盐鼠尾草精油，像把海边静谧的黄昏搬进了房间。']"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:lavender_pillow_sachet",
+      "default_components": {
+        "ihh:item_name": "薰衣草枕边香囊",
+        "ihh:max_stack_size": 16,
+        "ihh:placed_slot": "",
+        "ihh:mood_aura": {
+          "group": "sleep_calm",
+          "effect_id": "aura_sleep_calm_lavender",
+          "name": "薰衣草枕边香囊",
+          "icon": "💜",
+          "category": "positive",
+          "cue": "淡雅薰衣草干花香贴在枕边，思绪像被紫色薄雾轻轻托住",
+          "strength": 0.8,
+          "duration_sec": 120.0,
+          "modifiers": {
+            "sleep_drive_offset": 0.035,
+            "frag_bump": -0.025
+          }
+        },
+        "ihh:tags": [
+          "furniture:decor",
+          "furniture:aura"
+        ],
+        "ihh:lore": [
+          "['普罗旺斯薰衣草干花装进棉麻小香袋，放在枕边连梦都是淡紫色的。']"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:mini_hearth_brazier",
+      "default_components": {
+        "ihh:item_name": "暖炉炭火小暖盆",
+        "ihh:max_stack_size": 16,
+        "ihh:placed_slot": "",
+        "ihh:mood_aura": {
+          "group": "hearth_warmth",
+          "effect_id": "aura_hearth_warmth",
+          "name": "暖炉炭火小暖盆",
+          "icon": "🔥",
+          "category": "positive",
+          "cue": "炉火噼啪作响，橘红火光把周围一圈空气烘得暖洋洋的",
+          "strength": 1.2,
+          "duration_sec": 120.0,
+          "modifiers": {
+            "thermal_body_offset": 0.9,
+            "frag_bump": -0.02
+          }
+        },
+        "ihh:tags": [
+          "furniture:decor",
+          "furniture:aura"
+        ],
+        "ihh:lore": [
+          "['铸铁小暖盆里炭火正红，哪怕窗外落雪，屋里也有暖融融的角落。']"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:glass_wind_chime",
+      "default_components": {
+        "ihh:item_name": "玻璃风铃挂饰",
+        "ihh:max_stack_size": 16,
+        "ihh:placed_slot": "",
+        "ihh:mood_aura": {
+          "group": "breeze_chime",
+          "effect_id": "aura_breeze_chime",
+          "name": "玻璃风铃挂饰",
+          "icon": "🎐",
+          "category": "positive",
+          "cue": "微风拂过玻璃风铃，清脆叮铃声把心头的烦躁一点点敲散",
+          "strength": 1.0,
+          "duration_sec": 120.0,
+          "modifiers": {
+            "frag_bump": -0.03,
+            "social_regen_bonus": 0.025
+          }
+        },
+        "ihh:tags": [
+          "furniture:decor",
+          "furniture:aura"
+        ],
+        "ihh:lore": [
+          "['手工吹制的淡蓝玻璃风铃，风一来就奏出清透如泉水的音符。']"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:rose_bouquet_vase",
+      "default_components": {
+        "ihh:item_name": "玫瑰花艺陶瓶",
+        "ihh:max_stack_size": 16,
+        "ihh:placed_slot": "",
+        "ihh:mood_aura": {
+          "group": "floral_sweet",
+          "effect_id": "aura_floral_sweet",
+          "name": "玫瑰花艺陶瓶",
+          "icon": "🌹",
+          "category": "positive",
+          "cue": "新鲜玫瑰的甜润花香在空气里轻轻浮动，让人忍不住想靠近一点",
+          "strength": 1.1,
+          "duration_sec": 120.0,
+          "modifiers": {
+            "frag_bump": -0.03,
+            "desire_offset": 0.025
+          }
+        },
+        "ihh:tags": [
+          "furniture:decor",
+          "furniture:aura"
+        ],
+        "ihh:lore": [
+          "['粗陶花瓶里斜插几枝含苞的粉玫瑰，平凡日子也有了浪漫仪式感。']"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:tea_incense_burner",
+      "default_components": {
+        "ihh:item_name": "沉香茶烟香炉",
+        "ihh:max_stack_size": 16,
+        "ihh:placed_slot": "",
+        "ihh:mood_aura": {
+          "group": "tea_incense",
+          "effect_id": "aura_tea_incense",
+          "name": "沉香茶烟香炉",
+          "icon": "🍵",
+          "category": "positive",
+          "cue": "一缕笔直的沉香青烟袅袅升起，茶香与木香交织出禅意",
+          "strength": 1.1,
+          "duration_sec": 120.0,
+          "modifiers": {
+            "frag_bump": -0.03,
+            "social_regen_bonus": 0.03
+          }
+        },
+        "ihh:tags": [
+          "furniture:decor",
+          "furniture:aura"
+        ],
+        "ihh:lore": [
+          "['青瓷香炉里燃着淡淡茶香线香，青烟缭绕间时光都慢了下来。']"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:cedar_citrus_candle",
+      "default_components": {
+        "ihh:item_name": "雪松柑橘香薰蜡烛",
+        "ihh:max_stack_size": 16,
+        "ihh:placed_slot": "",
+        "ihh:mood_aura": {
+          "group": "hearth_warmth",
+          "effect_id": "aura_hearth_candle",
+          "name": "雪松柑橘香薰蜡烛",
+          "icon": "🕯️",
+          "category": "positive",
+          "cue": "蜡烛火苗安静跳动，雪松木香混着暖柑橘气息裹住肩膀",
+          "strength": 0.9,
+          "duration_sec": 120.0,
+          "modifiers": {
+            "thermal_body_offset": 0.7,
+            "frag_bump": -0.02
+          }
+        },
+        "ihh:tags": [
+          "furniture:decor",
+          "furniture:aura"
+        ],
+        "ihh:lore": [
+          "['大豆蜡手工蜡烛燃点时没有黑烟，橘色烛光是最温柔的氛围灯。']"
+        ]
+      }
+    }
+  ]
+}

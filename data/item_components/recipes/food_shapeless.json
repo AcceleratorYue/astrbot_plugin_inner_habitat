@@ -1,0 +1,548 @@
+{
+  "recipes": [
+    {
+      "recipe_id": "ihh:mix_catnip_fish_salad",
+      "type": "ihh:shapeless",
+      "name": "猫薄荷鲜鱼沙拉",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:salmon",
+          "count": 1
+        },
+        {
+          "item": "ihh:catnip",
+          "count": 1
+        },
+        {
+          "item": "ihh:lemon_fruit",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:catnip_fish_salad",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_berry_yogurt_bowl",
+      "type": "ihh:shapeless",
+      "name": "莓果酸奶燕麦碗",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:strawberry",
+          "count": 1
+        },
+        {
+          "item": "ihh:blueberry",
+          "count": 1
+        },
+        {
+          "item": "ihh:greek_yogurt",
+          "count": 1
+        },
+        {
+          "item": "ihh:oats",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:berry_yogurt_bowl",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_garlic_smashed_cucumber",
+      "type": "ihh:shapeless",
+      "name": "蒜泥拍黄瓜",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:cucumber",
+          "count": 1
+        },
+        {
+          "item": "ihh:garlic",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:garlic_smashed_cucumber",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_avocado_salmon_cup",
+      "type": "ihh:shapeless",
+      "name": "牛油果三文鱼刺身杯",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:avocado",
+          "count": 1
+        },
+        {
+          "item": "ihh:salmon",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:avocado_salmon_cup",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_osmanthus_sugar_tomato",
+      "type": "ihh:shapeless",
+      "name": "桂花糖渍小番茄",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:cherry_tomato",
+          "count": 1
+        },
+        {
+          "item": "ihh:osmanthus",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_sugar_tomato",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_lychee_rose_fruit_salad",
+      "type": "ihh:shapeless",
+      "name": "荔枝玫瑰鲜果沙拉",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:lychee",
+          "count": 1
+        },
+        {
+          "item": "ihh:rose_petal",
+          "count": 1
+        },
+        {
+          "item": "ihh:strawberry",
+          "count": 1
+        },
+        {
+          "item": "ihh:peach",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:lychee_rose_fruit_salad",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_red_date_walnut_bite",
+      "type": "ihh:shapeless",
+      "name": "红枣夹核桃",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:red_date",
+          "count": 1
+        },
+        {
+          "item": "ihh:walnut",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:red_date_walnut_bite",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_osmanthus_glutinous_lotus",
+      "type": "ihh:shapeless",
+      "name": "桂花糯米糖藕",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:lotus_root",
+          "count": 1
+        },
+        {
+          "item": "ihh:glutinous_rice",
+          "count": 1
+        },
+        {
+          "item": "ihh:osmanthus",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_glutinous_lotus",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_longjing_green_tea_drink",
+      "type": "ihh:shapeless",
+      "name": "明前龙井清茶",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:tea_leaves",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_water",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:longjing_green_tea_drink",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_rose_jasmine_blossom_tea",
+      "type": "ihh:shapeless",
+      "name": "玫瑰茉莉花茶",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:rose_petal",
+          "count": 1
+        },
+        {
+          "item": "ihh:jasmine_flower",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:rose_jasmine_blossom_tea",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_chrysanthemum_goji_tea_drink",
+      "type": "ihh:shapeless",
+      "name": "胎菊枸杞明目茶",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:chrysanthemum",
+          "count": 1
+        },
+        {
+          "item": "ihh:goji",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:chrysanthemum_goji_tea_drink",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_osmanthus_plum_syrup_drink",
+      "type": "ihh:shapeless",
+      "name": "桂花酸梅汤",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:hawthorn",
+          "count": 1
+        },
+        {
+          "item": "ihh:aged_peel",
+          "count": 1
+        },
+        {
+          "item": "ihh:osmanthus",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_plum_syrup_drink",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_honey_lemon_iced_drink",
+      "type": "ihh:shapeless",
+      "name": "蜂蜜柠檬冰饮",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:lemon_fruit",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:honey_lemon_iced_drink",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_black_sesame_walnut_milk_drink",
+      "type": "ihh:shapeless",
+      "name": "黑芝麻核桃热露",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:black_sesame",
+          "count": 1
+        },
+        {
+          "item": "ihh:walnut",
+          "count": 1
+        },
+        {
+          "item": "ihh:milk",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:black_sesame_walnut_milk_drink",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_red_date_soymilk_drink",
+      "type": "ihh:shapeless",
+      "name": "红枣浓豆浆",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:soy_milk",
+          "count": 1
+        },
+        {
+          "item": "ihh:red_date",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:red_date_soymilk_drink",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_banana_milk_smoothie",
+      "type": "ihh:shapeless",
+      "name": "香蕉蜂蜜奶昔",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:banana",
+          "count": 1
+        },
+        {
+          "item": "ihh:milk",
+          "count": 1
+        },
+        {
+          "item": "ihh:greek_yogurt",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:banana_milk_smoothie",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_hot_cocoa_milk_drink",
+      "type": "ihh:shapeless",
+      "name": "热可可牛奶",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:dark_chocolate",
+          "count": 1
+        },
+        {
+          "item": "ihh:milk",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:hot_cocoa_milk_drink",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_strawberry_jam_jar",
+      "type": "ihh:shapeless",
+      "name": "手工草莓果酱",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:strawberry",
+          "count": 2
+        },
+        {
+          "item": "ihh:seas_rock_sugar",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:strawberry_jam_jar",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_mint_candy_cool",
+      "type": "ihh:shapeless",
+      "name": "劲凉薄荷糖",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:mint",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_sugar",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:mint_candy_cool",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:mix_mint_candy_peach",
+      "type": "ihh:shapeless",
+      "name": "蜜桃薄荷含片",
+      "category": "food",
+      "ingredients": [
+        {
+          "item": "ihh:mint",
+          "count": 1
+        },
+        {
+          "item": "ihh:peach",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:mint_candy_peach",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:wooden_spatula_craft",
+      "type": "ihh:shapeless",
+      "name": "原木锅铲",
+      "category": "tool",
+      "ingredients": [
+        {
+          "item": "ihh:bamboo_stick",
+          "count": 2
+        }
+      ],
+      "result": {
+        "item_id": "ihh:wooden_spatula",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:wooden_ladle_craft",
+      "type": "ihh:shapeless",
+      "name": "木汤勺",
+      "category": "tool",
+      "ingredients": [
+        {
+          "item": "ihh:bamboo_stick",
+          "count": 1
+        },
+        {
+          "item": "ihh:wooden_plank",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:wooden_ladle",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:wooden_knife_craft",
+      "type": "ihh:shapeless",
+      "name": "硬木刀坯",
+      "category": "tool",
+      "ingredients": [
+        {
+          "item": "ihh:wooden_plank",
+          "count": 2
+        }
+      ],
+      "result": {
+        "item_id": "ihh:wooden_knife",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:simple_syrup_craft",
+      "type": "ihh:shapeless",
+      "name": "手工冰糖浆",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:seas_sugar",
+          "count": 2
+        },
+        {
+          "item": "ihh:seas_water",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:mix_simple_syrup",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:osmanthus_syrup_craft",
+      "type": "ihh:shapeless",
+      "name": "金桂花蜜调酱",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:osmanthus",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_honey",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:mix_osmanthus_syrup",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:stockpot_craft",
+      "type": "ihh:shapeless",
+      "name": "不锈钢汤锅简易组装",
+      "category": "tool",
+      "ingredients": [
+        {
+          "tag": "material:metal",
+          "count": 2
+        }
+      ],
+      "result": {
+        "item_id": "ihh:iron_stockpot",
+        "count": 1
+      }
+    }
+  ]
+}

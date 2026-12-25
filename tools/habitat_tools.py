@@ -100,6 +100,9 @@ class SpaceToolsService:
             "salvage",
             "inspect",
             "cleanup_stale",
+            "equip",
+            "unequip",
+            "display",
         }
         if act not in valid:
             return f"不支持的空间动作 `{action}`；可选：{', '.join(sorted(valid))}。"
@@ -281,6 +284,34 @@ class SpaceToolsService:
             self.space_gm.rebuild_projections()
             return f"已划掉念头 {tid}。" if ok else f"未找到活跃念头 {tid}。"
         return f"不支持的操作 `{op}`；可选：add / resolve / list。"
+
+    def list_component_pack(self, keyword: str = "") -> str:
+        return self.store.component_bridge().list_pack_recipes(keyword=keyword)
+
+    def craft_component_pack(
+        self,
+        recipe_id: str,
+        *,
+        custom_name: str = "",
+        custom_lore: str = "",
+        craft_times: int = 1,
+    ) -> str:
+        if not bool(self._cfg_val("item_components_enabled", True)):
+            return "组件物品灰测系统当前已在配置中关闭（item_components_enabled=False）。"
+        ok, msg, meta = self.store.component_bridge().craft_pack(
+            recipe_id=recipe_id,
+            custom_name=_sanitize_untrusted(custom_name or "", 40),
+            custom_lore=_sanitize_untrusted(custom_lore or "", 80),
+            craft_times=max(1, min(64, int(craft_times or 1))),
+            actor_id="self",
+            actor_name="星澜" if not getattr(self, "persona_name", "") else self.persona_name,
+        )
+        if ok and self.space_gm is not None:
+            try:
+                self.space_gm.rebuild_projections()
+            except Exception:
+                pass
+        return msg
 
     def recall_peer_context(
         self,

@@ -1,0 +1,52 @@
+{
+  "recipes": [
+    {
+      "recipe_id": "ihh:smith_carbon_steel_wok",
+      "type": "ihh:smithing_transform",
+      "name": "锻造碳钢铁锅",
+      "category": "tool",
+      "base": {
+        "item": "ihh:wooden_spatula"
+      },
+      "addition": {
+        "tag": "material:metal"
+      },
+      "result": {
+        "item_id": "ihh:carbon_steel_wok",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:smith_chef_knife",
+      "type": "ihh:smithing_transform",
+      "name": "锻造主厨菜刀",
+      "category": "tool",
+      "base": {
+        "item": "ihh:wooden_knife"
+      },
+      "addition": {
+        "tag": "material:metal"
+      },
+      "result": {
+        "item_id": "ihh:chef_knife",
+        "count": 1
+      }
+    },
+    {
+      "recipe_id": "ihh:smith_cast_iron_skillet",
+      "type": "ihh:smithing_transform",
+      "name": "锻造铸铁煎锅",
+      "category": "tool",
+      "base": {
+        "item": "ihh:wooden_ladle"
+      },
+      "addition": {
+        "tag": "material:metal"
+      },
+      "result": {
+        "item_id": "ihh:cast_iron_skillet",
+        "count": 1
+      }
+    }
+  ]
+}

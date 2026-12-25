@@ -1,0 +1,1778 @@
+{
+  "_credit": "风味/面点/酿酒模型灵感与部分静态数值参考自 agy-kitchen / agy-wheat / agy-dionysus（原作者：洛烟晚和他的猫猫 Gemini），已重写为 Python 原生组件化实现；数据包为离线确定性生成。",
+  "definitions": [
+    {
+      "item_id": "ihh:crescent_pork_dumpling",
+      "default_components": {
+        "ihh:item_name": "白菜猪肉水饺",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "unleavened",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "crescent_dumpling"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 32.68,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 51.67,
+          "subtitle": "死面·筋道耐嚼",
+          "score": 84.0,
+          "temperature_c": 88.0,
+          "texture": "外皮柔软、内里柔韧有嚼劲，汁水充盈",
+          "texture_axes": {
+            "chew": 90.9,
+            "fluff": 17.0,
+            "juicy": 84.7,
+            "umami": 62.0,
+            "wheat_aroma": 72.0,
+            "crisp": 18.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.212,
+          "saturation": 0.2968,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.212,
+            "sugar": 6.4,
+            "hydration": 0.1301,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0736,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.343
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 白菜猪肉水饺】死面（冷水和面） + 高筋小麦粉，造型：月牙水饺，工艺：点水三滚水煮，入口温度约 88°C（滚水下锅三点冷水，皮滑馅嫩）。内馅：三肥七瘦黑猪肉馅、霜打大白菜（咸鲜面点）。六维口感：筋道91 / 蓬松17 / 爆汁85 / 鲜香62 / 麦香72 / 酥脆18。工艺细节：死面与月牙水饺工艺绝配，皮馅服帖、成型漂亮；无需醒发的面坯，现揉现做保留纯粹麦香；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水；鲜蔬汁水充盈，薄皮蒸透后带着清甜水汽。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 84.0/100。",
+          "on_eat_say": "皮好劲道！咬开里面热乎乎的汤汁都流出来了。"
+        },
+        "ihh:lore": [
+          "月牙弯弯的北方家常水饺，薄皮大馅一口一个满足。",
+          "白菜猪肉水饺 · 筋道耐嚼（工艺 84）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:ingot_lamb_dumpling",
+      "default_components": {
+        "ihh:item_name": "羊肉胡萝卜元宝饺",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "unleavened",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "ingot_dumpling"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 33.43,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 50.85,
+          "subtitle": "死面·筋道耐嚼",
+          "score": 84.0,
+          "temperature_c": 88.0,
+          "texture": "外皮柔软、内里柔韧有嚼劲，汁水充盈",
+          "texture_axes": {
+            "chew": 92.1,
+            "fluff": 17.0,
+            "juicy": 78.2,
+            "umami": 60.0,
+            "wheat_aroma": 72.0,
+            "crisp": 18.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.212,
+          "saturation": 0.2968,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.212,
+            "sugar": 7.0,
+            "hydration": 0.1211,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0736,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.343
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 羊肉胡萝卜元宝饺】死面（冷水和面） + 高筋小麦粉，造型：金元宝饺，工艺：点水三滚水煮，入口温度约 88°C（滚水下锅三点冷水，皮滑馅嫩）。内馅：冬至鲜羊肉馅、清甜胡萝卜碎（咸鲜面点）。六维口感：筋道92 / 蓬松17 / 爆汁78 / 鲜香60 / 麦香72 / 酥脆18。工艺细节：死面与金元宝饺工艺绝配，皮馅服帖、成型漂亮；无需醒发的面坯，现揉现做保留纯粹麦香；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 84.0/100。",
+          "on_eat_say": "元宝饺好可爱！羊肉馅一点也不膻，胡萝卜甜甜的。"
+        },
+        "ihh:lore": [
+          "圆滚滚的金元宝造型，羊肉胡萝卜馅暖意融融，冬至必吃。",
+          "羊肉胡萝卜元宝饺 · 筋道耐嚼（工艺 84）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:spinach_jade_dumpling",
+      "default_components": {
+        "ihh:item_name": "菠菜翡翠蒸饺",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "scalded",
+          "flour": "mid_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "spinach",
+          "proof_ratio": 1.0,
+          "shape": "willow_dumpling"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 30.64,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 59.5,
+          "subtitle": "烫面·蓬松暄软",
+          "score": 87.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 62.0,
+            "fluff": 90.3,
+            "juicy": 74.8,
+            "umami": 85.2,
+            "wheat_aroma": 78.2,
+            "crisp": 22.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.2,
+          "saturation": 0.28,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2,
+            "sugar": 4.8,
+            "hydration": 0.1175,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0778,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.349
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 菠菜翡翠蒸饺】烫面（沸水和面） + 中筋通用面粉，造型：柳叶蒸饺，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：鲜剥弹牙大虾仁、泡发花菇香菇丁（咸鲜面点）。六维口感：筋道62 / 蓬松90 / 爆汁75 / 鲜香85 / 麦香78 / 酥脆22。工艺细节：烫面与柳叶蒸饺工艺绝配，皮馅服帖、成型漂亮；沸水烫面糊化淀粉，面皮柔软润泽放凉也不硬；揉入菠菜翡翠绿，面皮色泽诱人还带着清新蔬菜清香。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 87.0/100。",
+          "on_eat_say": "绿色的皮好漂亮！虾肉Q弹，还有蔬菜的清甜。"
+        },
+        "ihh:lore": [
+          "菠菜汁揉出翡翠绿面皮，柳叶褶里包着鲜虾香菇，漂亮得像艺术品。",
+          "菠菜翡翠蒸饺 · 蓬松暄软（工艺 87）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:ice_flower_potsticker",
+      "default_components": {
+        "ihh:item_name": "冰花锅贴",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "unleavened",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "potsticker"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 30.33,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 54.33,
+          "subtitle": "死面·筋道耐嚼",
+          "score": 84.0,
+          "temperature_c": 84.0,
+          "texture": "外皮酥脆、内里柔韧有嚼劲，汁水充盈",
+          "texture_axes": {
+            "chew": 89.6,
+            "fluff": 31.0,
+            "juicy": 83.6,
+            "umami": 69.0,
+            "wheat_aroma": 72.0,
+            "crisp": 64.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.212,
+          "saturation": 0.2968,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.212,
+            "sugar": 4.5,
+            "hydration": 0.0983,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0736,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.343
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 冰花锅贴】死面（冷水和面） + 高筋小麦粉，造型：冰花锅贴，工艺：水油冰花脆煎，入口温度约 84°C（底壳金黄焦脆、面皮软香爆汁）。内馅：三肥七瘦黑猪肉馅、头刀鲜韭菜（咸鲜面点）。六维口感：筋道90 / 蓬松31 / 爆汁84 / 鲜香69 / 麦香72 / 酥脆64。工艺细节：死面与冰花锅贴工艺绝配，皮馅服帖、成型漂亮；无需醒发的面坯，现揉现做保留纯粹麦香；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水；鲜蔬汁水充盈，薄皮蒸透后带着清甜水汽。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 84.0/100。",
+          "on_eat_say": "底壳咔嚓咔嚓好脆！里面韭菜肉馅又烫又鲜。"
+        },
+        "ihh:lore": [
+          "平底锅里煎出金黄冰花脆底，上软下脆一口爆汁。",
+          "冰花锅贴 · 筋道耐嚼（工艺 84）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:goldfish_wonton",
+      "default_components": {
+        "ihh:item_name": "金鱼小馄饨",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "unleavened",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "goldfish_wonton"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 29.93,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 58.3,
+          "subtitle": "死面·筋道耐嚼",
+          "score": 84.0,
+          "temperature_c": 85.0,
+          "texture": "外皮柔软、内里柔韧有嚼劲，汁水充盈",
+          "texture_axes": {
+            "chew": 91.5,
+            "fluff": 19.0,
+            "juicy": 77.4,
+            "umami": 81.1,
+            "wheat_aroma": 72.0,
+            "crisp": 18.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.2,
+          "saturation": 0.28,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2,
+            "sugar": 4.2,
+            "hydration": 0.1202,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0736,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.343
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 金鱼小馄饨】死面（冷水和面） + 高筋小麦粉，造型：金鱼云吞/馄饨，工艺：紫菜虾皮骨汤煮，入口温度约 85°C（清汤鲜润，云吞馄饨滑溜落肚）。内馅：鲜剥弹牙大虾仁、纯瘦猪前腿肉馅（咸鲜面点）。六维口感：筋道92 / 蓬松19 / 爆汁77 / 鲜香81 / 麦香72 / 酥脆18。工艺细节：死面与金鱼云吞/馄饨工艺绝配，皮馅服帖、成型漂亮；无需醒发的面坯，现揉现做保留纯粹麦香。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 84.0/100。",
+          "on_eat_say": "馄饨皮滑溜溜的一吸就进嘴了，紫菜汤好鲜！"
+        },
+        "ihh:lore": [
+          "薄如蝉翼的面皮裹着粉红包馅，在虾皮紫菜热汤里像小金鱼摆尾。",
+          "金鱼小馄饨 · 筋道耐嚼（工艺 84）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:eighteen_pleat_pork_bun",
+      "default_components": {
+        "ihh:item_name": "十八褶大肉包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "leavened",
+          "flour": "mid_gluten",
+          "yeast": "old_starter",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "pleated_bun"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 34.96,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 53.6,
+          "subtitle": "发面·蓬松暄软",
+          "score": 92.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 60.0,
+            "fluff": 97.9,
+            "juicy": 80.4,
+            "umami": 67.0,
+            "wheat_aroma": 86.2,
+            "crisp": 10.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.212,
+          "saturation": 0.2968,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.212,
+            "sugar": 8.3,
+            "hydration": 0.1238,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0848,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.359
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 十八褶大肉包】发面（后台醒发） + 中筋通用面粉（传统老面肥（老酵头）），造型：18褶大肉包，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：三肥七瘦黑猪肉馅、章丘甜大葱（咸鲜面点）。六维口感：筋道60 / 蓬松98 / 爆汁80 / 鲜香67 / 麦香86 / 酥脆10。工艺细节：发面与18褶大肉包工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：传统老面肥（老酵头），浓郁老面醇厚酵香与回甘）；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 92.0/100。",
+          "on_eat_say": "包子皮松软又有嚼劲，肉馅好大一颗，太实在了！"
+        },
+        "ihh:lore": [
+          "老面发酵十八道褶，包子皮暄软吸满肉汁，早餐桌上的王者。",
+          "十八褶大肉包 · 蓬松暄软（工艺 92）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:honey_char_siu_bun",
+      "default_components": {
+        "ihh:item_name": "广式蜜汁叉烧包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "leavened",
+          "flour": "low_gluten",
+          "yeast": "sweet_qu",
+          "dough_color": "plain",
+          "proof_ratio": 1.05,
+          "shape": "pleated_bun"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 53.85,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 58.48,
+          "subtitle": "发面·蓬松暄软",
+          "score": 92.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 32.0,
+            "fluff": 98.7,
+            "juicy": 86.2,
+            "umami": 81.7,
+            "wheat_aroma": 84.1,
+            "crisp": 10.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.212,
+          "saturation": 0.2968,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.212,
+            "sugar": 31.5,
+            "hydration": 0.1328,
+            "warm_comfort": 0.52,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0948,
+          "care_delta": 0.066,
+          "calm": 0.32,
+          "comfort": 0.374
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 广式蜜汁叉烧包】发面（后台醒发） + 低筋精细面粉（酒酿老面（江南甜米酒曲）），造型：18褶大肉包，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：蜜汁叉烧肉丁（甜口面点）。六维口感：筋道32 / 蓬松99 / 爆汁86 / 鲜香82 / 麦香84 / 酥脆10。工艺细节：发面与18褶大肉包工艺绝配，皮馅服帖、成型漂亮；醒发比例 105% 恰至巅峰蜂窝（酵母：酒酿老面（江南甜米酒曲），清甜糯米酒酿花蜜香）；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水；面团自带酵母带来的清甜回甜（回甜度 +16），越嚼越甜润。风味余韵：余味带着淡淡酒酿花蜜回甜与麦香，香甜不腻。综合工艺分 92.0/100。",
+          "on_eat_say": "包子皮又软又甜，叉烧蜜汁流出来沾得满手都是啦！"
+        },
+        "ihh:lore": [
+          "开口笑般的蓬松面皮带着淡淡酒酿香，裹着蜜汁叉烧丁咸甜交织。",
+          "广式蜜汁叉烧包 · 蓬松暄软（工艺 92）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:soup_dumpling_xiaolongbao",
+      "default_components": {
+        "ihh:item_name": "蟹粉灌汤小笼包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "semi_leavened",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 0.65,
+          "shape": "xiaolongbao"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 31.72,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 59.41,
+          "subtitle": "半发面·爆汁多汁",
+          "score": 96.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 85.2,
+            "fluff": 88.8,
+            "juicy": 95.5,
+            "umami": 84.9,
+            "wheat_aroma": 77.4,
+            "crisp": 30.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.236,
+          "saturation": 0.3304,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.236,
+            "sugar": 5.6,
+            "hydration": 0.1628,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0904,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.367
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 蟹粉灌汤小笼包】半发面（短时醒发） + 高筋小麦粉（高活性即发干酵母），造型：菊花灌汤小笼，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：流油蟹黄蟹粉、三肥七瘦黑猪肉馅、熬制高汤肉皮冻（咸鲜面点）。六维口感：筋道85 / 蓬松89 / 爆汁96 / 鲜香85 / 麦香77 / 酥脆30。工艺细节：半发面与菊花灌汤小笼工艺绝配，皮馅服帖、成型漂亮；半发面皮既有微松麦香又兜得住滚烫鲜汤；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水；高汤皮冻遇热化作滚烫鲜汤，吸溜一口爆汁惊艳。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 96.0/100。",
+          "on_eat_say": "先开窗吸汤！哇……蟹粉汤好鲜，小心烫嘴但停不下来！"
+        },
+        "ihh:lore": [
+          "半发面皮薄而不破，十八道菊花褶兜住一整包滚烫蟹粉高汤。",
+          "蟹粉灌汤小笼包 · 爆汁多汁（工艺 96）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:shanghai_shengjian",
+      "default_components": {
+        "ihh:item_name": "上海生煎包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "semi_leavened",
+          "flour": "mid_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 0.6,
+          "shape": "shengjian"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 30.03,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 58.69,
+          "subtitle": "半发面·爆汁多汁",
+          "score": 96.0,
+          "temperature_c": 84.0,
+          "texture": "外皮酥脆、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 75.7,
+            "fluff": 93.1,
+            "juicy": 95.9,
+            "umami": 82.4,
+            "wheat_aroma": 78.9,
+            "crisp": 75.7
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.224,
+          "saturation": 0.3136,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.224,
+            "sugar": 4.3,
+            "hydration": 0.1352,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0904,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.367
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 上海生煎包】半发面（短时醒发） + 中筋通用面粉（高活性即发干酵母），造型：脆底生煎包，工艺：水油冰花脆煎，入口温度约 84°C（底壳金黄焦脆、面皮软香爆汁）。内馅：三肥七瘦黑猪肉馅、熬制高汤肉皮冻（咸鲜面点）。六维口感：筋道76 / 蓬松93 / 爆汁96 / 鲜香82 / 麦香79 / 酥脆76。工艺细节：半发面与脆底生煎包工艺绝配，皮馅服帖、成型漂亮；半发面皮既有微松麦香又兜得住滚烫鲜汤；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水；高汤皮冻遇热化作滚烫鲜汤，吸溜一口爆汁惊艳。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 96.0/100。",
+          "on_eat_say": "焦底配芝麻香死了！先咬个小口吸汤，不然会溅到衣服上哦。"
+        },
+        "ihh:lore": [
+          "底脆、皮薄、汤多、馅鲜，撒满芝麻葱花出锅热辣烫口。",
+          "上海生煎包 · 爆汁多汁（工艺 96）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:sweet_qu_mantou",
+      "default_components": {
+        "ihh:item_name": "酒酿馒头",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:sweet"
+        ],
+        "ihh:dough": {
+          "dough_type": "leavened",
+          "flour": "mid_gluten",
+          "yeast": "sweet_qu",
+          "dough_color": "plain",
+          "proof_ratio": 1.1,
+          "shape": "mantou"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 42.31,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 12.0,
+          "umami": 44.23,
+          "subtitle": "发面·蓬松暄软",
+          "score": 92.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，麦香扎实",
+          "texture_axes": {
+            "chew": 60.0,
+            "fluff": 98.1,
+            "juicy": 46.0,
+            "umami": 46.0,
+            "wheat_aroma": 87.1,
+            "crisp": 10.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.2,
+          "saturation": 0.28,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2,
+            "sugar": 15.5,
+            "hydration": 0.0914,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0848,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.359
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 酒酿馒头】发面（后台醒发） + 中筋通用面粉（酒酿老面（江南甜米酒曲）），造型：圆润大馒头，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：纯麦原香（无馅）（清鲜面点）。六维口感：筋道60 / 蓬松98 / 爆汁46 / 鲜香46 / 麦香87 / 酥脆10。工艺细节：发面与圆润大馒头工艺绝配，皮馅服帖、成型漂亮；醒发比例 110% 恰至巅峰蜂窝（酵母：酒酿老面（江南甜米酒曲），清甜糯米酒酿花蜜香）；面团自带酵母带来的清甜回甜（回甜度 +16），越嚼越甜润。风味余韵：余味带着淡淡酒酿花蜜回甜与麦香，香甜不腻。综合工艺分 92.0/100。",
+          "on_eat_say": "不用蘸糖也好甜！有酒酿和蜂蜜的香气，好松软。"
+        },
+        "ihh:lore": [
+          "用江南甜米酒曲与老面共同醒发，馒头自带淡淡桂花酒酿回甜，越嚼越香。",
+          "酒酿馒头 · 蓬松暄软（工艺 92）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:scallion_flower_roll",
+      "default_components": {
+        "ihh:item_name": "葱油花卷",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "leavened",
+          "flour": "mid_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "flower_roll"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 36.17,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 47.27,
+          "subtitle": "发面·蓬松暄软",
+          "score": 92.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，麦香扎实",
+          "texture_axes": {
+            "chew": 60.0,
+            "fluff": 98.0,
+            "juicy": 58.0,
+            "umami": 52.0,
+            "wheat_aroma": 78.9,
+            "crisp": 10.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.2,
+          "saturation": 0.28,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2,
+            "sugar": 9.4,
+            "hydration": 0.1022,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0848,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.359
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 葱油花卷】发面（后台醒发） + 中筋通用面粉（高活性即发干酵母），造型：葱油千层花卷，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：章丘甜大葱（清鲜面点）。六维口感：筋道60 / 蓬松98 / 爆汁58 / 鲜香52 / 麦香79 / 酥脆10。工艺细节：发面与葱油千层花卷工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 92.0/100。",
+          "on_eat_say": "一层一层撕着吃太好玩了，葱油香扑鼻！"
+        },
+        "ihh:lore": [
+          "层层卷进小葱与香油，蒸出蓬松翠绿的千层花卷。",
+          "葱油花卷 · 蓬松暄软（工艺 92）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:jade_shaomai",
+      "default_components": {
+        "ihh:item_name": "翡翠糯米烧麦",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "scalded",
+          "flour": "mid_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "shaomai"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 32.49,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 54.22,
+          "subtitle": "烫面·蓬松暄软",
+          "score": 87.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 62.0,
+            "fluff": 90.3,
+            "juicy": 80.4,
+            "umami": 68.7,
+            "wheat_aroma": 73.9,
+            "crisp": 22.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.212,
+          "saturation": 0.2968,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.212,
+            "sugar": 6.2,
+            "hydration": 0.1238,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0778,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.349
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 翡翠糯米烧麦】烫面（沸水和面） + 中筋通用面粉，造型：翡翠糯米烧麦，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：三肥七瘦黑猪肉馅、泡发花菇香菇丁、清甜胡萝卜碎（咸鲜面点）。六维口感：筋道62 / 蓬松90 / 爆汁80 / 鲜香69 / 麦香74 / 酥脆22。工艺细节：烫面与翡翠糯米烧麦工艺绝配，皮馅服帖、成型漂亮；沸水烫面糊化淀粉，面皮柔软润泽放凉也不硬；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 87.0/100。",
+          "on_eat_say": "糯米油润润的，香菇丁好鲜，一口气能吃三个！"
+        },
+        "ihh:lore": [
+          "烫面荷叶边面皮包裹油润糯米馅，顶端点一颗青豆如翡翠。",
+          "翡翠糯米烧麦 · 蓬松暄软（工艺 87）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:crispy_scallion_pancake",
+      "default_components": {
+        "ihh:item_name": "酥脆葱油饼",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "scalded",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "scallion_pancake"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 34.96,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 47.27,
+          "subtitle": "烫面·筋道耐嚼",
+          "score": 87.0,
+          "temperature_c": 84.0,
+          "texture": "外皮酥脆、内里柔韧有嚼劲，汁水充盈",
+          "texture_axes": {
+            "chew": 81.7,
+            "fluff": 64.0,
+            "juicy": 60.0,
+            "umami": 52.0,
+            "wheat_aroma": 72.0,
+            "crisp": 68.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.2,
+          "saturation": 0.28,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2,
+            "sugar": 8.3,
+            "hydration": 0.074,
+            "warm_comfort": 0.46,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0778,
+          "care_delta": 0.063,
+          "calm": 0.255,
+          "comfort": 0.349
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 酥脆葱油饼】烫面（沸水和面） + 高筋小麦粉，造型：酥脆葱油馅饼，工艺：水油冰花脆煎，入口温度约 84°C（底壳金黄焦脆、面皮软香爆汁）。内馅：章丘甜大葱（清鲜面点）。六维口感：筋道82 / 蓬松64 / 爆汁60 / 鲜香52 / 麦香72 / 酥脆68。工艺细节：烫面与酥脆葱油馅饼工艺绝配，皮馅服帖、成型漂亮；沸水烫面糊化淀粉，面皮柔软润泽放凉也不硬。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 87.0/100。",
+          "on_eat_say": "边边酥得掉渣！里面软软的葱香好浓。"
+        },
+        "ihh:lore": [
+          "半烫面揉进大把葱花，擀薄煎至外皮酥脆掉渣、内里柔韧。",
+          "酥脆葱油饼 · 筋道耐嚼（工艺 87）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:wild_brett_sourdough",
+      "default_components": {
+        "ihh:item_name": "天然酸种欧包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "leavened",
+          "flour": "whole_wheat",
+          "yeast": "wild_brett",
+          "dough_color": "plain",
+          "proof_ratio": 1.15,
+          "shape": "sourdough"
+        },
+        "ihh:flavor_profile": {
+          "sour": 25.81,
+          "sweet": 24.41,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 44.23,
+          "subtitle": "发面·蓬松暄软",
+          "score": 100.0,
+          "temperature_c": 74.0,
+          "texture": "外皮酥脆、内里蓬松暄软，麦香扎实",
+          "texture_axes": {
+            "chew": 68.0,
+            "fluff": 96.0,
+            "juicy": 44.0,
+            "umami": 46.0,
+            "wheat_aroma": 95.5,
+            "crisp": 62.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.21,
+          "saturation": 0.294,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.21,
+            "sugar": 0.4,
+            "hydration": 0.0596,
+            "warm_comfort": 0.38,
+            "thermal": "warm"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.096,
+          "care_delta": 0.059,
+          "calm": 0.235,
+          "comfort": 0.355
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 天然酸种欧包】发面（后台醒发） + 石磨全麦粉（野生天然酸种（Brett）），造型：裂纹酸种欧包，工艺：蒸汽脆壳欧包烤，入口温度约 74°C（喷蒸汽爆出漂亮裂耳，壳脆芯润麦香炸裂）。内馅：纯麦原香（无馅）（清鲜面点）。六维口感：筋道68 / 蓬松96 / 爆汁44 / 鲜香46 / 麦香96 / 酥脆62。工艺细节：发面与裂纹酸种欧包工艺绝配，皮馅服帖、成型漂亮；醒发比例 115% 恰至巅峰蜂窝（酵母：野生天然酸种（Brett），微酸复杂天然酸种麦香）；烘烤美拉德反应让表皮金黄酥脆、麦香扑鼻而来；野生天然酸种与蒸汽炉配合，烤出漂亮爆口裂耳与复杂果酸麦香。风味余韵：尾韵有一丝天然酸种发酵的乳酸清香，越嚼越有味。综合工艺分 100.0/100。",
+          "on_eat_say": "外壳敲起来咚咚响，里面气孔好大，酸香越嚼越上头！"
+        },
+        "ihh:lore": [
+          "野生天然酵母 Brett 长时间慢发酵，蒸汽石炉烤出爆裂割耳与琥珀色脆壳。",
+          "天然酸种欧包 · 蓬松暄软（工艺 100）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 72.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:butter_croissant",
+      "default_components": {
+        "ihh:item_name": "千层黄油可颂",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:sweet",
+          "food:dairy"
+        ],
+        "ihh:dough": {
+          "dough_type": "brioche_dough",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "croissant"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 41.25,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 12.0,
+          "umami": 36.96,
+          "subtitle": "黄油布里欧修面团·蓬松暄软",
+          "score": 100.0,
+          "temperature_c": 72.0,
+          "texture": "外皮酥脆、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 85.2,
+            "fluff": 96.7,
+            "juicy": 75.7,
+            "umami": 34.0,
+            "wheat_aroma": 87.6,
+            "crisp": 64.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.242,
+          "saturation": 0.3388,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.242,
+            "sugar": 14.4,
+            "hydration": 0.0884,
+            "warm_comfort": 0.38,
+            "thermal": "warm"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.096,
+          "care_delta": 0.059,
+          "calm": 0.235,
+          "comfort": 0.355
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 千层黄油可颂】黄油布里欧修面团（后台醒发） + 高筋小麦粉（高活性即发干酵母），造型：千层黄油可颂，工艺：石炉热风烘烤，入口温度约 72°C（美拉德焦糖上色，外皮微脆内芯柔软拉丝）。内馅：发酵黄油块（清鲜面点）。六维口感：筋道85 / 蓬松97 / 爆汁76 / 鲜香34 / 麦香88 / 酥脆64。工艺细节：黄油布里欧修面团与千层黄油可颂工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）；烘烤美拉德反应让表皮金黄酥脆、麦香扑鼻而来；布里欧修黄油面团烤后金黄油润，撕开内芯如云朵拉丝、奶香四溢。风味余韵：奶香与黄油醇香在唇齿间久久停留。综合工艺分 100.0/100。",
+          "on_eat_say": "酥皮掉了一盘子渣！里面软软的蜂窝全是黄油香。"
+        },
+        "ihh:lore": [
+          "反复开酥折叠出多层金黄酥皮，出炉时黄油香飘满整条街。",
+          "千层黄油可颂 · 蓬松暄软（工艺 100）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 72.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:hk_pineapple_bun",
+      "default_components": {
+        "ihh:item_name": "港式菠萝包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:sweet",
+          "food:dairy"
+        ],
+        "ihh:dough": {
+          "dough_type": "brioche_dough",
+          "flour": "mid_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "pineapple_bun"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 41.25,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 12.0,
+          "umami": 36.96,
+          "subtitle": "黄油布里欧修面团·蓬松暄软",
+          "score": 100.0,
+          "temperature_c": 72.0,
+          "texture": "外皮酥脆、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 72.0,
+            "fluff": 98.4,
+            "juicy": 75.7,
+            "umami": 34.0,
+            "wheat_aroma": 88.4,
+            "crisp": 64.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.242,
+          "saturation": 0.3388,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.242,
+            "sugar": 14.4,
+            "hydration": 0.0884,
+            "warm_comfort": 0.38,
+            "thermal": "warm"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.096,
+          "care_delta": 0.059,
+          "calm": 0.235,
+          "comfort": 0.355
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 港式菠萝包】黄油布里欧修面团（后台醒发） + 中筋通用面粉（高活性即发干酵母），造型：金脆港式菠萝包，工艺：石炉热风烘烤，入口温度约 72°C（美拉德焦糖上色，外皮微脆内芯柔软拉丝）。内馅：发酵黄油块（清鲜面点）。六维口感：筋道72 / 蓬松98 / 爆汁76 / 鲜香34 / 麦香88 / 酥脆64。工艺细节：黄油布里欧修面团与金脆港式菠萝包工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）；烘烤美拉德反应让表皮金黄酥脆、麦香扑鼻而来；布里欧修黄油面团烤后金黄油润，撕开内芯如云朵拉丝、奶香四溢。风味余韵：奶香与黄油醇香在唇齿间久久停留。综合工艺分 100.0/100。",
+          "on_eat_say": "菠萝皮好酥好甜！热乎乎的面包配冰黄油太幸福了。"
+        },
+        "ihh:lore": [
+          "金黄龟裂酥皮甜香酥脆，热面包夹一片冰黄油就是冰火两重天。",
+          "港式菠萝包 · 蓬松暄软（工艺 100）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 72.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:chewy_bagel",
+      "default_components": {
+        "ihh:item_name": "碱水嚼劲贝果",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain"
+        ],
+        "ihh:dough": {
+          "dough_type": "semi_leavened",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 0.9,
+          "shape": "bagel"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 29.2,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 44.23,
+          "subtitle": "半发面·蓬松暄软",
+          "score": 97.0,
+          "temperature_c": 72.0,
+          "texture": "外皮酥脆、内里蓬松暄软，麦香扎实",
+          "texture_axes": {
+            "chew": 87.1,
+            "fluff": 93.1,
+            "juicy": 42.0,
+            "umami": 46.0,
+            "wheat_aroma": 84.1,
+            "crisp": 70.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.21,
+          "saturation": 0.294,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.21,
+            "sugar": 3.7,
+            "hydration": 0.0578,
+            "warm_comfort": 0.38,
+            "thermal": "warm"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0918,
+          "care_delta": 0.059,
+          "calm": 0.235,
+          "comfort": 0.349
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 碱水嚼劲贝果】半发面（短时醒发） + 高筋小麦粉（高活性即发干酵母），造型：嚼劲碱水贝果，工艺：石炉热风烘烤，入口温度约 72°C（美拉德焦糖上色，外皮微脆内芯柔软拉丝）。内馅：纯麦原香（无馅）（清鲜面点）。六维口感：筋道87 / 蓬松93 / 爆汁42 / 鲜香46 / 麦香84 / 酥脆70。工艺细节：半发面与嚼劲碱水贝果工艺绝配，皮馅服帖、成型漂亮；醒发比例 90% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）；烘烤美拉德反应让表皮金黄酥脆、麦香扑鼻而来。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 97.0/100。",
+          "on_eat_say": "好有嚼劲！越嚼麦香味越浓，抹奶酪吃肯定一绝。"
+        },
+        "ihh:lore": [
+          "先煮后烤的低糖油贝果，外皮光亮微韧，内里紧实耐嚼麦香浓。",
+          "碱水嚼劲贝果 · 蓬松暄软（工艺 97）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 72.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:milky_toast_loaf",
+      "default_components": {
+        "ihh:item_name": "奶香吐司",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:sweet",
+          "food:dairy"
+        ],
+        "ihh:dough": {
+          "dough_type": "brioche_dough",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.05,
+          "shape": "toast_loaf"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 41.25,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 12.0,
+          "umami": 36.96,
+          "subtitle": "黄油布里欧修面团·蓬松暄软",
+          "score": 100.0,
+          "temperature_c": 72.0,
+          "texture": "外皮酥脆、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 85.2,
+            "fluff": 96.7,
+            "juicy": 75.7,
+            "umami": 34.0,
+            "wheat_aroma": 87.6,
+            "crisp": 64.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.242,
+          "saturation": 0.3388,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.242,
+            "sugar": 14.4,
+            "hydration": 0.0884,
+            "warm_comfort": 0.38,
+            "thermal": "warm"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.096,
+          "care_delta": 0.059,
+          "calm": 0.235,
+          "comfort": 0.355
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 奶香吐司】黄油布里欧修面团（后台醒发） + 高筋小麦粉（高活性即发干酵母），造型：奶香拉丝吐司，工艺：石炉热风烘烤，入口温度约 72°C（美拉德焦糖上色，外皮微脆内芯柔软拉丝）。内馅：发酵黄油块（清鲜面点）。六维口感：筋道85 / 蓬松97 / 爆汁76 / 鲜香34 / 麦香88 / 酥脆64。工艺细节：黄油布里欧修面团与奶香拉丝吐司工艺绝配，皮馅服帖、成型漂亮；醒发比例 105% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）；烘烤美拉德反应让表皮金黄酥脆、麦香扑鼻而来；布里欧修黄油面团烤后金黄油润，撕开内芯如云朵拉丝、奶香四溢。风味余韵：奶香与黄油醇香在唇齿间久久停留。综合工艺分 100.0/100。",
+          "on_eat_say": "撕开来像棉花糖一样拉丝！奶香味好温柔。"
+        },
+        "ihh:lore": [
+          "牛奶与黄油揉进布里欧修面团，烤出方方正正、撕开如云拉丝的温柔吐司。",
+          "奶香吐司 · 蓬松暄软（工艺 100）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 72.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:hk_lava_toast",
+      "default_components": {
+        "ihh:item_name": "港式爆浆漏奶华",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:sweet",
+          "food:dairy"
+        ],
+        "ihh:dough": {
+          "dough_type": "brioche_dough",
+          "flour": "high_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "lava_toast"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 51.66,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 12.0,
+          "umami": 32.56,
+          "subtitle": "黄油布里欧修面团·蓬松暄软",
+          "score": 100.0,
+          "temperature_c": 84.0,
+          "texture": "外皮酥脆、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 85.2,
+            "fluff": 94.9,
+            "juicy": 89.6,
+            "umami": 28.0,
+            "wheat_aroma": 87.6,
+            "crisp": 70.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.242,
+          "saturation": 0.3388,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.242,
+            "sugar": 27.9,
+            "hydration": 0.11,
+            "warm_comfort": 0.52,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.106,
+          "care_delta": 0.066,
+          "calm": 0.32,
+          "comfort": 0.39
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 港式爆浆漏奶华】黄油布里欧修面团（后台醒发） + 高筋小麦粉（高活性即发干酵母），造型：港式爆浆漏奶华，工艺：水油冰花脆煎，入口温度约 84°C（底壳金黄焦脆、面皮软香爆汁）。内馅：炼乳淡奶爆浆、阿华田麦芽可可粉（甜口面点）。六维口感：筋道85 / 蓬松95 / 爆汁90 / 鲜香28 / 麦香88 / 酥脆70。工艺细节：黄油布里欧修面团与港式爆浆漏奶华工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）；烘烤美拉德反应让表皮金黄酥脆、麦香扑鼻而来；一刀切下炼乳淡奶如瀑布般倾泻，裹满麦芽可可甜香；布里欧修黄油面团烤后金黄油润，撕开内芯如云朵拉丝、奶香四溢。风味余韵：奶香与黄油醇香在唇齿间久久停留。综合工艺分 100.0/100。",
+          "on_eat_say": "切开瞬间就爆浆了！炼乳瀑布配可可粉，甜食控狂喜！"
+        },
+        "ihh:lore": [
+          "厚切吐司裹蛋液煎至金黄，压出小凹坑倒满炼乳淡奶，筛上阿华田可可粉。",
+          "港式爆浆漏奶华 · 蓬松暄软（工艺 100）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 72.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:red_bean_sweet_bun",
+      "default_components": {
+        "ihh:item_name": "陈皮红豆沙甜包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:sweet"
+        ],
+        "ihh:dough": {
+          "dough_type": "leavened",
+          "flour": "low_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "pleated_bun"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 50.46,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 12.0,
+          "umami": 25.64,
+          "subtitle": "发面·蓬松暄软",
+          "score": 92.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 32.0,
+            "fluff": 98.6,
+            "juicy": 64.0,
+            "umami": 20.0,
+            "wheat_aroma": 73.9,
+            "crisp": 10.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.2,
+          "saturation": 0.28,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2,
+            "sugar": 26.1,
+            "hydration": 0.1076,
+            "warm_comfort": 0.52,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0948,
+          "care_delta": 0.066,
+          "calm": 0.32,
+          "comfort": 0.374
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 陈皮红豆沙甜包】发面（后台醒发） + 低筋精细面粉（高活性即发干酵母），造型：18褶大肉包，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：绵密陈皮红豆沙（甜口面点）。六维口感：筋道32 / 蓬松99 / 爆汁64 / 鲜香20 / 麦香74 / 酥脆10。工艺细节：发面与18褶大肉包工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 92.0/100。",
+          "on_eat_say": "红豆沙好细腻，淡淡的陈皮香让豆沙一点也不腻！"
+        },
+        "ihh:lore": [
+          "绵密红豆沙里添了一丝陈皮清香，面皮雪白松软像云朵包着红豆云。",
+          "陈皮红豆沙甜包 · 蓬松暄软（工艺 92）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:custard_lava_bun",
+      "default_components": {
+        "ihh:item_name": "流沙奶黄包",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:sweet",
+          "food:dairy"
+        ],
+        "ihh:dough": {
+          "dough_type": "leavened",
+          "flour": "low_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "pleated_bun"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 50.0,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 12.0,
+          "umami": 48.21,
+          "subtitle": "发面·蓬松暄软",
+          "score": 92.0,
+          "temperature_c": 86.0,
+          "texture": "外皮柔软、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 32.0,
+            "fluff": 98.6,
+            "juicy": 86.2,
+            "umami": 54.0,
+            "wheat_aroma": 73.9,
+            "crisp": 10.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.212,
+          "saturation": 0.2968,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.212,
+            "sugar": 25.4,
+            "hydration": 0.1328,
+            "warm_comfort": 0.52,
+            "thermal": "hot"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0948,
+          "care_delta": 0.066,
+          "calm": 0.32,
+          "comfort": 0.374
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 流沙奶黄包】发面（后台醒发） + 低筋精细面粉（高活性即发干酵母），造型：18褶大肉包，工艺：大火旺蒸（关火焖2分），入口温度约 86°C（蒸汽蓬松不塌皮，鲜味锁在里面）。内馅：咸蛋黄奶黄流沙（甜口面点）。六维口感：筋道32 / 蓬松99 / 爆汁86 / 鲜香54 / 麦香74 / 酥脆10。工艺细节：发面与18褶大肉包工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）。风味余韵：麦香温润回甘，胃里暖融融的。综合工艺分 92.0/100。",
+          "on_eat_say": "哇奶黄流心！咸咸甜甜的蛋黄香太上头了。"
+        },
+        "ihh:lore": [
+          "咸蛋黄与黄油调成金黄流沙馅，轻轻一咬就顺着嘴角流下来。",
+          "流沙奶黄包 · 蓬松暄软（工艺 92）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 36.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:bacon_club_sandwich",
+      "default_components": {
+        "ihh:item_name": "厚切培根总汇三明治",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:bakery",
+          "food:grain",
+          "food:dairy"
+        ],
+        "ihh:dough": {
+          "dough_type": "brioche_dough",
+          "flour": "mid_gluten",
+          "yeast": "dry_yeast",
+          "dough_color": "plain",
+          "proof_ratio": 1.0,
+          "shape": "club_sandwich"
+        },
+        "ihh:flavor_profile": {
+          "sour": 6.12,
+          "sweet": 37.25,
+          "bitter": 4.35,
+          "spicy": 0.0,
+          "salty": 33.33,
+          "umami": 56.23,
+          "subtitle": "黄油布里欧修面团·蓬松暄软",
+          "score": 100.0,
+          "temperature_c": 72.0,
+          "texture": "外皮酥脆、内里蓬松暄软，汁水充盈",
+          "texture_axes": {
+            "chew": 72.0,
+            "fluff": 98.4,
+            "juicy": 75.7,
+            "umami": 74.5,
+            "wheat_aroma": 88.4,
+            "crisp": 64.0
+          }
+        },
+        "ihh:food": {
+          "nutrition": 0.266,
+          "saturation": 0.3724,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.266,
+            "sugar": 10.4,
+            "hydration": 0.0884,
+            "warm_comfort": 0.38,
+            "thermal": "warm"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.096,
+          "care_delta": 0.059,
+          "calm": 0.235,
+          "comfort": 0.355
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【面点品尝报告 · 厚切培根总汇三明治】黄油布里欧修面团（后台醒发） + 中筋通用面粉（高活性即发干酵母），造型：厚切总汇三明治，工艺：石炉热风烘烤，入口温度约 72°C（美拉德焦糖上色，外皮微脆内芯柔软拉丝）。内馅：烟熏培根鲜生菜、滑嫩炒蛋碎、浓香车打芝士（咸鲜面点）。六维口感：筋道72 / 蓬松98 / 爆汁76 / 鲜香74 / 麦香88 / 酥脆64。工艺细节：黄油布里欧修面团与厚切总汇三明治工艺绝配，皮馅服帖、成型漂亮；醒发比例 100% 恰至巅峰蜂窝（酵母：高活性即发干酵母，纯净柔和发酵麦香）；肥瘦相间的肉馅油脂丰润，咬开满口鲜香汁水；烘烤美拉德反应让表皮金黄酥脆、麦香扑鼻而来；布里欧修黄油面团烤后金黄油润，撕开内芯如云朵拉丝、奶香四溢。风味余韵：奶香与黄油醇香在唇齿间久久停留。综合工艺分 100.0/100。",
+          "on_eat_say": "一口咬到培根蛋和芝士！层次好丰富，当早餐太幸福了。"
+        },
+        "ihh:lore": [
+          "烤吐司夹入焦香培根、滑蛋、芝士与鲜蔬，插上牙签切成整齐三角。",
+          "厚切培根总汇三明治 · 蓬松暄软（工艺 100）"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 72.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    }
+  ]
+}

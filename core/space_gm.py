@@ -240,6 +240,22 @@ class SpaceGM:
                 return True, f"已顺手收掉了{'、'.join(cleared)}，屋里恢复{nxt_home.tidiness}。"
             return True, f"环顾了一圈，屋里本来就{nxt_home.tidiness}。"
 
+        if act in {"equip", "unequip", "display"}:
+            bridge = self.store.component_bridge()
+            surf = str(target_surface or "").strip()
+            if act == "equip":
+                is_cos = surf.endswith(":cosmetic") or surf.startswith("cosmetic:")
+                clean_slot = surf.replace(":cosmetic", "") if is_cos else (surf[10:] if surf.startswith("cosmetic:") else surf)
+                ok_b, msg_b = bridge.equip_item(target_event_id, slot_type=clean_slot, cosmetic=is_cos, now=now)
+            elif act == "unequip":
+                sk = surf if surf.startswith(("curios:", "curios_cosmetic:", "wardrobe:")) else ""
+                ok_b, msg_b = bridge.unequip_item(target_event_id, slot_key=sk, now=now)
+            else:
+                ok_b, msg_b = bridge.place_display(target_event_id, surf, now=now)
+            if ok_b:
+                self.rebuild_projections(now=now)
+            return ok_b, msg_b
+
         if act in {"cleanup_stale", "clean_stale"}:
             from .storage_engine import StorageEngine
 
@@ -276,7 +292,9 @@ class SpaceGM:
                 f"查看物件「{target_item.display_name}」{qty_txt}({target_item.event_id})："
                 f"位置={loc_zh}，{target_item.provenance}，状态={temp}"
                 + (f"，感受：{sensory}" if sensory else "")
-                + f"，可执行动作：{', '.join(target_item.affordances)}。",
+                + f"，可执行动作：{', '.join(target_item.affordances)}。"
+                + self.store.component_bridge().inspect_component_suffix(target_item.event_id)
+                + "。",
             )
 
         if act in {"trash", "discard"}:

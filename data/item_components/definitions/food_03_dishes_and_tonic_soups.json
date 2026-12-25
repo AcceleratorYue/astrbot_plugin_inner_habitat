@@ -1,0 +1,3286 @@
+{
+  "_credit": "风味/面点/酿酒模型灵感与部分静态数值参考自 agy-kitchen / agy-wheat / agy-dionysus（原作者：洛烟晚和他的猫猫 Gemini），已重写为 Python 原生组件化实现；数据包为离线确定性生成。",
+  "definitions": [
+    {
+      "item_id": "ihh:hongshao_pork",
+      "default_components": {
+        "ihh:item_name": "红烧肉",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:meat",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 7.88,
+          "sweet": 56.29,
+          "bitter": 4.28,
+          "spicy": 0.0,
+          "salty": 41.8,
+          "umami": 71.64,
+          "subtitle": "咸甜交融浓香·酥烂入味",
+          "score": 89.1,
+          "temperature_c": 75.0,
+          "texture": "浓油赤酱软糯入味"
+        },
+        "ihh:food": {
+          "nutrition": 0.1326,
+          "saturation": 0.1856,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1326,
+            "sugar": 29.18,
+            "hydration": 0.073,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0876,
+          "care_delta": 0.0911,
+          "calm": 0.248,
+          "comfort": 0.4384
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 红烧肉（红烧·中火）】端上桌便能闻到美拉德焦香。入口温度约 75°C，热气腾腾略带烫口需吹一吹；口感浓油赤酱软糯入味（嫩度91，汁水度58）。主导味觉：鲜味突出(72)、甜味突出(56)、咸味突出(42)；咸甜交融浓香·酥烂入味。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 89.1/100。",
+          "on_eat_say": "肥肉部分颤巍巍的一抿就化了，咸甜酱香拌饭绝了！"
+        },
+        "ihh:lore": [
+          "浓油赤酱的本帮经典，肥而不腻入口即化。",
+          "红烧 · 咸甜交融浓香·酥烂入味"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:tomato_egg",
+      "default_components": {
+        "ihh:item_name": "西红柿炒鸡蛋",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:veg",
+          "food:egg",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 32.75,
+          "sweet": 53.57,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 40.49,
+          "umami": 51.03,
+          "subtitle": "酸甜平衡开胃·口感偏老",
+          "score": 84.0,
+          "temperature_c": 79.0,
+          "texture": "镬气十足爽脆"
+        },
+        "ihh:food": {
+          "nutrition": 0.1464,
+          "saturation": 0.205,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1464,
+            "sugar": 18.99,
+            "hydration": 0.1505,
+            "spice": 0.0,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0794,
+          "care_delta": 0.071,
+          "calm": 0.188,
+          "comfort": 0.353
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 西红柿炒鸡蛋（爆炒·中火）】端上桌便能闻到美拉德焦香。入口温度约 79°C，热气腾腾略带烫口需吹一吹；口感镬气十足爽脆（嫩度64，汁水度45）。主导味觉：甜味突出(54)、鲜味突出(51)、咸味突出(40)；酸甜平衡开胃·口感偏老。品尝细节：加热稍久，口感比巅峰时刻略紧实了一点；糖盐酸甜彼此平衡，既解腻又生津。余味表现：余味干净清淡，暖胃又安心。综合料理分 84.0/100。",
+          "on_eat_say": "酸酸甜甜的番茄汁裹住滑嫩鸡蛋，拌米饭吃最香了！"
+        },
+        "ihh:lore": [
+          "红黄相间的人间烟火气，最简单的食材最抚慰人心。",
+          "爆炒 · 酸甜平衡开胃·口感偏老"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:sweet_sour_ribs",
+      "default_components": {
+        "ihh:item_name": "糖醋小排",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:meat",
+          "food:sweet",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 53.25,
+          "sweet": 68.64,
+          "bitter": 6.08,
+          "spicy": 0.0,
+          "salty": 37.48,
+          "umami": 70.29,
+          "subtitle": "酸甜平衡开胃·酥烂入味",
+          "score": 88.5,
+          "temperature_c": 75.0,
+          "texture": "浓油赤酱软糯入味"
+        },
+        "ihh:food": {
+          "nutrition": 0.1192,
+          "saturation": 0.1669,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1192,
+            "sugar": 36.7,
+            "hydration": 0.07,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0866,
+          "care_delta": 0.0905,
+          "calm": 0.248,
+          "comfort": 0.436
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 糖醋小排（红烧·中火）】端上桌便能闻到美拉德焦香。入口温度约 75°C，热气腾腾略带烫口需吹一吹；口感浓油赤酱软糯入味（嫩度82，汁水度55）。主导味觉：鲜味突出(70)、甜味突出(69)、酸味突出(53)；酸甜平衡开胃·酥烂入味。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤；糖盐酸甜彼此平衡，既解腻又生津。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 88.5/100。",
+          "on_eat_say": "酸甜汁收得亮晶晶的，小排一咬就脱骨！"
+        },
+        "ihh:lore": [
+          "色泽红亮、酸甜酥烂，连骨头都忍不住嗦干净。",
+          "红烧 · 酸甜平衡开胃·酥烂入味"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:tomato_beef_brisket",
+      "default_components": {
+        "ihh:item_name": "番茄炖牛腩",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:meat",
+          "food:veg",
+          "food:soup",
+          "food:dish",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 40.19,
+          "sweet": 52.94,
+          "bitter": 3.0,
+          "spicy": 0.0,
+          "salty": 56.42,
+          "umami": 70.71,
+          "subtitle": "咸鲜下饭家常·汤润肉烂",
+          "score": 95.5,
+          "temperature_c": 78.0,
+          "texture": "软烂酥香入味、汤汁丰润"
+        },
+        "ihh:food": {
+          "nutrition": 0.1949,
+          "saturation": 0.2729,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1949,
+            "sugar": 23.65,
+            "hydration": 0.2125,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0978,
+          "care_delta": 0.0975,
+          "calm": 0.248,
+          "comfort": 0.464
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 番茄炖牛腩（慢炖·中火）】端上桌便能闻到干净的食物原香。入口温度约 78°C，热气腾腾略带烫口需吹一吹；口感软烂酥香入味、汤汁丰润（嫩度88，汁水度75）。主导味觉：鲜味突出(71)、咸味突出(56)、甜味突出(53)；咸鲜下饭家常·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤；咸鲜打底、酸甜点晴，是非常下饭的家常味。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 95.5/100。",
+          "on_eat_say": "牛腩吸饱了番茄的酸甜，热乎乎的一碗下肚超满足。"
+        },
+        "ihh:lore": [
+          "番茄慢炖化成浓稠金红汤汁，牛腩软烂入味。",
+          "慢炖 · 咸鲜下饭家常·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:steamed_seabass",
+      "default_components": {
+        "ihh:item_name": "清蒸海鲈鱼",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:seafood",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 7.23,
+          "sweet": 36.78,
+          "bitter": 17.11,
+          "spicy": 30.81,
+          "salty": 37.52,
+          "umami": 71.99,
+          "subtitle": "葱香姜香极鲜醇厚回甘·鲜嫩多汁",
+          "score": 100.0,
+          "temperature_c": 72.0,
+          "texture": "原汁原味极嫩"
+        },
+        "ihh:food": {
+          "nutrition": 0.113,
+          "saturation": 0.1582,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.113,
+            "sugar": 8.09,
+            "hydration": 0.1847,
+            "spice": 1.54,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 18.0,
+            "theanine": 24.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.105,
+          "care_delta": 0.087,
+          "calm": 0.188,
+          "comfort": 0.417
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 清蒸海鲈鱼（清蒸·中火）】端上桌便能闻到葱油香、姜辣暖香。入口温度约 72°C，热气腾腾略带烫口需吹一吹；口感原汁原味极嫩（嫩度91，汁水度69）。主导味觉：鲜味突出(72)、咸味突出(38)、甜味突出(37)；葱香姜香极鲜醇厚回甘·鲜嫩多汁。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤；去腥干净利落，只留清甜本鲜。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 100.0/100。",
+          "on_eat_say": "鱼肉像蒜瓣一样白嫩，蘸一点豉油鲜掉眉毛了！"
+        },
+        "ihh:lore": [
+          "广式清蒸锁尽海鲈的细嫩本鲜，葱丝热油一激满屋香。",
+          "清蒸 · 葱香姜香极鲜醇厚回甘·鲜嫩多汁"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:pan_seared_salmon",
+      "default_components": {
+        "ihh:item_name": "香煎三文鱼",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:seafood",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 45.91,
+          "sweet": 35.44,
+          "bitter": 13.02,
+          "spicy": 26.83,
+          "salty": 46.6,
+          "umami": 63.72,
+          "subtitle": "咸鲜下饭家常·外酥里嫩",
+          "score": 92.0,
+          "temperature_c": 70.0,
+          "texture": "外酥里嫩焦香"
+        },
+        "ihh:food": {
+          "nutrition": 0.1369,
+          "saturation": 0.1917,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1369,
+            "sugar": 7.8,
+            "hydration": 0.089,
+            "spice": 1.34,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0922,
+          "care_delta": 0.079,
+          "calm": 0.188,
+          "comfort": 0.385
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 香煎三文鱼（香煎·中火）】端上桌便能闻到美拉德焦香。入口温度约 70°C，热气腾腾略带烫口需吹一吹；口感外酥里嫩焦香（嫩度88，汁水度42）。主导味觉：鲜味突出(64)、咸味突出(47)、酸味突出(46)；咸鲜下饭家常·外酥里嫩。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；去腥干净利落，只留清甜本鲜；咸鲜打底、酸甜点晴，是非常下饭的家常味。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 92.0/100。",
+          "on_eat_say": "鱼皮煎得焦脆，里面却嫩得流汁，柠檬香太提鲜了！"
+        },
+        "ihh:lore": [
+          "黄油煎出金黄酥脆鱼皮，挤上鲜柠檬汁清爽解腻。",
+          "香煎 · 咸鲜下饭家常·外酥里嫩"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mapo_tofu",
+      "default_components": {
+        "ihh:item_name": "麻婆豆腐",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:soy",
+          "food:spicy",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 6.96,
+          "sweet": 33.45,
+          "bitter": 15.26,
+          "spicy": 58.43,
+          "salty": 44.85,
+          "umami": 70.93,
+          "subtitle": "葱香重辣鲜香过瘾·酥烂入味",
+          "score": 94.3,
+          "temperature_c": 75.0,
+          "texture": "浓油赤酱软糯入味、芡汁亮泽"
+        },
+        "ihh:food": {
+          "nutrition": 0.165,
+          "saturation": 0.231,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.165,
+            "sugar": 7.36,
+            "hydration": 0.1847,
+            "spice": 2.92,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0959,
+          "care_delta": 0.0963,
+          "calm": 0.168,
+          "comfort": 0.4592
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 麻婆豆腐（红烧·中火）】端上桌便能闻到葱油香、美拉德焦香。入口温度约 75°C，热气腾腾略带烫口需吹一吹；口感浓油赤酱软糯入味、芡汁亮泽（嫩度93，汁水度63）。主导味觉：鲜味突出(71)、辣味突出(58)、咸味突出(45)；葱香重辣鲜香过瘾·酥烂入味。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤；水淀粉薄芡收得亮泽挂壁，酱汁紧紧裹住食材。余味表现：余味麻辣鲜香久久不散，舌尖微跳只想再扒一口饭。综合料理分 94.3/100。",
+          "on_eat_say": "豆腐又烫又滑，麻辣鲜香直往鼻子里钻，快给我盛碗米饭！"
+        },
+        "ihh:lore": [
+          "麻、辣、烫、香、酥、嫩、鲜、活，八味俱全的川味灵魂。",
+          "红烧 · 葱香重辣鲜香过瘾·酥烂入味"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:kung_pao_chicken",
+      "default_components": {
+        "ihh:item_name": "宫保鸡丁",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:meat",
+          "food:spicy",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 41.06,
+          "sweet": 55.82,
+          "bitter": 9.08,
+          "spicy": 36.76,
+          "salty": 38.85,
+          "umami": 66.42,
+          "subtitle": "酸甜平衡开胃·镬气焦香",
+          "score": 95.5,
+          "temperature_c": 76.0,
+          "texture": "镬气十足爽脆"
+        },
+        "ihh:food": {
+          "nutrition": 0.1845,
+          "saturation": 0.2583,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1845,
+            "sugar": 21.88,
+            "hydration": 0.0815,
+            "spice": 1.84,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0978,
+          "care_delta": 0.0825,
+          "calm": 0.188,
+          "comfort": 0.399
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 宫保鸡丁（爆炒·中火）】端上桌便能闻到美拉德焦香。入口温度约 76°C，热气腾腾略带烫口需吹一吹；口感镬气十足爽脆（嫩度91，汁水度10）。主导味觉：鲜味突出(66)、甜味突出(56)、酸味突出(41)；酸甜平衡开胃·镬气焦香。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤；糖盐酸甜彼此平衡，既解腻又生津。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 95.5/100。",
+          "on_eat_say": "鸡丁滑嫩花生香脆，酸甜里带一点点麻辣，太下饭了！"
+        },
+        "ihh:lore": [
+          "糊辣荔枝口，鸡丁滑嫩花生米酥脆。",
+          "爆炒 · 酸甜平衡开胃·镬气焦香"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:sizzling_beef",
+      "default_components": {
+        "ihh:item_name": "小炒黄牛肉",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:meat",
+          "food:spicy",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 7.25,
+          "sweet": 36.41,
+          "bitter": 11.1,
+          "spicy": 62.2,
+          "salty": 44.88,
+          "umami": 72.1,
+          "subtitle": "蒜香重辣鲜香过瘾·口感偏老",
+          "score": 78.8,
+          "temperature_c": 86.0,
+          "texture": "镬气十足爽脆"
+        },
+        "ihh:food": {
+          "nutrition": 0.1242,
+          "saturation": 0.1739,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1242,
+            "sugar": 8.01,
+            "hydration": 0.1635,
+            "spice": 3.11,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 18.0,
+            "theanine": 24.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0711,
+          "care_delta": 0.0658,
+          "calm": 0.108,
+          "comfort": 0.3322
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 小炒黄牛肉（爆炒·大火）】端上桌便能闻到蒜香、美拉德焦香。入口温度约 86°C，热气腾腾略带烫口需吹一吹；口感镬气十足爽脆（嫩度68，汁水度28）。主导味觉：鲜味突出(72)、辣味突出(62)、咸味突出(45)；蒜香重辣鲜香过瘾·口感偏老。品尝细节：加热稍久，口感比巅峰时刻略紧实了一点；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤。余味表现：余味麻辣鲜香久久不散，舌尖微跳只想再扒一口饭。综合料理分 78.8/100。",
+          "on_eat_say": "大火爆炒的牛肉就是嫩！辣得我直吸气还想吃第二筷子。"
+        },
+        "ihh:lore": [
+          "猛火快炒镬气冲天，黄牛肉嫩而不柴、鲜辣带劲。",
+          "爆炒 · 蒜香重辣鲜香过瘾·口感偏老"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:garlic_broccoli",
+      "default_components": {
+        "ihh:item_name": "蒜蓉西兰花",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:veg",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 34.33,
+          "bitter": 17.43,
+          "spicy": 19.08,
+          "salty": 45.6,
+          "umami": 48.0,
+          "subtitle": "蒜香清鲜自然·鲜嫩多汁",
+          "score": 78.7,
+          "temperature_c": 68.0,
+          "texture": "清鲜脆嫩"
+        },
+        "ihh:food": {
+          "nutrition": 0.0991,
+          "saturation": 0.1387,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.0991,
+            "sugar": 7.55,
+            "hydration": 0.1475,
+            "spice": 0.95,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0709,
+          "care_delta": 0.0657,
+          "calm": 0.188,
+          "comfort": 0.3318
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 蒜蓉西兰花（清炒·中火）】端上桌便能闻到蒜香。入口温度约 68°C，热气腾腾略带烫口需吹一吹；口感清鲜脆嫩（嫩度91，汁水度51）。主导味觉：鲜味突出(48)、咸味突出(46)、甜味突出(34)；蒜香清鲜自然·鲜嫩多汁。品尝细节：风味协调平顺，咸淡恰到好处。余味表现：余味干净清淡，暖胃又安心。综合料理分 78.7/100。",
+          "on_eat_say": "清清爽爽脆脆嫩嫩的，蒜香刚刚好！"
+        },
+        "ihh:lore": [
+          "翠绿爽脆，蒜香清爽解腻。",
+          "清炒 · 蒜香清鲜自然·鲜嫩多汁"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:fish_flavor_eggplant",
+      "default_components": {
+        "ihh:item_name": "鱼香茄子",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:veg",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 45.94,
+          "sweet": 62.96,
+          "bitter": 23.01,
+          "spicy": 48.2,
+          "salty": 44.56,
+          "umami": 57.7,
+          "subtitle": "蒜香葱香酸甜平衡开胃·口感偏老",
+          "score": 82.4,
+          "temperature_c": 79.0,
+          "texture": "镬气十足爽脆"
+        },
+        "ihh:food": {
+          "nutrition": 0.0999,
+          "saturation": 0.1399,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.0999,
+            "sugar": 25.85,
+            "hydration": 0.1963,
+            "spice": 2.41,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0768,
+          "care_delta": 0.0694,
+          "calm": 0.188,
+          "comfort": 0.3466
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 鱼香茄子（爆炒·中火）】端上桌便能闻到蒜香、葱油香、美拉德焦香。入口温度约 79°C，热气腾腾略带烫口需吹一吹；口感镬气十足爽脆（嫩度68，汁水度39）。主导味觉：甜味突出(63)、鲜味突出(58)、辣味突出(48)；蒜香葱香酸甜平衡开胃·口感偏老。品尝细节：加热稍久，口感比巅峰时刻略紧实了一点；糖盐酸甜彼此平衡，既解腻又生津。余味表现：余味麻辣鲜香久久不散，舌尖微跳只想再扒一口饭。综合料理分 82.4/100。",
+          "on_eat_say": "茄子烧得软糯入味，酸酸辣辣的一点都不腻！"
+        },
+        "ihh:lore": [
+          "不见鱼却鱼香四溢，茄子软糯吸饱酸甜辣汁。",
+          "爆炒 · 蒜香葱香酸甜平衡开胃·口感偏老"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:dry_pot_mushroom_pork",
+      "default_components": {
+        "ihh:item_name": "干锅茶树菇五花肉",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:meat",
+          "food:mushroom",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 2.99,
+          "sweet": 36.73,
+          "bitter": 10.88,
+          "spicy": 10.16,
+          "salty": 41.69,
+          "umami": 76.1,
+          "subtitle": "醇厚五香卤香·鲜嫩多汁",
+          "score": 89.4,
+          "temperature_c": 79.0,
+          "texture": "焦香麻辣干爽"
+        },
+        "ihh:food": {
+          "nutrition": 0.1678,
+          "saturation": 0.2349,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1678,
+            "sugar": 8.08,
+            "hydration": 0.0893,
+            "spice": 0.51,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.088,
+          "care_delta": 0.0764,
+          "calm": 0.188,
+          "comfort": 0.3746
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 干锅茶树菇五花肉（干锅·中火）】端上桌便能闻到美拉德焦香。入口温度约 79°C，热气腾腾略带烫口需吹一吹；口感焦香麻辣干爽（嫩度87，汁水度6）。主导味觉：鲜味突出(76)、咸味突出(42)、甜味突出(37)；醇厚五香卤香·鲜嫩多汁。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 89.4/100。",
+          "on_eat_say": "茶树菇比肉还香！脆脆韧韧裹满了肉汁。"
+        },
+        "ihh:lore": [
+          "菌菇吸饱五花脂香，干锅微辣越嚼越香。",
+          "干锅 · 醇厚五香卤香·鲜嫩多汁"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:cumin_lamb_chop",
+      "default_components": {
+        "ihh:item_name": "孜然香煎羊排",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:meat",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 15.12,
+          "bitter": 21.82,
+          "spicy": 42.24,
+          "salty": 47.75,
+          "umami": 59.62,
+          "subtitle": "清鲜自然·外酥里嫩",
+          "score": 85.0,
+          "temperature_c": 70.0,
+          "texture": "外酥里嫩焦香"
+        },
+        "ihh:food": {
+          "nutrition": 0.1217,
+          "saturation": 0.1704,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1217,
+            "sugar": 3.33,
+            "hydration": 0.071,
+            "spice": 2.11,
+            "warm_comfort": 0.36,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.081,
+          "care_delta": 0.072,
+          "calm": 0.188,
+          "comfort": 0.357
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 孜然香煎羊排（香煎·中火）】端上桌便能闻到美拉德焦香。入口温度约 70°C，热气腾腾略带烫口需吹一吹；口感外酥里嫩焦香（嫩度89，汁水度24）。主导味觉：鲜味突出(60)、咸味突出(48)、辣味突出(42)；清鲜自然·外酥里嫩。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；去腥干净利落，只留清甜本鲜。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 85.0/100。",
+          "on_eat_say": "孜然香把羊肉的鲜味全吊出来了，一点膻味都没有！"
+        },
+        "ihh:lore": [
+          "外皮焦香内里粉嫩，孜然与羊肉是天生一对。",
+          "香煎 · 清鲜自然·外酥里嫩"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:winter_melon_rib_soup",
+      "default_components": {
+        "ihh:item_name": "冬瓜薏米排骨汤",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:soup",
+          "food:meat",
+          "food:dish"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 2.34,
+          "sweet": 33.32,
+          "bitter": 13.93,
+          "spicy": 23.91,
+          "salty": 45.68,
+          "umami": 56.08,
+          "subtitle": "姜香清鲜自然·汤润肉烂",
+          "score": 77.0,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃、汤汁丰润"
+        },
+        "ihh:food": {
+          "nutrition": 0.1968,
+          "saturation": 0.2755,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1968,
+            "sugar": 7.33,
+            "hydration": 0.2241,
+            "spice": 1.2,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "throat_soothe",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "润肺清润",
+              "icon": "🍐",
+              "category": "positive",
+              "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "extra_hydration_drain": -0.02
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0682,
+          "care_delta": 0.079,
+          "calm": 0.248,
+          "comfort": 0.39
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 冬瓜薏米排骨汤（煮汤·中火）】端上桌便能闻到姜辣暖香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃、汤汁丰润（嫩度90，汁水度79）。主导味觉：鲜味突出(56)、咸味突出(46)、甜味突出(33)；姜香清鲜自然·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 77.0/100。",
+          "on_eat_say": "汤好清甜！冬瓜入口就化开了，喝完胃里好舒服。"
+        },
+        "ihh:lore": [
+          "汤色清亮不油腻，冬瓜透明薏米软糯，夏日清润家常汤。",
+          "煮汤 · 姜香清鲜自然·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:angelica_red_date_black_chicken_soup",
+      "default_components": {
+        "ihh:item_name": "当归红枣乌鸡汤",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:soup",
+          "food:tonic_soup",
+          "food:meat",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.67,
+          "sweet": 53.02,
+          "bitter": 25.14,
+          "spicy": 10.49,
+          "salty": 35.48,
+          "umami": 57.78,
+          "subtitle": "药香回甘温补·汤润肉烂",
+          "score": 94.6,
+          "temperature_c": 76.0,
+          "texture": "清润醇厚滋补"
+        },
+        "ihh:food": {
+          "nutrition": 0.229,
+          "saturation": 0.3206,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.229,
+            "sugar": 11.66,
+            "hydration": 0.1413,
+            "spice": 0.52,
+            "warm_comfort": 0.68,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "herbal_tonic",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "药膳温补",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+              "modifiers": {
+                "thermal_body_offset": 0.9,
+                "social_regen_bonus": 0.03
+              }
+            },
+            {
+              "effect_id": "qi_blood_warm",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "气血温润",
+              "icon": "🫖",
+              "category": "positive",
+              "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+              "modifiers": {
+                "thermal_body_offset": 0.8,
+                "frag_bump": -0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0964,
+          "care_delta": 0.1056,
+          "calm": 0.364,
+          "comfort": 0.4994
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 当归红枣乌鸡汤（隔水炖·中火）】端上桌便能闻到干净的食物原香。入口温度约 76°C，热气腾腾略带烫口需吹一吹；口感清润醇厚滋补（嫩度89，汁水度62）。主导味觉：鲜味突出(58)、甜味突出(53)、咸味突出(35)；药香回甘温补·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；草本药膳与汤底文火交融，微苦回甘温润滋补。余味表现：尾韵带着淡淡草本甘香与暖意，回味绵长不口干。综合料理分 94.6/100。",
+          "on_eat_say": "热乎乎的一碗喝下去，指尖都暖起来了……好温柔的味道。"
+        },
+        "ihh:lore": [
+          "隔水慢炖出的琥珀色鸡汤，当归药香与红枣甘甜交融，专暖手脚冰凉的日子。",
+          "隔水炖 · 药香回甘温补·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:astragalus_goji_squab_soup",
+      "default_components": {
+        "ihh:item_name": "黄芪枸杞炖乳鸽",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:soup",
+          "food:tonic_soup",
+          "food:meat"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 5.59,
+          "sweet": 42.45,
+          "bitter": 21.78,
+          "spicy": 0.0,
+          "salty": 37.88,
+          "umami": 55.25,
+          "subtitle": "药香回甘温补·汤润肉烂",
+          "score": 93.7,
+          "temperature_c": 76.0,
+          "texture": "清润醇厚滋补"
+        },
+        "ihh:food": {
+          "nutrition": 0.1902,
+          "saturation": 0.2663,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1902,
+            "sugar": 9.34,
+            "hydration": 0.1254,
+            "spice": 0.0,
+            "warm_comfort": 0.68,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "herbal_tonic",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "药膳温补",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+              "modifiers": {
+                "thermal_body_offset": 0.9,
+                "social_regen_bonus": 0.03
+              }
+            },
+            {
+              "effect_id": "spleen_care",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "健脾和胃",
+              "icon": "🍚",
+              "category": "positive",
+              "cue_text": "温和的药膳暖意落在脾胃间，沉甸甸的疲惫感消散了一些",
+              "modifiers": {
+                "thermal_body_offset": 0.6,
+                "sleep_drive_offset": 0.03,
+                "frag_bump": -0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0949,
+          "care_delta": 0.1047,
+          "calm": 0.364,
+          "comfort": 0.4958
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 黄芪枸杞炖乳鸽（隔水炖·中火）】端上桌便能闻到干净的食物原香。入口温度约 76°C，热气腾腾略带烫口需吹一吹；口感清润醇厚滋补（嫩度89，汁水度64）。主导味觉：鲜味突出(55)、甜味突出(42)、咸味突出(38)；药香回甘温补·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；草本药膳与汤底文火交融，微苦回甘温润滋补。余味表现：尾韵带着淡淡草本甘香与暖意，回味绵长不口干。综合料理分 93.7/100。",
+          "on_eat_say": "汤色清亮，肉香里带着淡淡的黄芪甘香，喝完觉得很有力气！"
+        },
+        "ihh:lore": [
+          "一鸽胜九鸡，黄芪补气与枸杞清润在文火里慢慢释放。",
+          "隔水炖 · 药香回甘温补·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:codonopsis_poria_pork_soup",
+      "default_components": {
+        "ihh:item_name": "党参茯苓瘦肉汤",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:soup",
+          "food:tonic_soup",
+          "food:meat"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 2.61,
+          "sweet": 47.3,
+          "bitter": 20.12,
+          "spicy": 0.0,
+          "salty": 38.02,
+          "umami": 51.33,
+          "subtitle": "药香回甘温补·汤润肉烂",
+          "score": 86.3,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.2265,
+          "saturation": 0.3171,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2265,
+            "sugar": 10.41,
+            "hydration": 0.1351,
+            "spice": 0.0,
+            "warm_comfort": 0.68,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "spleen_care",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "健脾和胃",
+              "icon": "🍚",
+              "category": "positive",
+              "cue_text": "温和的药膳暖意落在脾胃间，沉甸甸的疲惫感消散了一些",
+              "modifiers": {
+                "thermal_body_offset": 0.6,
+                "sleep_drive_offset": 0.03,
+                "frag_bump": -0.03
+              }
+            },
+            {
+              "effect_id": "herbal_tonic",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "药膳温补",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+              "modifiers": {
+                "thermal_body_offset": 0.9,
+                "social_regen_bonus": 0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0831,
+          "care_delta": 0.0973,
+          "calm": 0.364,
+          "comfort": 0.4662
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 党参茯苓瘦肉汤（煮汤·中火）】端上桌便能闻到干净的食物原香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃（嫩度86，汁水度57）。主导味觉：鲜味突出(51)、甜味突出(47)、咸味突出(38)；药香回甘温补·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；草本药膳与汤底文火交融，微苦回甘温润滋补。余味表现：尾韵带着淡淡草本甘香与暖意，回味绵长不口干。综合料理分 86.3/100。",
+          "on_eat_say": "清清润润的很好入口，肚子暖暖的特别踏实。"
+        },
+        "ihh:lore": [
+          "平和健脾的经典家常药膳，汤水清润不腻，茯苓粉糯。",
+          "煮汤 · 药香回甘温补·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:aged_peel_mung_bean_duck_soup",
+      "default_components": {
+        "ihh:item_name": "陈皮绿豆老鸭汤",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:soup",
+          "food:tonic_soup",
+          "food:meat"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 12.46,
+          "sweet": 36.9,
+          "bitter": 27.46,
+          "spicy": 27.49,
+          "salty": 41.57,
+          "umami": 54.64,
+          "subtitle": "姜香陈皮药香回甘温补·汤润肉烂",
+          "score": 83.2,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃、汤汁丰润"
+        },
+        "ihh:food": {
+          "nutrition": 0.1968,
+          "saturation": 0.2755,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1968,
+            "sugar": 8.12,
+            "hydration": 0.1764,
+            "spice": 1.37,
+            "warm_comfort": 0.68,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "stomach_settle",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "陈皮理气",
+              "icon": "🍊",
+              "category": "positive",
+              "cue_text": "陈皮的柑橘幽香化开了胃里的滞闷，胃口松快起来",
+              "modifiers": {
+                "desire_offset": 0.04,
+                "social_regen_bonus": 0.03
+              }
+            },
+            {
+              "effect_id": "throat_soothe",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "润肺清润",
+              "icon": "🍐",
+              "category": "positive",
+              "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "extra_hydration_drain": -0.02
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0781,
+          "care_delta": 0.0942,
+          "calm": 0.364,
+          "comfort": 0.4538
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 陈皮绿豆老鸭汤（煮汤·中火）】端上桌便能闻到姜辣暖香、陈皮柑橘幽香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃、汤汁丰润（嫩度89，汁水度67）。主导味觉：鲜味突出(55)、咸味突出(42)、甜味突出(37)；姜香陈皮药香回甘温补·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；草本药膳与汤底文火交融，微苦回甘温润滋补。余味表现：尾韵带着淡淡草本甘香与暖意，回味绵长不口干。综合料理分 83.2/100。",
+          "on_eat_say": "陈皮香太舒服了，喝起来清润开胃，一点也不油！"
+        },
+        "ihh:lore": [
+          "新会陈皮理气化浊，绿豆清润，老鸭汤鲜而不燥。",
+          "煮汤 · 姜香陈皮药香回甘温补·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:lily_lotus_white_fungus_soup",
+      "default_components": {
+        "ihh:item_name": "百合莲子银耳羹",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:tonic_soup",
+          "food:soup"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 2.61,
+          "sweet": 66.6,
+          "bitter": 14.38,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 51.27,
+          "subtitle": "温润甘甜糖水·汤润肉烂",
+          "score": 96.4,
+          "temperature_c": 76.0,
+          "texture": "清润醇厚滋补、汤汁丰润"
+        },
+        "ihh:food": {
+          "nutrition": 0.221,
+          "saturation": 0.3094,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.221,
+            "sugar": 36.25,
+            "hydration": 0.1708,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "calm_shen",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "安神宁心",
+              "icon": "🌙",
+              "category": "positive",
+              "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+              "modifiers": {
+                "sleep_drive_offset": 0.06,
+                "frag_bump": -0.04
+              }
+            },
+            {
+              "effect_id": "throat_soothe",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "润肺清润",
+              "icon": "🍐",
+              "category": "positive",
+              "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "extra_hydration_drain": -0.02
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0992,
+          "care_delta": 0.0984,
+          "calm": 0.328,
+          "comfort": 0.4676
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 百合莲子银耳羹（隔水炖·中火）】端上桌便能闻到干净的食物原香。入口温度约 76°C，热气腾腾略带烫口需吹一吹；口感清润醇厚滋补、汤汁丰润（嫩度90，汁水度70）。主导味觉：甜味突出(67)、鲜味突出(51)；温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 96.4/100。",
+          "on_eat_say": "黏黏糯糯的胶质感，清甜不齁，喝完心里好安静……"
+        },
+        "ihh:lore": [
+          "银耳炖出满满胶质，百合粉糯莲子绵密，睡前一碗安神好梦。",
+          "隔水炖 · 温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:longan_red_date_tea_drink",
+      "default_components": {
+        "ihh:item_name": "桂圆红枣茶",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:sweet",
+          "food:tonic_soup",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 10.59,
+          "sweet": 64.81,
+          "bitter": 3.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 39.41,
+          "subtitle": "温润甘甜糖水·汤润肉烂",
+          "score": 91.6,
+          "temperature_c": 76.0,
+          "texture": "清润醇厚滋补"
+        },
+        "ihh:food": {
+          "nutrition": 0.178,
+          "saturation": 0.2492,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.178,
+            "sugar": 21.46,
+            "hydration": 0.1104,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "qi_blood_warm",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "气血温润",
+              "icon": "🫖",
+              "category": "positive",
+              "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+              "modifiers": {
+                "thermal_body_offset": 0.8,
+                "frag_bump": -0.03
+              }
+            },
+            {
+              "effect_id": "calm_shen",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "安神宁心",
+              "icon": "🌙",
+              "category": "positive",
+              "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+              "modifiers": {
+                "sleep_drive_offset": 0.06,
+                "frag_bump": -0.04
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0916,
+          "care_delta": 0.0936,
+          "calm": 0.328,
+          "comfort": 0.4484
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 桂圆红枣茶（隔水炖·中火）】端上桌便能闻到干净的食物原香。入口温度约 76°C，热气腾腾略带烫口需吹一吹；口感清润醇厚滋补（嫩度92，汁水度59）。主导味觉：甜味突出(65)、鲜味突出(39)；温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 91.6/100。",
+          "on_eat_say": "甜甜的桂圆香！捧着杯子手心也暖和起来了。"
+        },
+        "ihh:lore": [
+          "桂圆与红枣在壶中慢慢煮开，果香与枣香暖人心脾。",
+          "隔水炖 · 温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:brown_sugar_ginger_milk",
+      "default_components": {
+        "ihh:item_name": "红糖姜撞奶",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:dairy",
+          "food:tonic_soup"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 5.48,
+          "sweet": 61.46,
+          "bitter": 14.63,
+          "spicy": 23.91,
+          "salty": 9.66,
+          "umami": 33.55,
+          "subtitle": "姜香温润甘甜糖水·鲜嫩多汁",
+          "score": 77.0,
+          "temperature_c": 72.0,
+          "texture": "原汁原味极嫩"
+        },
+        "ihh:food": {
+          "nutrition": 0.1454,
+          "saturation": 0.2036,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1454,
+            "sugar": 18.32,
+            "hydration": 0.1845,
+            "spice": 1.2,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "qi_blood_warm",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "气血温润",
+              "icon": "🫖",
+              "category": "positive",
+              "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+              "modifiers": {
+                "thermal_body_offset": 0.8,
+                "frag_bump": -0.03
+              }
+            },
+            {
+              "effect_id": "stomach_settle",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "陈皮理气",
+              "icon": "🍊",
+              "category": "positive",
+              "cue_text": "陈皮的柑橘幽香化开了胃里的滞闷，胃口松快起来",
+              "modifiers": {
+                "desire_offset": 0.04,
+                "social_regen_bonus": 0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0682,
+          "care_delta": 0.079,
+          "calm": 0.328,
+          "comfort": 0.39
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 红糖姜撞奶（清蒸·中火）】端上桌便能闻到姜辣暖香。入口温度约 72°C，热气腾腾略带烫口需吹一吹；口感原汁原味极嫩（嫩度87，汁水度57）。主导味觉：甜味突出(61)、鲜味突出(34)；姜香温润甘甜糖水·鲜嫩多汁。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 77.0/100。",
+          "on_eat_say": "滑溜溜的像布丁，姜的辣意和红糖甜在嘴里化开，肚子好暖！"
+        },
+        "ihh:lore": [
+          "鲜辣姜汁撞入温热牛奶凝成嫩豆腐般滑嫩的甜羹，红糖焦香暖胃。",
+          "清蒸 · 姜香温润甘甜糖水·鲜嫩多汁"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_rock_sugar_pear",
+      "default_components": {
+        "ihh:item_name": "桂花冰糖雪梨盅",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:tonic_soup"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 8.16,
+          "sweet": 64.55,
+          "bitter": 11.01,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 37.11,
+          "subtitle": "桂花温润甘甜糖水·汤润肉烂",
+          "score": 86.4,
+          "temperature_c": 76.0,
+          "texture": "清润醇厚滋补、汤汁丰润"
+        },
+        "ihh:food": {
+          "nutrition": 0.1777,
+          "saturation": 0.2488,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1777,
+            "sugar": 33.4,
+            "hydration": 0.1485,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "throat_soothe",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "润肺清润",
+              "icon": "🍐",
+              "category": "positive",
+              "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "extra_hydration_drain": -0.02
+              }
+            },
+            {
+              "effect_id": "calm_shen",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "安神宁心",
+              "icon": "🌙",
+              "category": "positive",
+              "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+              "modifiers": {
+                "sleep_drive_offset": 0.06,
+                "frag_bump": -0.04
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0832,
+          "care_delta": 0.0884,
+          "calm": 0.328,
+          "comfort": 0.4276
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 桂花冰糖雪梨盅（隔水炖·中火）】端上桌便能闻到桂花甜香。入口温度约 76°C，热气腾腾略带烫口需吹一吹；口感清润醇厚滋补、汤汁丰润（嫩度88，汁水度72）。主导味觉：甜味突出(65)、鲜味突出(37)；桂花温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 86.4/100。",
+          "on_eat_say": "雪梨炖得透明软糯，桂花香飘上来，嗓子润润的好舒服。"
+        },
+        "ihh:lore": [
+          "雪梨挖空作盅，填入百合与冰糖慢炖至晶莹剔透，撒上金桂碎。",
+          "隔水炖 · 桂花温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:angelica_lamb_soup",
+      "default_components": {
+        "ihh:item_name": "当归生姜羊肉汤",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:soup",
+          "food:tonic_soup",
+          "food:meat"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 10.13,
+          "sweet": 41.12,
+          "bitter": 32.03,
+          "spicy": 30.75,
+          "salty": 45.68,
+          "umami": 56.07,
+          "subtitle": "姜香药香回甘温补·汤润肉烂",
+          "score": 96.7,
+          "temperature_c": 78.0,
+          "texture": "软烂酥香入味"
+        },
+        "ihh:food": {
+          "nutrition": 0.1988,
+          "saturation": 0.2783,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1988,
+            "sugar": 9.05,
+            "hydration": 0.1628,
+            "spice": 1.54,
+            "warm_comfort": 0.68,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "herbal_tonic",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "药膳温补",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+              "modifiers": {
+                "thermal_body_offset": 0.9,
+                "social_regen_bonus": 0.03
+              }
+            },
+            {
+              "effect_id": "qi_blood_warm",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "气血温润",
+              "icon": "🫖",
+              "category": "positive",
+              "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+              "modifiers": {
+                "thermal_body_offset": 0.8,
+                "frag_bump": -0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0997,
+          "care_delta": 0.1077,
+          "calm": 0.364,
+          "comfort": 0.5
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 当归生姜羊肉汤（慢炖·中火）】端上桌便能闻到姜辣暖香。入口温度约 78°C，热气腾腾略带烫口需吹一吹；口感软烂酥香入味（嫩度92，汁水度50）。主导味觉：鲜味突出(56)、咸味突出(46)、甜味突出(41)；姜香药香回甘温补·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；去腥干净利落，只留清甜本鲜；草本药膳与汤底文火交融，微苦回甘温润滋补。余味表现：尾韵带着淡淡草本甘香与暖意，回味绵长不口干。综合料理分 96.7/100。",
+          "on_eat_say": "姜辣混着羊肉的鲜香，一碗下去后背都暖烘烘的！"
+        },
+        "ihh:lore": [
+          "源自《金匮要略》的经典温中暖方，冬日喝完全身发热。",
+          "慢炖 · 姜香药香回甘温补·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:aged_peel_red_bean_soup",
+      "default_components": {
+        "ihh:item_name": "陈皮红豆沙",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:tonic_soup"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 10.59,
+          "sweet": 59.84,
+          "bitter": 25.39,
+          "spicy": 6.09,
+          "salty": 0.0,
+          "umami": 41.83,
+          "subtitle": "陈皮温润甘甜糖水·汤润肉烂",
+          "score": 92.8,
+          "temperature_c": 78.0,
+          "texture": "软烂酥香入味"
+        },
+        "ihh:food": {
+          "nutrition": 0.178,
+          "saturation": 0.2492,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.178,
+            "sugar": 32.36,
+            "hydration": 0.1117,
+            "spice": 0.3,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "stomach_settle",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "陈皮理气",
+              "icon": "🍊",
+              "category": "positive",
+              "cue_text": "陈皮的柑橘幽香化开了胃里的滞闷，胃口松快起来",
+              "modifiers": {
+                "desire_offset": 0.04,
+                "social_regen_bonus": 0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0935,
+          "care_delta": 0.0948,
+          "calm": 0.328,
+          "comfort": 0.4532
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 陈皮红豆沙（慢炖·中火）】端上桌便能闻到陈皮柑橘幽香。入口温度约 78°C，热气腾腾略带烫口需吹一吹；口感软烂酥香入味（嫩度90，汁水度41）。主导味觉：甜味突出(60)、鲜味突出(42)、苦味突出(25)；陈皮温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 92.8/100。",
+          "on_eat_say": "豆沙绵密细腻，陈皮的香气让甜味一点都不腻！"
+        },
+        "ihh:lore": [
+          "红豆起沙绵密，陈皮辛香点睛，广式糖水铺的招牌温柔。",
+          "慢炖 · 陈皮温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:catnip_fish_salad",
+      "default_components": {
+        "ihh:item_name": "猫薄荷鲜鱼沙拉",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:seafood",
+          "food:salad"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 64.41,
+          "sweet": 49.29,
+          "bitter": 20.43,
+          "spicy": 0.0,
+          "salty": 32.53,
+          "umami": 54.02,
+          "subtitle": "猫薄荷酸甜平衡开胃",
+          "score": 100.0,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.166,
+          "saturation": 0.2324,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.166,
+            "sugar": 16.84,
+            "hydration": 0.1894,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.12,
+          "care_delta": 0.06,
+          "calm": 0.08,
+          "comfort": 0.33
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 猫薄荷鲜鱼沙拉（凉拌·中火）】端上桌便能闻到猫薄荷清冽草木香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度61）。主导味觉：酸味突出(64)、鲜味突出(54)、甜味突出(49)；猫薄荷酸甜平衡开胃。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；糖盐酸甜彼此平衡，既解腻又生津。余味表现：酸香余韵清爽生津，把味蕾洗得干干净净。综合料理分 100.0/100。",
+          "on_eat_say": "喵呜！猫薄荷的清香气直冲天灵盖，鲜鱼也好甜，幸福得想打滚！"
+        },
+        "ihh:lore": [
+          "专为馋嘴小猫准备的彩蛋沙拉：冰鲜三文鱼配有机猫薄荷嫩叶，清凉上头！",
+          "凉拌 · 猫薄荷酸甜平衡开胃"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:berry_yogurt_bowl",
+      "default_components": {
+        "ihh:item_name": "莓果酸奶燕麦碗",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:dairy",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 43.66,
+          "sweet": 63.61,
+          "bitter": 5.3,
+          "spicy": 0.0,
+          "salty": 5.3,
+          "umami": 31.79,
+          "subtitle": "温润甘甜糖水",
+          "score": 84.7,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.232,
+          "saturation": 0.3248,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.232,
+            "sugar": 25.99,
+            "hydration": 0.257,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0805,
+          "care_delta": 0.0447,
+          "calm": 0.16,
+          "comfort": 0.2388
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 莓果酸奶燕麦碗（凉拌·中火）】端上桌便能闻到干净的食物原香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度55）。主导味觉：甜味突出(64)、酸味突出(44)、鲜味突出(32)；温润甘甜糖水。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；清甜温润不齁嗓，糖水下肚整个人都被安抚了；糖酸比例明快讨喜，酸得开胃、甜得柔和。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 84.7/100。",
+          "on_eat_say": "酸奶酸酸甜甜的，草莓好新鲜，像在吃甜品却一点也不腻！"
+        },
+        "ihh:lore": [
+          "浓稠希腊酸奶拌入蜂蜜、莓果与燕麦，颜值与营养双在线。",
+          "凉拌 · 温润甘甜糖水"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:garlic_smashed_cucumber",
+      "default_components": {
+        "ihh:item_name": "蒜泥拍黄瓜",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:veg",
+          "food:salad"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 48.73,
+          "sweet": 39.38,
+          "bitter": 20.56,
+          "spicy": 42.43,
+          "salty": 43.89,
+          "umami": 46.41,
+          "subtitle": "蒜香葱香咸鲜下饭家常",
+          "score": 87.8,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.108,
+          "saturation": 0.1512,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.108,
+            "sugar": 8.66,
+            "hydration": 0.2052,
+            "spice": 2.12,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0855,
+          "care_delta": 0.0478,
+          "calm": 0.08,
+          "comfort": 0.2512
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 蒜泥拍黄瓜（凉拌·中火）】端上桌便能闻到蒜香、葱油香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度66）。主导味觉：酸味突出(49)、鲜味突出(46)、咸味突出(44)；蒜香葱香咸鲜下饭家常。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；咸鲜打底、酸甜点晴，是非常下饭的家常味。余味表现：酸香余韵清爽生津，把味蕾洗得干干净净。综合料理分 87.8/100。",
+          "on_eat_say": "咔嚓一口又脆又爽！蒜香醋香太开胃了。"
+        },
+        "ihh:lore": [
+          "刀背拍裂的黄瓜最入味，蒜香醋香清爽开胃。",
+          "凉拌 · 蒜香葱香咸鲜下饭家常"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:avocado_salmon_cup",
+      "default_components": {
+        "ihh:item_name": "牛油果三文鱼刺身杯",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:seafood",
+          "food:salad"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 36.35,
+          "sweet": 33.21,
+          "bitter": 6.2,
+          "spicy": 0.0,
+          "salty": 29.1,
+          "umami": 62.65,
+          "subtitle": "咸鲜下饭家常",
+          "score": 87.6,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.186,
+          "saturation": 0.2604,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.186,
+            "sugar": 7.31,
+            "hydration": 0.1301,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0852,
+          "care_delta": 0.0476,
+          "calm": 0.08,
+          "comfort": 0.2504
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 牛油果三文鱼刺身杯（凉拌·中火）】端上桌便能闻到干净的食物原香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度59）。主导味觉：鲜味突出(63)、酸味突出(36)、甜味突出(33)；咸鲜下饭家常。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；谷氨酸与肌苷酸叠加触发鲜味协同倍增，鲜得人眉毛一颤；咸鲜打底、酸甜点晴，是非常下饭的家常味。余味表现：鲜味在舌根层层回涌，鲜而不腻、唇齿留香。综合料理分 87.6/100。",
+          "on_eat_say": "牛油果和三文鱼都好绵滑，像在吃一勺鲜美的奶油！"
+        },
+        "ihh:lore": [
+          "绵密牛油果与丰腴三文鱼丁层层叠叠，淋上一点柠檬汁与豉油。",
+          "凉拌 · 咸鲜下饭家常"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_sugar_tomato",
+      "default_components": {
+        "ihh:item_name": "桂花糖渍小番茄",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 30.35,
+          "sweet": 65.87,
+          "bitter": 3.44,
+          "spicy": 0.0,
+          "salty": 3.44,
+          "umami": 38.86,
+          "subtitle": "桂花温润甘甜糖水",
+          "score": 87.9,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.1356,
+          "saturation": 0.1898,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1356,
+            "sugar": 38.49,
+            "hydration": 0.1463,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0856,
+          "care_delta": 0.0479,
+          "calm": 0.16,
+          "comfort": 0.2516
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 桂花糖渍小番茄（凉拌·中火）】端上桌便能闻到桂花甜香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度49）。主导味觉：甜味突出(66)、鲜味突出(39)、酸味突出(30)；桂花温润甘甜糖水。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；清甜温润不齁嗓，糖水下肚整个人都被安抚了；糖酸比例明快讨喜，酸得开胃、甜得柔和。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 87.9/100。",
+          "on_eat_say": "冰冰凉凉一口爆汁！桂花蜜香留在嘴里好久。"
+        },
+        "ihh:lore": [
+          "冰镇小番茄浸透桂花蜜糖，一口爆汁甜香。",
+          "凉拌 · 桂花温润甘甜糖水"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:lychee_rose_fruit_salad",
+      "default_components": {
+        "ihh:item_name": "荔枝玫瑰鲜果沙拉",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 42.42,
+          "sweet": 69.16,
+          "bitter": 9.19,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 25.3,
+          "subtitle": "温润甘甜糖水",
+          "score": 83.7,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.2195,
+          "saturation": 0.3073,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2195,
+            "sugar": 24.82,
+            "hydration": 0.2336,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0789,
+          "care_delta": 0.0437,
+          "calm": 0.16,
+          "comfort": 0.2348
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 荔枝玫瑰鲜果沙拉（凉拌·中火）】端上桌便能闻到干净的食物原香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度49）。主导味觉：甜味突出(69)、酸味突出(42)、鲜味突出(25)；温润甘甜糖水。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；清甜温润不齁嗓，糖水下肚整个人都被安抚了；糖酸比例明快讨喜，酸得开胃、甜得柔和。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 83.7/100。",
+          "on_eat_say": "荔枝好甜玫瑰好香，感觉像把夏天吃进了嘴里！"
+        },
+        "ihh:lore": [
+          "妃子笑荔枝与水蜜桃拌入可食用玫瑰花瓣，花香果香烂漫。",
+          "凉拌 · 温润甘甜糖水"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:red_date_walnut_bite",
+      "default_components": {
+        "ihh:item_name": "红枣夹核桃",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:tonic_soup"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 3.3,
+          "sweet": 44.97,
+          "bitter": 15.13,
+          "spicy": 0.0,
+          "salty": 3.44,
+          "umami": 26.97,
+          "subtitle": "温润甘甜糖水",
+          "score": 80.7,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.1627,
+          "saturation": 0.2278,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1627,
+            "sugar": 9.89,
+            "hydration": 0.0898,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [
+            {
+              "effect_id": "qi_blood_warm",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "气血温润",
+              "icon": "🫖",
+              "category": "positive",
+              "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+              "modifiers": {
+                "thermal_body_offset": 0.8,
+                "frag_bump": -0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0741,
+          "care_delta": 0.0407,
+          "calm": 0.16,
+          "comfort": 0.2228
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 红枣夹核桃（凉拌·中火）】端上桌便能闻到干净的食物原香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度21）。主导味觉：甜味突出(45)、鲜味突出(27)；温润甘甜糖水。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 80.7/100。",
+          "on_eat_say": "枣子软软的甜，核桃脆脆的香，搭配在一起刚刚好！"
+        },
+        "ihh:lore": [
+          "软糯红枣裹着酥脆核桃仁，天然甜香的小零嘴。",
+          "凉拌 · 温润甘甜糖水"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_glutinous_lotus",
+      "default_components": {
+        "ihh:item_name": "桂花糯米糖藕",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 59.28,
+          "bitter": 5.83,
+          "spicy": 0.0,
+          "salty": 3.0,
+          "umami": 36.17,
+          "subtitle": "桂花温润甘甜糖水·汤润肉烂",
+          "score": 78.1,
+          "temperature_c": 78.0,
+          "texture": "软烂酥香入味"
+        },
+        "ihh:food": {
+          "nutrition": 0.178,
+          "saturation": 0.2492,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.178,
+            "sugar": 29.84,
+            "hydration": 0.173,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "calm_shen",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "安神宁心",
+              "icon": "🌙",
+              "category": "positive",
+              "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+              "modifiers": {
+                "sleep_drive_offset": 0.06,
+                "frag_bump": -0.04
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.07,
+          "care_delta": 0.0801,
+          "calm": 0.328,
+          "comfort": 0.3944
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 桂花糯米糖藕（慢炖·中火）】端上桌便能闻到桂花甜香。入口温度约 78°C，热气腾腾略带烫口需吹一吹；口感软烂酥香入味（嫩度87，汁水度62）。主导味觉：甜味突出(59)、鲜味突出(36)；桂花温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 78.1/100。",
+          "on_eat_say": "藕片粉糯、糯米黏香，桂花糖浆甜丝丝的太治愈了。"
+        },
+        "ihh:lore": [
+          "粉藕孔洞里塞满糯米，冰糖慢煨后切片淋桂花糖露。",
+          "慢炖 · 桂花温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:longjing_green_tea_drink",
+      "default_components": {
+        "ihh:item_name": "明前龙井清茶",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:tea",
+          "drink:tea",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 10.28,
+          "bitter": 14.89,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 16.34,
+          "subtitle": "暗黑料理警告·略夹生",
+          "score": 11.3,
+          "temperature_c": 66.0,
+          "texture": "汤鲜味醇暖胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.092,
+          "saturation": 0.1288,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.092,
+            "sugar": 2.26,
+            "hydration": 0.082,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 18.0,
+            "theanine": 24.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "tea_calm",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "茶香清宁",
+              "icon": "🍵",
+              "category": "positive",
+              "cue_text": "茶香在舌尖留下清冽回甘，头脑清醒而心绪安宁",
+              "modifiers": {
+                "desire_offset": 0.03,
+                "social_regen_bonus": 0.04,
+                "frag_bump": -0.02
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.025,
+          "care_delta": 0.062,
+          "calm": 0.168,
+          "comfort": 0.302
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 明前龙井清茶（煮汤·中火）】端上桌便能闻到干净的食物原香。入口温度约 66°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃（嫩度45，汁水度60）。主导味觉：六味清淡均衡；暗黑料理警告·略夹生。品尝细节：火候与时间不足，内里略显夹生、香气未舒展。余味表现：余味干净清淡，暖胃又安心。综合料理分 11.3/100。",
+          "on_eat_say": "茶汤鲜爽回甘，喝完嘴巴里甜甜的，脑子也清醒了。"
+        },
+        "ihh:lore": [
+          "85度山泉水冲泡的明前龙井，清汤绿叶豆香悠长。",
+          "煮汤 · 暗黑料理警告·略夹生"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:rose_jasmine_blossom_tea",
+      "default_components": {
+        "ihh:item_name": "玫瑰茉莉花茶",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:tea",
+          "drink:tea",
+          "food:sweet",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 3.3,
+          "sweet": 43.26,
+          "bitter": 17.63,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 24.97,
+          "subtitle": "温润甘甜糖水·汤润肉烂",
+          "score": 72.3,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.1352,
+          "saturation": 0.1893,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1352,
+            "sugar": 15.52,
+            "hydration": 0.0867,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "tea_calm",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "茶香清宁",
+              "icon": "🍵",
+              "category": "positive",
+              "cue_text": "茶香在舌尖留下清冽回甘，头脑清醒而心绪安宁",
+              "modifiers": {
+                "desire_offset": 0.03,
+                "social_regen_bonus": 0.04,
+                "frag_bump": -0.02
+              }
+            },
+            {
+              "effect_id": "calm_shen",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "安神宁心",
+              "icon": "🌙",
+              "category": "positive",
+              "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+              "modifiers": {
+                "sleep_drive_offset": 0.06,
+                "frag_bump": -0.04
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0607,
+          "care_delta": 0.0743,
+          "calm": 0.328,
+          "comfort": 0.3712
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 玫瑰茉莉花茶（煮汤·中火）】端上桌便能闻到干净的食物原香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃（嫩度83，汁水度51）。主导味觉：甜味突出(43)；温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 72.3/100。",
+          "on_eat_say": "闻起来香香的，喝下去花香留在喉咙里，心情都变好了。"
+        },
+        "ihh:lore": [
+          "玫瑰与茉莉在玻璃壶里舒展绽放，满室芬芳低咖啡因轻负担。",
+          "煮汤 · 温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:chrysanthemum_goji_tea_drink",
+      "default_components": {
+        "ihh:item_name": "胎菊枸杞明目茶",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:tea",
+          "drink:tea",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 6.39,
+          "sweet": 46.25,
+          "bitter": 22.2,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 30.48,
+          "subtitle": "温润甘甜糖水·汤润肉烂",
+          "score": 80.8,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.1352,
+          "saturation": 0.1893,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1352,
+            "sugar": 16.18,
+            "hydration": 0.0898,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "throat_soothe",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "润肺清润",
+              "icon": "🍐",
+              "category": "positive",
+              "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "extra_hydration_drain": -0.02
+              }
+            },
+            {
+              "effect_id": "tea_calm",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "茶香清宁",
+              "icon": "🍵",
+              "category": "positive",
+              "cue_text": "茶香在舌尖留下清冽回甘，头脑清醒而心绪安宁",
+              "modifiers": {
+                "desire_offset": 0.03,
+                "social_regen_bonus": 0.04,
+                "frag_bump": -0.02
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0743,
+          "care_delta": 0.0828,
+          "calm": 0.328,
+          "comfort": 0.4052
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 胎菊枸杞明目茶（煮汤·中火）】端上桌便能闻到干净的食物原香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃（嫩度83，汁水度53）。主导味觉：甜味突出(46)、鲜味突出(30)；温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 80.8/100。",
+          "on_eat_say": "清清爽爽有点枸杞自然的甜味，眼睛都觉得舒服了。"
+        },
+        "ihh:lore": [
+          "杭白胎菊配宁夏红枸杞，清润甘甜，适合长时间用眼的午后。",
+          "煮汤 · 温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_plum_syrup_drink",
+      "default_components": {
+        "ihh:item_name": "桂花酸梅汤",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:sweet",
+          "drink:herbal_tea",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 44.42,
+          "sweet": 57.11,
+          "bitter": 23.63,
+          "spicy": 6.09,
+          "salty": 0.0,
+          "umami": 35.44,
+          "subtitle": "桂花陈皮温润甘甜糖水·汤润肉烂",
+          "score": 85.5,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.1777,
+          "saturation": 0.2488,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1777,
+            "sugar": 36.56,
+            "hydration": 0.0954,
+            "spice": 0.3,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "digest_aid",
+              "amplifier": 0,
+              "duration_sec": 3600.0,
+              "name": "消食解腻",
+              "icon": "🍒",
+              "category": "positive",
+              "cue_text": "微酸回甘的果香把油腻感一扫而空，整个人都清爽了",
+              "modifiers": {
+                "desire_offset": 0.04,
+                "frag_bump": -0.02
+              }
+            },
+            {
+              "effect_id": "throat_soothe",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "润肺清润",
+              "icon": "🍐",
+              "category": "positive",
+              "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "extra_hydration_drain": -0.02
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0818,
+          "care_delta": 0.0875,
+          "calm": 0.328,
+          "comfort": 0.424
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 桂花酸梅汤（煮汤·中火）】端上桌便能闻到桂花甜香、陈皮柑橘幽香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃（嫩度89，汁水度50）。主导味觉：甜味突出(57)、酸味突出(44)、鲜味突出(35)；桂花陈皮温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了；糖酸比例明快讨喜，酸得开胃、甜得柔和。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 85.5/100。",
+          "on_eat_say": "酸酸甜甜好解腻！桂花香一飘出来就有老北平的味道了。"
+        },
+        "ihh:lore": [
+          "乌梅山楂与陈皮熬出琥珀酸香，撒一把桂花冰镇后生津止渴。",
+          "煮汤 · 桂花陈皮温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:honey_lemon_iced_drink",
+      "default_components": {
+        "ihh:item_name": "蜂蜜柠檬冰饮",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:sweet",
+          "drink:juice",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 66.72,
+          "sweet": 54.03,
+          "bitter": 15.37,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 16.24,
+          "subtitle": "温润甘甜糖水",
+          "score": 85.9,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0925,
+          "saturation": 0.1295,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.0925,
+            "sugar": 33.49,
+            "hydration": 0.148,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0824,
+          "care_delta": 0.0459,
+          "calm": 0.16,
+          "comfort": 0.2436
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 蜂蜜柠檬冰饮（凉拌·中火）】端上桌便能闻到干净的食物原香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度94）。主导味觉：酸味突出(67)、甜味突出(54)；温润甘甜糖水。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；清甜温润不齁嗓，糖水下肚整个人都被安抚了；糖酸比例明快讨喜，酸得开胃、甜得柔和。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 85.9/100。",
+          "on_eat_say": "酸酸甜甜冰爽透心！蜂蜜的甜把柠檬的酸柔化得好温柔。"
+        },
+        "ihh:lore": [
+          "鲜切黄柠檬捣出汁水，调入温润槐花蜜与冰水，清爽透亮。",
+          "凉拌 · 温润甘甜糖水"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:black_sesame_walnut_milk_drink",
+      "default_components": {
+        "ihh:item_name": "黑芝麻核桃热露",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:sweet",
+          "food:dairy",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 53.0,
+          "bitter": 17.8,
+          "spicy": 0.0,
+          "salty": 8.49,
+          "umami": 45.5,
+          "subtitle": "温润甘甜糖水·汤润肉烂",
+          "score": 82.6,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.2346,
+          "saturation": 0.3284,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.2346,
+            "sugar": 23.66,
+            "hydration": 0.1362,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "herbal_tonic",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "药膳温补",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+              "modifiers": {
+                "thermal_body_offset": 0.9,
+                "social_regen_bonus": 0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0772,
+          "care_delta": 0.0846,
+          "calm": 0.328,
+          "comfort": 0.4124
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 黑芝麻核桃热露（煮汤·中火）】端上桌便能闻到干净的食物原香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃（嫩度88，汁水度63）。主导味觉：甜味突出(53)、鲜味突出(46)；温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 82.6/100。",
+          "on_eat_say": "好香浓的黑芝麻味！热乎乎滑进胃里太幸福了。"
+        },
+        "ihh:lore": [
+          "石磨黑芝麻与核桃慢磨成乳白浓浆，香气醇厚挂杯。",
+          "煮汤 · 温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:red_date_soymilk_drink",
+      "default_components": {
+        "ihh:item_name": "红枣浓豆浆",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:sweet",
+          "food:dairy",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 3.3,
+          "sweet": 57.0,
+          "bitter": 3.44,
+          "spicy": 0.0,
+          "salty": 3.44,
+          "umami": 38.38,
+          "subtitle": "温润甘甜糖水·汤润肉烂",
+          "score": 83.8,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃、汤汁丰润"
+        },
+        "ihh:food": {
+          "nutrition": 0.1402,
+          "saturation": 0.1963,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1402,
+            "sugar": 22.14,
+            "hydration": 0.1542,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "spleen_care",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "健脾和胃",
+              "icon": "🍚",
+              "category": "positive",
+              "cue_text": "温和的药膳暖意落在脾胃间，沉甸甸的疲惫感消散了一些",
+              "modifiers": {
+                "thermal_body_offset": 0.6,
+                "sleep_drive_offset": 0.03,
+                "frag_bump": -0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0791,
+          "care_delta": 0.0858,
+          "calm": 0.328,
+          "comfort": 0.4172
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 红枣浓豆浆（煮汤·中火）】端上桌便能闻到干净的食物原香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃、汤汁丰润（嫩度83，汁水度85）。主导味觉：甜味突出(57)、鲜味突出(38)；温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 83.8/100。",
+          "on_eat_say": "豆香和枣香混在一起好搭，温温的喝起来好舒服。"
+        },
+        "ihh:lore": [
+          "非转基因黄豆磨出醇厚豆浆，加入去核红枣同煮，枣香自然回甘。",
+          "煮汤 · 温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:banana_milk_smoothie",
+      "default_components": {
+        "ihh:item_name": "香蕉蜂蜜奶昔",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:sweet",
+          "food:fruit",
+          "food:dairy",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 31.85,
+          "sweet": 59.71,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 11.01,
+          "umami": 32.56,
+          "subtitle": "温润甘甜糖水",
+          "score": 84.4,
+          "temperature_c": 15.0,
+          "texture": "冰凉爽脆开胃"
+        },
+        "ihh:food": {
+          "nutrition": 0.1969,
+          "saturation": 0.2757,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1969,
+            "sugar": 22.74,
+            "hydration": 0.2261,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "caffeine": 0.0,
+            "theanine": 0.0,
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.08,
+          "care_delta": 0.0444,
+          "calm": 0.16,
+          "comfort": 0.2376
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 香蕉蜂蜜奶昔（凉拌·中火）】端上桌便能闻到干净的食物原香。温度约 15°C，冰凉爽口沁人心脾；口感冰凉爽脆开胃（嫩度92，汁水度61）。主导味觉：甜味突出(60)、鲜味突出(33)、酸味突出(32)；温润甘甜糖水。品尝细节：低温锁鲜，入口冰凉爽滑，食材本味清透；清甜温润不齁嗓，糖水下肚整个人都被安抚了；糖酸比例明快讨喜，酸得开胃、甜得柔和。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 84.4/100。",
+          "on_eat_say": "香蕉牛奶就是绝配！甜甜的冰冰的像在吃冰淇淋。"
+        },
+        "ihh:lore": [
+          "熟香蕉与冰牛奶打成绵密奶昔，不加冰也丝滑浓稠。",
+          "凉拌 · 温润甘甜糖水"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 24.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:hot_cocoa_milk_drink",
+      "default_components": {
+        "ihh:item_name": "热可可牛奶",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "food:sweet",
+          "food:dairy",
+          "drink:beverage"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 6.39,
+          "sweet": 61.34,
+          "bitter": 36.33,
+          "spicy": 0.0,
+          "salty": 9.66,
+          "umami": 34.11,
+          "subtitle": "温润甘甜糖水·汤润肉烂",
+          "score": 76.9,
+          "temperature_c": 80.0,
+          "texture": "汤鲜味醇暖胃、汤汁丰润"
+        },
+        "ihh:food": {
+          "nutrition": 0.1697,
+          "saturation": 0.2376,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.1697,
+            "sugar": 25.49,
+            "hydration": 0.1385,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.068,
+          "care_delta": 0.0789,
+          "calm": 0.328,
+          "comfort": 0.3896
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 热可可牛奶（煮汤·中火）】端上桌便能闻到干净的食物原香。入口温度约 80°C，热气腾腾略带烫口需吹一吹；口感汤鲜味醇暖胃、汤汁丰润（嫩度83，汁水度77）。主导味觉：甜味突出(61)、苦味突出(36)、鲜味突出(34)；温润甘甜糖水·汤润肉烂。品尝细节：温和热力慢慢引出食材原鲜，口感柔嫩；清甜温润不齁嗓，糖水下肚整个人都被安抚了。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 76.9/100。",
+          "on_eat_say": "浓郁的黑巧香融化在热牛奶里，幸福感爆棚！"
+        },
+        "ihh:lore": [
+          "黑巧克力碎在热牛奶里慢慢融化，浓郁可可香驱散寒意。",
+          "煮汤 · 温润甘甜糖水·汤润肉烂"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    },
+    {
+      "item_id": "ihh:strawberry_jam_jar",
+      "default_components": {
+        "ihh:item_name": "手工草莓果酱",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "food:sweet",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 48.47,
+          "sweet": 66.13,
+          "bitter": 3.38,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 28.84,
+          "subtitle": "温润甘甜糖水·酥烂入味",
+          "score": 88.2,
+          "temperature_c": 75.0,
+          "texture": "浓油赤酱软糯入味"
+        },
+        "ihh:food": {
+          "nutrition": 0.0925,
+          "saturation": 0.1295,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.0925,
+            "sugar": 36.15,
+            "hydration": 0.15,
+            "spice": 0.0,
+            "warm_comfort": 0.56,
+            "thermal": "hot",
+            "caffeine": 0.0,
+            "theanine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0861,
+          "care_delta": 0.0902,
+          "calm": 0.328,
+          "comfort": 0.4348
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【品尝感官提示 · 手工草莓果酱（红烧·中火）】端上桌便能闻到干净的食物原香。入口温度约 75°C，热气腾腾略带烫口需吹一吹；口感浓油赤酱软糯入味（嫩度89，汁水度100）。主导味觉：甜味突出(66)、酸味突出(48)、鲜味突出(29)；温润甘甜糖水·酥烂入味。品尝细节：美拉德反应恰到好处，表层金黄焦香与内芯汁水同时迸发；清甜温润不齁嗓，糖水下肚整个人都被安抚了；糖酸比例明快讨喜，酸得开胃、甜得柔和。余味表现：余味甘甜清润，花香与果香在口腔里缓缓散开。综合料理分 88.2/100。",
+          "on_eat_say": "能吃到整颗草莓果肉！抹吐司一定超级好吃！"
+        },
+        "ihh:lore": [
+          "整颗丹东草莓与冰糖小火慢熬，凝成红宝石般亮泽的果酱。",
+          "红烧 · 温润甘甜糖水·酥烂入味"
+        ],
+        "ihh:perishable": {
+          "shelf_life_hours": 48.0,
+          "fridge_mult": 3.0,
+          "spoils_to": null
+        }
+      }
+    }
+  ]
+}

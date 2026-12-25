@@ -201,7 +201,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.24.1-alpha"
+VERSION = "0.25.0-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -2044,11 +2044,12 @@ class InnerHabitatPlugin(Star):
         """处置你生活空间里的实物、茶水角冰箱、次元仓库奇物或桌面杂物（查看/吃/喝/摆上窗台书架/存冰箱或次元仓库/拆解摆件/扔垃圾桶清理）。
         多份装的水或食物每次 eat/drink 默认消耗 1 份；纪念品可用 place 摆到 windowsill/shelf/desk/bed_nook；可长期存放的水果零食可用 store_pantry 存冰箱；杂物/奇物/放坏的食物可用 trash 或 cleanup_stale 扔进垃圾桶清理！
         优先响应当前对话者递来的物件；与某人聊天时请勿顺手消耗另一窗口别人送来的礼物。
+        穿戴饰品/叠穿衣物用 equip（target_surface 填槽名如 hairpin、necklace、wardrobe:outer，末尾加 :cosmetic 表示纯外观美容位），脱下用 unequip；家具/摆件正式摆入展示槽开启光环用 display（target_surface 填 shelf/windowsill/desk 或 display:shelf_0），收进仓库或丢弃光环会自动关闭。
 
         Args:
-            action(string): 要执行的动作，必须是 eat、drink、place、store_pantry、move_fridge、move_vault、tidy、store、discard、trash、salvage、inspect、cleanup_stale 之一
+            action(string): 要执行的动作：eat、drink、place、store_pantry、move_fridge、move_vault、tidy、store、discard、trash、salvage、inspect、cleanup_stale，或 equip（穿戴）、unequip（脱下）、display（正式摆上展示槽）
             target_event_id(string): 可选，目标物件的 event_id 或名称；action 为 tidy 或 cleanup_stale 时可留空
-            target_surface(string): 当 action 为 place 时可选：windowsill（窗台）、shelf（书架）、desk（画案）、tea_corner（茶水角）、bed_nook（软垫小窝）
+            target_surface(string): place 时可填 windowsill/shelf/desk 等；equip 时填槽位名（如 hairpin、necklace、wardrobe:outer）；display 时填展示面或展示槽标识
             portions(number): 当 action 为 eat 或 drink 时本次消耗几份，默认为 1
             note(string): 可选，你自己的随手备注或清理原因
         """
@@ -2202,14 +2203,20 @@ class InnerHabitatPlugin(Star):
         recipe_id: str = "auto",
         render_image: bool = False,
         share_in_reply: bool = False,
+        custom_name: str = "",
+        custom_lore: str = "",
+        craft_times: int = 1,
     ) -> str:
-        """查看原料储物箱与合成配方，或用已有原料自主制作热饮、小曲奇、窗台贝壳风铃或手织衣物；合成后可选调用生图插件渲染成品效果图并分享。
+        """查看原料储物箱与合成配方并制作手作或烹饪/烘焙/酿酒/调酒物品；除原有手作外，还支持 MC 组件配方数据包（按食材标签匹配、自定义菜名与赠言、smithing 升级）。
 
         Args:
-            action(string): 要执行的动作，必须是 list_recipes、check_ingredients、craft 之一
-            recipe_id(string): 当 action 为 craft 时可选填入配方ID或名称（填 auto 则自动挑选当前可做配方或按标签自由混搭）
-            render_image(boolean): 可选，是否顺便调用生图插件渲染这件手作物品的效果图
+            action(string): 要执行的动作：list_recipes、check_ingredients、craft（原有手作），或 list_pack（查组件配方包）、craft_pack（用组件数据包配方合成/做菜/烘焙/酿酒）
+            recipe_id(string): 当 action 为 craft/craft_pack 时填配方ID或名称（craft 填 auto 自动挑选；list_pack 时可填关键词筛选）
+            render_image(boolean): 可选，是否顺便调用生图插件渲染这件手作物品的效果图（仅原 handcraft 流程）
             share_in_reply(boolean): 可选，若已渲染出成品效果图，是否附在本轮回复里分享给对方看
+            custom_name(string): 可选，craft_pack 时给成品写自定义名称（会写进组件 custom_name，不会与同名普通菜误合并）
+            custom_lore(string): 可选，craft_pack 时附加一行风味手账/心意赠言到 lore 组件（送礼者与时间由系统批次表自动记录，勿手写）
+            craft_times(number): 可选，craft_pack 时一次连续合成的批次数，默认 1
         """
         self._ensure_ready()
         assert self._tools_svc is not None
@@ -2218,6 +2225,15 @@ class InnerHabitatPlugin(Star):
         act = (action or "").strip().lower()
         if act in {"list_recipes", "check_ingredients"}:
             return self._tools_svc.craft_list_or_check(action=act)
+        if act == "list_pack":
+            return self._tools_svc.list_component_pack(keyword="" if recipe_id in {"", "auto"} else recipe_id)
+        if act == "craft_pack":
+            return self._tools_svc.craft_component_pack(
+                recipe_id="" if recipe_id == "auto" else recipe_id,
+                custom_name=custom_name or "",
+                custom_lore=custom_lore or "",
+                craft_times=max(1, int(craft_times or 1)),
+            )
         if act == "craft":
             ident = extract_platform_identity(
                 event, admin_qq=str(cfg_get(self._config, "admin_qq", "") or "").strip()

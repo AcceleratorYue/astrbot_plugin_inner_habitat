@@ -1,0 +1,74 @@
+{
+  "slots": {
+    "hairpin": {
+      "name_zh": "发卡",
+      "size": 2,
+      "cosmetic_size": 2,
+      "icon": "🌸"
+    },
+    "necklace": {
+      "name_zh": "项链",
+      "size": 1,
+      "cosmetic_size": 1,
+      "icon": "📿"
+    },
+    "earring": {
+      "name_zh": "耳饰",
+      "size": 2,
+      "cosmetic_size": 2,
+      "icon": "💎"
+    },
+    "ring": {
+      "name_zh": "戒指",
+      "size": 4,
+      "cosmetic_size": 4,
+      "icon": "💍"
+    },
+    "bracelet": {
+      "name_zh": "手链",
+      "size": 2,
+      "cosmetic_size": 2,
+      "icon": "🔗"
+    },
+    "thigh_ring": {
+      "name_zh": "腿环",
+      "size": 2,
+      "cosmetic_size": 2,
+      "icon": "🎀"
+    },
+    "anklet": {
+      "name_zh": "脚链",
+      "size": 2,
+      "cosmetic_size": 2,
+      "icon": "🔔"
+    },
+    "whale_tail": {
+      "name_zh": "鲸尾装饰",
+      "size": 1,
+      "cosmetic_size": 1,
+      "icon": "🐋"
+    },
+    "brooch": {
+      "name_zh": "胸针",
+      "size": 2,
+      "cosmetic_size": 2,
+      "icon": "🏵️"
+    },
+    "headband": {
+      "name_zh": "发箍",
+      "size": 1,
+      "cosmetic_size": 1,
+      "icon": "👑"
+    }
+  },
+  "wardrobe_parts": [
+    "inner",
+    "top",
+    "bottom",
+    "outer",
+    "socks",
+    "shoes",
+    "head",
+    "cloak"
+  ]
+}

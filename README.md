@@ -197,6 +197,32 @@ python scripts/eval_biorhythm.py
 
 ---
 
+---
+
+## v0.25.0-alpha 灰测：MC Data Components 物品组件与三包食物扩展（仅自用 `xinglan` 分支）
+
+本版在自用分支灰测 **Minecraft 1.20.5+ / 1.21 Data Components 风格物品系统**（通用 `main` 分支暂不包含）：
+
+- **数据模型**：`ItemStack(item_id, count, patch)` + `ItemDefinition.default_components` 稀疏合并解析（`patch` 中 `None` 表示移除组件），组件不可变更新（`frozen` dataclass + `with_component` / `without_component` / `split` / `merge` 全部返回新对象）。内置 **48 个 `ihh:*` 组件**，通过映射表兼容 `mc:*` 与 `minecraft:*` 命名空间（如 `mc:food`、`minecraft:food` → `ihh:food`）。
+- **物化防漂移**：物品入库前一律 `materialize()` 把全量解析组件快照写进 `items_state.stack_json`；热重载修改默认配方或默认组件后，老物品的组件快照与 `stack_hash` **绝不漂移**。
+- **堆叠与溯源分离**：合并键严格为 `(item_id, stack_hash)`——自定义名称（`custom_name`）、风味手账/赠言（`lore`）、附魔（`enchantments`）、药理载荷（`pharma`）不同绝不误合并。送礼者、赠送时间**绝不写进组件**（保留字段硬拦截），改存 **`item_provenance` 批次表按 `(received_at, prov_id)` FIFO 结算**：合并堆叠被吃掉时按最早送礼批次先扣减并给对应原送礼人计一次心意（仍受日/周赠礼上限约束，管理员不豁免）；原先的 ` / +名字` 字符串拼接已彻底移除。
+- **穿戴（Curios 模式）**：统一走 `equippable.slot`——`wardrobe:` 前缀走**衣橱叠穿层**（管 `clo` 保暖、防水 `waterproof` 与 `exclusive_group` 叠穿互斥），裸标识符（`hairpin` 发卡、`necklace` 项链、`thigh_ring` 腿环、`whale_tail` 鲸尾装饰等 10 种槽，支持 `size` 多格与 `size` 对应数量的 `cosmetic` **美容位**）走 **Curios 饰品槽**。衣橱与饰品**互不排斥**，美容位纯外观（不加功能属性/保暖），穿戴只移动 `stack_uid` 引用与状态（**零物品复制**）。叠穿保暖与饰物点缀同步桥接状态卡系统。
+- **展示槽光环与摆放**：`mood_aura` 组件只在物品**正式摆入展示槽（`placed_slot` 非空且未收进仓库/冰箱）**时开启，**同 `group` 取 strength 最大者**不无限叠加；收进仓库或垃圾桶立即关闭。光环通过 `direct_apply` 状态卡直接桥接现有状态评估系统。
+- **回收站与配方数据包**：回收站（垃圾桶撤回缓冲）保存完整物化组件栈 JSON，撤销恢复不丢自定义名/附魔/耐久/药理载荷；配方改为数据包 JSON（`data/item_components/recipes/`），支持 **`shapeless` / `special` / `smithing_transform`** 三类（兼容 `minecraft:crafting_shapeless` 等标准 MC `type` 写法），原料用物品标签（如 `food:sweet`、`food:tonic`、`food:yeast`）匹配；支持厨具耐久损耗与损坏、smithing 继承自定义名/附魔与耐久比例、`repair` 修理。`special` 内置经典烹饪（六维风味与火候美拉德）、面点烘焙（死面/烫面/发面/酒曲酵母）、果酒/啤酒/黄酒/烈酒发酵截停与吧台鸡尾酒调配（**酒饮 ABV 按份量折算纯酒精 mL 直接进入现有 PK 酒精双室代谢与微醺/宿醉系统**）。
+- **食物与家居内容扩展**：内置 JSON 数据包提供 170+ 组件化物品定义（食材药材、中式菜肴与药膳汤糖水、中西面点烘焙、自酿果酒/精酿/米酒与鸡尾酒、Curios 饰品、衣橱叠穿衣物、展示槽光环家具、厨具工具）与 60+ 配方（`tools/build_food_component_pack.py` 可离线确定性重新生成）。
+
+### 怎么灰测
+1. **对话工具（0 额外工具数，复用现有工具）**：
+   - `craft_item`：`action=list_pack` 查组件配方包（`recipe_id` 可传关键词），`action=craft_pack` 按 `recipe_id` 合成，支持可选 `custom_name`（自定义菜名/物品名组件）与 `custom_lore`（赠言手账 lore 组件）和 `craft_times`。
+   - `space_interact`：新增 `action=equip`（`target_surface` 填槽名 `hairpin`/`necklace`/`wardrobe:outer`，加 `:cosmetic` 进美容位）、`unequip`（脱下）、`display`（`target_surface` 填 `shelf`/`windowsill`/`desk` 或 `display:shelf_0` 正式摆上展示槽）。原有 `place` 仍是普通摆放（不开光环），`store`/`move_vault`/`store_pantry` 收进仓库自动关光环。
+2. **WebUI 面板**：打开控制台右下角 **「MC 组件灰测」** 悬浮小抽屉，可一键热重载配方包、合并相同组件堆叠、查堆叠哈希、按标签配方合成自定义菜、穿戴/脱下/摆展示槽（全部本地纯计算，**0 付费 LLM**）。也可直接 POST 插件 Web API `.../action` 调同名后端动作。
+
+### 参考与致谢
+- 物品组件、堆叠合并与 `smithing_transform` / `shapeless` 数据包格式参考 **Minecraft Java 1.20.5+ / 1.21 Data Components** 与 **Curios API**（槽位 `size` 与 cosmetic 美容位模式）。
+- 食物、六维风味、药膳调料、面点工艺与酒曲酵母、酿酒与鸡尾酒的内容灵感与部分静态数值参考自 **《喵喵乐事》(agy-kitchen)**、**《麦香乐事》(agy-wheat)**、**《狄奥尼索斯乐事》(agy-dionysus)**，原作者：**洛烟晚和他的猫猫 Gemini**。本项目将其风味/发酵/面点算法用 Python 独立重写为组件化数据模型与数据包，未打包其 UI/SVG/二进制资产。
+
+---
+
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。

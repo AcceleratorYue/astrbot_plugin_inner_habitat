@@ -150,6 +150,9 @@ class StorageEngine:
 
         # 2. Attempt in-place stack merge for stackable non-stale stacks in same container
         if spec.stackable:
+            cand_hash = store.component_bridge().candidate_stack_hash(
+                spec.item_key, spec.display_name, dict(spec.physical_props or {}), qty
+            )
             merged_eid = store.try_merge_item_stack(
                 namespace_id=spec.namespace_id,
                 display_name=spec.display_name,
@@ -157,6 +160,9 @@ class StorageEngine:
                 add_servings=qty,
                 max_stack=spec.max_stack,
                 sender_name=actor_name,
+                sender_id=actor_id,
+                item_key=spec.item_key,
+                candidate_stack_hash=cand_hash,
                 now=now_ts,
             )
             if merged_eid:

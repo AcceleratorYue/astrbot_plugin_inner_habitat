@@ -400,6 +400,16 @@ class MemoryFieldStore:
                 conn.execute(
                     "ALTER TABLE state_physiology ADD COLUMN active_effects_json TEXT NOT NULL DEFAULT '[]'"
                 )
+            items_cols = {r[1] for r in conn.execute("PRAGMA table_info(items_state)").fetchall()}
+            for col_name, col_ddl in (
+                ("stack_json", "TEXT NOT NULL DEFAULT ''"),
+                ("stack_hash", "TEXT NOT NULL DEFAULT ''"),
+                ("placed_slot", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if col_name not in items_cols:
+                    conn.execute(f"ALTER TABLE items_state ADD COLUMN {col_name} {col_ddl}")
+            from .item_bridge import PROVENANCE_DDL
+            conn.executescript(PROVENANCE_DDL)
             th_cols = {
                 r[1] for r in conn.execute("PRAGMA table_info(thought_pool)").fetchall()
             }
@@ -759,6 +769,14 @@ class MemoryFieldStore:
     # Space Event & Item SSOT
     # ------------------------------------------------------------------
 
+    def component_bridge(self):
+        b = getattr(self, "_component_bridge", None)
+        if b is None:
+            from .item_bridge import ComponentItemBridge
+            b = ComponentItemBridge(self)
+            self._component_bridge = b
+        return b
+
     def record_space_event(
         self,
         event: SpaceEvent,
@@ -834,13 +852,23 @@ class MemoryFieldStore:
                         or ["inspect", "consume", "place", "store", "leave_on_desk"]
                     )
                     location = str(create_item.get("location") or ("pantry" if props.get("storable") and props["servings_total"] > 1 else "desk"))
+                    if create_item.get("item_stack") and isinstance(create_item.get("item_stack"), dict):
+                        props["component_patch"] = dict(create_item["item_stack"].get("patch") or props.get("component_patch") or {})
+                    cnt_init = max(1, int(props.get("servings_remaining", props["servings_total"]) or 1))
+                    _cst, props, st_json, st_hash = self.component_bridge().prepare_row_component_fields(
+                        conn,
+                        item_key=str(event.item_key or event.display_name or "item"),
+                        display_name=str(event.display_name or event.item_key or "物品"),
+                        props=props,
+                        count=cnt_init,
+                    )
                     conn.execute(
                         """
                         INSERT INTO items_state
                         (item_id, event_id, item_key, display_name, sender_id, sender_name,
                          source_scope, received_at, physical_props_json, affordances_json,
-                         location, status, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unseen', ?)
+                         location, status, updated_at, stack_json, stack_hash, placed_slot)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unseen', ?, ?, ?, '')
                         """,
                         (
                             item_id,
@@ -855,8 +883,25 @@ class MemoryFieldStore:
                             json.dumps(affordances, ensure_ascii=False),
                             location,
                             event.ts,
+                            st_json,
+                            st_hash,
                         ),
                     )
+                    _okind = (
+                        "supply" if str(event.actor_id or "") in {"space_supply", "space_system"}
+                        else ("mail" if event.kind == "mail" else ("craft" if event.kind == "craft" else "gift"))
+                    )
+                    self.component_bridge().add_provenance_batch_conn(
+                        conn,
+                        stack_uid=item_id,
+                        origin_actor_id=str(event.actor_id or ""),
+                        origin_name=str(event.actor_name or ""),
+                        origin_kind=_okind,
+                        source_umo=str(event.source_umo or ""),
+                        received_at=float(event.ts),
+                        qty=int(props.get("servings_total", 1) or 1),
+                    )
+                    # Keep original arrival provenance string (may include craft provenance_note context); batch table tracks sender/time cleanly
 
                 if physiology_delta:
                     row = conn.execute(
@@ -1047,14 +1092,17 @@ class MemoryFieldStore:
         prof: ItemProfile,
         ts: float,
         portions: int,
+        giver_id_override: str = "",
+        giver_name_override: str = "",
+        use_props_guard: bool = True,
     ) -> dict[str, Any]:
         from .relationship_engine import compute_gift_credit
 
-        giver_id = str(irow["sender_id"] or "").strip()
-        giver_name = str(irow["sender_name"] or "").strip()
+        giver_id = str(giver_id_override or irow["sender_id"] or "").strip()
+        giver_name = str(giver_name_override or irow["sender_name"] or "").strip()
         if not giver_id or giver_id in {"self", "space_supply", "webui_admin", "space_system"} or giver_id.startswith("group:"):
             return {"applied": False, "reason": "non_gift_source"}
-        if props.get("gift_credited"):
+        if use_props_guard and props.get("gift_credited"):
             return {"applied": False, "reason": "item_already_credited"}
 
         day_key = time.strftime("%Y-%m-%d", time.localtime(ts))
@@ -1101,11 +1149,12 @@ class MemoryFieldStore:
 
         # Mark item as credited in physical_props_json atomically in the same transaction so re-placing a curio
         # or eating a multi-portion cake in pieces never multiplies gift credit.
-        props["gift_credited"] = True
-        conn.execute(
-            "UPDATE items_state SET physical_props_json=?, updated_at=? WHERE event_id=?",
-            (json.dumps(props, ensure_ascii=False), ts, str(irow["event_id"])),
-        )
+        if use_props_guard:
+            props["gift_credited"] = True
+            conn.execute(
+                "UPDATE items_state SET physical_props_json=?, updated_at=? WHERE event_id=?",
+                (json.dumps(props, ensure_ascii=False), ts, str(irow["event_id"])),
+            )
 
         if gc.multiplier <= 0 or not any(float(v or 0.0) > 0 for v in (gc.axis_gains or {}).values()):
             return {"applied": False, "reason": gc.reason, "multiplier": gc.multiplier}
@@ -1525,6 +1574,10 @@ class MemoryFieldStore:
                 self.save_home_state(h_after)
             except Exception:
                 pass
+        try:
+            self.component_bridge().reconcile_auras(now=now)
+        except Exception:
+            pass
         return {"changed_items": changed_items, "expired_thoughts": expired_thoughts}
 
     def mark_events_seen(self, event_ids: list[str], now: float | None = None) -> None:
@@ -1603,7 +1656,16 @@ class MemoryFieldStore:
                     if not isinstance(props, dict):
                         props = {}
 
+                _cd_grp = ""
+                _cd_sec = 0.0
+                _cd_exp = 0.0
                 if action in {"eat", "drink"} and irow is not None:
+                    _ok_cd, _cd_grp, _cd_sec, _cd_exp = self.component_bridge().consume_cooldown_check_conn(
+                        conn, props, self.component_bridge().stack_from_row(irow), now
+                    )
+                    if not _ok_cd:
+                        conn.execute("ROLLBACK;")
+                        return False
                     total = max(1, int(props.get("servings_total", 1) or 1))
                     rem = int(props.get("servings_remaining", total) or total)
                     portions = min(max(1, int(portions)), max(1, rem))
@@ -1735,11 +1797,11 @@ class MemoryFieldStore:
 
                 # Non-edible keepsakes (心意小物, e.g. 贝壳/风铃/手作饰品) are received ("收下") rather than eaten:
                 # credit original giver on place/pantry/collect via the same daily/weekly cap and once-per-item guard.
-                if action in {"place", "store_pantry", "store", "move_vault", "collect"} and irow is not None and not props.get("gift_credited"):
+                if action in {"place", "store_pantry", "store", "move_vault", "collect"} and irow is not None:
                     prof_keep = self._lookup_item_profile_locked(conn, str(irow["display_name"] or ""), props)
                     if prof_keep.inedible:
-                        self._apply_gift_consumption_credit_locked(
-                            conn, irow=irow, props=props, prof=prof_keep, ts=now, portions=1
+                        self.component_bridge().gift_and_provenance_on_consume_conn(
+                            conn, irow=irow, props=props, prof=prof_keep, ts=now, portions=1, action=action, allow_gift_credit=True
                         )
 
                 thermal_eaten = ""
@@ -1811,14 +1873,16 @@ class MemoryFieldStore:
                                 "expires_at": now + 3 * 3600.0,
                             }
                             raw_direct = (prof.phys_effects or {}).get("direct_effects") or (prof.phys_effects or {}).get("status_effects") or []
-                            if isinstance(raw_direct, list):
-                                direct_specs = [x for x in raw_direct if isinstance(x, dict) and x.get("effect_id")]
-                                if direct_specs:
-                                    effs_raw = SubstanceMetabolismEngine.apply_direct_effects(
-                                        effs_raw, direct_specs, now=now, item_name=str(irow["display_name"])
-                                    )
-                            self._apply_gift_consumption_credit_locked(
-                                conn, irow=irow, props=props, prof=prof, ts=now, portions=portions
+                            direct_specs = [x for x in raw_direct if isinstance(x, dict) and x.get("effect_id")] if isinstance(raw_direct, list) else []
+                            comp_direct = self.component_bridge().component_direct_effects_for_row(irow, props)
+                            if comp_direct:
+                                direct_specs.extend(comp_direct)
+                            if direct_specs:
+                                effs_raw = SubstanceMetabolismEngine.apply_direct_effects(
+                                    effs_raw, direct_specs, now=now, item_name=str(irow["display_name"])
+                                )
+                            self.component_bridge().gift_and_provenance_on_consume_conn(
+                                conn, irow=irow, props=props, prof=prof, ts=now, portions=portions, action=action, allow_gift_credit=True
                             )
                             self._apply_item_mood_ripple_locked(conn, str(irow["display_name"]), prof, loads_raw, now, active_effects=effs_raw)
 
@@ -1860,7 +1924,19 @@ class MemoryFieldStore:
                             now,
                         ),
                     )
+                if irow is not None:
+                    if _cd_grp and _cd_exp > now:
+                        _cd_map = self._guard_get_json_conn(conn, "item_use_cooldowns_json")
+                        _cd_map[_cd_grp] = _cd_exp
+                        self._guard_put_json_conn(conn, "item_use_cooldowns_json", _cd_map)
+                    self.component_bridge().sync_row_after_consume_action_conn(
+                        conn, event_id=event_id, action=action, props=props, now=now
+                    )
                 conn.execute("COMMIT;")
+                try:
+                    self.component_bridge().reconcile_auras(now=now)
+                except Exception:
+                    pass
                 if action in {"eat", "drink"} and consumed_ns_id:
                     self.record_item_codex(
                         namespace_id=consumed_ns_id,
@@ -2242,6 +2318,9 @@ class MemoryFieldStore:
         add_servings: int,
         max_stack: int = 99,
         sender_name: str = "",
+        sender_id: str = "",
+        item_key: str = "",
+        candidate_stack_hash: str = "",
         now: float | None = None,
     ) -> str:
         """Merge servings into an existing active non-stale stack matching namespace_id + display_name + location."""
@@ -2268,6 +2347,10 @@ class MemoryFieldStore:
                 same_name = str(r["display_name"] or "").strip() == display_name.strip()
                 if not (same_ns and same_name):
                     continue
+                if candidate_stack_hash and str(r["stack_hash"] or ""):
+                    # MC component stacking rule: merge only identical `(item_id, stack_hash)`
+                    if str(r["stack_hash"] or "") != candidate_stack_hash:
+                        continue
                 rem = int(props.get("servings_remaining", props.get("servings_total", 1)) or 1)
                 if rem + qty <= max_stack:
                     target_row = r
@@ -2281,15 +2364,28 @@ class MemoryFieldStore:
                 old_rem = int(target_props.get("servings_remaining", old_tot) or old_tot)
                 target_props["servings_total"] = max(old_tot, old_rem + qty)
                 target_props["servings_remaining"] = old_rem + qty
-                if sender_name and sender_name not in str(target_props.get("provenance") or ""):
-                    target_props["provenance"] = str(target_props.get("provenance") or "") + f" / +{sender_name}"
+                # Provenance tracked in `item_provenance` batches (never string concat like ` / +name`)
+                stack_uid = str(target_row["item_id"])
+                src_umo = str(target_row["source_scope"] or "")
+                self.component_bridge().add_provenance_batch_conn(
+                    conn,
+                    stack_uid=stack_uid,
+                    origin_actor_id=str(sender_id or target_row["sender_id"] or ""),
+                    origin_name=str(sender_name or target_row["sender_name"] or ""),
+                    origin_kind="gift",
+                    source_umo=src_umo,
+                    received_at=now_ts,
+                    qty=qty,
+                )
+                target_props["provenance"] = self.component_bridge().format_provenance_conn(conn, stack_uid, sender_name or "朋友")
+                st_m = self.component_bridge().stack_from_row(target_row).with_count(int(target_props["servings_remaining"]))
                 conn.execute(
                     """
                     UPDATE items_state
-                    SET physical_props_json = ?, updated_at = ?
+                    SET physical_props_json = ?, stack_json = ?, stack_hash = ?, updated_at = ?
                     WHERE event_id = ?
                     """,
-                    (json.dumps(target_props, ensure_ascii=False), now_ts, target_row["event_id"]),
+                    (json.dumps(target_props, ensure_ascii=False), json.dumps(st_m.to_dict(), ensure_ascii=False), st_m.stack_hash(), now_ts, target_row["event_id"]),
                 )
                 conn.execute("COMMIT;")
                 return str(target_row["event_id"])
@@ -2345,7 +2441,7 @@ class MemoryFieldStore:
             conn.execute("BEGIN IMMEDIATE;")
             try:
                 conn.execute(
-                    "UPDATE items_state SET status = 'trashed', location = 'trash', updated_at = ? WHERE event_id = ?",
+                    "UPDATE items_state SET status = 'trashed', location = 'trash', placed_slot = '', updated_at = ? WHERE event_id = ?",
                     (now_ts, event_id),
                 )
                 conn.execute(
@@ -2358,9 +2454,13 @@ class MemoryFieldStore:
                     conn.execute("ROLLBACK;")
                 raise
             bin_items = self.list_trash_bin()
+            st_trash = self.component_bridge().stack_from_row(row)
+            props["provenance"] = str(props.get("provenance") or "")
             entry = {
                 "event_id": event_id,
                 "display_name": d_name,
+                "stack_snapshot": json.dumps(st_trash.to_dict(), ensure_ascii=False),
+                "physical_props_snapshot": json.dumps(props, ensure_ascii=False),
                 "namespace_id": str(props.get("namespace_id") or ""),
                 "prev_location": prev_loc if prev_loc != "trash" else "desk",
                 "prev_status": prev_status if prev_status not in {"trashed", "consumed"} else "seen",
@@ -2368,6 +2468,10 @@ class MemoryFieldStore:
                 "trashed_at": now_ts,
             }
             updated_bin = [entry, *[x for x in bin_items if x.get("event_id") != event_id]]
+            try:
+                self.component_bridge().reconcile_auras(now=now_ts)
+            except Exception:
+                pass
             # Auto-archive items pushed beyond 5-slot Undo buffer
             for evicted in updated_bin[5:]:
                 self._archive_trashed_event(str(evicted.get("event_id") or ""), now_ts)
@@ -2398,10 +2502,25 @@ class MemoryFieldStore:
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE;")
             try:
-                cur = conn.execute(
-                    "UPDATE items_state SET status=?, location=?, updated_at=? WHERE event_id=?",
-                    (prev_st, prev_loc, now_ts, event_id),
-                )
+                if match.get("stack_snapshot"):
+                    from .item_components import ItemStack as _IStack
+                    st_snap = _IStack.from_dict(json.loads(match["stack_snapshot"]))
+                    props_snap = json.loads(match.get("physical_props_snapshot") or "{}")
+                    if not isinstance(props_snap, dict) or not props_snap:
+                        props_snap = json.loads(self._connect().execute("SELECT physical_props_json FROM items_state WHERE event_id=?", (event_id,)).fetchone()[0] or "{}")
+                    rem_snap = max(1, int(props_snap.get("servings_remaining", st_snap.count) or st_snap.count))
+                    st_snap = st_snap.with_count(rem_snap)
+                    props_snap["servings_remaining"] = rem_snap
+                    ps_snap = str(st_snap.get("ihh:placed_slot", "") or "") if prev_loc not in {"dimension_vault", "pantry", "trash", "archived"} else ""
+                    cur = conn.execute(
+                        "UPDATE items_state SET status=?, location=?, physical_props_json=?, stack_json=?, stack_hash=?, placed_slot=?, updated_at=? WHERE event_id=?",
+                        (prev_st, prev_loc, json.dumps(props_snap, ensure_ascii=False), json.dumps(st_snap.to_dict(), ensure_ascii=False), st_snap.stack_hash(), ps_snap, now_ts, event_id),
+                    )
+                else:
+                    cur = conn.execute(
+                        "UPDATE items_state SET status=?, location=?, updated_at=? WHERE event_id=?",
+                        (prev_st, prev_loc, now_ts, event_id),
+                    )
                 conn.execute("COMMIT;")
                 if cur.rowcount <= 0:
                     return False, "原物品记录已不存在。"
@@ -2409,6 +2528,10 @@ class MemoryFieldStore:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK;")
                 raise
+        try:
+            self.component_bridge().reconcile_auras(now=now_ts)
+        except Exception:
+            pass
         kept = [x for x in bin_items if x.get("event_id") != event_id]
         self.set_runtime_meta("trash_bin_json", json.dumps(kept, ensure_ascii=False))
         return True, f"已从垃圾桶撤回「{match.get('display_name', event_id)}」至 {prev_loc}。"

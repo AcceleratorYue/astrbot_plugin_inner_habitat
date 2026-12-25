@@ -1,0 +1,1091 @@
+{
+  "tags": [
+    {
+      "tag": "curio:accessory",
+      "values": [
+        "ihh:amber_heart_ring",
+        "ihh:camellia_brooch",
+        "ihh:crimson_knot_earring",
+        "ihh:jade_plum_hairpin",
+        "ihh:kitten_plush_headband",
+        "ihh:mermaid_whale_tail",
+        "ihh:moonstone_earring",
+        "ihh:pearl_glow_necklace",
+        "ihh:sandalwood_bracelet",
+        "ihh:seashell_anklet",
+        "ihh:silver_vine_ring",
+        "ihh:starlight_tassel_hairpin",
+        "ihh:velvet_thigh_ring"
+      ]
+    },
+    {
+      "tag": "curio:anklet",
+      "values": [
+        "ihh:seashell_anklet"
+      ]
+    },
+    {
+      "tag": "curio:bracelet",
+      "values": [
+        "ihh:sandalwood_bracelet"
+      ]
+    },
+    {
+      "tag": "curio:brooch",
+      "values": [
+        "ihh:camellia_brooch"
+      ]
+    },
+    {
+      "tag": "curio:earring",
+      "values": [
+        "ihh:crimson_knot_earring",
+        "ihh:moonstone_earring"
+      ]
+    },
+    {
+      "tag": "curio:hairpin",
+      "values": [
+        "ihh:jade_plum_hairpin",
+        "ihh:starlight_tassel_hairpin"
+      ]
+    },
+    {
+      "tag": "curio:headband",
+      "values": [
+        "ihh:kitten_plush_headband"
+      ]
+    },
+    {
+      "tag": "curio:necklace",
+      "values": [
+        "ihh:pearl_glow_necklace"
+      ]
+    },
+    {
+      "tag": "curio:ring",
+      "values": [
+        "ihh:amber_heart_ring",
+        "ihh:silver_vine_ring"
+      ]
+    },
+    {
+      "tag": "curio:thigh_ring",
+      "values": [
+        "ihh:velvet_thigh_ring"
+      ]
+    },
+    {
+      "tag": "curio:whale_tail",
+      "values": [
+        "ihh:mermaid_whale_tail"
+      ]
+    },
+    {
+      "tag": "drink:alcoholic",
+      "values": [
+        "ihh:apple_cider_brew",
+        "ihh:bayberry_wine",
+        "ihh:cabernet_dry_red",
+        "ihh:chenpi_herbal_liqueur",
+        "ihh:cognac_brandy_spirit",
+        "ihh:espresso_martini_cocktail",
+        "ihh:gin_spirit",
+        "ihh:gin_tonic_cocktail",
+        "ihh:junmai_sake",
+        "ihh:long_island_cocktail",
+        "ihh:lychee_fruit_wine",
+        "ihh:mojito_cocktail",
+        "ihh:moscow_mule_cocktail",
+        "ihh:oat_stout_beer",
+        "ihh:osmanthus_huangjiu",
+        "ihh:osmanthus_mead",
+        "ihh:osmanthus_rice_wine",
+        "ihh:osmanthus_sake_fizz_cocktail",
+        "ihh:pale_ale_us05",
+        "ihh:riesling_dry_white",
+        "ihh:rum_spirit",
+        "ihh:strawberry_sparkling_wine",
+        "ihh:sweet_green_plum_wine",
+        "ihh:tequila_spirit",
+        "ihh:vodka_spirit",
+        "ihh:wheat_beer_wb06",
+        "ihh:whisky_sour_cocktail",
+        "ihh:whisky_spirit"
+      ]
+    },
+    {
+      "tag": "drink:beer",
+      "values": [
+        "ihh:oat_stout_beer",
+        "ihh:pale_ale_us05",
+        "ihh:wheat_beer_wb06"
+      ]
+    },
+    {
+      "tag": "drink:beverage",
+      "values": [
+        "ihh:banana_milk_smoothie",
+        "ihh:black_sesame_walnut_milk_drink",
+        "ihh:chrysanthemum_goji_tea_drink",
+        "ihh:espresso_martini_cocktail",
+        "ihh:gin_tonic_cocktail",
+        "ihh:honey_lemon_iced_drink",
+        "ihh:hot_cocoa_milk_drink",
+        "ihh:long_island_cocktail",
+        "ihh:longan_red_date_tea_drink",
+        "ihh:longjing_green_tea_drink",
+        "ihh:mojito_cocktail",
+        "ihh:moscow_mule_cocktail",
+        "ihh:osmanthus_plum_syrup_drink",
+        "ihh:osmanthus_sake_fizz_cocktail",
+        "ihh:red_date_soymilk_drink",
+        "ihh:rose_jasmine_blossom_tea",
+        "ihh:strawberry_mocktail_drink",
+        "ihh:whisky_sour_cocktail"
+      ]
+    },
+    {
+      "tag": "drink:brew_fruit",
+      "values": [
+        "ihh:apple",
+        "ihh:blueberry",
+        "ihh:cabernet_grape",
+        "ihh:chardonnay_grape",
+        "ihh:green_plum_fruit",
+        "ihh:lychee",
+        "ihh:orange",
+        "ihh:passion_fruit",
+        "ihh:peach",
+        "ihh:pineapple",
+        "ihh:red_grape",
+        "ihh:snow_pear",
+        "ihh:strawberry"
+      ]
+    },
+    {
+      "tag": "drink:brew_grain",
+      "values": [
+        "ihh:caramel_malt_grain",
+        "ihh:glutinous_rice",
+        "ihh:pale_malt_grain",
+        "ihh:red_sorghum",
+        "ihh:roasted_malt_grain",
+        "ihh:wheat_malt_grain"
+      ]
+    },
+    {
+      "tag": "drink:brew_malt",
+      "values": [
+        "ihh:caramel_malt_grain",
+        "ihh:pale_malt_grain",
+        "ihh:roasted_malt_grain",
+        "ihh:wheat_malt_grain"
+      ]
+    },
+    {
+      "tag": "drink:brew_yeast",
+      "values": [
+        "ihh:yeast_ale_us05",
+        "ihh:yeast_distiller_yeast",
+        "ihh:yeast_dry_yeast",
+        "ihh:yeast_huangjiu_qu",
+        "ihh:yeast_sweet_qu",
+        "ihh:yeast_wine_yeast"
+      ]
+    },
+    {
+      "tag": "drink:chinese_wine",
+      "values": [
+        "ihh:chenpi_herbal_liqueur",
+        "ihh:junmai_sake",
+        "ihh:osmanthus_huangjiu",
+        "ihh:osmanthus_rice_wine"
+      ]
+    },
+    {
+      "tag": "drink:cider",
+      "values": [
+        "ihh:apple_cider_brew"
+      ]
+    },
+    {
+      "tag": "drink:cocktail",
+      "values": [
+        "ihh:espresso_martini_cocktail",
+        "ihh:gin_tonic_cocktail",
+        "ihh:long_island_cocktail",
+        "ihh:mojito_cocktail",
+        "ihh:moscow_mule_cocktail",
+        "ihh:osmanthus_sake_fizz_cocktail",
+        "ihh:whisky_sour_cocktail"
+      ]
+    },
+    {
+      "tag": "drink:craft_beer",
+      "values": [
+        "ihh:oat_stout_beer",
+        "ihh:pale_ale_us05",
+        "ihh:wheat_beer_wb06"
+      ]
+    },
+    {
+      "tag": "drink:fruit_wine",
+      "values": [
+        "ihh:apple_cider_brew",
+        "ihh:bayberry_wine",
+        "ihh:lychee_fruit_wine",
+        "ihh:sweet_green_plum_wine"
+      ]
+    },
+    {
+      "tag": "drink:herbal_liqueur",
+      "values": [
+        "ihh:chenpi_herbal_liqueur"
+      ]
+    },
+    {
+      "tag": "drink:herbal_tea",
+      "values": [
+        "ihh:osmanthus_plum_syrup_drink"
+      ]
+    },
+    {
+      "tag": "drink:huangjiu",
+      "values": [
+        "ihh:osmanthus_huangjiu"
+      ]
+    },
+    {
+      "tag": "drink:juice",
+      "values": [
+        "ihh:honey_lemon_iced_drink"
+      ]
+    },
+    {
+      "tag": "drink:liquor",
+      "values": [
+        "ihh:cognac_brandy_spirit",
+        "ihh:gin_spirit",
+        "ihh:rum_spirit",
+        "ihh:tequila_spirit",
+        "ihh:vodka_spirit",
+        "ihh:whisky_spirit"
+      ]
+    },
+    {
+      "tag": "drink:mead",
+      "values": [
+        "ihh:osmanthus_mead"
+      ]
+    },
+    {
+      "tag": "drink:mixer",
+      "values": [
+        "ihh:mix_bitters",
+        "ihh:mix_catnip_garnish",
+        "ihh:mix_cinnamon_stick",
+        "ihh:mix_coconut_cream",
+        "ihh:mix_cola",
+        "ihh:mix_crushed_ice",
+        "ihh:mix_egg_white",
+        "ihh:mix_espresso",
+        "ihh:mix_ginger_ale",
+        "ihh:mix_grenadine",
+        "ihh:mix_heavy_cream_mix",
+        "ihh:mix_ice_sphere",
+        "ihh:mix_lemon_juice_mix",
+        "ihh:mix_lime_juice_mix",
+        "ihh:mix_mint_leaf",
+        "ihh:mix_orange_juice",
+        "ihh:mix_osmanthus_syrup",
+        "ihh:mix_pineapple_juice",
+        "ihh:mix_salt_rim",
+        "ihh:mix_simple_syrup",
+        "ihh:mix_soda_water",
+        "ihh:mix_tonic_water"
+      ]
+    },
+    {
+      "tag": "drink:mocktail",
+      "values": [
+        "ihh:strawberry_mocktail_drink"
+      ]
+    },
+    {
+      "tag": "drink:red_wine",
+      "values": [
+        "ihh:cabernet_dry_red"
+      ]
+    },
+    {
+      "tag": "drink:sake",
+      "values": [
+        "ihh:junmai_sake"
+      ]
+    },
+    {
+      "tag": "drink:sparkling",
+      "values": [
+        "ihh:strawberry_sparkling_wine"
+      ]
+    },
+    {
+      "tag": "drink:spirit",
+      "values": [
+        "ihh:cognac_brandy_spirit",
+        "ihh:gin_spirit",
+        "ihh:rum_spirit",
+        "ihh:tequila_spirit",
+        "ihh:vodka_spirit",
+        "ihh:whisky_spirit"
+      ]
+    },
+    {
+      "tag": "drink:sweet_brew",
+      "values": [
+        "ihh:osmanthus_rice_wine"
+      ]
+    },
+    {
+      "tag": "drink:tea",
+      "values": [
+        "ihh:chrysanthemum_goji_tea_drink",
+        "ihh:longjing_green_tea_drink",
+        "ihh:rose_jasmine_blossom_tea"
+      ]
+    },
+    {
+      "tag": "drink:water",
+      "values": [
+        "ihh:seas_water"
+      ]
+    },
+    {
+      "tag": "drink:white_wine",
+      "values": [
+        "ihh:riesling_dry_white"
+      ]
+    },
+    {
+      "tag": "drink:wine",
+      "values": [
+        "ihh:bayberry_wine",
+        "ihh:cabernet_dry_red",
+        "ihh:lychee_fruit_wine",
+        "ihh:osmanthus_mead",
+        "ihh:riesling_dry_white",
+        "ihh:strawberry_sparkling_wine",
+        "ihh:sweet_green_plum_wine"
+      ]
+    },
+    {
+      "tag": "food:bakery",
+      "values": [
+        "ihh:bacon_club_sandwich",
+        "ihh:butter_croissant",
+        "ihh:chewy_bagel",
+        "ihh:crescent_pork_dumpling",
+        "ihh:crispy_scallion_pancake",
+        "ihh:custard_lava_bun",
+        "ihh:eighteen_pleat_pork_bun",
+        "ihh:goldfish_wonton",
+        "ihh:hk_lava_toast",
+        "ihh:hk_pineapple_bun",
+        "ihh:honey_char_siu_bun",
+        "ihh:ice_flower_potsticker",
+        "ihh:ingot_lamb_dumpling",
+        "ihh:jade_shaomai",
+        "ihh:milky_toast_loaf",
+        "ihh:red_bean_sweet_bun",
+        "ihh:scallion_flower_roll",
+        "ihh:shanghai_shengjian",
+        "ihh:soup_dumpling_xiaolongbao",
+        "ihh:spinach_jade_dumpling",
+        "ihh:sweet_qu_mantou",
+        "ihh:wild_brett_sourdough"
+      ]
+    },
+    {
+      "tag": "food:coffee",
+      "values": [
+        "ihh:coffee_beans"
+      ]
+    },
+    {
+      "tag": "food:dairy",
+      "values": [
+        "ihh:bacon_club_sandwich",
+        "ihh:banana_milk_smoothie",
+        "ihh:berry_yogurt_bowl",
+        "ihh:black_sesame_walnut_milk_drink",
+        "ihh:brown_sugar_ginger_milk",
+        "ihh:butter_croissant",
+        "ihh:cheddar",
+        "ihh:cheese",
+        "ihh:coconut_milk",
+        "ihh:condensed_milk",
+        "ihh:cream_cheese",
+        "ihh:custard_lava_bun",
+        "ihh:greek_yogurt",
+        "ihh:hk_lava_toast",
+        "ihh:hk_pineapple_bun",
+        "ihh:hot_cocoa_milk_drink",
+        "ihh:milk",
+        "ihh:milky_toast_loaf",
+        "ihh:mix_heavy_cream_mix",
+        "ihh:red_date_soymilk_drink",
+        "ihh:seas_butter",
+        "ihh:seas_heavy_cream",
+        "ihh:soy_milk"
+      ]
+    },
+    {
+      "tag": "food:dish",
+      "values": [
+        "ihh:cumin_lamb_chop",
+        "ihh:dry_pot_mushroom_pork",
+        "ihh:fish_flavor_eggplant",
+        "ihh:garlic_broccoli",
+        "ihh:hongshao_pork",
+        "ihh:kung_pao_chicken",
+        "ihh:mapo_tofu",
+        "ihh:pan_seared_salmon",
+        "ihh:sizzling_beef",
+        "ihh:steamed_seabass",
+        "ihh:sweet_sour_ribs",
+        "ihh:tomato_beef_brisket",
+        "ihh:tomato_egg",
+        "ihh:winter_melon_rib_soup"
+      ]
+    },
+    {
+      "tag": "food:egg",
+      "values": [
+        "ihh:duck_egg",
+        "ihh:egg",
+        "ihh:mix_egg_white",
+        "ihh:salted_egg",
+        "ihh:tomato_egg"
+      ]
+    },
+    {
+      "tag": "food:fish",
+      "values": [
+        "ihh:cod",
+        "ihh:salmon",
+        "ihh:sea_bass",
+        "ihh:tuna_belly",
+        "ihh:yellow_croaker"
+      ]
+    },
+    {
+      "tag": "food:flour",
+      "values": [
+        "ihh:corn_flour",
+        "ihh:flour_high_gluten",
+        "ihh:flour_low_gluten",
+        "ihh:flour_whole_wheat",
+        "ihh:wheat_flour"
+      ]
+    },
+    {
+      "tag": "food:flower",
+      "values": [
+        "ihh:osmanthus"
+      ]
+    },
+    {
+      "tag": "food:fruit",
+      "values": [
+        "ihh:apple",
+        "ihh:avocado",
+        "ihh:banana",
+        "ihh:banana_milk_smoothie",
+        "ihh:berry_yogurt_bowl",
+        "ihh:blueberry",
+        "ihh:cabernet_grape",
+        "ihh:chardonnay_grape",
+        "ihh:dark_chocolate",
+        "ihh:green_plum_fruit",
+        "ihh:lemon_fruit",
+        "ihh:lime",
+        "ihh:longan",
+        "ihh:lychee",
+        "ihh:lychee_rose_fruit_salad",
+        "ihh:mango",
+        "ihh:mix_lemon_juice_mix",
+        "ihh:mix_lime_juice_mix",
+        "ihh:mix_orange_juice",
+        "ihh:mix_pineapple_juice",
+        "ihh:orange",
+        "ihh:osmanthus_sugar_tomato",
+        "ihh:passion_fruit",
+        "ihh:peach",
+        "ihh:pineapple",
+        "ihh:red_grape",
+        "ihh:snow_pear",
+        "ihh:strawberry",
+        "ihh:strawberry_jam_jar"
+      ]
+    },
+    {
+      "tag": "food:grain",
+      "values": [
+        "ihh:bacon_club_sandwich",
+        "ihh:black_sesame",
+        "ihh:brown_sugar",
+        "ihh:butter_croissant",
+        "ihh:caramel_malt_grain",
+        "ihh:chewy_bagel",
+        "ihh:coix_seed",
+        "ihh:corn",
+        "ihh:corn_flour",
+        "ihh:crescent_pork_dumpling",
+        "ihh:crispy_scallion_pancake",
+        "ihh:custard_lava_bun",
+        "ihh:dried_shrimp",
+        "ihh:eighteen_pleat_pork_bun",
+        "ihh:fermented_rice",
+        "ihh:flour_high_gluten",
+        "ihh:flour_low_gluten",
+        "ihh:flour_whole_wheat",
+        "ihh:glutinous_rice",
+        "ihh:goldfish_wonton",
+        "ihh:gorgon_fruit",
+        "ihh:hk_lava_toast",
+        "ihh:hk_pineapple_bun",
+        "ihh:honey_char_siu_bun",
+        "ihh:ice_flower_potsticker",
+        "ihh:ingot_lamb_dumpling",
+        "ihh:jade_shaomai",
+        "ihh:longan",
+        "ihh:lotus_seed",
+        "ihh:milky_toast_loaf",
+        "ihh:millet",
+        "ihh:mung_bean",
+        "ihh:noodles",
+        "ihh:oats",
+        "ihh:osmanthus",
+        "ihh:pale_malt_grain",
+        "ihh:peanut",
+        "ihh:red_bean",
+        "ihh:red_bean_sweet_bun",
+        "ihh:red_sorghum",
+        "ihh:rice",
+        "ihh:roasted_malt_grain",
+        "ihh:scallion_flower_roll",
+        "ihh:shanghai_shengjian",
+        "ihh:soup_dumpling_xiaolongbao",
+        "ihh:soybean",
+        "ihh:spinach_jade_dumpling",
+        "ihh:sweet_potato",
+        "ihh:sweet_qu_mantou",
+        "ihh:walnut",
+        "ihh:wheat_flour",
+        "ihh:wheat_malt_grain",
+        "ihh:wild_brett_sourdough"
+      ]
+    },
+    {
+      "tag": "food:herb",
+      "values": [
+        "ihh:aged_peel",
+        "ihh:angelica",
+        "ihh:astragalus",
+        "ihh:basil",
+        "ihh:black_tea_leaves",
+        "ihh:catnip",
+        "ihh:chrysanthemum",
+        "ihh:cilantro",
+        "ihh:codonopsis",
+        "ihh:dried_chili",
+        "ihh:dried_lily",
+        "ihh:garlic",
+        "ihh:ginger",
+        "ihh:ginseng",
+        "ihh:goji",
+        "ihh:gorgon_fruit",
+        "ihh:hawthorn",
+        "ihh:jasmine_flower",
+        "ihh:licorice",
+        "ihh:longan",
+        "ihh:lotus_seed",
+        "ihh:millet_chili",
+        "ihh:mint",
+        "ihh:osmanthus",
+        "ihh:poria",
+        "ihh:red_date",
+        "ihh:rose_petal",
+        "ihh:rosemary",
+        "ihh:scallion",
+        "ihh:sichuan_pepper",
+        "ihh:tea_leaves",
+        "ihh:white_fungus"
+      ]
+    },
+    {
+      "tag": "food:meat",
+      "values": [
+        "ihh:aged_peel_mung_bean_duck_soup",
+        "ihh:angelica_lamb_soup",
+        "ihh:angelica_red_date_black_chicken_soup",
+        "ihh:astragalus_goji_squab_soup",
+        "ihh:bacon",
+        "ihh:beef_brisket",
+        "ihh:beef_sirloin",
+        "ihh:beef_slice",
+        "ihh:black_chicken",
+        "ihh:chicken_breast",
+        "ihh:chicken_thigh",
+        "ihh:codonopsis_poria_pork_soup",
+        "ihh:cumin_lamb_chop",
+        "ihh:dry_pot_mushroom_pork",
+        "ihh:duck_leg",
+        "ihh:hongshao_pork",
+        "ihh:kung_pao_chicken",
+        "ihh:lamb_chop",
+        "ihh:pork_belly",
+        "ihh:pork_loin",
+        "ihh:pork_ribs",
+        "ihh:sizzling_beef",
+        "ihh:squab",
+        "ihh:sweet_sour_ribs",
+        "ihh:tomato_beef_brisket",
+        "ihh:winter_melon_rib_soup"
+      ]
+    },
+    {
+      "tag": "food:mint",
+      "values": [
+        "ihh:mint_candy_cool",
+        "ihh:mint_candy_peach"
+      ]
+    },
+    {
+      "tag": "food:mushroom",
+      "values": [
+        "ihh:dry_pot_mushroom_pork",
+        "ihh:shiitake",
+        "ihh:tea_tree_mushroom",
+        "ihh:white_fungus"
+      ]
+    },
+    {
+      "tag": "food:nut",
+      "values": [
+        "ihh:peanut",
+        "ihh:walnut"
+      ]
+    },
+    {
+      "tag": "food:salad",
+      "values": [
+        "ihh:avocado_salmon_cup",
+        "ihh:catnip_fish_salad",
+        "ihh:garlic_smashed_cucumber"
+      ]
+    },
+    {
+      "tag": "food:seafood",
+      "values": [
+        "ihh:avocado_salmon_cup",
+        "ihh:catnip_fish_salad",
+        "ihh:cod",
+        "ihh:crab_meat",
+        "ihh:dried_shrimp",
+        "ihh:pan_seared_salmon",
+        "ihh:salmon",
+        "ihh:scallop",
+        "ihh:sea_bass",
+        "ihh:shrimp",
+        "ihh:squid",
+        "ihh:steamed_seabass",
+        "ihh:tuna_belly",
+        "ihh:yellow_croaker"
+      ]
+    },
+    {
+      "tag": "food:seasoning",
+      "values": [
+        "ihh:seas_aged_vinegar",
+        "ihh:seas_black_pepper",
+        "ihh:seas_butter",
+        "ihh:seas_chili_oil",
+        "ihh:seas_chopped_chili",
+        "ihh:seas_cooking_wine",
+        "ihh:seas_cumin",
+        "ihh:seas_dark_soy",
+        "ihh:seas_doubanjiang",
+        "ihh:seas_douchi",
+        "ihh:seas_fermented_tofu",
+        "ihh:seas_five_spice",
+        "ihh:seas_heavy_cream",
+        "ihh:seas_honey",
+        "ihh:seas_huangjiu",
+        "ihh:seas_ketchup",
+        "ihh:seas_lemon_juice",
+        "ihh:seas_light_soy",
+        "ihh:seas_mirin",
+        "ihh:seas_osmanthus_honey",
+        "ihh:seas_oyster_sauce",
+        "ihh:seas_pickled_chili",
+        "ihh:seas_rock_sugar",
+        "ihh:seas_salt",
+        "ihh:seas_sesame_oil",
+        "ihh:seas_sesame_paste",
+        "ihh:seas_starch",
+        "ihh:seas_sugar",
+        "ihh:seas_sweet_bean_sauce",
+        "ihh:seas_thirteen_spice",
+        "ihh:seas_water",
+        "ihh:seas_wine_lees_brine",
+        "ihh:seas_yellow_bean_paste"
+      ]
+    },
+    {
+      "tag": "food:soup",
+      "values": [
+        "ihh:aged_peel_mung_bean_duck_soup",
+        "ihh:angelica_lamb_soup",
+        "ihh:angelica_red_date_black_chicken_soup",
+        "ihh:astragalus_goji_squab_soup",
+        "ihh:codonopsis_poria_pork_soup",
+        "ihh:lily_lotus_white_fungus_soup",
+        "ihh:tomato_beef_brisket",
+        "ihh:winter_melon_rib_soup"
+      ]
+    },
+    {
+      "tag": "food:sour",
+      "values": [
+        "ihh:hawthorn",
+        "ihh:seas_aged_vinegar",
+        "ihh:seas_ketchup",
+        "ihh:seas_lemon_juice",
+        "ihh:seas_pickled_chili"
+      ]
+    },
+    {
+      "tag": "food:soy",
+      "values": [
+        "ihh:mapo_tofu",
+        "ihh:tofu_firm",
+        "ihh:tofu_soft"
+      ]
+    },
+    {
+      "tag": "food:spicy",
+      "values": [
+        "ihh:dried_chili",
+        "ihh:kung_pao_chicken",
+        "ihh:mapo_tofu",
+        "ihh:millet_chili",
+        "ihh:seas_black_pepper",
+        "ihh:seas_chili_oil",
+        "ihh:seas_chopped_chili",
+        "ihh:seas_doubanjiang",
+        "ihh:seas_pickled_chili",
+        "ihh:sichuan_pepper",
+        "ihh:sizzling_beef"
+      ]
+    },
+    {
+      "tag": "food:sweet",
+      "values": [
+        "ihh:aged_peel_red_bean_soup",
+        "ihh:angelica_red_date_black_chicken_soup",
+        "ihh:apple",
+        "ihh:banana",
+        "ihh:banana_milk_smoothie",
+        "ihh:berry_yogurt_bowl",
+        "ihh:black_sesame_walnut_milk_drink",
+        "ihh:blueberry",
+        "ihh:brown_sugar",
+        "ihh:brown_sugar_ginger_milk",
+        "ihh:butter_croissant",
+        "ihh:cabernet_grape",
+        "ihh:condensed_milk",
+        "ihh:custard_lava_bun",
+        "ihh:dried_lily",
+        "ihh:fermented_rice",
+        "ihh:goji",
+        "ihh:hk_lava_toast",
+        "ihh:hk_pineapple_bun",
+        "ihh:honey_lemon_iced_drink",
+        "ihh:hot_cocoa_milk_drink",
+        "ihh:lily_lotus_white_fungus_soup",
+        "ihh:longan",
+        "ihh:longan_red_date_tea_drink",
+        "ihh:lychee",
+        "ihh:lychee_rose_fruit_salad",
+        "ihh:mango",
+        "ihh:milky_toast_loaf",
+        "ihh:mint_candy_cool",
+        "ihh:mint_candy_peach",
+        "ihh:mix_cola",
+        "ihh:mix_grenadine",
+        "ihh:mix_osmanthus_syrup",
+        "ihh:mix_simple_syrup",
+        "ihh:orange",
+        "ihh:osmanthus",
+        "ihh:osmanthus_glutinous_lotus",
+        "ihh:osmanthus_plum_syrup_drink",
+        "ihh:osmanthus_rock_sugar_pear",
+        "ihh:osmanthus_sugar_tomato",
+        "ihh:peach",
+        "ihh:pineapple",
+        "ihh:pumpkin",
+        "ihh:red_bean_sweet_bun",
+        "ihh:red_date",
+        "ihh:red_date_soymilk_drink",
+        "ihh:red_date_walnut_bite",
+        "ihh:red_grape",
+        "ihh:rose_jasmine_blossom_tea",
+        "ihh:seas_honey",
+        "ihh:seas_ketchup",
+        "ihh:seas_mirin",
+        "ihh:seas_osmanthus_honey",
+        "ihh:seas_rock_sugar",
+        "ihh:seas_sugar",
+        "ihh:seas_sweet_bean_sauce",
+        "ihh:snow_pear",
+        "ihh:strawberry",
+        "ihh:strawberry_jam_jar",
+        "ihh:strawberry_mocktail_drink",
+        "ihh:sweet_potato",
+        "ihh:sweet_qu_mantou",
+        "ihh:sweet_sour_ribs",
+        "ihh:tomato_beef_brisket"
+      ]
+    },
+    {
+      "tag": "food:tea",
+      "values": [
+        "ihh:black_tea_leaves",
+        "ihh:chrysanthemum_goji_tea_drink",
+        "ihh:longjing_green_tea_drink",
+        "ihh:rose_jasmine_blossom_tea",
+        "ihh:tea_leaves"
+      ]
+    },
+    {
+      "tag": "food:tonic",
+      "values": [
+        "ihh:aged_peel",
+        "ihh:angelica",
+        "ihh:astragalus",
+        "ihh:chrysanthemum",
+        "ihh:codonopsis",
+        "ihh:coix_seed",
+        "ihh:dried_lily",
+        "ihh:ginseng",
+        "ihh:goji",
+        "ihh:gorgon_fruit",
+        "ihh:hawthorn",
+        "ihh:jasmine_flower",
+        "ihh:licorice",
+        "ihh:longan",
+        "ihh:lotus_seed",
+        "ihh:poria",
+        "ihh:red_date",
+        "ihh:rose_petal",
+        "ihh:white_fungus"
+      ]
+    },
+    {
+      "tag": "food:tonic_soup",
+      "values": [
+        "ihh:aged_peel_mung_bean_duck_soup",
+        "ihh:aged_peel_red_bean_soup",
+        "ihh:angelica_lamb_soup",
+        "ihh:angelica_red_date_black_chicken_soup",
+        "ihh:astragalus_goji_squab_soup",
+        "ihh:brown_sugar_ginger_milk",
+        "ihh:codonopsis_poria_pork_soup",
+        "ihh:lily_lotus_white_fungus_soup",
+        "ihh:longan_red_date_tea_drink",
+        "ihh:osmanthus_rock_sugar_pear",
+        "ihh:red_date_walnut_bite"
+      ]
+    },
+    {
+      "tag": "food:veg",
+      "values": [
+        "ihh:bok_choy",
+        "ihh:broccoli",
+        "ihh:carrot",
+        "ihh:cherry_tomato",
+        "ihh:corn",
+        "ihh:cucumber",
+        "ihh:eggplant",
+        "ihh:fish_flavor_eggplant",
+        "ihh:garlic_broccoli",
+        "ihh:garlic_smashed_cucumber",
+        "ihh:lotus_root",
+        "ihh:napa_cabbage",
+        "ihh:onion",
+        "ihh:potato",
+        "ihh:pumpkin",
+        "ihh:shiitake",
+        "ihh:spinach",
+        "ihh:tea_tree_mushroom",
+        "ihh:tomato",
+        "ihh:tomato_beef_brisket",
+        "ihh:tomato_egg",
+        "ihh:white_fungus",
+        "ihh:winter_melon",
+        "ihh:yam"
+      ]
+    },
+    {
+      "tag": "food:vegetable",
+      "values": [
+        "ihh:bok_choy",
+        "ihh:broccoli",
+        "ihh:carrot",
+        "ihh:cherry_tomato",
+        "ihh:corn",
+        "ihh:cucumber",
+        "ihh:eggplant",
+        "ihh:lotus_root",
+        "ihh:napa_cabbage",
+        "ihh:onion",
+        "ihh:potato",
+        "ihh:pumpkin",
+        "ihh:spinach",
+        "ihh:tomato",
+        "ihh:winter_melon",
+        "ihh:yam"
+      ]
+    },
+    {
+      "tag": "food:yeast",
+      "values": [
+        "ihh:yeast_ale_us05",
+        "ihh:yeast_distiller_yeast",
+        "ihh:yeast_dry_yeast",
+        "ihh:yeast_huangjiu_qu",
+        "ihh:yeast_old_starter",
+        "ihh:yeast_sweet_qu",
+        "ihh:yeast_wine_yeast"
+      ]
+    },
+    {
+      "tag": "furniture:aura",
+      "values": [
+        "ihh:cedar_citrus_candle",
+        "ihh:glass_wind_chime",
+        "ihh:lavender_pillow_sachet",
+        "ihh:mini_hearth_brazier",
+        "ihh:rose_bouquet_vase",
+        "ihh:sea_salt_diffuser_stone",
+        "ihh:tea_incense_burner"
+      ]
+    },
+    {
+      "tag": "furniture:decor",
+      "values": [
+        "ihh:cedar_citrus_candle",
+        "ihh:glass_wind_chime",
+        "ihh:lavender_pillow_sachet",
+        "ihh:mini_hearth_brazier",
+        "ihh:rose_bouquet_vase",
+        "ihh:sea_salt_diffuser_stone",
+        "ihh:tea_incense_burner"
+      ]
+    },
+    {
+      "tag": "material:metal",
+      "values": [
+        "ihh:copper_ingot",
+        "ihh:iron_ingot",
+        "ihh:steel_ingot"
+      ]
+    },
+    {
+      "tag": "material:wood",
+      "values": [
+        "ihh:bamboo_stick",
+        "ihh:wooden_plank"
+      ]
+    },
+    {
+      "tag": "tea",
+      "values": [
+        "ihh:black_tea_leaves",
+        "ihh:tea_leaves"
+      ]
+    },
+    {
+      "tag": "tool:kitchen",
+      "values": [
+        "ihh:carbon_steel_wok",
+        "ihh:cast_iron_skillet",
+        "ihh:chef_knife",
+        "ihh:iron_stockpot",
+        "ihh:wooden_knife",
+        "ihh:wooden_ladle",
+        "ihh:wooden_spatula"
+      ]
+    },
+    {
+      "tag": "wardrobe:bottom",
+      "values": [
+        "ihh:charcoal_pleated_skirt"
+      ]
+    },
+    {
+      "tag": "wardrobe:clothing",
+      "values": [
+        "ihh:camel_wool_coat",
+        "ihh:charcoal_pleated_skirt",
+        "ihh:cloud_down_puffer",
+        "ihh:fleece_leggings",
+        "ihh:leather_ankle_boots",
+        "ihh:milk_knit_sweater",
+        "ihh:storm_trench_coat",
+        "ihh:wool_beret"
+      ]
+    },
+    {
+      "tag": "wardrobe:head",
+      "values": [
+        "ihh:wool_beret"
+      ]
+    },
+    {
+      "tag": "wardrobe:outer",
+      "values": [
+        "ihh:camel_wool_coat",
+        "ihh:cloud_down_puffer",
+        "ihh:storm_trench_coat"
+      ]
+    },
+    {
+      "tag": "wardrobe:shoes",
+      "values": [
+        "ihh:leather_ankle_boots"
+      ]
+    },
+    {
+      "tag": "wardrobe:socks",
+      "values": [
+        "ihh:fleece_leggings"
+      ]
+    },
+    {
+      "tag": "wardrobe:top",
+      "values": [
+        "ihh:milk_knit_sweater"
+      ]
+    },
+    {
+      "tag": "food:sweet_or_fruity",
+      "values": [
+        "#food:sweet",
+        "#drink:mixer"
+      ]
+    }
+  ]
+}

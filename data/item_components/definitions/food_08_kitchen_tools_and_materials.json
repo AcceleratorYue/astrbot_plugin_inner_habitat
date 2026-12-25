@@ -1,0 +1,357 @@
+{
+  "_credit": "风味/面点/酿酒模型灵感与部分静态数值参考自 agy-kitchen / agy-wheat / agy-dionysus（原作者：洛烟晚和他的猫猫 Gemini），已重写为 Python 原生组件化实现；数据包为离线确定性生成。",
+  "definitions": [
+    {
+      "item_id": "ihh:wooden_spatula",
+      "default_components": {
+        "ihh:item_name": "原木锅铲",
+        "ihh:max_stack_size": 1,
+        "ihh:max_damage": 80,
+        "ihh:damage": 0,
+        "ihh:tool": {
+          "default_mining_speed": 1.0,
+          "rules": [],
+          "durability_cost": 2,
+          "tool_kind": "kitchen"
+        },
+        "ihh:repairable": {
+          "materials": [
+            {
+              "tag": "material:wood"
+            }
+          ]
+        },
+        "ihh:tags": [
+          "tool:kitchen"
+        ],
+        "ihh:lore": [
+          "顺手轻便的原木锅铲，不伤不粘锅涂层，也可以用它做胚子锻造升级。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:wooden_ladle",
+      "default_components": {
+        "ihh:item_name": "木汤勺",
+        "ihh:max_stack_size": 1,
+        "ihh:max_damage": 80,
+        "ihh:damage": 0,
+        "ihh:tool": {
+          "default_mining_speed": 1.0,
+          "rules": [],
+          "durability_cost": 2,
+          "tool_kind": "kitchen"
+        },
+        "ihh:repairable": {
+          "materials": [
+            {
+              "tag": "material:wood"
+            }
+          ]
+        },
+        "ihh:tags": [
+          "tool:kitchen"
+        ],
+        "ihh:lore": [
+          "圆滚滚的实木汤勺，盛汤盛粥都顺手。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:wooden_knife",
+      "default_components": {
+        "ihh:item_name": "硬木刀坯",
+        "ihh:max_stack_size": 1,
+        "ihh:max_damage": 60,
+        "ihh:damage": 0,
+        "ihh:tool": {
+          "default_mining_speed": 1.0,
+          "rules": [],
+          "durability_cost": 2,
+          "tool_kind": "kitchen"
+        },
+        "ihh:repairable": {
+          "materials": [
+            {
+              "tag": "material:wood"
+            }
+          ]
+        },
+        "ihh:tags": [
+          "tool:kitchen"
+        ],
+        "ihh:lore": [
+          "还没开刃的硬木刀坯，镶嵌精钢锻打后就能变成锋利厨刀。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:carbon_steel_wok",
+      "default_components": {
+        "ihh:item_name": "碳钢铁锅",
+        "ihh:max_stack_size": 1,
+        "ihh:max_damage": 240,
+        "ihh:damage": 0,
+        "ihh:tool": {
+          "default_mining_speed": 1.0,
+          "rules": [],
+          "durability_cost": 3,
+          "tool_kind": "kitchen"
+        },
+        "ihh:repairable": {
+          "materials": [
+            {
+              "tag": "material:metal"
+            }
+          ]
+        },
+        "ihh:tags": [
+          "tool:kitchen"
+        ],
+        "ihh:lore": [
+          "熟铁锻打的薄壁炒锅，开锅后油润发亮，爆炒镬气的灵魂所在。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:chef_knife",
+      "default_components": {
+        "ihh:item_name": "主厨菜刀",
+        "ihh:max_stack_size": 1,
+        "ihh:max_damage": 200,
+        "ihh:damage": 0,
+        "ihh:tool": {
+          "default_mining_speed": 1.0,
+          "rules": [],
+          "durability_cost": 2,
+          "tool_kind": "kitchen"
+        },
+        "ihh:repairable": {
+          "materials": [
+            {
+              "tag": "material:metal"
+            }
+          ]
+        },
+        "ihh:tags": [
+          "tool:kitchen"
+        ],
+        "ihh:lore": [
+          "高碳钢锻打的主厨刀，刀锋寒光凛凛，切配 slicing 如行云流水。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:cast_iron_skillet",
+      "default_components": {
+        "ihh:item_name": "铸铁平底煎锅",
+        "ihh:max_stack_size": 1,
+        "ihh:max_damage": 260,
+        "ihh:damage": 0,
+        "ihh:tool": {
+          "default_mining_speed": 1.0,
+          "rules": [],
+          "durability_cost": 3,
+          "tool_kind": "kitchen"
+        },
+        "ihh:repairable": {
+          "materials": [
+            {
+              "tag": "material:metal"
+            }
+          ]
+        },
+        "ihh:tags": [
+          "tool:kitchen"
+        ],
+        "ihh:lore": [
+          "厚重铸铁蓄热极强，牛排下锅瞬间滋啦作响，烙出漂亮焦壳。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:iron_stockpot",
+      "default_components": {
+        "ihh:item_name": "不锈钢汤锅",
+        "ihh:max_stack_size": 1,
+        "ihh:max_damage": 220,
+        "ihh:damage": 0,
+        "ihh:tool": {
+          "default_mining_speed": 1.0,
+          "rules": [],
+          "durability_cost": 2,
+          "tool_kind": "kitchen"
+        },
+        "ihh:repairable": {
+          "materials": [
+            {
+              "tag": "material:metal"
+            }
+          ]
+        },
+        "ihh:tags": [
+          "tool:kitchen"
+        ],
+        "ihh:lore": [
+          "厚实不锈钢汤锅，煲汤熬粥不易糊底，经得起长年累月的火候。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:mint_candy_cool",
+      "default_components": {
+        "ihh:item_name": "劲凉薄荷糖",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:sweet",
+          "food:mint"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 58.33,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清清凉凉·薄荷回甘",
+          "score": 80.0,
+          "temperature_c": 22.0,
+          "texture": "圆润硬糖在舌尖慢慢化开"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 8.0,
+            "hydration": 0.02,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none",
+            "cold_shock": 0.25
+          },
+          "direct_effects": [
+            {
+              "effect_id": "mint_fresh",
+              "amplifier": 0,
+              "duration_sec": 1800.0,
+              "name": "薄荷清口",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一缕清凉薄荷气在口腔绽开，呼吸间都是干净清爽的味道",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "sleep_drive_offset": -0.06
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:use_cooldown": {
+          "seconds": 300.0,
+          "cooldown_group": null
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.02,
+          "care_delta": 0.01,
+          "calm": 0.12,
+          "comfort": 0.1
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "劲凉薄荷糖入口清冽，42甜润在舌尖化开，余味是通透的薄荷凉气。",
+          "on_eat_say": "嘶——好清凉！口气瞬间清新了，人也精神了一点。"
+        },
+        "ihh:lore": [
+          "含一颗在嘴里，仿佛有雪山微风拂过舌尖。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:mint_candy_peach",
+      "default_components": {
+        "ihh:item_name": "蜜桃薄荷含片",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:sweet",
+          "food:mint"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 12.21,
+          "sweet": 55.88,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清清凉凉·薄荷回甘",
+          "score": 80.0,
+          "temperature_c": 22.0,
+          "texture": "圆润硬糖在舌尖慢慢化开"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 7.0,
+            "hydration": 0.02,
+            "spice": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none",
+            "cold_shock": 0.25
+          },
+          "direct_effects": [
+            {
+              "effect_id": "mint_fresh",
+              "amplifier": 0,
+              "duration_sec": 1800.0,
+              "name": "薄荷清口",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一缕清凉薄荷气在口腔绽开，呼吸间都是干净清爽的味道",
+              "modifiers": {
+                "frag_bump": -0.03,
+                "sleep_drive_offset": -0.06
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:use_cooldown": {
+          "seconds": 240.0,
+          "cooldown_group": null
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.02,
+          "care_delta": 0.01,
+          "calm": 0.12,
+          "comfort": 0.1
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "蜜桃薄荷含片入口清冽，38甜润在舌尖化开，余味是通透的薄荷凉气。",
+          "on_eat_say": "蜜桃香甜甜的，薄荷凉凉的，讲话都是桃子味！"
+        },
+        "ihh:lore": [
+          "水蜜桃的甜香撞上清凉薄荷，是少女心事般的清甜味道。"
+        ]
+      }
+    }
+  ]
+}

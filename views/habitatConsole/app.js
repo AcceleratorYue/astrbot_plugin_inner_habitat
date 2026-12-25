@@ -2517,5 +2517,88 @@
     await loadAll(true);
   }
 
+  // =========================================================================
+  // MC Data Components Grey-Scale Drawer (v0.25.0-alpha self-use grey test, 0 LLM)
+  // =========================================================================
+  function mountComponentGreybox() {
+    if (document.getElementById("ihh-comp-greybox")) return;
+    const box = document.createElement("div");
+    box.id = "ihh-comp-greybox";
+    box.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:9999;max-width:360px;font:12px/1.5 sans-serif;";
+    box.innerHTML = `
+      <button id="ihh-cg-toggle" style="padding:6px 10px;border-radius:10px;border:1px solid rgba(120,120,120,.4);background:rgba(35,45,65,.88);color:#fff;cursor:pointer;">MC 组件灰测</button>
+      <div id="ihh-cg-body" style="display:none;margin-top:6px;padding:10px;border-radius:12px;background:rgba(24,30,44,.95);color:#eef2ff;box-shadow:0 8px 24px rgba(0,0,0,.3);max-height:70vh;overflow:auto;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <button data-cg-act="reload_component_pack">热重载配方包</button>
+          <button data-cg-act="merge_component_stacks">合并同组件堆叠</button>
+          <button data-cg-act="list_component_stacks">查堆叠/哈希</button>
+          <button data-cg-act="list_component_recipes">查配方包</button>
+        </div>
+        <div style="margin:4px 0;">
+          <input id="ihh-cg-kw" placeholder="配方关键词/ID" style="width:98%;margin-bottom:4px;" />
+          <div style="display:flex;gap:4px;">
+            <button data-cg-act="list_component_recipes">筛选配方</button>
+            <button data-cg-act="craft_component_recipe">按ID合成</button>
+          </div>
+          <input id="ihh-cg-cname" placeholder="自定义名 custom_name（可选）" style="width:98%;margin-top:4px;" />
+          <input id="ihh-cg-lore" placeholder="赠言/手账 lore（可选）" style="width:98%;margin-top:4px;" />
+        </div>
+        <div style="margin:4px 0;">
+          <input id="ihh-cg-target" placeholder="物品 event_id 或名称" style="width:98%;margin-bottom:4px;" />
+          <input id="ihh-cg-slot" placeholder="槽位 hairpin / wardrobe:outer / shelf" style="width:98%;" />
+          <div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;">
+            <button data-cg-act="equip_component_item">穿戴</button>
+            <button data-cg-act="unequip_component_item">脱下</button>
+            <button data-cg-act="display_component_item">摆上展示槽</button>
+          </div>
+        </div>
+        <pre id="ihh-cg-out" style="white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;background:rgba(0,0,0,.25);padding:6px;border-radius:6px;margin:6px 0 0;font-size:11px;">点上方按钮开始灰测（零付费 LLM）</pre>
+      </div>`;
+    document.body.appendChild(box);
+    const outEl = box.querySelector("#ihh-cg-out");
+    box.querySelector("#ihh-cg-toggle").addEventListener("click", () => {
+      const b = box.querySelector("#ihh-cg-body");
+      b.style.display = b.style.display === "none" ? "block" : "none";
+    });
+    async function callPack(body) {
+      outEl.textContent = "执行中...";
+      try {
+        const res = await apiPost("action", body);
+        showToast(res.message || "完成");
+        let detail = res.message || "";
+        if (res.data && Array.isArray(res.data.stacks)) {
+          detail += "\n" + res.data.stacks.slice(0, 20).map((it) => `${it.display_name} x${it.count} [${it.status}] ${it.placed_slot || "-"} #${it.stack_hash.slice(0, 8)}`).join("\n");
+        } else if (res.data && res.data.text) {
+          detail = res.data.text;
+        } else if (res.data) {
+          detail += "\n" + JSON.stringify(res.data, null, 1).slice(0, 600);
+        }
+        outEl.textContent = detail;
+        await loadAll(false);
+      } catch (err) {
+        outEl.textContent = "失败：" + (err.message || String(err));
+      }
+    }
+    box.querySelectorAll("[data-cg-act]").forEach((btn) => {
+      btn.style.cssText = "padding:3px 6px;border-radius:6px;border:1px solid rgba(150,160,200,.35);background:rgba(60,80,120,.6);color:#fff;cursor:pointer;font-size:11px;";
+      btn.addEventListener("click", () => {
+        const kind = btn.getAttribute("data-cg-act");
+        const kw = box.querySelector("#ihh-cg-kw").value.trim();
+        const target = box.querySelector("#ihh-cg-target").value.trim();
+        const slot = box.querySelector("#ihh-cg-slot").value.trim();
+        const cname = box.querySelector("#ihh-cg-cname").value.trim();
+        const lore = box.querySelector("#ihh-cg-lore").value.trim();
+        if (kind === "reload_component_pack") callPack({ action: "reload_component_pack" });
+        else if (kind === "merge_component_stacks") callPack({ action: "merge_component_stacks" });
+        else if (kind === "list_component_stacks") callPack({ action: "list_component_stacks" });
+        else if (kind === "list_component_recipes") callPack({ action: "list_component_recipes", keyword: kw });
+        else if (kind === "craft_component_recipe") callPack({ action: "craft_component_recipe", recipe_id: kw, custom_name: cname, custom_lore: lore, craft_times: 1 });
+        else if (kind === "equip_component_item") callPack({ action: "equip_component_item", target: target, slot_type: slot, cosmetic: slot.endsWith(":cosmetic") });
+        else if (kind === "unequip_component_item") callPack({ action: "unequip_component_item", target: target });
+        else if (kind === "display_component_item") callPack({ action: "display_component_item", target: target, display_slot: slot || "shelf" });
+      });
+    });
+  }
+
   init();
 })();

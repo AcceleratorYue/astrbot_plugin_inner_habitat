@@ -396,5 +396,10 @@
       "type": "string"
     },
     "default": []
+  },
+  "item_components_enabled": {
+    "description": "MC Data Components 组件化物品与扩展配方灰测开关（堆叠哈希、批次溯源 FIFO、Curios 饰品/衣橱叠穿与展示槽光环）",
+    "type": "bool",
+    "default": true
   }
 }

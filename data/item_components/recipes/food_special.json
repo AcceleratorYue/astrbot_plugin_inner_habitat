@@ -1,0 +1,4068 @@
+{
+  "recipes": [
+    {
+      "recipe_id": "ihh:cook_hongshao_pork",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制红烧肉",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:hongshao_pork",
+        "count": 1
+      },
+      "params": {
+        "method": "braise",
+        "dish_name": "红烧肉",
+        "ingredient_ids": [
+          "pork_belly"
+        ],
+        "seasonings": [
+          {
+            "id": "light_soy",
+            "grams": 15
+          },
+          {
+            "id": "rock_sugar",
+            "grams": 14
+          },
+          {
+            "id": "cooking_wine",
+            "grams": 12
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": []
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_tomato_egg",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制西红柿炒鸡蛋",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "tag": "food:egg",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:tomato_egg",
+        "count": 1
+      },
+      "params": {
+        "method": "stir_fry",
+        "dish_name": "西红柿炒鸡蛋",
+        "ingredient_ids": [
+          "tomato",
+          "egg"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 1.5
+          },
+          {
+            "id": "sugar",
+            "grams": 6
+          },
+          {
+            "id": "light_soy",
+            "grams": 3
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 95
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_sweet_sour_ribs",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制糖醋小排",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:sweet_sour_ribs",
+        "count": 1
+      },
+      "params": {
+        "method": "braise",
+        "dish_name": "糖醋小排",
+        "ingredient_ids": [
+          "pork_ribs"
+        ],
+        "seasonings": [
+          {
+            "id": "aged_vinegar",
+            "grams": 15
+          },
+          {
+            "id": "sugar",
+            "grams": 18
+          },
+          {
+            "id": "light_soy",
+            "grams": 8
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 300
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_tomato_beef_brisket",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制番茄炖牛腩",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "item": "ihh:carrot",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:tomato_beef_brisket",
+        "count": 1
+      },
+      "params": {
+        "method": "stew",
+        "dish_name": "番茄炖牛腩",
+        "ingredient_ids": [
+          "beef_brisket",
+          "tomato",
+          "carrot"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 3
+          },
+          {
+            "id": "light_soy",
+            "grams": 10
+          },
+          {
+            "id": "ketchup",
+            "grams": 10
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 450
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_steamed_seabass",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制清蒸海鲈鱼",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:seafood",
+          "count": 1
+        },
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:steamed_seabass",
+        "count": 1
+      },
+      "params": {
+        "method": "steam",
+        "dish_name": "清蒸海鲈鱼",
+        "ingredient_ids": [
+          "sea_bass",
+          "ginger",
+          "scallion"
+        ],
+        "seasonings": [
+          {
+            "id": "light_soy",
+            "grams": 10
+          },
+          {
+            "id": "sesame_oil",
+            "grams": 4
+          },
+          {
+            "id": "cooking_wine",
+            "grams": 6
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 200
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_pan_seared_salmon",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制香煎三文鱼",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:seafood",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:pan_seared_salmon",
+        "count": 1
+      },
+      "params": {
+        "method": "pan_fry",
+        "dish_name": "香煎三文鱼",
+        "ingredient_ids": [
+          "salmon"
+        ],
+        "seasonings": [
+          {
+            "id": "butter",
+            "grams": 10
+          },
+          {
+            "id": "lemon_juice",
+            "grams": 8
+          },
+          {
+            "id": "black_pepper",
+            "grams": 1.5
+          },
+          {
+            "id": "salt",
+            "grams": 1.5
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 160
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_mapo_tofu",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制麻婆豆腐",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:dairy",
+          "count": 1
+        },
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:mapo_tofu",
+        "count": 1
+      },
+      "params": {
+        "method": "braise",
+        "dish_name": "麻婆豆腐",
+        "ingredient_ids": [
+          "tofu_soft",
+          "pork_loin",
+          "scallion"
+        ],
+        "seasonings": [
+          {
+            "id": "doubanjiang",
+            "grams": 10
+          },
+          {
+            "id": "chili_oil",
+            "grams": 8
+          },
+          {
+            "id": "light_soy",
+            "grams": 5
+          },
+          {
+            "id": "starch",
+            "grams": 5
+          },
+          {
+            "id": "water",
+            "grams": 20
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 240
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_kung_pao_chicken",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制宫保鸡丁",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:grain",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:kung_pao_chicken",
+        "count": 1
+      },
+      "params": {
+        "method": "stir_fry",
+        "dish_name": "宫保鸡丁",
+        "ingredient_ids": [
+          "chicken_thigh",
+          "peanut"
+        ],
+        "seasonings": [
+          {
+            "id": "light_soy",
+            "grams": 10
+          },
+          {
+            "id": "aged_vinegar",
+            "grams": 10
+          },
+          {
+            "id": "sugar",
+            "grams": 8
+          },
+          {
+            "id": "chili_oil",
+            "grams": 6
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 80
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_sizzling_beef",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制小炒黄牛肉",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "item": "ihh:garlic",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:sizzling_beef",
+        "count": 1
+      },
+      "params": {
+        "method": "stir_fry",
+        "dish_name": "小炒黄牛肉",
+        "ingredient_ids": [
+          "beef_sirloin",
+          "millet_chili",
+          "garlic"
+        ],
+        "seasonings": [
+          {
+            "id": "light_soy",
+            "grams": 10
+          },
+          {
+            "id": "oyster_sauce",
+            "grams": 6
+          },
+          {
+            "id": "chili_oil",
+            "grams": 5
+          }
+        ],
+        "heat": "high",
+        "direct_effects": [],
+        "duration_sec": 75
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_garlic_broccoli",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制蒜蓉西兰花",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "item": "ihh:garlic",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:garlic_broccoli",
+        "count": 1
+      },
+      "params": {
+        "method": "light_fry",
+        "dish_name": "蒜蓉西兰花",
+        "ingredient_ids": [
+          "broccoli",
+          "garlic"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 2
+          },
+          {
+            "id": "oyster_sauce",
+            "grams": 6
+          },
+          {
+            "id": "sesame_oil",
+            "grams": 3
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 85
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_fish_flavor_eggplant",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制鱼香茄子",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "item": "ihh:garlic",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:fish_flavor_eggplant",
+        "count": 1
+      },
+      "params": {
+        "method": "stir_fry",
+        "dish_name": "鱼香茄子",
+        "ingredient_ids": [
+          "eggplant",
+          "garlic",
+          "scallion"
+        ],
+        "seasonings": [
+          {
+            "id": "doubanjiang",
+            "grams": 8
+          },
+          {
+            "id": "aged_vinegar",
+            "grams": 10
+          },
+          {
+            "id": "sugar",
+            "grams": 10
+          },
+          {
+            "id": "light_soy",
+            "grams": 6
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 120
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_dry_pot_mushroom_pork",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制干锅茶树菇五花肉",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "tag": "food:meat",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:dry_pot_mushroom_pork",
+        "count": 1
+      },
+      "params": {
+        "method": "dry_pot",
+        "dish_name": "干锅茶树菇五花肉",
+        "ingredient_ids": [
+          "tea_tree_mushroom",
+          "pork_belly"
+        ],
+        "seasonings": [
+          {
+            "id": "light_soy",
+            "grams": 12
+          },
+          {
+            "id": "oyster_sauce",
+            "grams": 8
+          },
+          {
+            "id": "five_spice",
+            "grams": 1
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 160
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_cumin_lamb_chop",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制孜然香煎羊排",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:cumin_lamb_chop",
+        "count": 1
+      },
+      "params": {
+        "method": "pan_fry",
+        "dish_name": "孜然香煎羊排",
+        "ingredient_ids": [
+          "lamb_chop"
+        ],
+        "seasonings": [
+          {
+            "id": "cumin",
+            "grams": 4
+          },
+          {
+            "id": "black_pepper",
+            "grams": 1.5
+          },
+          {
+            "id": "salt",
+            "grams": 2
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [],
+        "duration_sec": 200
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_winter_melon_rib_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制冬瓜薏米排骨汤",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "item": "ihh:coix_seed",
+          "count": 1
+        },
+        {
+          "item": "ihh:ginger",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:winter_melon_rib_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "soup",
+        "dish_name": "冬瓜薏米排骨汤",
+        "ingredient_ids": [
+          "pork_ribs",
+          "winter_melon",
+          "coix_seed",
+          "ginger"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 3
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "throat_soothe",
+            "amplifier": 0,
+            "duration_sec": 5400.0,
+            "name": "润肺清润",
+            "icon": "🍐",
+            "category": "positive",
+            "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+            "modifiers": {
+              "frag_bump": -0.03,
+              "extra_hydration_drain": -0.02
+            }
+          }
+        ],
+        "duration_sec": 420
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_angelica_red_date_black_chicken_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制当归红枣乌鸡汤",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "item": "ihh:red_date",
+          "count": 1
+        },
+        {
+          "item": "ihh:goji",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:angelica_red_date_black_chicken_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "double_boil",
+        "dish_name": "当归红枣乌鸡汤",
+        "ingredient_ids": [
+          "black_chicken",
+          "angelica",
+          "red_date",
+          "goji"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 2
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "herbal_tonic",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "药膳温补",
+            "icon": "🌿",
+            "category": "positive",
+            "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+            "modifiers": {
+              "thermal_body_offset": 0.9,
+              "social_regen_bonus": 0.03
+            }
+          },
+          {
+            "effect_id": "qi_blood_warm",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "气血温润",
+            "icon": "🫖",
+            "category": "positive",
+            "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+            "modifiers": {
+              "thermal_body_offset": 0.8,
+              "frag_bump": -0.03
+            }
+          }
+        ],
+        "duration_sec": 480
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_astragalus_goji_squab_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制黄芪枸杞炖乳鸽",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "item": "ihh:goji",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:astragalus_goji_squab_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "double_boil",
+        "dish_name": "黄芪枸杞炖乳鸽",
+        "ingredient_ids": [
+          "squab",
+          "astragalus",
+          "goji"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 2
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "herbal_tonic",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "药膳温补",
+            "icon": "🌿",
+            "category": "positive",
+            "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+            "modifiers": {
+              "thermal_body_offset": 0.9,
+              "social_regen_bonus": 0.03
+            }
+          },
+          {
+            "effect_id": "spleen_care",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "健脾和胃",
+            "icon": "🍚",
+            "category": "positive",
+            "cue_text": "温和的药膳暖意落在脾胃间，沉甸甸的疲惫感消散了一些",
+            "modifiers": {
+              "thermal_body_offset": 0.6,
+              "sleep_drive_offset": 0.03,
+              "frag_bump": -0.03
+            }
+          }
+        ],
+        "duration_sec": 450
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_codonopsis_poria_pork_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制党参茯苓瘦肉汤",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "item": "ihh:poria",
+          "count": 1
+        },
+        {
+          "item": "ihh:red_date",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:codonopsis_poria_pork_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "soup",
+        "dish_name": "党参茯苓瘦肉汤",
+        "ingredient_ids": [
+          "pork_loin",
+          "codonopsis",
+          "poria",
+          "red_date"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 2.5
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "spleen_care",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "健脾和胃",
+            "icon": "🍚",
+            "category": "positive",
+            "cue_text": "温和的药膳暖意落在脾胃间，沉甸甸的疲惫感消散了一些",
+            "modifiers": {
+              "thermal_body_offset": 0.6,
+              "sleep_drive_offset": 0.03,
+              "frag_bump": -0.03
+            }
+          },
+          {
+            "effect_id": "herbal_tonic",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "药膳温补",
+            "icon": "🌿",
+            "category": "positive",
+            "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+            "modifiers": {
+              "thermal_body_offset": 0.9,
+              "social_regen_bonus": 0.03
+            }
+          }
+        ],
+        "duration_sec": 420
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_aged_peel_mung_bean_duck_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制陈皮绿豆老鸭汤",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "item": "ihh:aged_peel",
+          "count": 1
+        },
+        {
+          "item": "ihh:ginger",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:aged_peel_mung_bean_duck_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "soup",
+        "dish_name": "陈皮绿豆老鸭汤",
+        "ingredient_ids": [
+          "duck_leg",
+          "mung_bean",
+          "aged_peel",
+          "ginger"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 2.5
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "stomach_settle",
+            "amplifier": 0,
+            "duration_sec": 5400.0,
+            "name": "陈皮理气",
+            "icon": "🍊",
+            "category": "positive",
+            "cue_text": "陈皮的柑橘幽香化开了胃里的滞闷，胃口松快起来",
+            "modifiers": {
+              "desire_offset": 0.04,
+              "social_regen_bonus": 0.03
+            }
+          },
+          {
+            "effect_id": "throat_soothe",
+            "amplifier": 0,
+            "duration_sec": 5400.0,
+            "name": "润肺清润",
+            "icon": "🍐",
+            "category": "positive",
+            "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+            "modifiers": {
+              "frag_bump": -0.03,
+              "extra_hydration_drain": -0.02
+            }
+          }
+        ],
+        "duration_sec": 420
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_lily_lotus_white_fungus_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制百合莲子银耳羹",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "item": "ihh:lotus_seed",
+          "count": 1
+        },
+        {
+          "item": "ihh:red_date",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:lily_lotus_white_fungus_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "double_boil",
+        "dish_name": "百合莲子银耳羹",
+        "ingredient_ids": [
+          "white_fungus",
+          "dried_lily",
+          "lotus_seed",
+          "red_date"
+        ],
+        "seasonings": [
+          {
+            "id": "rock_sugar",
+            "grams": 18
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "calm_shen",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "安神宁心",
+            "icon": "🌙",
+            "category": "positive",
+            "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+            "modifiers": {
+              "sleep_drive_offset": 0.06,
+              "frag_bump": -0.04
+            }
+          },
+          {
+            "effect_id": "throat_soothe",
+            "amplifier": 0,
+            "duration_sec": 5400.0,
+            "name": "润肺清润",
+            "icon": "🍐",
+            "category": "positive",
+            "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+            "modifiers": {
+              "frag_bump": -0.03,
+              "extra_hydration_drain": -0.02
+            }
+          }
+        ],
+        "duration_sec": 420
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_longan_red_date_tea_drink",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制桂圆红枣茶",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "item": "ihh:goji",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:longan_red_date_tea_drink",
+        "count": 1
+      },
+      "params": {
+        "method": "double_boil",
+        "dish_name": "桂圆红枣茶",
+        "ingredient_ids": [
+          "longan",
+          "red_date",
+          "goji"
+        ],
+        "seasonings": [
+          {
+            "id": "rock_sugar",
+            "grams": 6
+          },
+          {
+            "id": "water",
+            "grams": 40
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "qi_blood_warm",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "气血温润",
+            "icon": "🫖",
+            "category": "positive",
+            "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+            "modifiers": {
+              "thermal_body_offset": 0.8,
+              "frag_bump": -0.03
+            }
+          },
+          {
+            "effect_id": "calm_shen",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "安神宁心",
+            "icon": "🌙",
+            "category": "positive",
+            "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+            "modifiers": {
+              "sleep_drive_offset": 0.06,
+              "frag_bump": -0.04
+            }
+          }
+        ],
+        "duration_sec": 300
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_brown_sugar_ginger_milk",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制红糖姜撞奶",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:dairy",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "tag": "food:veg",
+          "count": 1
+        },
+        {
+          "item": "ihh:brown_sugar",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:brown_sugar_ginger_milk",
+        "count": 1
+      },
+      "params": {
+        "method": "steam",
+        "dish_name": "红糖姜撞奶",
+        "ingredient_ids": [
+          "milk",
+          "ginger",
+          "brown_sugar"
+        ],
+        "seasonings": [
+          {
+            "id": "sugar",
+            "grams": 4
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "qi_blood_warm",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "气血温润",
+            "icon": "🫖",
+            "category": "positive",
+            "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+            "modifiers": {
+              "thermal_body_offset": 0.8,
+              "frag_bump": -0.03
+            }
+          },
+          {
+            "effect_id": "stomach_settle",
+            "amplifier": 0,
+            "duration_sec": 5400.0,
+            "name": "陈皮理气",
+            "icon": "🍊",
+            "category": "positive",
+            "cue_text": "陈皮的柑橘幽香化开了胃里的滞闷，胃口松快起来",
+            "modifiers": {
+              "desire_offset": 0.04,
+              "social_regen_bonus": 0.03
+            }
+          }
+        ],
+        "duration_sec": 90
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_osmanthus_rock_sugar_pear",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制桂花冰糖雪梨盅",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "item": "ihh:dried_lily",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_rock_sugar_pear",
+        "count": 1
+      },
+      "params": {
+        "method": "double_boil",
+        "dish_name": "桂花冰糖雪梨盅",
+        "ingredient_ids": [
+          "snow_pear",
+          "osmanthus",
+          "dried_lily"
+        ],
+        "seasonings": [
+          {
+            "id": "rock_sugar",
+            "grams": 16
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "throat_soothe",
+            "amplifier": 0,
+            "duration_sec": 5400.0,
+            "name": "润肺清润",
+            "icon": "🍐",
+            "category": "positive",
+            "cue_text": "清润微甜的汤水滑过喉咙，干涩紧绷感悄悄散开",
+            "modifiers": {
+              "frag_bump": -0.03,
+              "extra_hydration_drain": -0.02
+            }
+          },
+          {
+            "effect_id": "calm_shen",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "安神宁心",
+            "icon": "🌙",
+            "category": "positive",
+            "cue_text": "清润甘香滑入喉咙，纷乱的心绪像被温水轻轻抚平，睡意渐浓",
+            "modifiers": {
+              "sleep_drive_offset": 0.06,
+              "frag_bump": -0.04
+            }
+          }
+        ],
+        "duration_sec": 360
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_angelica_lamb_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制当归生姜羊肉汤",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:meat",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "item": "ihh:ginger",
+          "count": 1
+        },
+        {
+          "item": "ihh:goji",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:angelica_lamb_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "stew",
+        "dish_name": "当归生姜羊肉汤",
+        "ingredient_ids": [
+          "lamb_chop",
+          "angelica",
+          "ginger",
+          "goji"
+        ],
+        "seasonings": [
+          {
+            "id": "salt",
+            "grams": 3
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "herbal_tonic",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "药膳温补",
+            "icon": "🌿",
+            "category": "positive",
+            "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+            "modifiers": {
+              "thermal_body_offset": 0.9,
+              "social_regen_bonus": 0.03
+            }
+          },
+          {
+            "effect_id": "qi_blood_warm",
+            "amplifier": 0,
+            "duration_sec": 7200.0,
+            "name": "气血温润",
+            "icon": "🫖",
+            "category": "positive",
+            "cue_text": "指尖和脸颊慢慢泛起暖意，整个人从里到外松弛下来",
+            "modifiers": {
+              "thermal_body_offset": 0.8,
+              "frag_bump": -0.03
+            }
+          }
+        ],
+        "duration_sec": 450
+      }
+    },
+    {
+      "recipe_id": "ihh:cook_aged_peel_red_bean_soup",
+      "type": "ihh:special",
+      "special_kind": "kitchen_cook",
+      "name": "烹制陈皮红豆沙",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        },
+        {
+          "item": "ihh:dried_lily",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:aged_peel_red_bean_soup",
+        "count": 1
+      },
+      "params": {
+        "method": "stew",
+        "dish_name": "陈皮红豆沙",
+        "ingredient_ids": [
+          "red_bean",
+          "aged_peel",
+          "dried_lily"
+        ],
+        "seasonings": [
+          {
+            "id": "rock_sugar",
+            "grams": 16
+          },
+          {
+            "id": "water",
+            "grams": 30
+          }
+        ],
+        "heat": "medium",
+        "direct_effects": [
+          {
+            "effect_id": "stomach_settle",
+            "amplifier": 0,
+            "duration_sec": 5400.0,
+            "name": "陈皮理气",
+            "icon": "🍊",
+            "category": "positive",
+            "cue_text": "陈皮的柑橘幽香化开了胃里的滞闷，胃口松快起来",
+            "modifiers": {
+              "desire_offset": 0.04,
+              "social_regen_bonus": 0.03
+            }
+          }
+        ],
+        "duration_sec": 420
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_crescent_pork_dumpling",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·白菜猪肉水饺",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_belly",
+          "count": 1
+        },
+        {
+          "item": "ihh:napa_cabbage",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:crescent_pork_dumpling",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "unleavened",
+        "shape": "crescent_dumpling",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "boil",
+        "filling_ids": [
+          "pork_belly_fill",
+          "napa_cabbage_fill"
+        ],
+        "custom_name": "白菜猪肉水饺"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_ingot_lamb_dumpling",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·羊肉胡萝卜元宝饺",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:lamb_chop",
+          "count": 1
+        },
+        {
+          "item": "ihh:carrot",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:ingot_lamb_dumpling",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "unleavened",
+        "shape": "ingot_dumpling",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "boil",
+        "filling_ids": [
+          "lamb_fill",
+          "carrot_fill"
+        ],
+        "custom_name": "羊肉胡萝卜元宝饺"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_spinach_jade_dumpling",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·菠菜翡翠蒸饺",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:shrimp",
+          "count": 1
+        },
+        {
+          "item": "ihh:shiitake",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:spinach_jade_dumpling",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "scalded",
+        "shape": "willow_dumpling",
+        "flour": "mid_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "spinach",
+        "proof_ratio": 1.0,
+        "cook_method": "steam",
+        "filling_ids": [
+          "shrimp_fill",
+          "shiitake_fill"
+        ],
+        "custom_name": "菠菜翡翠蒸饺"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_ice_flower_potsticker",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·冰花锅贴",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_belly",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:ice_flower_potsticker",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "unleavened",
+        "shape": "potsticker",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "pan_sear",
+        "filling_ids": [
+          "pork_belly_fill",
+          "chives_fill"
+        ],
+        "custom_name": "冰花锅贴"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_goldfish_wonton",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·金鱼小馄饨",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:shrimp",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_loin",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:goldfish_wonton",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "unleavened",
+        "shape": "goldfish_wonton",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "soup_bowl",
+        "filling_ids": [
+          "shrimp_fill",
+          "pork_lean_fill"
+        ],
+        "custom_name": "金鱼小馄饨"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_eighteen_pleat_pork_bun",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·十八褶大肉包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_belly",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:eighteen_pleat_pork_bun",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "leavened",
+        "shape": "pleated_bun",
+        "flour": "mid_gluten",
+        "yeast": "old_starter",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "steam",
+        "filling_ids": [
+          "pork_belly_fill",
+          "scallion_fill"
+        ],
+        "custom_name": "十八褶大肉包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_honey_char_siu_bun",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·广式蜜汁叉烧包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_sugar",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_belly",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:honey_char_siu_bun",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "leavened",
+        "shape": "pleated_bun",
+        "flour": "low_gluten",
+        "yeast": "sweet_qu",
+        "dough_color": "plain",
+        "proof_ratio": 1.05,
+        "cook_method": "steam",
+        "filling_ids": [
+          "char_siu_fill"
+        ],
+        "custom_name": "广式蜜汁叉烧包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_soup_dumpling_xiaolongbao",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·蟹粉灌汤小笼包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:crab_meat",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_belly",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:soup_dumpling_xiaolongbao",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "semi_leavened",
+        "shape": "xiaolongbao",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 0.65,
+        "cook_method": "steam",
+        "filling_ids": [
+          "crab_roe_fill",
+          "pork_belly_fill",
+          "aspic_fill"
+        ],
+        "custom_name": "蟹粉灌汤小笼包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_shanghai_shengjian",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·上海生煎包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_belly",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:shanghai_shengjian",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "semi_leavened",
+        "shape": "shengjian",
+        "flour": "mid_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 0.6,
+        "cook_method": "pan_sear",
+        "filling_ids": [
+          "pork_belly_fill",
+          "aspic_fill"
+        ],
+        "custom_name": "上海生煎包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_sweet_qu_mantou",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·酒酿馒头",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:yeast_sweet_qu",
+          "count": 1
+        },
+        {
+          "item": "ihh:fermented_rice",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:sweet_qu_mantou",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "leavened",
+        "shape": "mantou",
+        "flour": "mid_gluten",
+        "yeast": "sweet_qu",
+        "dough_color": "plain",
+        "proof_ratio": 1.1,
+        "cook_method": "steam",
+        "filling_ids": [],
+        "custom_name": "酒酿馒头"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_scallion_flower_roll",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·葱油花卷",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:scallion_flower_roll",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "leavened",
+        "shape": "flower_roll",
+        "flour": "mid_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "steam",
+        "filling_ids": [
+          "scallion_fill"
+        ],
+        "custom_name": "葱油花卷"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_jade_shaomai",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·翡翠糯米烧麦",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:pork_belly",
+          "count": 1
+        },
+        {
+          "item": "ihh:shiitake",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:jade_shaomai",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "scalded",
+        "shape": "shaomai",
+        "flour": "mid_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "steam",
+        "filling_ids": [
+          "pork_belly_fill",
+          "shiitake_fill",
+          "carrot_fill"
+        ],
+        "custom_name": "翡翠糯米烧麦"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_crispy_scallion_pancake",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·酥脆葱油饼",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:scallion",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:crispy_scallion_pancake",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "scalded",
+        "shape": "scallion_pancake",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "pan_sear",
+        "filling_ids": [
+          "scallion_fill"
+        ],
+        "custom_name": "酥脆葱油饼"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_wild_brett_sourdough",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·天然酸种欧包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:wild_brett_sourdough",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "leavened",
+        "shape": "sourdough",
+        "flour": "whole_wheat",
+        "yeast": "wild_brett",
+        "dough_color": "plain",
+        "proof_ratio": 1.15,
+        "cook_method": "steam_bake",
+        "filling_ids": [],
+        "custom_name": "天然酸种欧包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_butter_croissant",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·千层黄油可颂",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_butter",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:butter_croissant",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "brioche_dough",
+        "shape": "croissant",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "bake",
+        "filling_ids": [
+          "butter_fill"
+        ],
+        "custom_name": "千层黄油可颂"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_hk_pineapple_bun",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·港式菠萝包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_butter",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:hk_pineapple_bun",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "brioche_dough",
+        "shape": "pineapple_bun",
+        "flour": "mid_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "bake",
+        "filling_ids": [
+          "butter_fill"
+        ],
+        "custom_name": "港式菠萝包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_chewy_bagel",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·碱水嚼劲贝果",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:chewy_bagel",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "semi_leavened",
+        "shape": "bagel",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 0.9,
+        "cook_method": "bake",
+        "filling_ids": [],
+        "custom_name": "碱水嚼劲贝果"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_milky_toast_loaf",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·奶香吐司",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_butter",
+          "count": 1
+        },
+        {
+          "item": "ihh:milk",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:milky_toast_loaf",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "brioche_dough",
+        "shape": "toast_loaf",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.05,
+        "cook_method": "bake",
+        "filling_ids": [
+          "butter_fill"
+        ],
+        "custom_name": "奶香吐司"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_hk_lava_toast",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·港式爆浆漏奶华",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:condensed_milk",
+          "count": 1
+        },
+        {
+          "item": "ihh:seas_sugar",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:hk_lava_toast",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "brioche_dough",
+        "shape": "lava_toast",
+        "flour": "high_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "pan_sear",
+        "filling_ids": [
+          "condensed_milk_fill",
+          "ovaltine_cocoa_fill"
+        ],
+        "custom_name": "港式爆浆漏奶华"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_red_bean_sweet_bun",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·陈皮红豆沙甜包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:red_bean",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:red_bean_sweet_bun",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "leavened",
+        "shape": "pleated_bun",
+        "flour": "low_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "steam",
+        "filling_ids": [
+          "red_bean_fill"
+        ],
+        "custom_name": "陈皮红豆沙甜包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_custard_lava_bun",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·流沙奶黄包",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:salted_egg",
+          "count": 1
+        },
+        {
+          "item": "ihh:milk",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:custard_lava_bun",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "leavened",
+        "shape": "pleated_bun",
+        "flour": "low_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "steam",
+        "filling_ids": [
+          "custard_fill"
+        ],
+        "custom_name": "流沙奶黄包"
+      }
+    },
+    {
+      "recipe_id": "ihh:bake_bacon_club_sandwich",
+      "type": "ihh:special",
+      "special_kind": "bakery",
+      "name": "面点·厚切培根总汇三明治",
+      "category": "food",
+      "ingredients": [
+        {
+          "tag": "food:flour",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "item": "ihh:bacon",
+          "count": 1
+        },
+        {
+          "item": "ihh:egg",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:bacon_club_sandwich",
+        "count": 1
+      },
+      "params": {
+        "dough_type": "brioche_dough",
+        "shape": "club_sandwich",
+        "flour": "mid_gluten",
+        "yeast": "dry_yeast",
+        "dough_color": "plain",
+        "proof_ratio": 1.0,
+        "cook_method": "bake",
+        "filling_ids": [
+          "bacon_lettuce_fill",
+          "egg_fill",
+          "cheddar_cheese_fill"
+        ],
+        "custom_name": "厚切培根总汇三明治"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_sweet_green_plum_wine",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造青梅甜酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "tag": "food:sweet",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:sweet_green_plum_wine",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "wine_yeast",
+        "vessel": "clay_jar",
+        "duration_ratio": 0.65,
+        "aged_hours": 240,
+        "materials": [
+          {
+            "name": "江南青梅",
+            "sugar_brix": 14.0,
+            "acid": 62.0,
+            "bitter": 10.0,
+            "body": 44.0,
+            "aroma_note": "清冽酸爽青梅香",
+            "tags": [
+              "fruit",
+              "plum",
+              "acidic"
+            ]
+          },
+          {
+            "name": "槐花原蜜(蜂蜜酒)",
+            "sugar_brix": 30.0,
+            "acid": 12.0,
+            "bitter": 4.0,
+            "body": 62.0,
+            "aroma_note": "温润花蜜与蜂蜡香",
+            "tags": [
+              "honey",
+              "mead",
+              "floral"
+            ]
+          }
+        ],
+        "custom_name": "青梅甜酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_osmanthus_rice_wine",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造桂花米酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_rice_wine",
+        "count": 1
+      },
+      "params": {
+        "style": "chinese_brew",
+        "yeast": "sweet_qu",
+        "vessel": "clay_jar",
+        "duration_ratio": 0.68,
+        "aged_hours": 120,
+        "materials": [
+          {
+            "name": "太湖圆糯米",
+            "sugar_brix": 24.0,
+            "acid": 10.0,
+            "bitter": 4.0,
+            "body": 64.0,
+            "aroma_note": "温润米甜与醇厚酒酿香",
+            "tags": [
+              "rice",
+              "chinese_brew"
+            ]
+          },
+          {
+            "name": "金桂干花",
+            "sugar_brix": 6.0,
+            "acid": 4.0,
+            "bitter": 6.0,
+            "body": 10.0,
+            "aroma_note": "浓郁金桂蜜甜花香",
+            "tags": [
+              "floral",
+              "chinese_brew",
+              "botanical"
+            ]
+          }
+        ],
+        "custom_name": "桂花米酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_lychee_fruit_wine",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造荔枝果酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:lychee_fruit_wine",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "wine_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 0.85,
+        "aged_hours": 180,
+        "materials": [
+          {
+            "name": "妃子笑荔枝",
+            "sugar_brix": 22.0,
+            "acid": 18.0,
+            "bitter": 4.0,
+            "body": 42.0,
+            "aroma_note": "清甜荔枝花蜜",
+            "tags": [
+              "fruit",
+              "sweet_fruit",
+              "floral"
+            ]
+          }
+        ],
+        "custom_name": "荔枝果酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_strawberry_sparkling_wine",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造草莓起泡酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:strawberry_sparkling_wine",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "champagne_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 0.88,
+        "aged_hours": 160,
+        "materials": [
+          {
+            "name": "丹东草莓",
+            "sugar_brix": 18.0,
+            "acid": 28.0,
+            "bitter": 4.0,
+            "body": 40.0,
+            "aroma_note": "草莓果酱清香",
+            "tags": [
+              "fruit",
+              "berry"
+            ]
+          }
+        ],
+        "custom_name": "草莓起泡酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_bayberry_wine",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造杨梅酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:bayberry_wine",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "wine_yeast",
+        "vessel": "clay_jar",
+        "duration_ratio": 0.8,
+        "aged_hours": 300,
+        "materials": [
+          {
+            "name": "东魁杨梅",
+            "sugar_brix": 17.0,
+            "acid": 46.0,
+            "bitter": 12.0,
+            "body": 46.0,
+            "aroma_note": "酸甜生津杨梅汁香",
+            "tags": [
+              "fruit",
+              "berry",
+              "chinese_brew"
+            ]
+          }
+        ],
+        "custom_name": "杨梅酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_osmanthus_mead",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造桂花蜂蜜酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "tag": "food:sweet",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_mead",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "wine_yeast",
+        "vessel": "clay_jar",
+        "duration_ratio": 0.72,
+        "aged_hours": 360,
+        "materials": [
+          {
+            "name": "槐花原蜜(蜂蜜酒)",
+            "sugar_brix": 30.0,
+            "acid": 12.0,
+            "bitter": 4.0,
+            "body": 62.0,
+            "aroma_note": "温润花蜜与蜂蜡香",
+            "tags": [
+              "honey",
+              "mead",
+              "floral"
+            ]
+          },
+          {
+            "name": "金桂干花",
+            "sugar_brix": 6.0,
+            "acid": 4.0,
+            "bitter": 6.0,
+            "body": 10.0,
+            "aroma_note": "浓郁金桂蜜甜花香",
+            "tags": [
+              "floral",
+              "chinese_brew",
+              "botanical"
+            ]
+          }
+        ],
+        "custom_name": "桂花蜂蜜酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_cabernet_dry_red",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造赤霞珠干红",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:cabernet_dry_red",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "wine_yeast",
+        "vessel": "french_oak",
+        "duration_ratio": 1.0,
+        "aged_hours": 720,
+        "materials": [
+          {
+            "name": "赤霞珠红葡萄",
+            "sugar_brix": 24.0,
+            "acid": 34.0,
+            "bitter": 28.0,
+            "body": 68.0,
+            "aroma_note": "黑醋栗与黑樱桃",
+            "tags": [
+              "grape",
+              "red_wine",
+              "tannin"
+            ]
+          }
+        ],
+        "custom_name": "赤霞珠干红"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_riesling_dry_white",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造雷司令干白",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:riesling_dry_white",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "wine_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 1.0,
+        "aged_hours": 240,
+        "materials": [
+          {
+            "name": "雷司令白葡萄",
+            "sugar_brix": 23.0,
+            "acid": 54.0,
+            "bitter": 6.0,
+            "body": 46.0,
+            "aroma_note": "白花青柠与蜂蜜矿石香",
+            "tags": [
+              "grape",
+              "white_wine",
+              "acidic"
+            ]
+          }
+        ],
+        "custom_name": "雷司令干白"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_wheat_beer_wb06",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造德式小麦精酿 WB-06",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:wheat_beer_wb06",
+        "count": 1
+      },
+      "params": {
+        "style": "craft_beer",
+        "yeast": "hefe_wb06",
+        "vessel": "steel_tank",
+        "duration_ratio": 0.95,
+        "aged_hours": 72,
+        "materials": [
+          {
+            "name": "德式小麦芽 (Wheat)",
+            "sugar_brix": 18.0,
+            "acid": 16.0,
+            "bitter": 6.0,
+            "body": 58.0,
+            "aroma_note": "柔顺麦香与绵密云雾泡沫",
+            "tags": [
+              "malt",
+              "beer",
+              "wheat"
+            ]
+          },
+          {
+            "name": "皮尔森麦芽 (Pilsner)",
+            "sugar_brix": 19.0,
+            "acid": 12.0,
+            "bitter": 6.0,
+            "body": 44.0,
+            "aroma_note": "浅金干脆谷物与微甜麦汁香",
+            "tags": [
+              "malt",
+              "beer",
+              "crisp"
+            ]
+          }
+        ],
+        "custom_name": "德式小麦精酿 WB-06"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_pale_ale_us05",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造淡色艾尔 US-05",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:pale_ale_us05",
+        "count": 1
+      },
+      "params": {
+        "style": "craft_beer",
+        "yeast": "ale_us05",
+        "vessel": "steel_tank",
+        "duration_ratio": 0.9,
+        "aged_hours": 48,
+        "materials": [
+          {
+            "name": "淡色基础麦芽 (Pale)",
+            "sugar_brix": 18.0,
+            "acid": 10.0,
+            "bitter": 8.0,
+            "body": 50.0,
+            "aroma_note": "清爽麦芽与苏打饼干香",
+            "tags": [
+              "malt",
+              "beer"
+            ]
+          },
+          {
+            "name": "结晶焦糖麦芽 (Crystal)",
+            "sugar_brix": 22.0,
+            "acid": 10.0,
+            "bitter": 14.0,
+            "body": 68.0,
+            "aroma_note": "太妃糖与琥珀焦糖甜香",
+            "tags": [
+              "malt",
+              "beer",
+              "amber"
+            ]
+          }
+        ],
+        "custom_name": "淡色艾尔 US-05"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_oat_stout_beer",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造黑麦世涛精酿",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:oat_stout_beer",
+        "count": 1
+      },
+      "params": {
+        "style": "craft_beer",
+        "yeast": "neipa_london",
+        "vessel": "steel_tank",
+        "duration_ratio": 0.85,
+        "aged_hours": 120,
+        "materials": [
+          {
+            "name": "深烘黑麦芽 (Roasted)",
+            "sugar_brix": 15.0,
+            "acid": 12.0,
+            "bitter": 40.0,
+            "body": 80.0,
+            "aroma_note": "意式浓缩咖啡与烟熏焦苦",
+            "tags": [
+              "malt",
+              "beer",
+              "stout"
+            ]
+          },
+          {
+            "name": "巧克力麦芽 (Chocolate)",
+            "sugar_brix": 17.0,
+            "acid": 10.0,
+            "bitter": 28.0,
+            "body": 74.0,
+            "aroma_note": "烘焙黑可可与坚果焦香",
+            "tags": [
+              "malt",
+              "beer",
+              "stout"
+            ]
+          },
+          {
+            "name": "裸燕麦片 (Oats)",
+            "sugar_brix": 16.0,
+            "acid": 8.0,
+            "bitter": 4.0,
+            "body": 72.0,
+            "aroma_note": "奶油燕麦丝滑饱满酒体",
+            "tags": [
+              "malt",
+              "beer",
+              "hazy"
+            ]
+          }
+        ],
+        "custom_name": "黑麦世涛精酿"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_junmai_sake",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造纯米清酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:junmai_sake",
+        "count": 1
+      },
+      "params": {
+        "style": "chinese_brew",
+        "yeast": "wine_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 1.0,
+        "aged_hours": 480,
+        "materials": [
+          {
+            "name": "太湖圆糯米",
+            "sugar_brix": 24.0,
+            "acid": 10.0,
+            "bitter": 4.0,
+            "body": 64.0,
+            "aroma_note": "温润米甜与醇厚酒酿香",
+            "tags": [
+              "rice",
+              "chinese_brew"
+            ]
+          }
+        ],
+        "custom_name": "纯米清酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_osmanthus_huangjiu",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造桂花黄酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_huangjiu",
+        "count": 1
+      },
+      "params": {
+        "style": "chinese_brew",
+        "yeast": "huangjiu_qu",
+        "vessel": "clay_jar",
+        "duration_ratio": 1.0,
+        "aged_hours": 1080,
+        "materials": [
+          {
+            "name": "太湖圆糯米",
+            "sugar_brix": 24.0,
+            "acid": 10.0,
+            "bitter": 4.0,
+            "body": 64.0,
+            "aroma_note": "温润米甜与醇厚酒酿香",
+            "tags": [
+              "rice",
+              "chinese_brew"
+            ]
+          },
+          {
+            "name": "金桂干花",
+            "sugar_brix": 6.0,
+            "acid": 4.0,
+            "bitter": 6.0,
+            "body": 10.0,
+            "aroma_note": "浓郁金桂蜜甜花香",
+            "tags": [
+              "floral",
+              "chinese_brew",
+              "botanical"
+            ]
+          }
+        ],
+        "custom_name": "桂花黄酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_chenpi_herbal_liqueur",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造陈皮药酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        },
+        {
+          "tag": "food:tonic",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:chenpi_herbal_liqueur",
+        "count": 1
+      },
+      "params": {
+        "style": "chinese_brew",
+        "yeast": "sweet_qu",
+        "vessel": "clay_jar",
+        "duration_ratio": 0.68,
+        "aged_hours": 360,
+        "materials": [
+          {
+            "name": "新会老陈皮",
+            "sugar_brix": 4.0,
+            "acid": 16.0,
+            "bitter": 18.0,
+            "body": 12.0,
+            "aroma_note": "陈化柑橘幽香",
+            "tags": [
+              "citrus",
+              "tonic_herb",
+              "botanical"
+            ]
+          },
+          {
+            "name": "宁夏枸杞",
+            "sugar_brix": 12.0,
+            "acid": 6.0,
+            "bitter": 4.0,
+            "body": 14.0,
+            "aroma_note": "甘润枸杞红果香",
+            "tags": [
+              "tonic_herb",
+              "botanical"
+            ]
+          },
+          {
+            "name": "若羌红枣",
+            "sugar_brix": 18.0,
+            "acid": 6.0,
+            "bitter": 4.0,
+            "body": 18.0,
+            "aroma_note": "焦甜枣香",
+            "tags": [
+              "tonic_herb",
+              "botanical"
+            ]
+          }
+        ],
+        "custom_name": "陈皮药酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_apple_cider_brew",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造苹果西打酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:apple_cider_brew",
+        "count": 1
+      },
+      "params": {
+        "style": "fruit_wine",
+        "yeast": "champagne_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 0.82,
+        "aged_hours": 120,
+        "materials": [
+          {
+            "name": "红富士苹果",
+            "sugar_brix": 18.0,
+            "acid": 30.0,
+            "bitter": 6.0,
+            "body": 40.0,
+            "aroma_note": "清脆苹果西打香",
+            "tags": [
+              "fruit",
+              "cider"
+            ]
+          }
+        ],
+        "custom_name": "苹果西打酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_whisky_spirit",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造单一麦芽威士忌",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:whisky_spirit",
+        "count": 1
+      },
+      "params": {
+        "style": "spirits",
+        "yeast": "distiller_yeast",
+        "vessel": "american_oak",
+        "duration_ratio": 1.0,
+        "aged_hours": 2400,
+        "materials": [
+          {
+            "name": "苏格兰泥煤大麦",
+            "sugar_brix": 26.0,
+            "acid": 10.0,
+            "bitter": 22.0,
+            "body": 72.0,
+            "aroma_note": "烟熏泥煤与烤麦香",
+            "tags": [
+              "spirits",
+              "whisky",
+              "smoky"
+            ]
+          }
+        ],
+        "custom_name": "单一麦芽威士忌"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_cognac_brandy_spirit",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造干邑白兰地",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:cognac_brandy_spirit",
+        "count": 1
+      },
+      "params": {
+        "style": "spirits",
+        "yeast": "distiller_yeast",
+        "vessel": "french_oak",
+        "duration_ratio": 1.0,
+        "aged_hours": 3600,
+        "materials": [
+          {
+            "name": "赤霞珠红葡萄",
+            "sugar_brix": 24.0,
+            "acid": 34.0,
+            "bitter": 28.0,
+            "body": 68.0,
+            "aroma_note": "黑醋栗与黑樱桃",
+            "tags": [
+              "grape",
+              "red_wine",
+              "tannin"
+            ]
+          },
+          {
+            "name": "雷司令白葡萄",
+            "sugar_brix": 23.0,
+            "acid": 54.0,
+            "bitter": 6.0,
+            "body": 46.0,
+            "aroma_note": "白花青柠与蜂蜜矿石香",
+            "tags": [
+              "grape",
+              "white_wine",
+              "acidic"
+            ]
+          }
+        ],
+        "custom_name": "干邑白兰地"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_tequila_spirit",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造银标龙舌兰",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:tequila_spirit",
+        "count": 1
+      },
+      "params": {
+        "style": "spirits",
+        "yeast": "distiller_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 1.0,
+        "aged_hours": 120,
+        "materials": [
+          {
+            "name": "蓝色龙舌兰芯",
+            "sugar_brix": 27.0,
+            "acid": 16.0,
+            "bitter": 14.0,
+            "body": 64.0,
+            "aroma_note": "烤植物蜜糖与矿石清冽香",
+            "tags": [
+              "spirits",
+              "tequila"
+            ]
+          }
+        ],
+        "custom_name": "银标龙舌兰"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_gin_spirit",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造伦敦干金酒",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:gin_spirit",
+        "count": 1
+      },
+      "params": {
+        "style": "spirits",
+        "yeast": "distiller_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 1.0,
+        "aged_hours": 0,
+        "materials": [
+          {
+            "name": "欧洲杜松子",
+            "sugar_brix": 4.0,
+            "acid": 12.0,
+            "bitter": 24.0,
+            "body": 12.0,
+            "aroma_note": "松针冷冽植物清香",
+            "tags": [
+              "spirits",
+              "gin",
+              "botanical"
+            ]
+          },
+          {
+            "name": "甜橙干皮 (比利时风)",
+            "sugar_brix": 6.0,
+            "acid": 18.0,
+            "bitter": 12.0,
+            "body": 10.0,
+            "aroma_note": "阳光甜橙精油清香",
+            "tags": [
+              "citrus",
+              "beer",
+              "botanical"
+            ]
+          }
+        ],
+        "custom_name": "伦敦干金酒"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_rum_spirit",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造加勒比白朗姆",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:rum_spirit",
+        "count": 1
+      },
+      "params": {
+        "style": "spirits",
+        "yeast": "distiller_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 1.0,
+        "aged_hours": 60,
+        "materials": [
+          {
+            "name": "热带甘蔗汁",
+            "sugar_brix": 28.0,
+            "acid": 10.0,
+            "bitter": 4.0,
+            "body": 58.0,
+            "aroma_note": "焦糖甘蔗与热带甜香",
+            "tags": [
+              "spirits",
+              "rum"
+            ]
+          }
+        ],
+        "custom_name": "加勒比白朗姆"
+      }
+    },
+    {
+      "recipe_id": "ihh:brew_vodka_spirit",
+      "type": "ihh:special",
+      "special_kind": "brew_ferment",
+      "name": "酿造纯净伏特加",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:grain",
+          "count": 1
+        },
+        {
+          "tag": "food:yeast",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:vodka_spirit",
+        "count": 1
+      },
+      "params": {
+        "style": "spirits",
+        "yeast": "distiller_yeast",
+        "vessel": "steel_tank",
+        "duration_ratio": 1.0,
+        "aged_hours": 0,
+        "materials": [
+          {
+            "name": "红缨子高粱",
+            "sugar_brix": 26.0,
+            "acid": 12.0,
+            "bitter": 14.0,
+            "body": 68.0,
+            "aroma_note": "粮曲爆香与窖底陈香",
+            "tags": [
+              "grain",
+              "spirits",
+              "chinese_brew"
+            ]
+          },
+          {
+            "name": "淡色基础麦芽 (Pale)",
+            "sugar_brix": 18.0,
+            "acid": 10.0,
+            "bitter": 8.0,
+            "body": 50.0,
+            "aroma_note": "清爽麦芽与苏打饼干香",
+            "tags": [
+              "malt",
+              "beer"
+            ]
+          }
+        ],
+        "custom_name": "纯净伏特加"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_whisky_sour_cocktail",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制威士忌酸",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:whisky_spirit",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_lemon_juice_mix",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_simple_syrup",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_egg_white",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:whisky_sour_cocktail",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "单一麦芽威士忌",
+          "price": 36,
+          "servingsPerBottle": 6,
+          "abv": 43,
+          "sweet": 12,
+          "acid": 6,
+          "bitter": 22,
+          "body": 68,
+          "colorHex": "#d97706",
+          "note": "橡木烟熏与焦糖麦香"
+        },
+        "mixer_profiles": [
+          {
+            "id": "lemon_juice_mix",
+            "name": "鲜榨黄柠檬汁",
+            "sweet": 8,
+            "acid": 48,
+            "bitter": 4,
+            "fizz": 0,
+            "body": -4,
+            "dilute": 0.18,
+            "colorHex": "#fef08a",
+            "note": "清爽黄柠檬果酸",
+            "foam": false,
+            "kitchenId": "lemon_fruit"
+          },
+          {
+            "id": "simple_syrup",
+            "name": "手工冰糖浆",
+            "sweet": 48,
+            "acid": 0,
+            "bitter": -4,
+            "fizz": 0,
+            "body": 12,
+            "dilute": 0.1,
+            "colorHex": null,
+            "note": "纯净柔润甜度",
+            "foam": false,
+            "kitchenId": null
+          },
+          {
+            "id": "egg_white",
+            "name": "新鲜鸡蛋清(绵云泡)",
+            "sweet": 4,
+            "acid": 0,
+            "bitter": -8,
+            "fizz": 42,
+            "body": 26,
+            "dilute": 0.12,
+            "colorHex": null,
+            "note": "如云朵般绵密丝滑奶泡",
+            "foam": true,
+            "kitchenId": "egg"
+          }
+        ],
+        "technique": "shake",
+        "custom_name": "威士忌酸"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_moscow_mule_cocktail",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制莫斯科骡子",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:vodka_spirit",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_ginger_ale",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_lime_juice_mix",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:moscow_mule_cocktail",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "纯净伏特加",
+          "price": 26,
+          "servingsPerBottle": 6,
+          "abv": 40,
+          "sweet": 4,
+          "acid": 4,
+          "bitter": 6,
+          "body": 40,
+          "colorHex": "#f1f5f9",
+          "note": "凛冽纯净百搭酒底"
+        },
+        "mixer_profiles": [
+          {
+            "id": "ginger_ale",
+            "name": "干姜水/姜汁汽水",
+            "sweet": 30,
+            "acid": 12,
+            "bitter": 6,
+            "fizz": 68,
+            "body": 6,
+            "dilute": 0.45,
+            "colorHex": "#fde68a",
+            "note": "微辛清爽姜香气泡",
+            "foam": false,
+            "kitchenId": null
+          },
+          {
+            "id": "lime_juice_mix",
+            "name": "鲜榨青柠汁",
+            "sweet": 6,
+            "acid": 54,
+            "bitter": 4,
+            "fizz": 0,
+            "body": -4,
+            "dilute": 0.18,
+            "colorHex": "#d9f99d",
+            "note": "明亮青柠酸香",
+            "foam": false,
+            "kitchenId": "lime"
+          }
+        ],
+        "technique": "build",
+        "custom_name": "莫斯科骡子"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_mojito_cocktail",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制莫吉托",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:rum_spirit",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_lime_juice_mix",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_mint_leaf",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_soda_water",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:mojito_cocktail",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "加勒比白朗姆",
+          "price": 28,
+          "servingsPerBottle": 6,
+          "abv": 40,
+          "sweet": 24,
+          "acid": 6,
+          "bitter": 6,
+          "body": 52,
+          "colorHex": "#fef9c3",
+          "note": "热带甘蔗清甜"
+        },
+        "mixer_profiles": [
+          {
+            "id": "lime_juice_mix",
+            "name": "鲜榨青柠汁",
+            "sweet": 6,
+            "acid": 54,
+            "bitter": 4,
+            "fizz": 0,
+            "body": -4,
+            "dilute": 0.18,
+            "colorHex": "#d9f99d",
+            "note": "明亮青柠酸香",
+            "foam": false,
+            "kitchenId": "lime"
+          },
+          {
+            "id": "mint_leaf",
+            "name": "拍打鲜薄荷叶",
+            "sweet": 4,
+            "acid": 2,
+            "bitter": 4,
+            "fizz": 0,
+            "body": 0,
+            "dilute": 0,
+            "colorHex": null,
+            "note": "冰爽清冽薄荷香",
+            "foam": false,
+            "kitchenId": "mint"
+          },
+          {
+            "id": "soda_water",
+            "name": "劲爽苏打水",
+            "sweet": 0,
+            "acid": 6,
+            "bitter": 2,
+            "fizz": 82,
+            "body": -8,
+            "dilute": 0.5,
+            "colorHex": null,
+            "note": "清冽细腻气泡",
+            "foam": false,
+            "kitchenId": null
+          }
+        ],
+        "technique": "build",
+        "custom_name": "莫吉托"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_gin_tonic_cocktail",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制金汤力",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "drink:spirit",
+          "count": 1
+        },
+        {
+          "tag": "drink:mixer",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:gin_tonic_cocktail",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "伦敦干金酒",
+          "price": 30,
+          "servingsPerBottle": 6,
+          "abv": 42,
+          "sweet": 6,
+          "acid": 8,
+          "bitter": 18,
+          "body": 48,
+          "colorHex": "#e2e8f0",
+          "note": "杜松子与冷冽草本香"
+        },
+        "mixer_profiles": [
+          {
+            "id": "tonic_water",
+            "name": "奎宁汤力水",
+            "sweet": 22,
+            "acid": 14,
+            "bitter": 28,
+            "fizz": 76,
+            "body": 0,
+            "dilute": 0.48,
+            "colorHex": null,
+            "note": "微苦回甘柑橘气泡",
+            "foam": false,
+            "kitchenId": null
+          }
+        ],
+        "technique": "build",
+        "custom_name": "金汤力"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_long_island_cocktail",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制长岛冰茶",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:whisky_spirit",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_lemon_juice_mix",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_simple_syrup",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_cola",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:long_island_cocktail",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "复合基酒",
+          "abv": 40.0,
+          "sweet": 6.0,
+          "acid": 6.0,
+          "bitter": 14.0,
+          "body": 52.0,
+          "note": "复合烈酒辛香底蕴"
+        },
+        "mixer_profiles": [
+          {
+            "id": "lemon_juice_mix",
+            "name": "鲜榨黄柠檬汁",
+            "sweet": 8,
+            "acid": 48,
+            "bitter": 4,
+            "fizz": 0,
+            "body": -4,
+            "dilute": 0.18,
+            "colorHex": "#fef08a",
+            "note": "清爽黄柠檬果酸",
+            "foam": false,
+            "kitchenId": "lemon_fruit"
+          },
+          {
+            "id": "simple_syrup",
+            "name": "手工冰糖浆",
+            "sweet": 48,
+            "acid": 0,
+            "bitter": -4,
+            "fizz": 0,
+            "body": 12,
+            "dilute": 0.1,
+            "colorHex": null,
+            "note": "纯净柔润甜度",
+            "foam": false,
+            "kitchenId": null
+          },
+          {
+            "id": "cola",
+            "name": "冰镇可乐",
+            "sweet": 44,
+            "acid": 18,
+            "bitter": 8,
+            "fizz": 72,
+            "body": 10,
+            "dilute": 0.45,
+            "colorHex": "#29150e",
+            "note": "焦糖气泡可乐香",
+            "foam": false,
+            "kitchenId": null
+          }
+        ],
+        "technique": "build",
+        "custom_name": "长岛冰茶"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_strawberry_mocktail_drink",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制草莓气泡莫克泰",
+      "category": "drink",
+      "ingredients": [
+        {
+          "tag": "food:fruit",
+          "count": 1
+        },
+        {
+          "item": "ihh:strawberry",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_soda_water",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_lime_juice_mix",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:strawberry_mocktail_drink",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "零酒精莫克泰底",
+          "abv": 0.0,
+          "sweet": 14.0,
+          "acid": 10.0,
+          "bitter": 2.0,
+          "body": 30.0,
+          "note": "清新零负担气泡底"
+        },
+        "mixer_profiles": [
+          {
+            "id": "strawberry_puree_mix",
+            "name": "新鲜草莓果茸",
+            "sweet": 36.0,
+            "acid": 22.0,
+            "bitter": 0.0,
+            "fizz": 0.0,
+            "body": 14.0,
+            "dilute": 0.12,
+            "note": "鲜甜草莓果香",
+            "foam": false
+          },
+          {
+            "id": "soda_water",
+            "name": "劲爽苏打水",
+            "sweet": 0.0,
+            "acid": 6.0,
+            "bitter": 2.0,
+            "fizz": 82.0,
+            "body": -8.0,
+            "dilute": 0.5,
+            "note": "清冽细腻气泡",
+            "foam": false
+          },
+          {
+            "id": "lime_juice_mix",
+            "name": "鲜榨青柠汁",
+            "sweet": 6.0,
+            "acid": 54.0,
+            "bitter": 4.0,
+            "fizz": 0.0,
+            "body": -4.0,
+            "dilute": 0.18,
+            "note": "明亮青柠酸香",
+            "foam": false
+          }
+        ],
+        "technique": "build",
+        "custom_name": "草莓气泡莫克泰"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_espresso_martini_cocktail",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制浓缩咖啡马天尼",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:vodka_spirit",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_espresso",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_simple_syrup",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:espresso_martini_cocktail",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "纯净伏特加",
+          "price": 26,
+          "servingsPerBottle": 6,
+          "abv": 40,
+          "sweet": 4,
+          "acid": 4,
+          "bitter": 6,
+          "body": 40,
+          "colorHex": "#f1f5f9",
+          "note": "凛冽纯净百搭酒底"
+        },
+        "mixer_profiles": [
+          {
+            "id": "espresso",
+            "name": "现萃浓缩咖啡",
+            "sweet": 4,
+            "acid": 14,
+            "bitter": 44,
+            "fizz": 12,
+            "body": 22,
+            "dilute": 0.25,
+            "colorHex": "#1c1917",
+            "note": "焦苦烘焙咖啡油脂香",
+            "foam": true,
+            "kitchenId": null
+          },
+          {
+            "id": "simple_syrup",
+            "name": "手工冰糖浆",
+            "sweet": 48,
+            "acid": 0,
+            "bitter": -4,
+            "fizz": 0,
+            "body": 12,
+            "dilute": 0.1,
+            "colorHex": null,
+            "note": "纯净柔润甜度",
+            "foam": false,
+            "kitchenId": null
+          }
+        ],
+        "technique": "shake",
+        "custom_name": "浓缩咖啡马天尼"
+      }
+    },
+    {
+      "recipe_id": "ihh:shake_osmanthus_sake_fizz_cocktail",
+      "type": "ihh:special",
+      "special_kind": "cocktail_mix",
+      "name": "调制金桂清酒气泡特调",
+      "category": "drink",
+      "ingredients": [
+        {
+          "item": "ihh:junmai_sake",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_osmanthus_syrup",
+          "count": 1
+        },
+        {
+          "item": "ihh:mix_soda_water",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:osmanthus_sake_fizz_cocktail",
+        "count": 1
+      },
+      "params": {
+        "base_profile": {
+          "name": "纯米大吟酿",
+          "price": 28,
+          "servingsPerBottle": 6,
+          "abv": 15,
+          "sweet": 26,
+          "acid": 16,
+          "bitter": 6,
+          "body": 48,
+          "colorHex": "#f8fafc",
+          "note": "清雅米香与哈密瓜果酯"
+        },
+        "mixer_profiles": [
+          {
+            "id": "osmanthus_syrup",
+            "name": "金桂花蜜",
+            "sweet": 44,
+            "acid": 4,
+            "bitter": 0,
+            "fizz": 0,
+            "body": 12,
+            "dilute": 0.1,
+            "colorHex": "#f59e0b",
+            "note": "中式金桂花蜜甜香",
+            "foam": false,
+            "kitchenId": "osmanthus"
+          },
+          {
+            "id": "soda_water",
+            "name": "劲爽苏打水",
+            "sweet": 0,
+            "acid": 6,
+            "bitter": 2,
+            "fizz": 82,
+            "body": -8,
+            "dilute": 0.5,
+            "colorHex": null,
+            "note": "清冽细腻气泡",
+            "foam": false,
+            "kitchenId": null
+          }
+        ],
+        "technique": "build",
+        "custom_name": "金桂清酒气泡特调"
+      }
+    },
+    {
+      "recipe_id": "ihh:repair_chef_knife",
+      "type": "ihh:special",
+      "special_kind": "repair",
+      "name": "修复厨具（两件合并保养）·chef_knife",
+      "category": "tool",
+      "ingredients": [
+        {
+          "item": "ihh:chef_knife",
+          "count": 1
+        },
+        {
+          "item": "ihh:chef_knife",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:chef_knife",
+        "count": 1
+      },
+      "params": {
+        "repair_target": "ihh:chef_knife",
+        "repair_mode": "pair"
+      }
+    },
+    {
+      "recipe_id": "ihh:repair_carbon_steel_wok",
+      "type": "ihh:special",
+      "special_kind": "repair",
+      "name": "修复厨具（两件合并保养）·carbon_steel_wok",
+      "category": "tool",
+      "ingredients": [
+        {
+          "item": "ihh:carbon_steel_wok",
+          "count": 1
+        },
+        {
+          "item": "ihh:carbon_steel_wok",
+          "count": 1
+        }
+      ],
+      "result": {
+        "item_id": "ihh:carbon_steel_wok",
+        "count": 1
+      },
+      "params": {
+        "repair_target": "ihh:carbon_steel_wok",
+        "repair_mode": "pair"
+      }
+    }
+  ]
+}

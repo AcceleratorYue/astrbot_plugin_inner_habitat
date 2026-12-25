@@ -1,0 +1,1608 @@
+{
+  "_credit": "风味/面点/酿酒模型灵感与部分静态数值参考自 agy-kitchen / agy-wheat / agy-dionysus（原作者：洛烟晚和他的猫猫 Gemini），已重写为 Python 原生组件化实现；数据包为离线确定性生成。",
+  "definitions": [
+    {
+      "item_id": "ihh:seas_salt",
+      "default_components": {
+        "ihh:item_name": "精制海盐",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 0.0,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 64.97,
+          "umami": 14.2,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "粉状/颗粒调料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 2g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_light_soy",
+      "default_components": {
+        "ihh:item_name": "生抽酱油",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 23.08,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 54.55,
+          "umami": 53.67,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 1.2,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_dark_soy",
+      "default_components": {
+        "ihh:item_name": "老抽",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 33.33,
+          "bitter": 24.66,
+          "spicy": 0.0,
+          "salty": 49.54,
+          "umami": 39.83,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 2.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 6g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_sugar",
+      "default_components": {
+        "ihh:item_name": "白砂糖",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 61.54,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 7.64,
+          "subtitle": "甜蜜润泽回甘",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "粉状/颗粒调料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 20.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 6g。甜蜜润泽回甘，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_rock_sugar",
+      "default_components": {
+        "ihh:item_name": "黄冰糖",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 60.0,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 19.89,
+          "subtitle": "甜蜜润泽回甘",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "粉状/颗粒调料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 20.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 10g。甜蜜润泽回甘，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_honey",
+      "default_components": {
+        "ihh:item_name": "槐花蜂蜜",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 64.29,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 14.2,
+          "subtitle": "甜蜜润泽回甘",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 20.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 12g。甜蜜润泽回甘，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_aged_vinegar",
+      "default_components": {
+        "ihh:item_name": "山西陈醋",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sour"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 65.26,
+          "sweet": 16.67,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 17.91,
+          "umami": 29.27,
+          "subtitle": "酸香清冽解腻",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.8,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 10g。酸香清冽解腻，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_cooking_wine",
+      "default_components": {
+        "ihh:item_name": "花雕料酒",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 28.57,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 9.84,
+          "umami": 29.27,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 1.6,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.12,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 12g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_oyster_sauce",
+      "default_components": {
+        "ihh:item_name": "耗油",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 37.5,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 46.6,
+          "umami": 59.83,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 2.4,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_doubanjiang",
+      "default_components": {
+        "ihh:item_name": "郫县豆瓣酱",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:spicy"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 17.27,
+          "sweet": 16.67,
+          "bitter": 17.91,
+          "spicy": 66.02,
+          "salty": 60.43,
+          "umami": 49.83,
+          "subtitle": "辛香热辣开胃",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "膏状酱料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.8,
+            "spice": 1.89,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 12g。辛香热辣开胃，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_black_pepper",
+      "default_components": {
+        "ihh:item_name": "现磨黑胡椒",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:spicy"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 0.0,
+          "bitter": 24.66,
+          "spicy": 53.33,
+          "salty": 0.0,
+          "umami": 19.89,
+          "subtitle": "辛香热辣开胃",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "粉状/颗粒调料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.0,
+            "spice": 1.11,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 2g。辛香热辣开胃，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_chili_oil",
+      "default_components": {
+        "ihh:item_name": "油泼辣子",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:spicy"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 9.09,
+          "bitter": 9.84,
+          "spicy": 71.54,
+          "salty": 24.66,
+          "umami": 24.87,
+          "subtitle": "辛香热辣开胃",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.4,
+            "spice": 2.44,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 10g。辛香热辣开胃，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_butter",
+      "default_components": {
+        "ihh:item_name": "发酵黄油",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:dairy"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 33.33,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 30.38,
+          "umami": 39.83,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 2.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 12g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_heavy_cream",
+      "default_components": {
+        "ihh:item_name": "淡奶油",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:dairy"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 44.44,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 9.84,
+          "umami": 36.68,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 3.2,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 25g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_sesame_oil",
+      "default_components": {
+        "ihh:item_name": "小磨香油",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 16.67,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 24.87,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.8,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 6g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_lemon_juice",
+      "default_components": {
+        "ihh:item_name": "鲜榨柠檬汁",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sour"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 66.47,
+          "sweet": 16.67,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 7.64,
+          "subtitle": "酸香清冽解腻",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.8,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 8g。酸香清冽解腻，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_cumin",
+      "default_components": {
+        "ihh:item_name": "孜然粉",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 9.09,
+          "bitter": 24.66,
+          "spicy": 40.68,
+          "salty": 9.84,
+          "umami": 24.87,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "粉状/颗粒调料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.4,
+            "spice": 0.67,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 3g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_ketchup",
+      "default_components": {
+        "ihh:item_name": "番茄沙司",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sweet",
+          "food:sour"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 51.06,
+          "sweet": 56.52,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 35.29,
+          "umami": 42.69,
+          "subtitle": "甜蜜润泽回甘",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 5.2,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。甜蜜润泽回甘，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_fermented_tofu",
+      "default_components": {
+        "ihh:item_name": "南乳腐乳汁",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 33.33,
+          "bitter": 9.84,
+          "spicy": 18.6,
+          "salty": 58.65,
+          "umami": 59.83,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "膏状酱料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 2.0,
+            "spice": 0.22,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 10g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_chopped_chili",
+      "default_components": {
+        "ihh:item_name": "湘西剁椒",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:spicy"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 42.21,
+          "sweet": 16.67,
+          "bitter": 0.0,
+          "spicy": 68.47,
+          "salty": 56.69,
+          "umami": 39.83,
+          "subtitle": "辛香热辣开胃",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.8,
+            "spice": 2.11,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。辛香热辣开胃，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_douchi",
+      "default_components": {
+        "ihh:item_name": "阳江豆豉",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 23.08,
+          "bitter": 17.91,
+          "spicy": 0.0,
+          "salty": 54.55,
+          "umami": 61.13,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 1.2,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 8g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_yellow_bean_paste",
+      "default_components": {
+        "ihh:item_name": "东北黄豆酱",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 37.5,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 60.43,
+          "umami": 58.45,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "膏状酱料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 2.4,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 14g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_sweet_bean_sauce",
+      "default_components": {
+        "ihh:item_name": "老北京甜面酱",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 58.33,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 49.54,
+          "umami": 47.65,
+          "subtitle": "甜蜜润泽回甘",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "膏状酱料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 5.6,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 12g。甜蜜润泽回甘，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_sesame_paste",
+      "default_components": {
+        "ihh:item_name": "醇香二八麻酱",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 33.33,
+          "bitter": 24.66,
+          "spicy": 0.0,
+          "salty": 30.38,
+          "umami": 49.83,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "膏状酱料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 2.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_pickled_chili",
+      "default_components": {
+        "ihh:item_name": "野山泡椒",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:spicy",
+          "food:sour"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 59.36,
+          "sweet": 9.09,
+          "bitter": 0.0,
+          "spicy": 72.44,
+          "salty": 43.3,
+          "umami": 24.87,
+          "subtitle": "辛香热辣开胃",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.4,
+            "spice": 2.56,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 10g。辛香热辣开胃，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_osmanthus_honey",
+      "default_components": {
+        "ihh:item_name": "桂花蜜",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 65.52,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 19.89,
+          "subtitle": "甜蜜润泽回甘",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 20.0,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 12g。甜蜜润泽回甘，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_five_spice",
+      "default_components": {
+        "ihh:item_name": "五香粉",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 16.67,
+          "bitter": 30.38,
+          "spicy": 36.36,
+          "salty": 0.0,
+          "umami": 24.87,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "粉状/颗粒调料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.8,
+            "spice": 0.56,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 2g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_thirteen_spice",
+      "default_components": {
+        "ihh:item_name": "王守义十三香",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 16.67,
+          "bitter": 30.38,
+          "spicy": 44.44,
+          "salty": 9.84,
+          "umami": 29.27,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "粉状/颗粒调料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.8,
+            "spice": 0.78,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 2g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_wine_lees_brine",
+      "default_components": {
+        "ihh:item_name": "香糟卤",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 17.27,
+          "sweet": 37.5,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 54.55,
+          "umami": 49.83,
+          "subtitle": "咸鲜提味底味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 2.4,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。咸鲜提味底味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_huangjiu",
+      "default_components": {
+        "ihh:item_name": "陈年绍兴黄酒",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 17.27,
+          "sweet": 41.18,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 9.84,
+          "umami": 42.69,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 2.8,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.12,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_mirin",
+      "default_components": {
+        "ihh:item_name": "日式本味淋",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 58.33,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 39.83,
+          "subtitle": "甜蜜润泽回甘",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.05,
+          "saturation": 0.07,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.05,
+            "sugar": 5.6,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.12,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 15g。甜蜜润泽回甘，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_water",
+      "default_components": {
+        "ihh:item_name": "饮用清水",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning",
+          "drink:water"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 0.0,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.0,
+            "spice": 0.0,
+            "hydration": 0.26,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 30g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:seas_starch",
+      "default_components": {
+        "ihh:item_name": "玉米淀粉(勾芡)",
+        "ihh:max_stack_size": 32,
+        "ihh:tags": [
+          "food:seasoning"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 9.09,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 14.2,
+          "subtitle": "醇香调和本味",
+          "score": 72.0,
+          "temperature_c": 22.0,
+          "texture": "液态调味料"
+        },
+        "ihh:food": {
+          "nutrition": 0.02,
+          "saturation": 0.03,
+          "eat_seconds": 2.8,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.8,
+          "animation": "eat",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "satiety": 0.02,
+            "sugar": 0.4,
+            "spice": 0.0,
+            "hydration": 0.0,
+            "warm_comfort": 0.0,
+            "thermal": "none"
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:lore": [
+          "标准用量约 8g。醇香调和本味，厨房调味的基础一环。"
+        ]
+      }
+    }
+  ]
+}

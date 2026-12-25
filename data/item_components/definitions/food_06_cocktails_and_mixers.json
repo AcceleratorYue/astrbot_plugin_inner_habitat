@@ -1,0 +1,2079 @@
+{
+  "_credit": "风味/面点/酿酒模型灵感与部分静态数值参考自 agy-kitchen / agy-wheat / agy-dionysus（原作者：洛烟晚和他的猫猫 Gemini），已重写为 Python 原生组件化实现；数据包为离线确定性生成。",
+  "definitions": [
+    {
+      "item_id": "ihh:whisky_sour_cocktail",
+      "default_components": {
+        "ihh:item_name": "威士忌酸",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cocktail",
+          "drink:alcoholic",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 23.9,
+          "style": "cocktail",
+          "sweetness": 55.2,
+          "body": 100.0,
+          "aroma_notes": [
+            "橡木烟熏与焦糖麦香",
+            "清爽黄柠檬果酸",
+            "纯净柔润甜度",
+            "如云朵般绵密丝滑奶泡",
+            "绵云蛋清泡沫"
+          ],
+          "vessel": "highball",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 40.6,
+          "sweet": 55.2,
+          "bitter": 16.4,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "绵密泡沫·酸甜微醺",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "顶部绵密泡沫，酒液冰爽顺滑"
+        },
+        "ihh:food": {
+          "nutrition": 0.07,
+          "saturation": 0.098,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 25.09,
+            "sugar": 16.6,
+            "caffeine": 0.0,
+            "hydration": 0.1624,
+            "satiety": 0.07,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0948,
+          "care_delta": 0.045,
+          "calm": 0.2813,
+          "comfort": 0.3396
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 威士忌酸】技法：大力摇和 (Shake)；酒精度 ABV 23.9%。入口温度约 3°C，顶部覆着一层细腻绵密的泡沫，气泡在舌尖密集跳跃，前调「橡木烟熏与焦糖麦香」、中调「清爽黄柠檬果酸」、尾韵「绵云蛋清泡沫」。甜 55 / 酸 41 / 苦 16 / 酒体 100 / 气泡感 78。细节：大力摇和打出云朵般细腻的绵密泡沫，柔化了酒精的辛辣冲击；酸甜比例恰到好处，入口明亮清爽生津。",
+          "on_eat_say": "泡沫好绵密！酸酸甜甜把威士忌的烈柔化得刚刚好。"
+        },
+        "ihh:lore": [
+          "威士忌、鲜柠檬与冰糖浆大力摇和出绵密蛋清泡沫，酸香平衡的经典鸡尾酒。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:moscow_mule_cocktail",
+      "default_components": {
+        "ihh:item_name": "莫斯科骡子",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cocktail",
+          "drink:alcoholic",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 20.1,
+          "style": "cocktail",
+          "sweetness": 29.9,
+          "body": 41.2,
+          "aroma_notes": [
+            "凛冽纯净百搭酒底",
+            "微辛清爽姜香气泡",
+            "明亮青柠酸香"
+          ],
+          "vessel": "highball",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 51.5,
+          "sweet": 29.9,
+          "bitter": 13.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "冰冽气泡·醇厚微醺",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "气泡细密跳跃，清冽爽口"
+        },
+        "ihh:food": {
+          "nutrition": 0.0465,
+          "saturation": 0.0651,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 21.11,
+            "sugar": 9.0,
+            "caffeine": 0.0,
+            "hydration": 0.1844,
+            "satiety": 0.0465,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0877,
+          "care_delta": 0.045,
+          "calm": 0.2557,
+          "comfort": 0.2754
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 莫斯科骡子】技法：杯中直调 (Build)；酒精度 ABV 20.1%。入口温度约 6°C，气泡在舌尖密集跳跃，前调「凛冽纯净百搭酒底」、中调「微辛清爽姜香气泡」、尾韵「明亮青柠酸香」。甜 30 / 酸 52 / 苦 13 / 酒体 41 / 气泡感 68。细节：酒体融合顺滑，冰爽好入口。",
+          "on_eat_say": "姜辣和青柠酸好提神！气泡在嘴里炸开的感觉太爽了。"
+        },
+        "ihh:lore": [
+          "伏特加与干姜汽水相遇，青柠与姜辣带来冰爽带劲的醒神冲击。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:mojito_cocktail",
+      "default_components": {
+        "ihh:item_name": "莫吉托",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cocktail",
+          "drink:alcoholic",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 19.4,
+          "style": "cocktail",
+          "sweetness": 31.2,
+          "body": 44.8,
+          "aroma_notes": [
+            "热带甘蔗清甜",
+            "明亮青柠酸香",
+            "冰爽清冽薄荷香",
+            "清冽细腻气泡"
+          ],
+          "vessel": "highball",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 50.6,
+          "sweet": 31.2,
+          "bitter": 13.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "冰冽气泡·醇厚微醺",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "气泡细密跳跃，清冽爽口"
+        },
+        "ihh:food": {
+          "nutrition": 0.0479,
+          "saturation": 0.0671,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 20.37,
+            "sugar": 9.4,
+            "caffeine": 0.0,
+            "hydration": 0.1956,
+            "satiety": 0.0479,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0864,
+          "care_delta": 0.045,
+          "calm": 0.311,
+          "comfort": 0.2728
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 莫吉托】技法：杯中直调 (Build)；酒精度 ABV 19.4%。入口温度约 6°C，气泡在舌尖密集跳跃，前调「热带甘蔗清甜」、中调「明亮青柠酸香」、尾韵「清冽细腻气泡」。甜 31 / 酸 51 / 苦 13 / 酒体 45 / 气泡感 82。细节：酸甜比例恰到好处，入口明亮清爽生津。新鲜薄荷的清凉气息直冲鼻腔，夏日感拉满。",
+          "on_eat_say": "薄荷和青柠太清爽了！像海风迎面吹过来一样凉快。"
+        },
+        "ihh:lore": [
+          "拍醒的新鲜薄荷叶与青柠汁、白朗姆、苏打水层层叠起，海风般的清凉。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:gin_tonic_cocktail",
+      "default_components": {
+        "ihh:item_name": "金汤力",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cocktail",
+          "drink:alcoholic",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 23.7,
+          "style": "cocktail",
+          "sweetness": 21.8,
+          "body": 48.0,
+          "aroma_notes": [
+            "杜松子与冷冽草本香",
+            "微苦回甘柑橘气泡"
+          ],
+          "vessel": "highball",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 18.1,
+          "sweet": 21.8,
+          "bitter": 37.6,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "冰冽气泡·醇厚微醺",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "气泡细密跳跃，清冽爽口"
+        },
+        "ihh:food": {
+          "nutrition": 0.0492,
+          "saturation": 0.0689,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 24.89,
+            "sugar": 6.5,
+            "caffeine": 0.0,
+            "hydration": 0.1608,
+            "satiety": 0.0492,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0944,
+          "care_delta": 0.045,
+          "calm": 0.28,
+          "comfort": 0.2889
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 金汤力】技法：杯中直调 (Build)；酒精度 ABV 23.7%。入口温度约 6°C，气泡在舌尖密集跳跃，前调「杜松子与冷冽草本香」、中调「微苦回甘柑橘气泡」、尾韵「微苦回甘柑橘气泡」。甜 22 / 酸 18 / 苦 38 / 酒体 48 / 气泡感 76。细节：酒体融合顺滑，冰爽好入口。",
+          "on_eat_say": "汤力水微苦回甘，衬得金酒的松木香特别干净高级！"
+        },
+        "ihh:lore": [
+          "杜松子金酒倒入奎宁汤力水，植物清香与微苦气泡碰撞出极简高级感。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:long_island_cocktail",
+      "default_components": {
+        "ihh:item_name": "长岛冰茶",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cocktail",
+          "drink:alcoholic",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 18.8,
+          "style": "cocktail",
+          "sweetness": 78.0,
+          "body": 62.8,
+          "aroma_notes": [
+            "复合烈酒辛香底蕴",
+            "清爽黄柠檬果酸",
+            "纯净柔润甜度",
+            "焦糖气泡可乐香"
+          ],
+          "vessel": "highball",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 53.5,
+          "sweet": 78.0,
+          "bitter": 19.6,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "冰冽气泡·醇厚微醺",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "气泡细密跳跃，清冽爽口"
+        },
+        "ihh:food": {
+          "nutrition": 0.0551,
+          "saturation": 0.0771,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 19.74,
+            "sugar": 23.4,
+            "caffeine": 0.0,
+            "hydration": 0.1876,
+            "satiety": 0.0551,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0852,
+          "care_delta": 0.045,
+          "calm": 0.2469,
+          "comfort": 0.3205
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 长岛冰茶】技法：杯中直调 (Build)；酒精度 ABV 18.8%。入口温度约 6°C，气泡在舌尖密集跳跃，前调「复合烈酒辛香底蕴」、中调「清爽黄柠檬果酸」、尾韵「焦糖气泡可乐香」。甜 78 / 酸 54 / 苦 20 / 酒体 63 / 气泡感 72。细节：杯中直调完整锁住了冰爽欢腾的气泡。",
+          "on_eat_say": "喝起来甜甜的可乐柠檬茶……咦，怎么脸颊突然这么烫？"
+        },
+        "ihh:lore": [
+          "名字像茶却深藏烈酒骨架：复合基酒与柠檬汁、可乐调成琥珀茶色，微醺来得静悄悄。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:strawberry_mocktail_drink",
+      "default_components": {
+        "ihh:item_name": "草莓气泡莫克泰",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:mocktail",
+          "food:sweet",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mocktail",
+          "sweetness": 44.2,
+          "body": 31.2,
+          "aroma_notes": [
+            "清新零负担气泡底",
+            "鲜甜草莓果香",
+            "清冽细腻气泡",
+            "明亮青柠酸香"
+          ],
+          "vessel": "highball",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 69.0,
+          "sweet": 44.2,
+          "bitter": 6.2,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "冰爽气泡·酸甜平衡",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "气泡细密跳跃，清冽爽口"
+        },
+        "ihh:food": {
+          "nutrition": 0.0425,
+          "saturation": 0.0595,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "sugar": 13.3,
+            "caffeine": 0.0,
+            "hydration": 0.1956,
+            "satiety": 0.0425,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.06,
+          "care_delta": 0.06,
+          "calm": 0.12,
+          "comfort": 0.25
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 草莓气泡莫克泰】技法：杯中直调 (Build)；酒精度 ABV 0.0%（无酒精莫克泰 Mocktail，零负担畅饮）。入口温度约 6°C，气泡在舌尖密集跳跃，前调「清新零负担气泡底」、中调「鲜甜草莓果香」、尾韵「明亮青柠酸香」。甜 44 / 酸 69 / 苦 6 / 酒体 31 / 气泡感 82。细节：酒体融合顺滑，冰爽好入口。",
+          "on_eat_say": "酸酸甜甜草莓气泡水！零酒精也能喝得好开心，再来一杯！"
+        },
+        "ihh:lore": [
+          "零酒精的快乐气泡水！鲜草莓果茸与青柠汁撞进跳跃苏打，粉嫩清透无负担。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:espresso_martini_cocktail",
+      "default_components": {
+        "ihh:item_name": "浓缩咖啡马天尼",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cocktail",
+          "drink:alcoholic",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 23.2,
+          "style": "cocktail",
+          "sweetness": 41.4,
+          "body": 60.4,
+          "aroma_notes": [
+            "凛冽纯净百搭酒底",
+            "焦苦烘焙咖啡油脂香",
+            "纯净柔润甜度"
+          ],
+          "vessel": "rocks",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 14.1,
+          "sweet": 41.4,
+          "bitter": 34.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "绵密泡沫·酸甜微醺",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "顶部绵密泡沫，酒液冰爽顺滑"
+        },
+        "ihh:food": {
+          "nutrition": 0.0542,
+          "saturation": 0.0759,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 24.36,
+            "sugar": 12.4,
+            "caffeine": 26.0,
+            "hydration": 0.1304,
+            "satiety": 0.0542,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0935,
+          "care_delta": 0.06,
+          "calm": 0.2366,
+          "comfort": 0.337
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 浓缩咖啡马天尼】技法：大力摇和 (Shake)；酒精度 ABV 23.2%。入口温度约 3°C，顶部覆着一层细腻绵密的泡沫，酒液丝滑贴舌，前调「凛冽纯净百搭酒底」、中调「焦苦烘焙咖啡油脂香」、尾韵「纯净柔润甜度」。甜 41 / 酸 14 / 苦 34 / 酒体 60 / 气泡感 38。细节：酒体融合顺滑，冰爽好入口。咖啡的烘焙焦香与咖啡因带来清醒微醺交织的奇妙平衡。",
+          "on_eat_say": "咖啡香好浓郁！泡沫绵绵的，喝完既微醺又觉得脑子亮了一下。"
+        },
+        "ihh:lore": [
+          "现萃浓缩咖啡与伏特加在雪克壶中摇出丰厚咖啡油脂泡沫，咖啡因与微醺同频共振。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_sake_fizz_cocktail",
+      "default_components": {
+        "ihh:item_name": "金桂清酒气泡特调",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cocktail",
+          "drink:alcoholic",
+          "drink:beverage"
+        ],
+        "ihh:brew": {
+          "abv": 7.7,
+          "style": "cocktail",
+          "sweetness": 57.7,
+          "body": 50.4,
+          "aroma_notes": [
+            "清雅米香与哈密瓜果酯",
+            "中式金桂花蜜甜香",
+            "清冽细腻气泡"
+          ],
+          "vessel": "highball",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 23.2,
+          "sweet": 57.7,
+          "bitter": 7.4,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "冰冽气泡·醇厚微醺",
+          "score": 86.0,
+          "temperature_c": 4.0,
+          "texture": "气泡细密跳跃，清冽爽口"
+        },
+        "ihh:food": {
+          "nutrition": 0.0502,
+          "saturation": 0.0703,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 8.09,
+            "sugar": 17.3,
+            "caffeine": 0.0,
+            "hydration": 0.1956,
+            "satiety": 0.0502,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.3
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0644,
+          "care_delta": 0.045,
+          "calm": 0.172,
+          "comfort": 0.2789
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【调酒品鉴 · 金桂清酒气泡特调】技法：杯中直调 (Build)；酒精度 ABV 7.7%。入口温度约 6°C，气泡在舌尖密集跳跃，前调「清雅米香与哈密瓜果酯」、中调「中式金桂花蜜甜香」、尾韵「清冽细腻气泡」。甜 58 / 酸 23 / 苦 7 / 酒体 50 / 气泡感 82。细节：酒体融合顺滑，冰爽好入口。",
+          "on_eat_say": "清酒米香加上桂花甜香，气泡细细的，像喝了一杯月光！"
+        },
+        "ihh:lore": [
+          "清酒为底调入中式金桂花蜜与苏打水，东方花果香与气泡交织成温柔的月色特饮。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:mix_cola",
+      "default_components": {
+        "ihh:item_name": "冰镇可乐",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 31.95,
+          "sweet": 52.38,
+          "bitter": 17.91,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 15.4,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 44.0,
+          "body": 10.0,
+          "aroma_notes": [
+            "焦糖气泡可乐香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "冰镇可乐：焦糖气泡可乐香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "冰镇可乐入口冰爽，焦糖气泡可乐香，气泡感 72。",
+          "on_eat_say": "焦糖气泡可乐香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_soda_water",
+      "default_components": {
+        "ihh:item_name": "劲爽苏打水",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 13.53,
+          "sweet": 0.0,
+          "bitter": 5.17,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 0.0,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 0.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "清冽细腻气泡"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "劲爽苏打水：清冽细腻气泡，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "劲爽苏打水入口冰爽，清冽细腻气泡，气泡感 82。",
+          "on_eat_say": "清冽细腻气泡，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_tonic_water",
+      "default_components": {
+        "ihh:item_name": "奎宁汤力水",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 26.75,
+          "sweet": 35.48,
+          "bitter": 43.3,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 7.7,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 22.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "微苦回甘柑橘气泡"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "奎宁汤力水：微苦回甘柑橘气泡，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "奎宁汤力水入口冰爽，微苦回甘柑橘气泡，气泡感 76。",
+          "on_eat_say": "微苦回甘柑橘气泡，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_ginger_ale",
+      "default_components": {
+        "ihh:item_name": "干姜水/姜汁汽水",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 23.84,
+          "sweet": 42.86,
+          "bitter": 14.06,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 10.5,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 30.0,
+          "body": 6.0,
+          "aroma_notes": [
+            "微辛清爽姜香气泡"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "干姜水/姜汁汽水：微辛清爽姜香气泡，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "干姜水/姜汁汽水入口冰爽，微辛清爽姜香气泡，气泡感 68。",
+          "on_eat_say": "微辛清爽姜香气泡，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_egg_white",
+      "default_components": {
+        "ihh:item_name": "新鲜鸡蛋清(绵云泡)",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:egg"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 9.09,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 1.4,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 4.0,
+          "body": 26.0,
+          "aroma_notes": [
+            "如云朵般绵密丝滑奶泡"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "新鲜鸡蛋清(绵云泡)：如云朵般绵密丝滑奶泡，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "新鲜鸡蛋清(绵云泡)入口冰爽，如云朵般绵密丝滑奶泡，气泡感 42。",
+          "on_eat_say": "如云朵般绵密丝滑奶泡，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_heavy_cream_mix",
+      "default_components": {
+        "ihh:item_name": "冰鲜淡奶油",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:dairy"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 33.33,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 7.0,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 20.0,
+          "body": 36.0,
+          "aroma_notes": [
+            "丝绒奶盖丰腴顺滑"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "冰鲜淡奶油：丝绒奶盖丰腴顺滑，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "冰鲜淡奶油入口冰爽，丝绒奶盖丰腴顺滑，气泡感 8。",
+          "on_eat_say": "丝绒奶盖丰腴顺滑，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_espresso",
+      "default_components": {
+        "ihh:item_name": "现萃浓缩咖啡",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 26.75,
+          "sweet": 9.09,
+          "bitter": 54.55,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 1.4,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 30.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 4.0,
+          "body": 22.0,
+          "aroma_notes": [
+            "焦苦烘焙咖啡油脂香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "现萃浓缩咖啡：焦苦烘焙咖啡油脂香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "现萃浓缩咖啡入口冰爽，焦苦烘焙咖啡油脂香，气泡感 12。",
+          "on_eat_say": "焦苦烘焙咖啡油脂香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_lime_juice_mix",
+      "default_components": {
+        "ihh:item_name": "鲜榨青柠汁",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 58.48,
+          "sweet": 13.04,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 2.1,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 6.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "明亮青柠酸香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "鲜榨青柠汁：明亮青柠酸香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "鲜榨青柠汁入口冰爽，明亮青柠酸香，气泡感 0。",
+          "on_eat_say": "明亮青柠酸香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_lemon_juice_mix",
+      "default_components": {
+        "ihh:item_name": "鲜榨黄柠檬汁",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 55.6,
+          "sweet": 16.67,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 2.8,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 8.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "清爽黄柠檬果酸"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "鲜榨黄柠檬汁：清爽黄柠檬果酸，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "鲜榨黄柠檬汁入口冰爽，清爽黄柠檬果酸，气泡感 0。",
+          "on_eat_say": "清爽黄柠檬果酸，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_orange_juice",
+      "default_components": {
+        "ihh:item_name": "鲜榨脐橙汁",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 38.5,
+          "sweet": 48.72,
+          "bitter": 5.17,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 13.3,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 38.0,
+          "body": 14.0,
+          "aroma_notes": [
+            "阳光橙香酸甜"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "鲜榨脐橙汁：阳光橙香酸甜，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "鲜榨脐橙汁入口冰爽，阳光橙香酸甜，气泡感 0。",
+          "on_eat_say": "阳光橙香酸甜，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_pineapple_juice",
+      "default_components": {
+        "ihh:item_name": "热带凤梨汁",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:fruit"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 40.41,
+          "sweet": 51.22,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 14.7,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 42.0,
+          "body": 16.0,
+          "aroma_notes": [
+            "馥郁凤梨果甜"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "热带凤梨汁：馥郁凤梨果甜，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "热带凤梨汁入口冰爽，馥郁凤梨果甜，气泡感 8。",
+          "on_eat_say": "馥郁凤梨果甜，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_simple_syrup",
+      "default_components": {
+        "ihh:item_name": "手工冰糖浆",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 54.55,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 16.8,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 48.0,
+          "body": 12.0,
+          "aroma_notes": [
+            "纯净柔润甜度"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "手工冰糖浆：纯净柔润甜度，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "手工冰糖浆入口冰爽，纯净柔润甜度，气泡感 0。",
+          "on_eat_say": "纯净柔润甜度，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_grenadine",
+      "default_components": {
+        "ihh:item_name": "红石榴糖浆",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 23.84,
+          "sweet": 53.49,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 16.1,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 46.0,
+          "body": 12.0,
+          "aroma_notes": [
+            "红宝石日出果甜"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "红石榴糖浆：红宝石日出果甜，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "红石榴糖浆入口冰爽，红宝石日出果甜，气泡感 0。",
+          "on_eat_say": "红宝石日出果甜，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_osmanthus_syrup",
+      "default_components": {
+        "ihh:item_name": "金桂花蜜",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer",
+          "food:sweet"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 52.38,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 15.4,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 44.0,
+          "body": 12.0,
+          "aroma_notes": [
+            "中式金桂花蜜甜香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "金桂花蜜：中式金桂花蜜甜香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "金桂花蜜入口冰爽，中式金桂花蜜甜香，气泡感 0。",
+          "on_eat_say": "中式金桂花蜜甜香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_bitters",
+      "default_components": {
+        "ihh:item_name": "安格斯特拉苦精",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 9.45,
+          "sweet": 9.09,
+          "bitter": 48.11,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 1.4,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 4.0,
+          "body": 4.0,
+          "aroma_notes": [
+            "丁香肉桂草本苦香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "安格斯特拉苦精：丁香肉桂草本苦香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "安格斯特拉苦精入口冰爽，丁香肉桂草本苦香，气泡感 0。",
+          "on_eat_say": "丁香肉桂草本苦香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_mint_leaf",
+      "default_components": {
+        "ihh:item_name": "拍打鲜薄荷叶",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 4.96,
+          "sweet": 9.09,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 1.4,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 4.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "冰爽清冽薄荷香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "拍打鲜薄荷叶：冰爽清冽薄荷香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "拍打鲜薄荷叶入口冰爽，冰爽清冽薄荷香，气泡感 0。",
+          "on_eat_say": "冰爽清冽薄荷香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_catnip_garnish",
+      "default_components": {
+        "ihh:item_name": "鲜猫薄荷嫩叶",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 4.96,
+          "sweet": 13.04,
+          "bitter": 9.84,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 2.1,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 6.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "小猫专属清凉草木香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "鲜猫薄荷嫩叶：小猫专属清凉草木香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "鲜猫薄荷嫩叶入口冰爽，小猫专属清凉草木香，气泡感 0。",
+          "on_eat_say": "小猫专属清凉草木香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_salt_rim",
+      "default_components": {
+        "ihh:item_name": "海盐雪花杯边",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 0.0,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 9.84,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 0.0,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 0.0,
+          "body": 4.0,
+          "aroma_notes": [
+            "微咸提甜海风感"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "海盐雪花杯边：微咸提甜海风感，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "海盐雪花杯边入口冰爽，微咸提甜海风感，气泡感 0。",
+          "on_eat_say": "微咸提甜海风感，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_ice_sphere",
+      "default_components": {
+        "ihh:item_name": "手工晶莹老冰球",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 0.0,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 0.0,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 0.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "慢融冰镇顺滑"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "手工晶莹老冰球：慢融冰镇顺滑，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "手工晶莹老冰球入口冰爽，慢融冰镇顺滑，气泡感 0。",
+          "on_eat_say": "慢融冰镇顺滑，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_crushed_ice",
+      "default_components": {
+        "ihh:item_name": "透心凉碎冰",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 0.0,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 0.0,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 0.0,
+          "body": 0.0,
+          "aroma_notes": [
+            "极速冰爽解腻"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "透心凉碎冰：极速冰爽解腻，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "透心凉碎冰入口冰爽，极速冰爽解腻，气泡感 6。",
+          "on_eat_say": "极速冰爽解腻，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_cinnamon_stick",
+      "default_components": {
+        "ihh:item_name": "炙烤肉桂棒",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 16.67,
+          "bitter": 14.06,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.03,
+          "saturation": 0.042,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.03,
+            "sugar": 2.8,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 8.0,
+          "body": 4.0,
+          "aroma_notes": [
+            "温暖木质肉桂辛香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "炙烤肉桂棒：温暖木质肉桂辛香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "炙烤肉桂棒入口冰爽，温暖木质肉桂辛香，气泡感 0。",
+          "on_eat_say": "温暖木质肉桂辛香，单喝也很清爽！"
+        }
+      }
+    },
+    {
+      "item_id": "ihh:mix_coconut_cream",
+      "default_components": {
+        "ihh:item_name": "浓厚椰浆",
+        "ihh:max_stack_size": 16,
+        "ihh:tags": [
+          "drink:mixer"
+        ],
+        "ihh:flavor_profile": {
+          "sour": 0.0,
+          "sweet": 44.44,
+          "bitter": 0.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 0.0,
+          "subtitle": "清爽调饮辅料",
+          "score": 75.0,
+          "temperature_c": 6.0,
+          "texture": "冰凉爽口液体"
+        },
+        "ihh:food": {
+          "nutrition": 0.04,
+          "saturation": 0.056,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 0.0,
+            "satiety": 0.04,
+            "sugar": 11.2,
+            "hydration": 0.18,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.2,
+            "caffeine": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:brew": {
+          "abv": 0.0,
+          "style": "mixer",
+          "sweetness": 32.0,
+          "body": 32.0,
+          "aroma_notes": [
+            "海岛椰奶丝滑甜香"
+          ],
+          "vessel": "bottle",
+          "bottle": "glass",
+          "aged_hours": 0.0
+        },
+        "ihh:lore": [
+          "浓厚椰浆：海岛椰奶丝滑甜香，是调酒台与气泡水的好搭档。"
+        ],
+        "ihh:interaction_cue": {
+          "sensory_prompt": "浓厚椰浆入口冰爽，海岛椰奶丝滑甜香，气泡感 0。",
+          "on_eat_say": "海岛椰奶丝滑甜香，单喝也很清爽！"
+        }
+      }
+    }
+  ]
+}

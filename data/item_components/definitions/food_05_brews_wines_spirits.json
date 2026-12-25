@@ -1,0 +1,1621 @@
+{
+  "_credit": "风味/面点/酿酒模型灵感与部分静态数值参考自 agy-kitchen / agy-wheat / agy-dionysus（原作者：洛烟晚和他的猫猫 Gemini），已重写为 Python 原生组件化实现；数据包为离线确定性生成。",
+  "definitions": [
+    {
+      "item_id": "ihh:sweet_green_plum_wine",
+      "default_components": {
+        "ihh:item_name": "青梅甜酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:wine",
+          "drink:fruit_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 7.6,
+          "style": "fruit_wine",
+          "sweetness": 39.3,
+          "body": 67.0,
+          "aroma_notes": [
+            "清冽酸爽青梅香",
+            "温润花蜜与蜂蜡香",
+            "圆润深色果香与细腻紫罗兰韵",
+            "温润泥香与老酒陈韵",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "clay_jar",
+          "bottle": "celadon_jar",
+          "aged_hours": 240.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 33.7,
+          "sweet": 39.3,
+          "bitter": 1.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 16.8,
+          "subtitle": "清冽酸爽青梅香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0518,
+          "saturation": 0.0725,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 8.36,
+            "sugar": 12.6,
+            "hydration": 0.11,
+            "satiety": 0.0518,
+            "warm_comfort": 0.12,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0631,
+          "care_delta": 0.045,
+          "calm": 0.2722,
+          "comfort": 0.2338
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 青梅甜酒】容器：中式泥封陶坛；风格：葡萄酒与果酒（半甜型），酒精度 ABV 7.6%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：清冽酸爽青梅香 → 温润花蜜与蜂蜡香 → 圆润深色果香与细腻紫罗兰韵。入口甜感 39、酸度 34、苦韵 1、酒体饱满度 67。发酵与陈化：发酵中途温柔截停，大量自然果糖被保留下来，酒度轻盈微甜、极易入口；中式泥封陶坛微氧呼吸柔化了酒液刺激感，入口绵柔温润（已陈酿 240 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "酸酸甜甜的青梅香，酒味轻轻的，脸颊一下子就热起来了……"
+        },
+        "ihh:lore": [
+          "江南青梅冰糖入坛，发酵至六成半温柔截停，留住青梅酸香与蜂蜜甜润。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_rice_wine",
+      "default_components": {
+        "ihh:item_name": "桂花米酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:sweet_brew",
+          "drink:chinese_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 5.0,
+          "style": "chinese_brew",
+          "sweetness": 56.3,
+          "body": 50.0,
+          "aroma_notes": [
+            "温润米甜与醇厚酒酿香",
+            "浓郁金桂蜜甜花香",
+            "花蜜清甜米酿与温润糯香",
+            "温润泥香与老酒陈韵"
+          ],
+          "vessel": "clay_jar",
+          "bottle": "celadon_jar",
+          "aged_hours": 120.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 5.3,
+          "sweet": 56.3,
+          "bitter": 1.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 12.5,
+          "subtitle": "温润米甜与醇厚酒酿香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.045,
+          "saturation": 0.063,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 9.0,
+            "sugar": 18.0,
+            "hydration": 0.1,
+            "satiety": 0.045,
+            "warm_comfort": 0.38,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0791,
+          "care_delta": 0.06,
+          "calm": 0.2762,
+          "comfort": 0.285
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 桂花米酒】容器：中式泥封陶坛；风格：中式米酒/黄酒/药酒（甜润微醺型），酒精度 ABV 5.0%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：温润米甜与醇厚酒酿香 → 浓郁金桂蜜甜花香 → 花蜜清甜米酿与温润糯香。入口甜感 56、酸度 5、苦韵 1、酒体饱满度 50。发酵与陈化：发酵中途温柔截停，大量自然果糖被保留下来，酒度轻盈微甜、极易入口；中式泥封陶坛微氧呼吸柔化了酒液刺激感，入口绵柔温润（静置熟成 120 小时，青涩刺激感有所收敛）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "甜甜的像桂花酒酿，米香好温柔，一不小心就多喝了两杯。"
+        },
+        "ihh:lore": [
+          "太湖圆糯米拌江南甜酒曲与金桂干花，陶坛低温慢酿出乳白微甜的桂花米酒。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:lychee_fruit_wine",
+      "default_components": {
+        "ihh:item_name": "荔枝果酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:wine",
+          "drink:fruit_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 11.5,
+          "style": "fruit_wine",
+          "sweetness": 26.6,
+          "body": 43.5,
+          "aroma_notes": [
+            "清甜荔枝花蜜",
+            "圆润深色果香与细腻紫罗兰韵",
+            "瓶陈带来的圆润果酱气息"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "burgundy",
+          "aged_hours": 180.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 15.5,
+          "sweet": 26.6,
+          "bitter": 2.5,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 10.9,
+          "subtitle": "清甜荔枝花蜜",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0424,
+          "saturation": 0.0594,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 12.65,
+            "sugar": 8.5,
+            "hydration": 0.11,
+            "satiety": 0.0424,
+            "warm_comfort": 0.18,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0698,
+          "care_delta": 0.045,
+          "calm": 0.2991,
+          "comfort": 0.2612
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 荔枝果酒】容器：不锈钢保鲜罐；风格：葡萄酒与果酒（半干型），酒精度 ABV 11.5%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：清甜荔枝花蜜 → 圆润深色果香与细腻紫罗兰韵 → 瓶陈带来的圆润果酱气息。入口甜感 27、酸度 16、苦韵 2、酒体饱满度 44。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 180 小时，青涩刺激感有所收敛）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "喝起来像液态的荔枝花蜜！甜甜的但又有清爽的果酸。"
+        },
+        "ihh:lore": [
+          "妃子笑荔枝去壳取汁低温慢发酵，开瓶便是扑面而来的荔枝花蜜香。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:strawberry_sparkling_wine",
+      "default_components": {
+        "ihh:item_name": "草莓起泡酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:wine",
+          "drink:sparkling",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 11.2,
+          "style": "fruit_wine",
+          "sweetness": 16.9,
+          "body": 41.3,
+          "aroma_notes": [
+            "草莓果酱清香",
+            "细腻绵密高压气泡与烤布里欧修香",
+            "瓶陈带来的圆润果酱气息"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "champagne",
+          "aged_hours": 160.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 25.8,
+          "sweet": 16.9,
+          "bitter": 2.7,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 10.3,
+          "subtitle": "草莓果酱清香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0415,
+          "saturation": 0.0581,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 12.32,
+            "sugar": 5.4,
+            "hydration": 0.11,
+            "satiety": 0.0415,
+            "warm_comfort": 0.18,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0693,
+          "care_delta": 0.045,
+          "calm": 0.297,
+          "comfort": 0.26
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 草莓起泡酒】容器：不锈钢保鲜罐；风格：葡萄酒与果酒（半干型），酒精度 ABV 11.2%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：草莓果酱清香 → 细腻绵密高压气泡与烤布里欧修香 → 瓶陈带来的圆润果酱气息。入口甜感 17、酸度 26、苦韵 3、酒体饱满度 41。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 160 小时，青涩刺激感有所收敛）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "砰——气泡在舌尖噼里啪啦跳舞！草莓香也太少女了吧！"
+        },
+        "ihh:lore": [
+          "香槟酵母瓶内二次发酵带来细腻气泡，草莓果香在气泡炸开时跃上鼻尖。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:bayberry_wine",
+      "default_components": {
+        "ihh:item_name": "杨梅酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:wine",
+          "drink:fruit_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 8.4,
+          "style": "fruit_wine",
+          "sweetness": 22.3,
+          "body": 60.5,
+          "aroma_notes": [
+            "酸甜生津杨梅汁香",
+            "圆润深色果香与细腻紫罗兰韵",
+            "温润泥香与老酒陈韵",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "clay_jar",
+          "bottle": "celadon_jar",
+          "aged_hours": 300.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 41.8,
+          "sweet": 22.3,
+          "bitter": 5.5,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 15.1,
+          "subtitle": "酸甜生津杨梅汁香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0492,
+          "saturation": 0.0689,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 9.24,
+            "sugar": 7.1,
+            "hydration": 0.11,
+            "satiety": 0.0492,
+            "warm_comfort": 0.12,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0644,
+          "care_delta": 0.045,
+          "calm": 0.2778,
+          "comfort": 0.2371
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 杨梅酒】容器：中式泥封陶坛；风格：葡萄酒与果酒（半干型），酒精度 ABV 8.4%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：酸甜生津杨梅汁香 → 圆润深色果香与细腻紫罗兰韵 → 温润泥香与老酒陈韵。入口甜感 22、酸度 42、苦韵 6、酒体饱满度 60。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放；中式泥封陶坛微氧呼吸柔化了酒液刺激感，入口绵柔温润（已陈酿 300 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "杨梅的酸甜完全被激发出来了！生津止渴，好开胃。"
+        },
+        "ihh:lore": [
+          "东魁杨梅紫红油亮，入陶坛慢发酵，酸甜生津带着山野气息。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_mead",
+      "default_components": {
+        "ihh:item_name": "桂花蜂蜜酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:mead",
+          "drink:wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 7.5,
+          "style": "fruit_wine",
+          "sweetness": 27.7,
+          "body": 51.0,
+          "aroma_notes": [
+            "温润花蜜与蜂蜡香",
+            "浓郁金桂蜜甜花香",
+            "圆润深色果香与细腻紫罗兰韵",
+            "温润泥香与老酒陈韵",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "clay_jar",
+          "bottle": "amphora",
+          "aged_hours": 360.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 3.0,
+          "sweet": 27.7,
+          "bitter": 1.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 12.8,
+          "subtitle": "温润花蜜与蜂蜡香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0454,
+          "saturation": 0.0636,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 8.25,
+            "sugar": 8.9,
+            "hydration": 0.11,
+            "satiety": 0.0454,
+            "warm_comfort": 0.12,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0629,
+          "care_delta": 0.045,
+          "calm": 0.2716,
+          "comfort": 0.2334
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 桂花蜂蜜酒】容器：中式泥封陶坛；风格：葡萄酒与果酒（半干型），酒精度 ABV 7.5%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：温润花蜜与蜂蜡香 → 浓郁金桂蜜甜花香 → 圆润深色果香与细腻紫罗兰韵。入口甜感 28、酸度 3、苦韵 1、酒体饱满度 51。发酵与陈化：发酵中途温柔截停，大量自然果糖被保留下来，酒度轻盈微甜、极易入口；中式泥封陶坛微氧呼吸柔化了酒液刺激感，入口绵柔温润（已陈酿 360 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "好温润的花蜜甜香……咽下去之后喉咙里还有桂花香。"
+        },
+        "ihh:lore": [
+          "槐花原蜜与金桂同酿的东方蜜酒（Mead），花蜜甜香与蜂蜡气息温暖绵长。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:cabernet_dry_red",
+      "default_components": {
+        "ihh:item_name": "赤霞珠干红",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:wine",
+          "drink:red_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 14.8,
+          "style": "fruit_wine",
+          "sweetness": 14.1,
+          "body": 84.0,
+          "aroma_notes": [
+            "黑醋栗与黑樱桃",
+            "圆润深色果香与细腻紫罗兰韵",
+            "香草与奶油橡木香",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "french_oak",
+          "bottle": "bordeaux",
+          "aged_hours": 720.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 24.0,
+          "sweet": 14.1,
+          "bitter": 28.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 21.0,
+          "subtitle": "黑醋栗与黑樱桃",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0586,
+          "saturation": 0.082,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 16.0,
+            "sugar": 4.5,
+            "hydration": 0.11,
+            "satiety": 0.0586,
+            "warm_comfort": 0.3,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.075,
+          "care_delta": 0.045,
+          "calm": 0.32,
+          "comfort": 0.2963
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 赤霞珠干红】容器：法国轻烘橡木桶；风格：葡萄酒与果酒（干爽型），酒精度 ABV 14.8%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：黑醋栗与黑樱桃 → 圆润深色果香与细腻紫罗兰韵 → 香草与奶油橡木香。入口甜感 14、酸度 24、苦韵 28、酒体饱满度 84。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放；经法国轻烘橡木桶熟成，单宁与木香交融，酒体更显醇厚圆润（已陈酿 720 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "黑加仑和樱桃的香味很浓，带一点橡木香草味，单宁微微涩但很优雅。"
+        },
+        "ihh:lore": [
+          "赤霞珠葡萄完全发酵至干型，法国轻烘橡木桶陈酿一年，黑醋栗与雪松香草交织。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:riesling_dry_white",
+      "default_components": {
+        "ihh:item_name": "雷司令干白",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:wine",
+          "drink:white_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 14.8,
+          "style": "fruit_wine",
+          "sweetness": 16.1,
+          "body": 48.0,
+          "aroma_notes": [
+            "白花青柠与蜂蜜矿石香",
+            "圆润深色果香与细腻紫罗兰韵",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "bordeaux",
+          "aged_hours": 240.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 50.7,
+          "sweet": 16.1,
+          "bitter": 4.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 12.0,
+          "subtitle": "白花青柠与蜂蜜矿石香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0442,
+          "saturation": 0.0619,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 16.0,
+            "sugar": 5.2,
+            "hydration": 0.11,
+            "satiety": 0.0442,
+            "warm_comfort": 0.18,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.075,
+          "care_delta": 0.045,
+          "calm": 0.32,
+          "comfort": 0.2737
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 雷司令干白】容器：不锈钢保鲜罐；风格：葡萄酒与果酒（半干型），酒精度 ABV 14.8%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：白花青柠与蜂蜜矿石香 → 圆润深色果香与细腻紫罗兰韵 → 岁月陈化带来的柔和坚果与蜜蜡陈香。入口甜感 16、酸度 51、苦韵 4、酒体饱满度 48。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（已陈酿 240 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "酸度好漂亮！像咬了一口青柠苹果，清清爽爽超级解腻。"
+        },
+        "ihh:lore": [
+          "高酸明亮的雷司令白葡萄不锈钢罐低温发酵，青柠白花与矿石气息清新凛冽。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:wheat_beer_wb06",
+      "default_components": {
+        "ihh:item_name": "德式小麦精酿 WB-06",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:beer",
+          "drink:craft_beer",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 9.1,
+          "style": "craft_beer",
+          "sweetness": 27.7,
+          "body": 59.6,
+          "aroma_notes": [
+            "柔顺麦香与绵密云雾泡沫",
+            "浅金干脆谷物与微甜麦汁香",
+            "标志性熟香蕉酯香与丁香酚香"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "stubby",
+          "aged_hours": 72.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 13.0,
+          "sweet": 27.7,
+          "bitter": 5.4,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 14.9,
+          "subtitle": "柔顺麦香与绵密云雾泡沫",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0488,
+          "saturation": 0.0683,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 15.0,
+            "sugar": 8.9,
+            "hydration": 0.16,
+            "satiety": 0.0488,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0734,
+          "care_delta": 0.045,
+          "calm": 0.3138,
+          "comfort": 0.2362
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 德式小麦精酿 WB-06】容器：不锈钢保鲜罐；风格：精酿啤酒（半干型），酒精度 ABV 9.1%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：柔顺麦香与绵密云雾泡沫 → 浅金干脆谷物与微甜麦汁香 → 标志性熟香蕉酯香与丁香酚香。入口甜感 28、酸度 13、苦韵 5、酒体饱满度 60。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 72 小时，青涩刺激感有所收敛）。尾韵：清爽麦芽与气泡在舌尖轻跳后利落收尾。",
+          "on_eat_say": "有股甜甜的香蕉和丁香香！泡沫好绵密，冰着喝太爽了。"
+        },
+        "ihh:lore": [
+          "德式小麦芽与 WB-06 酵母碰撞出标志性香蕉酯香与丁香辛香，云雾浑浊、泡沫绵密。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:pale_ale_us05",
+      "default_components": {
+        "ihh:item_name": "淡色艾尔 US-05",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:beer",
+          "drink:craft_beer",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 8.3,
+          "style": "craft_beer",
+          "sweetness": 23.4,
+          "body": 59.4,
+          "aroma_notes": [
+            "清爽麦芽与苏打饼干香",
+            "太妃糖与琥珀焦糖甜香",
+            "干净中性、忠实凸显麦芽与酒花香"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "stubby",
+          "aged_hours": 48.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 9.3,
+          "sweet": 23.4,
+          "bitter": 10.6,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 14.8,
+          "subtitle": "清爽麦芽与苏打饼干香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0488,
+          "saturation": 0.0683,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 15.0,
+            "sugar": 7.5,
+            "hydration": 0.16,
+            "satiety": 0.0488,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0734,
+          "care_delta": 0.045,
+          "calm": 0.3138,
+          "comfort": 0.2362
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 淡色艾尔 US-05】容器：不锈钢保鲜罐；风格：精酿啤酒（半干型），酒精度 ABV 8.3%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：清爽麦芽与苏打饼干香 → 太妃糖与琥珀焦糖甜香 → 干净中性、忠实凸显麦芽与酒花香。入口甜感 23、酸度 9、苦韵 11、酒体饱满度 59。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 48 小时，青涩刺激感有所收敛）。尾韵：清爽麦芽与气泡在舌尖轻跳后利落收尾。",
+          "on_eat_say": "麦芽香很干净清爽，微苦之后马上回甘，配红烧肉绝了！"
+        },
+        "ihh:lore": [
+          "美式经典 US-05 艾尔酵母干净利落，淡色麦芽与焦糖麦芽平衡出琥珀色酒体。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:oat_stout_beer",
+      "default_components": {
+        "ihh:item_name": "黑麦世涛精酿",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:beer",
+          "drink:craft_beer",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 7.3,
+          "style": "craft_beer",
+          "sweetness": 29.7,
+          "body": 84.3,
+          "aroma_notes": [
+            "意式浓缩咖啡与烟熏焦苦",
+            "烘焙黑可可与坚果焦香",
+            "奶油燕麦丝滑饱满酒体",
+            "生物转化热带果酯、果汁般顺滑"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "stubby",
+          "aged_hours": 120.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 8.3,
+          "sweet": 29.7,
+          "bitter": 23.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 21.1,
+          "subtitle": "意式浓缩咖啡与烟熏焦苦",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0587,
+          "saturation": 0.0822,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 15.0,
+            "sugar": 9.5,
+            "hydration": 0.16,
+            "satiety": 0.0587,
+            "warm_comfort": 0.0,
+            "thermal": "cold",
+            "cold_shock": 0.35
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0734,
+          "care_delta": 0.045,
+          "calm": 0.3138,
+          "comfort": 0.2362
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 黑麦世涛精酿】容器：不锈钢保鲜罐；风格：精酿啤酒（半干型），酒精度 ABV 7.3%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：意式浓缩咖啡与烟熏焦苦 → 烘焙黑可可与坚果焦香 → 奶油燕麦丝滑饱满酒体。入口甜感 30、酸度 8、苦韵 23、酒体饱满度 84。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 120 小时，青涩刺激感有所收敛）。尾韵：清爽麦芽与气泡在舌尖轻跳后利落收尾。",
+          "on_eat_say": "黑乎乎的像液体巧克力咖啡！苦苦香香的，酒体好醇厚。"
+        },
+        "ihh:lore": [
+          "深烘黑麦芽与巧克力麦芽带来浓郁咖啡可可焦香，燕麦赋予如天鹅绒般的饱满酒体。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:junmai_sake",
+      "default_components": {
+        "ihh:item_name": "纯米清酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:sake",
+          "drink:chinese_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 15.5,
+          "style": "chinese_brew",
+          "sweetness": 15.5,
+          "body": 68.0,
+          "aroma_notes": [
+            "温润米甜与醇厚酒酿香",
+            "圆润深色果香与细腻紫罗兰韵",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "sake_tokkuri",
+          "aged_hours": 480.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 3.3,
+          "sweet": 15.5,
+          "bitter": 1.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 17.0,
+          "subtitle": "温润米甜与醇厚酒酿香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0522,
+          "saturation": 0.0731,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 15.5,
+            "sugar": 5.0,
+            "hydration": 0.1,
+            "satiety": 0.0522,
+            "warm_comfort": 0.5,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0742,
+          "care_delta": 0.06,
+          "calm": 0.3169,
+          "comfort": 0.3319
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 纯米清酒】容器：不锈钢保鲜罐；风格：中式米酒/黄酒/药酒（干爽型），酒精度 ABV 15.5%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：温润米甜与醇厚酒酿香 → 圆润深色果香与细腻紫罗兰韵 → 岁月陈化带来的柔和坚果与蜜蜡陈香。入口甜感 16、酸度 3、苦韵 1、酒体饱满度 68。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（已陈酿 480 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "清清的米香带一点哈密瓜的甜，入口很顺，温着喝应该更棒。"
+        },
+        "ihh:lore": [
+          "精白糯米以纯净工艺平行复发酵，酒液晶莹清冽，带哈密瓜与米曲清香。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:osmanthus_huangjiu",
+      "default_components": {
+        "ihh:item_name": "桂花黄酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:huangjiu",
+          "drink:chinese_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 12.0,
+          "style": "chinese_brew",
+          "sweetness": 8.5,
+          "body": 55.0,
+          "aroma_notes": [
+            "温润米甜与醇厚酒酿香",
+            "浓郁金桂蜜甜花香",
+            "醇厚焦糖曲香与酱香回甘",
+            "温润泥香与老酒陈韵",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "clay_jar",
+          "bottle": "celadon_jar",
+          "aged_hours": 1080.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 3.0,
+          "sweet": 8.5,
+          "bitter": 1.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 13.8,
+          "subtitle": "温润米甜与醇厚酒酿香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.047,
+          "saturation": 0.0658,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 12.0,
+            "sugar": 2.7,
+            "hydration": 0.1,
+            "satiety": 0.047,
+            "warm_comfort": 0.5,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0688,
+          "care_delta": 0.06,
+          "calm": 0.295,
+          "comfort": 0.3187
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 桂花黄酒】容器：中式泥封陶坛；风格：中式米酒/黄酒/药酒（干爽型），酒精度 ABV 12.0%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：温润米甜与醇厚酒酿香 → 浓郁金桂蜜甜花香 → 醇厚焦糖曲香与酱香回甘。入口甜感 8、酸度 3、苦韵 1、酒体饱满度 55。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放；中式泥封陶坛微氧呼吸柔化了酒液刺激感，入口绵柔温润（已陈酿 1080 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "黄酒的醇厚焦香里透出金桂甜香，温一杯下肚全身都暖了！"
+        },
+        "ihh:lore": [
+          "绍兴麦曲老引发酵的半干黄酒，泥封陶坛陈化再融入金桂，醇厚温润。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:chenpi_herbal_liqueur",
+      "default_components": {
+        "ihh:item_name": "陈皮药酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:herbal_liqueur",
+          "drink:chinese_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 5.0,
+          "style": "chinese_brew",
+          "sweetness": 46.4,
+          "body": 29.7,
+          "aroma_notes": [
+            "陈化柑橘幽香",
+            "甘润枸杞红果香",
+            "焦甜枣香",
+            "花蜜清甜米酿与温润糯香",
+            "温润泥香与老酒陈韵",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "clay_jar",
+          "bottle": "celadon_jar",
+          "aged_hours": 360.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 4.3,
+          "sweet": 46.4,
+          "bitter": 1.7,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 7.4,
+          "subtitle": "陈化柑橘幽香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0369,
+          "saturation": 0.0517,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 9.0,
+            "sugar": 14.8,
+            "hydration": 0.1,
+            "satiety": 0.0369,
+            "warm_comfort": 0.38,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [
+            {
+              "effect_id": "stomach_settle",
+              "amplifier": 0,
+              "duration_sec": 5400.0,
+              "name": "陈皮理气",
+              "icon": "🍊",
+              "category": "positive",
+              "cue_text": "陈皮的柑橘幽香化开了胃里的滞闷，胃口松快起来",
+              "modifiers": {
+                "desire_offset": 0.04,
+                "social_regen_bonus": 0.03
+              }
+            },
+            {
+              "effect_id": "herbal_tonic",
+              "amplifier": 0,
+              "duration_sec": 7200.0,
+              "name": "药膳温补",
+              "icon": "🌿",
+              "category": "positive",
+              "cue_text": "一碗热汤下肚，手脚暖了起来，心里也踏实了许多",
+              "modifiers": {
+                "thermal_body_offset": 0.9,
+                "social_regen_bonus": 0.03
+              }
+            }
+          ],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0791,
+          "care_delta": 0.06,
+          "calm": 0.2762,
+          "comfort": 0.285
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 陈皮药酒】容器：中式泥封陶坛；风格：中式米酒/黄酒/药酒（半甜型），酒精度 ABV 5.0%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：陈化柑橘幽香 → 甘润枸杞红果香 → 焦甜枣香。入口甜感 46、酸度 4、苦韵 2、酒体饱满度 30。发酵与陈化：发酵中途温柔截停，大量自然果糖被保留下来，酒度轻盈微甜、极易入口；中式泥封陶坛微氧呼吸柔化了酒液刺激感，入口绵柔温润（已陈酿 360 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "陈皮味好浓好香，酒味淡淡的，喝下去胃里暖暖的特别舒服。"
+        },
+        "ihh:lore": [
+          "低醇温和的糯米基酒浸渍新会老陈皮、枸杞与红枣，柑香药香柔和养身。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:apple_cider_brew",
+      "default_components": {
+        "ihh:item_name": "苹果西打酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:cider",
+          "drink:fruit_wine",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 10.1,
+          "style": "fruit_wine",
+          "sweetness": 20.8,
+          "body": 41.0,
+          "aroma_notes": [
+            "清脆苹果西打香",
+            "细腻绵密高压气泡与烤布里欧修香",
+            "瓶陈带来的圆润果酱气息"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "stubby",
+          "aged_hours": 120.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 28.3,
+          "sweet": 20.8,
+          "bitter": 5.0,
+          "spicy": 0.0,
+          "salty": 0.0,
+          "umami": 10.2,
+          "subtitle": "清脆苹果西打香",
+          "score": 85.0,
+          "temperature_c": 8.0,
+          "texture": "酒体顺滑，果香与气泡在舌尖轻盈跳跃"
+        },
+        "ihh:food": {
+          "nutrition": 0.0414,
+          "saturation": 0.058,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 11.11,
+            "sugar": 6.7,
+            "hydration": 0.11,
+            "satiety": 0.0414,
+            "warm_comfort": 0.18,
+            "thermal": "none",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0674,
+          "care_delta": 0.045,
+          "calm": 0.2894,
+          "comfort": 0.2554
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 苹果西打酒】容器：不锈钢保鲜罐；风格：葡萄酒与果酒（半干型），酒精度 ABV 10.1%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：清脆苹果西打香 → 细腻绵密高压气泡与烤布里欧修香 → 瓶陈带来的圆润果酱气息。入口甜感 21、酸度 28、苦韵 5、酒体饱满度 41。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 120 小时，青涩刺激感有所收敛）。尾韵：果香与微醺暖意萦绕舌尖，余味悠长。",
+          "on_eat_say": "好清爽的苹果气泡感！酸甜脆爽，像在果园里吹秋风。"
+        },
+        "ihh:lore": [
+          "红富士苹果原汁香槟酵母发酵，微起泡半干型，像咬了一口清脆冰镇苹果。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:whisky_spirit",
+      "default_components": {
+        "ihh:item_name": "单一麦芽威士忌",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:spirit",
+          "drink:liquor",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 56.0,
+          "style": "spirits",
+          "sweetness": 6.7,
+          "body": 98.0,
+          "aroma_notes": [
+            "烟熏泥煤与烤麦香",
+            "凛冽净爽粮曲爆香与高酯烈韵",
+            "焦糖烟熏与椰子香",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "american_oak",
+          "bottle": "whisky_square",
+          "aged_hours": 2400.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 3.0,
+          "sweet": 6.7,
+          "bitter": 26.0,
+          "spicy": 30.8,
+          "salty": 0.0,
+          "umami": 24.5,
+          "subtitle": "烟熏泥煤与烤麦香",
+          "score": 88.0,
+          "temperature_c": 18.0,
+          "texture": "酒体醇厚圆润，入喉温热绵长"
+        },
+        "ihh:food": {
+          "nutrition": 0.06,
+          "saturation": 0.084,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 32.0,
+            "sugar": 2.1,
+            "hydration": 0.05,
+            "satiety": 0.06,
+            "warm_comfort": 0.62,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.1,
+          "care_delta": 0.06,
+          "calm": 0.34,
+          "comfort": 0.4162
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 单一麦芽威士忌】容器：美国重烘橡木桶；风格：蒸馏烈酒（干爽型），酒精度 ABV 56.0%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：烟熏泥煤与烤麦香 → 凛冽净爽粮曲爆香与高酯烈韵 → 焦糖烟熏与椰子香。入口甜感 7、酸度 3、苦韵 26、酒体饱满度 98。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放；经美国重烘橡木桶熟成，单宁与木香交融，酒体更显醇厚圆润（已陈酿 2400 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：温暖的酒精热浪在胸腔缓缓化开，带着绵长木桶香。",
+          "on_eat_say": "好烈！烟熏和橡木香直冲鼻腔，咽下去胸口烧起一团温暖的火。"
+        },
+        "ihh:lore": [
+          "苏格兰泥煤大麦蒸馏后在炙烤美国橡木桶中沉睡，烟熏焦糖与香草深邃交织。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:cognac_brandy_spirit",
+      "default_components": {
+        "ihh:item_name": "干邑白兰地",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:spirit",
+          "drink:liquor",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 53.5,
+          "style": "spirits",
+          "sweetness": 5.7,
+          "body": 87.0,
+          "aroma_notes": [
+            "黑醋栗与黑樱桃",
+            "白花青柠与蜂蜜矿石香",
+            "凛冽净爽粮曲爆香与高酯烈韵",
+            "香草与奶油橡木香",
+            "岁月陈化带来的柔和坚果与蜜蜡陈香"
+          ],
+          "vessel": "french_oak",
+          "bottle": "whisky_square",
+          "aged_hours": 3600.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 34.0,
+          "sweet": 5.7,
+          "bitter": 17.0,
+          "spicy": 29.4,
+          "salty": 0.0,
+          "umami": 21.8,
+          "subtitle": "黑醋栗与黑樱桃",
+          "score": 88.0,
+          "temperature_c": 18.0,
+          "texture": "酒体醇厚圆润，入喉温热绵长"
+        },
+        "ihh:food": {
+          "nutrition": 0.0598,
+          "saturation": 0.0837,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 32.0,
+            "sugar": 1.8,
+            "hydration": 0.05,
+            "satiety": 0.0598,
+            "warm_comfort": 0.62,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.1,
+          "care_delta": 0.06,
+          "calm": 0.34,
+          "comfort": 0.4162
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 干邑白兰地】容器：法国轻烘橡木桶；风格：蒸馏烈酒（干爽型），酒精度 ABV 53.5%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：黑醋栗与黑樱桃 → 白花青柠与蜂蜜矿石香 → 凛冽净爽粮曲爆香与高酯烈韵。入口甜感 6、酸度 34、苦韵 17、酒体饱满度 87。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放；经法国轻烘橡木桶熟成，单宁与木香交融，酒体更显醇厚圆润（已陈酿 3600 小时，酒精棱角尽褪，余韵如丝缎般滑过喉咙）。尾韵：温暖的酒精热浪在胸腔缓缓化开，带着绵长木桶香。",
+          "on_eat_say": "琥珀色的酒液好漂亮，有葡萄干和焦糖的甜香，咽下后暖意悠长。"
+        },
+        "ihh:lore": [
+          "葡萄蒸馏原酒在法国橡木桶中经年熟成，葡萄干、杏脯与香草气息华贵圆润。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:tequila_spirit",
+      "default_components": {
+        "ihh:item_name": "银标龙舌兰",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:spirit",
+          "drink:liquor",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 56.0,
+          "style": "spirits",
+          "sweetness": 10.5,
+          "body": 79.0,
+          "aroma_notes": [
+            "烤植物蜜糖与矿石清冽香",
+            "凛冽净爽粮曲爆香与高酯烈韵"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "whisky_square",
+          "aged_hours": 120.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 14.3,
+          "sweet": 10.5,
+          "bitter": 13.0,
+          "spicy": 30.8,
+          "salty": 0.0,
+          "umami": 19.8,
+          "subtitle": "烤植物蜜糖与矿石清冽香",
+          "score": 88.0,
+          "temperature_c": 18.0,
+          "texture": "酒体醇厚圆润，入喉温热绵长"
+        },
+        "ihh:food": {
+          "nutrition": 0.0566,
+          "saturation": 0.0792,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 32.0,
+            "sugar": 3.4,
+            "hydration": 0.05,
+            "satiety": 0.0566,
+            "warm_comfort": 0.5,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.1,
+          "care_delta": 0.06,
+          "calm": 0.34,
+          "comfort": 0.3937
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 银标龙舌兰】容器：不锈钢保鲜罐；风格：蒸馏烈酒（干爽型），酒精度 ABV 56.0%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：烤植物蜜糖与矿石清冽香 → 凛冽净爽粮曲爆香与高酯烈韵。入口甜感 10、酸度 14、苦韵 13、酒体饱满度 79。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 120 小时，青涩刺激感有所收敛）。尾韵：温暖的酒精热浪在胸腔缓缓化开，带着绵长木桶香。",
+          "on_eat_say": "植物清香带点矿石的凛冽感，尾韵有股烤蜜糖的甜味！"
+        },
+        "ihh:lore": [
+          "蓝色龙舌兰芯慢烤发酵蒸馏，保留烤植物蜜糖与清冽矿石植物辛香。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:gin_spirit",
+      "default_components": {
+        "ihh:item_name": "伦敦干金酒",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:spirit",
+          "drink:liquor",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 40.0,
+          "style": "spirits",
+          "sweetness": 2.1,
+          "body": 25.0,
+          "aroma_notes": [
+            "松针冷冽植物清香",
+            "阳光甜橙精油清香",
+            "凛冽净爽粮曲爆香与高酯烈韵"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "whisky_square",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 15.0,
+          "sweet": 2.1,
+          "bitter": 18.0,
+          "spicy": 22.0,
+          "salty": 0.0,
+          "umami": 6.2,
+          "subtitle": "松针冷冽植物清香",
+          "score": 88.0,
+          "temperature_c": 18.0,
+          "texture": "酒体醇厚圆润，入喉温热绵长"
+        },
+        "ihh:food": {
+          "nutrition": 0.035,
+          "saturation": 0.049,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 26.0,
+            "sugar": 0.7,
+            "hydration": 0.05,
+            "satiety": 0.035,
+            "warm_comfort": 0.5,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.0906,
+          "care_delta": 0.06,
+          "calm": 0.3025,
+          "comfort": 0.3712
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 伦敦干金酒】容器：不锈钢保鲜罐；风格：蒸馏烈酒（干爽型），酒精度 ABV 40.0%。色泽随原料自然晕染，举杯轻晃可见清亮酒液流转。闻香层次：松针冷冽植物清香 → 阳光甜橙精油清香 → 凛冽净爽粮曲爆香与高酯烈韵。入口甜感 2、酸度 15、苦韵 18、酒体饱满度 25。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放。尾韵：温暖的酒精热浪在胸腔缓缓化开，带着绵长木桶香。",
+          "on_eat_say": "好清新的杜松子松木香！像走进雨后的松林一样。"
+        },
+        "ihh:lore": [
+          "杜松子与甜橙皮等草本香料重新蒸馏，松针冷冽、柑橘清新，是鸡尾酒最好的骨架。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:rum_spirit",
+      "default_components": {
+        "ihh:item_name": "加勒比白朗姆",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:spirit",
+          "drink:liquor",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 56.0,
+          "style": "spirits",
+          "sweetness": 11.2,
+          "body": 72.5,
+          "aroma_notes": [
+            "焦糖甘蔗与热带甜香",
+            "凛冽净爽粮曲爆香与高酯烈韵"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "whisky_square",
+          "aged_hours": 60.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 9.2,
+          "sweet": 11.2,
+          "bitter": 3.5,
+          "spicy": 30.8,
+          "salty": 0.0,
+          "umami": 18.1,
+          "subtitle": "焦糖甘蔗与热带甜香",
+          "score": 88.0,
+          "temperature_c": 18.0,
+          "texture": "酒体醇厚圆润，入喉温热绵长"
+        },
+        "ihh:food": {
+          "nutrition": 0.054,
+          "saturation": 0.0756,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 32.0,
+            "sugar": 3.6,
+            "hydration": 0.05,
+            "satiety": 0.054,
+            "warm_comfort": 0.5,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.1,
+          "care_delta": 0.06,
+          "calm": 0.34,
+          "comfort": 0.3937
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 加勒比白朗姆】容器：不锈钢保鲜罐；风格：蒸馏烈酒（干爽型），酒精度 ABV 56.0%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：焦糖甘蔗与热带甜香 → 凛冽净爽粮曲爆香与高酯烈韵。入口甜感 11、酸度 9、苦韵 4、酒体饱满度 72。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放（静置熟成 60 小时，青涩刺激感有所收敛）。尾韵：温暖的酒精热浪在胸腔缓缓化开，带着绵长木桶香。",
+          "on_eat_say": "甜甜的甘蔗清香！很有海岛阳光沙滩的感觉。"
+        },
+        "ihh:lore": [
+          "热带甘蔗汁发酵蒸馏的轻快白朗姆，清甜甘蔗与热带水果气息是莫吉托的灵魂。"
+        ]
+      }
+    },
+    {
+      "item_id": "ihh:vodka_spirit",
+      "default_components": {
+        "ihh:item_name": "纯净伏特加",
+        "ihh:max_stack_size": 8,
+        "ihh:tags": [
+          "drink:spirit",
+          "drink:liquor",
+          "drink:alcoholic"
+        ],
+        "ihh:brew": {
+          "abv": 50.7,
+          "style": "spirits",
+          "sweetness": 9.1,
+          "body": 73.0,
+          "aroma_notes": [
+            "粮曲爆香与窖底陈香",
+            "清爽麦芽与苏打饼干香",
+            "凛冽净爽粮曲爆香与高酯烈韵"
+          ],
+          "vessel": "steel_tank",
+          "bottle": "whisky_square",
+          "aged_hours": 0.0
+        },
+        "ihh:flavor_profile": {
+          "sour": 11.0,
+          "sweet": 9.1,
+          "bitter": 11.0,
+          "spicy": 27.9,
+          "salty": 0.0,
+          "umami": 18.2,
+          "subtitle": "粮曲爆香与窖底陈香",
+          "score": 88.0,
+          "temperature_c": 18.0,
+          "texture": "酒体醇厚圆润，入喉温热绵长"
+        },
+        "ihh:food": {
+          "nutrition": 0.0542,
+          "saturation": 0.0759,
+          "eat_seconds": 2.0,
+          "can_always_eat": true
+        },
+        "ihh:consumable": {
+          "consume_seconds": 2.0,
+          "animation": "drink",
+          "consume_effects": []
+        },
+        "ihh:pharma": {
+          "pk": {
+            "alcohol": 32.0,
+            "sugar": 2.9,
+            "hydration": 0.05,
+            "satiety": 0.0542,
+            "warm_comfort": 0.5,
+            "thermal": "warm",
+            "cold_shock": 0.0
+          },
+          "direct_effects": [],
+          "antidote": []
+        },
+        "ihh:mood_effects": {
+          "approach_delta": 0.1,
+          "care_delta": 0.06,
+          "calm": 0.34,
+          "comfort": 0.3937
+        },
+        "ihh:interaction_cue": {
+          "sensory_prompt": "【自酿品鉴 · 纯净伏特加】容器：不锈钢保鲜罐；风格：蒸馏烈酒（干爽型），酒精度 ABV 50.7%。色泽随原料自然晕染，举杯轻晃可见绵密酒腿挂杯。闻香层次：粮曲爆香与窖底陈香 → 清爽麦芽与苏打饼干香 → 凛冽净爽粮曲爆香与高酯烈韵。入口甜感 9、酸度 11、苦韵 11、酒体饱满度 73。发酵与陈化：糖分充分发酵转化，收口干净爽利、酵母风味完整绽放。尾韵：温暖的酒精热浪在胸腔缓缓化开，带着绵长木桶香。",
+          "on_eat_say": "像冰凉的泉水一样纯净，咽下去才感觉到一股暖意窜上来。"
+        },
+        "ihh:lore": [
+          "谷物多次蒸馏与活性炭过滤，酒体纯净凛冽如水，百搭任何调饮。"
+        ]
+      }
+    }
+  ]
+}

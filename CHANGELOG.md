@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.25.0-alpha (2026-12-25)
+自用分支（`xinglan`）专属灰测版：**MC 1.20.5+/1.21 Data Components 物品组件系统** + Curios 饰品/衣橱叠穿 + 展示槽光环 + 配方数据包与三包风味食物大扩展（通用 `main` 分支暂不包含本版内核）。
+
+### 物品组件模型与 48 个内置组件
+- 新增 `core/item_components.py`：`ItemStack(item_id, count, patch)` + `ItemDefinition.default_components` 稀疏合并解析（`patch` 中 `None` 为移除组件），`ItemStack` 为 `frozen` 不可变对象，`with_component` / `without_component` / `with_count` / `split` / `merge` 全部返回新实例、绝不原地改输入。
+- 内置 **48 个 `ihh:*` 组件**（含 `max_stack_size`、`max_damage`、`damage`、`custom_name`、`lore`、`enchantments`、`attribute_modifiers`、`repairable`、`equippable`、`food`、`consumable`、`pharma` 药理载荷、`mood_aura`、`placed_slot`、`flavor_profile`、`dough`、`brew`、`tool` 等），通过映射表兼容 `mc:*` 与 `minecraft:*`（如 `mc:food`/`minecraft:food` → `ihh:food`）。
+- **物化防漂移**：所有入库物品调用 `materialize()` 将解析后的全量组件快照写入 `items_state.stack_json`（新增 `stack_json`、`stack_hash`、`placed_slot` 三列自动迁移补列），热重载修改默认配方/默认组件后老物品组件快照与 `stack_hash` 绝不漂移。
+
+### 堆叠与溯源分离（`item_provenance` 批次 FIFO）
+- 合并键改为 **`(item_id, stack_hash)`**：自定义名、风味手账/赠言 `lore`、附魔、药理载荷不同的物品绝不误合并；修正 `try_merge_item_stack` 沙盒入箱合并逻辑按 `stack_hash` 判同。
+- 送礼者、赠送时间**不进组件**（组件层硬拦截 `sender_id`/`provenance`/`received_at` 等保留字段，含 `custom_data`/`gift_wrap` 嵌套扫描），统一存入 **`item_provenance` 批次表**：记录原送礼人 ID/昵称/来源类别（gift/mail/craft/supply）/会话/时间/批次剩余数量。
+- **FIFO 结算**：多送礼人合并成同一堆叠被吃掉时，按 `(received_at, prov_id)` 先扣最早送礼批次，并给实际被消耗到的各原送礼人批次计一次赠礼心意（仍走每日/每周赠礼上限防刷，管理员不豁免；自制品 `craft` 与自动补给 `supply` 批次不吃出送礼好感）。彻底移除旧的 `provenance` 拼接 ` / +某人` 脏字符串代码，多来源汇总串按剩余批次实时派生。
+
+### 穿戴（Curios 模式）与展示槽光环
+- 新增 `core/item_equip.py` 与 `data/item_components/curios/slots.json`：统一读取 `equippable.slot`——`wardrobe:` 前缀走**衣橱叠穿层**（`clo` 保暖求和、`waterproof` 外衣取最大值、`exclusive_group`/部件叠穿互斥规则），裸标识符走 **Curios 饰品槽**（内置 `hairpin` size 2、`necklace`、`earring`、`ring` size 4、`bracelet`、`thigh_ring`、`anklet`、`whale_tail`、`brooch`、`headband` 共 10 种槽，各自支持 `size` 多格与 `cosmetic_size` **美容位**）。
+- 衣橱与 Curios 饰品**互不排斥**；美容位纯外观（不计入保暖与功能属性）；同一 `stack_uid` 全局防重复装备，换装原子替换；**穿戴零物品复制**（`items_state` 行只改 `status/location/equipped_slot_key` 不增删物品行，脱下恢复原存放位置与状态）。
+- 叠穿 `clo` 与饰物点缀桥接为 `wardrobe_warmth`、`curio_adornment` 状态卡进入现有状态评估系统。
+- **光环与摆放**：`mood_aura` 组件只在物品**正式摆在 `placed_slot` 展示槽**且未收进仓库/冰箱/储藏时才生效（普通 `place` 桌面/书架摆放不自动触发），同 `group` 按 `strength` 取最大值不叠加；调用 `display` 正式摆上展示槽开启光环，收进仓库（`store`）或丢弃自动关闭并移除光环卡，光环通过 `apply_direct_effects` 直接桥接 `active_effects` 状态系统。
+
+### 回收站与数据包配方引擎
+- 回收站 `move_item_to_trash` 在 `trash_bin_json` 中保存完整物化 `ItemStack` 快照与 `physical_props` 快照，`restore_item_from_trash` 完整还原自定义名、lore、附魔、耐久、药理组件与 `stack_hash`，不丢属性。
+- 新增 `core/item_recipes.py`：支持 **`shapeless` / `special` / `smithing_transform`** 三类数据包配方（兼容 `minecraft:crafting_shapeless`、`minecraft:crafting_special_*`、`minecraft:smithing_transform` 标准 MC `type`），原料支持具体 `item` 或 **`tag` 物品标签匹配**（如 `food:sweet`、`food:tonic`、`food:yeast`）。
+- 工具 `ihh:tool` 参与配方不消耗本体而按 `durability_cost` 扣 `ihh:damage`，耐久归零自动报废移除；`smithing_transform` 继承 base 的自定义名、`lore`、附魔与耐久比例；`repair` 支持双工具对合并（按 MC 剩余耐久相加 +5% 奖励并封顶修正）与单工具+材料修补两种模式，全程在单 SQLite 事务内原子执行、失败零扣材料。
+
+### 食物/药膳/面点/酿酒/调酒与家居内容大扩展（参考 agy 三包）
+- 新增 `core/flavor_model.py`：独立 Python 重写非线性六维风味（韦伯-费希纳饱和、谷氨酸×肌苷酸鲜味协同、糖盐酸甜平衡、去腥、15 种烹饪技法美拉德/火候/时长曲线、`pet_emotion` 烫嘴/辣哭情绪提示与感官手账 `sensory_prompt`）；五大面团工艺（死面/烫面/发面/半发面/布里欧修）与酒曲酵母（含甜酒曲、WB-06、US-05、修道院、Brett 野生酸种）醒发与口感六维；果酒/啤酒/米酒/烈酒发酵截停（60–75% 提前截停更甜低度）与橡木桶陈酿；吧台鸡尾酒稀释/泡沫/辅料（莫克泰零酒精、浓缩咖啡辅料含咖啡因）。
+- **直接接入现有 PK 与状态系统**：`ihh:pharma.pk` 映射进 `SubstanceMetabolismEngine` 双室 PK（酒精按 ABV 与品饮份量折算纯酒精 mL 驱动微醺/醉酒/宿醉，热汤 `warm_comfort≥0.4` 暖胃解寒舒缓宿醉，茶氨酸解咖啡因），`pharma.direct_effects`（药膳温补、安神助眠、润肺清润等温和状态卡）与 `mood_effects` 直接写入现有状态卡与心情涟漪。
+- **规模**：内置 JSON 数据包提供 **328 个 `ihh:*` 组件物品定义**（138 食材药膳/茶咖/面粉酵母、33 种调料、42 道菜肴与药膳甜汤（含猫薄荷鲜鱼沙拉彩蛋）、22 种中西面点、21 种自酿酒与基酒、8 款鸡尾酒/莫克泰与 22 种调酒辅料、13 件 Curios 饰品、8 件衣橱叠穿衣物、7 件展示槽光环家具、9 件厨具材料与薄荷糖）、83 个标签条目、**106 个数据包配方**（另有 25 个内置配方合并共 131 个）。`tools/build_food_component_pack.py` 可离线确定性重新生成全部 JSON。
+
+### 灰测入口与开关
+- 配置新增 `item_components_enabled`（默认 `True`，仅灰测工具入口开关）。
+- 复用现有 LLM 工具（工具总数不变）：
+  - `craft_item` 新增 `action=list_pack`（查配方包，`recipe_id` 传筛选关键词）与 `action=craft_pack`（按组件配方合成），新增可选参数 `custom_name`（自定义名称组件）、`custom_lore`（赠言手账 lore 组件）与 `craft_times`。
+  - `space_interact` 新增 `action=equip`（`target_surface` 填槽名，加 `:cosmetic` 进美容位）、`unequip`（脱下）、`display`（正式摆上展示槽），`inspect` 显示组件风味/药理/槽位/光环信息。
+- Web API `action` 新增 8 个纯本地动作（`reload_component_pack`、`list_component_stacks`、`merge_component_stacks`、`list_component_recipes`、`craft_component_recipe`、`equip_component_item`、`unequip_component_item`、`display_component_item`），前端自用控制台右下角新增「MC 组件灰测」悬浮抽屉（前后端动作 parity 校验通过），全部 0 付费 LLM。
+
+### 参考与署名
+- 物品组件与配方格式参考 **Minecraft Java 1.20.5+ / 1.21 Data Components** 与 **Curios API**（槽位 `size` 与 `cosmetic` 模式）。
+- 食材药材、调料、菜谱、六维风味、面点工艺与酒曲酵母、酿酒发酵与鸡尾酒的内容灵感与部分静态数值参考自 **《喵喵乐事》(agy-kitchen)**、**《麦香乐事》(agy-wheat)**、**《狄奥尼索斯乐事》(agy-dionysus)**，原作者：**洛烟晚和他的猫猫 Gemini**。算法已用 Python 独立重写并物化为组件数据，未复制其 UI/SVG/二进制资产。
+- 测试：离线全量单测 **299 项通过**（原 190 + 新增 109 项组件/穿戴/配方/风味/存储桥接测试），宿主 SDK 集成测试 **6 项通过**，全程拦截外部网络请求、零付费 API 调用。
+
+
+
 ## 0.24.1-alpha (2026-12-25)
 设定忠实度复核修正版：恢复被上一版误收窄的原插件设计设定（保留真实的烧钱防护与防刷修复），并补齐防刷覆盖盲区。
 

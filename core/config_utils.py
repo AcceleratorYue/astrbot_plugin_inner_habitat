@@ -78,6 +78,7 @@ DEFAULTS: dict[str, Any] = {
     "gm_auto_llm_summary": False,
     "photo_tool_cooldown_sec": 120.0,
     "item_profile_llm_enabled": True,
+    "item_components_enabled": True,
     "nl_llm_hourly_cap": 20,
     "visual_llm_hourly_cap": 20,
     "web_owner_usernames": [],
