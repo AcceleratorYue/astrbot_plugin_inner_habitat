@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.3-alpha (2026-12-25)
+清理手动灰测面板：删除控制台「MC 组件灰测」悬浮抽屉及其专属 Web API 动作，保留物品组件与扩展食物在自用版的**全自动运行**与 LLM 工具入口。
+
+- **前端彻底移除**：从 `views/habitatConsole/app.js` 移除 `mountComponentGreybox` 函数与 `init()` 中的调用，控制台页面不再注入任何灰测悬浮按钮或浮层（新增单元测试断言代码中无任何残留标识符）。
+- **后端同步清理**：移除仅为面板手动测试提供的那 8 个 Web API 分支（`reload_component_pack` / `list_component_stacks` / `merge_component_stacks` / `list_component_recipes` / `craft_component_recipe` / `equip_component_item` / `unequip_component_item` / `display_component_item`），使插件前后端动作 parity 测试继续 100% 通过。
+- **自动灰跑与工具入口保留**：`item_provenance` 批次 FIFO、物化防漂移、自然投喂数据包食物自动 `pharma`/PK、Curios/衣橱状态桥接、展示槽光环同步与自动幂等回填全部继续在日常管道自动运行；LLM 工具 `craft_item(list_pack/craft_pack)` 与 `space_interact(equip/unequip/display)` 保留供角色自主调用。
+
+
+
 ## 0.25.2-alpha (2026-12-25)
 自用版**全自动开跑**修正版：数据组件物品与扩展食物/药理/光环/溯源不再依赖手动点按钮，直接在日常投喂、进食、合成与自主生活中运行。
 

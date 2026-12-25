@@ -199,7 +199,7 @@ python scripts/eval_biorhythm.py
 
 ---
 
-## v0.25.2-alpha 灰测：MC Data Components 物品组件与三包食物扩展（仅自用 `xinglan` 分支）
+## v0.25.3-alpha 灰测：MC Data Components 物品组件与三包食物扩展（仅自用 `xinglan` 分支）
 
 本版在自用分支灰测 **Minecraft 1.20.5+ / 1.21 Data Components 风格物品系统**（通用 `main` 分支暂不包含）：
 
@@ -215,7 +215,7 @@ python scripts/eval_biorhythm.py
 1. **对话工具（0 额外工具数，复用现有工具）**：
    - `craft_item`：`action=list_pack` 查组件配方包（`recipe_id` 可传关键词），`action=craft_pack` 按 `recipe_id` 合成，支持可选 `custom_name`（自定义菜名/物品名组件）与 `custom_lore`（赠言手账 lore 组件）和 `craft_times`。
    - `space_interact`：新增 `action=equip`（`target_surface` 填槽名 `hairpin`/`necklace`/`wardrobe:outer`，加 `:cosmetic` 进美容位）、`unequip`（脱下）、`display`（`target_surface` 填 `shelf`/`windowsill`/`desk` 或 `display:shelf_0` 正式摆上展示槽）。原有 `place` 仍是普通摆放（不开光环），`store`/`move_vault`/`store_pantry` 收进仓库自动关光环。
-2. **WebUI 面板**：打开控制台右下角 **「MC 组件灰测」** 悬浮小抽屉，可一键热重载配方包、合并相同组件堆叠、查堆叠哈希、按标签配方合成自定义菜、穿戴/脱下/摆展示槽（全部本地纯计算，**0 付费 LLM**）。也可直接 POST 插件 Web API `.../action` 调同名后端动作。
+2. **日常自动运行**：无需手动操作面板，投喂、合并、食用、光环与溯源都在日常空间管道中自动结算；角色也可在对话或自主回合中通过上述工具自主使用扩展配方与穿戴/展示动作。
 
 ### 参考与致谢
 - 物品组件、堆叠合并与 `smithing_transform` / `shapeless` 数据包格式参考 **Minecraft Java 1.20.5+ / 1.21 Data Components** 与 **Curios API**（槽位 `size` 与 cosmetic 美容位模式）。

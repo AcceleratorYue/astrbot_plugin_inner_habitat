@@ -393,7 +393,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.25.2-alpha"),
+            "version": getattr(self.plugin, "_version", "0.25.3-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -1447,7 +1447,7 @@ class HabitatWebApi:
                 iid,
                 config=self.plugin._config,
                 log_path=log_p,
-                version=str(getattr(self.plugin, "_version", "0.25.2-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.25.3-alpha")),
             )
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
@@ -1499,7 +1499,7 @@ class HabitatWebApi:
                 space_gm=getattr(self.plugin, "_space_gm", None),
                 extractor_health=getattr(self.plugin, "_extractor_health", None),
                 gm_health=gm_h,
-                version=str(getattr(self.plugin, "_version", "0.25.2-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.25.3-alpha")),
             )
             res = await GMAdvisor.chat(
                 context=ctx,
@@ -1720,93 +1720,6 @@ class HabitatWebApi:
                 slow_alpha=float(payload["slow_alpha"]) if payload.get("slow_alpha") else None,
             )
             return True, f"已完成 {res.get('turns_replayed', 0)} 轮历史沙盒反事实回放对比。", res
-
-        # ---------------- Data Components grey-scale local actions (0 LLM, local DB only) ----------------
-        store = self.plugin._store
-        if store is None:
-            return False, "存储未就绪", {}
-        if action == "reload_component_pack":
-            bridge = store.component_bridge()
-            info = bridge.reload_datapacks()
-            return True, f"已重新加载组件数据包：{info['items']} 个物品定义、{info['recipes']} 个配方（已物化的旧物品组件快照不受影响）。", info
-
-        if action == "list_component_stacks":
-            bridge = store.component_bridge()
-            rows = conn_rows = store._connect().execute(
-                "SELECT * FROM items_state WHERE status NOT IN ('consumed','archived') ORDER BY updated_at DESC LIMIT 80"
-            ).fetchall()
-            items_out = []
-            eq_state_now = bridge._load_equip_state_conn(store._connect())
-            for r in rows:
-                st = bridge.stack_from_row(r)
-                props_row = json.loads(r["physical_props_json"] or "{}")
-                eq_ref = eq_state_now.get_by_uid(str(r["item_id"]))
-                items_out.append({
-                    "stack_uid": str(r["item_id"]),
-                    "event_id": str(r["event_id"]),
-                    "item_def_id": st.item_id,
-                    "display_name": st.display_name(bridge.get_registry().get(st.item_id)),
-                    "custom_name": st.get("ihh:custom_name"),
-                    "count": int(props_row.get("servings_remaining", st.count) or st.count),
-                    "location": str(r["location"]),
-                    "placed_slot": str(r["placed_slot"] or ""),
-                    "status": str(r["status"]),
-                    "equipped_slot": eq_ref.slot_key if eq_ref else "",
-                    "stack_hash": st.stack_hash(),
-                    "materialized": st.is_materialized(),
-                })
-            return True, f"当前共 {len(items_out)} 个未销毁组件堆叠记录。", {"stacks": items_out}
-
-        if action == "merge_component_stacks":
-            info = store.component_bridge().merge_matching_stacks(location=str(payload.get("location") or "desk"))
-            if self.plugin._space_gm is not None:
-                self.plugin._space_gm.rebuild_projections()
-            return True, f"已按 `(item_id, stack_hash)` 合并相同组件堆叠：合并 {info['merged_pairs']} 对（溯源批次已并入 FIFO 批次表）。", info
-
-        if action == "list_component_recipes":
-            txt = store.component_bridge().list_pack_recipes(keyword=str(payload.get("keyword") or ""), limit=40)
-            return True, "组件配方查询完成", {"text": txt}
-
-        if action == "craft_component_recipe":
-            bridge = store.component_bridge()
-            ok_c, msg_c, meta_c = bridge.craft_pack(
-                recipe_id=str(payload.get("recipe_id") or ""),
-                craft_times=max(1, min(64, int(payload.get("craft_times", 1) or 1))),
-                custom_name=str(payload.get("custom_name") or "")[:40],
-                custom_lore=str(payload.get("custom_lore") or "")[:80],
-            )
-            if ok_c and self.plugin._space_gm is not None:
-                self.plugin._space_gm.rebuild_projections()
-            return ok_c, msg_c, meta_c
-
-        if action == "equip_component_item":
-            if self.plugin._space_gm is None:
-                return False, "空间管理器未就绪", {}
-            surf = str(payload.get("slot_type") or "")
-            if payload.get("cosmetic") and surf and not surf.endswith(":cosmetic"):
-                surf = f"{surf}:cosmetic"
-            ok_e, msg_e = self.plugin._space_gm.consume_item_via_actor(
-                action="equip", target_event_id=str(payload.get("target") or payload.get("event_id") or ""),
-                target_surface=surf,
-            )
-            return ok_e, msg_e, {}
-
-        if action == "unequip_component_item":
-            if self.plugin._space_gm is None:
-                return False, "空间管理器未就绪", {}
-            ok_u, msg_u = self.plugin._space_gm.consume_item_via_actor(
-                action="unequip", target_event_id=str(payload.get("target") or payload.get("event_id") or ""),
-            )
-            return ok_u, msg_u, {}
-
-        if action == "display_component_item":
-            if self.plugin._space_gm is None:
-                return False, "空间管理器未就绪", {}
-            ok_d, msg_d = self.plugin._space_gm.consume_item_via_actor(
-                action="display", target_event_id=str(payload.get("target") or payload.get("event_id") or ""),
-                target_surface=str(payload.get("display_slot") or payload.get("target_surface") or "shelf"),
-            )
-            return ok_d, msg_d, {}
 
         return False, f"未知操作：{action}", {}
 
