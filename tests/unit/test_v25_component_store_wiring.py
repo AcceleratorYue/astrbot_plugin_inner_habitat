@@ -1,4 +1,4 @@
-"""Lead end-to-end store integration tests for v0.25.0-alpha MC Data Components grey-scale (zero network)."""
+"""Lead end-to-end store integration tests for v0.25.1-alpha MC Data Components grey-scale (zero network)."""
 from __future__ import annotations
 
 import json
@@ -531,6 +531,16 @@ class TestV25ComponentStoreWiring(unittest.TestCase):
 
         # Aura card should now be active in status system after display action
         self.assertIn("aura_web_calm", self._active_effect_ids())
+
+
+    def test_14_greybox_drawer_actually_invoked_and_visible_by_default(self):
+        import re as _re
+        app_txt = (Path(__file__).resolve().parents[2] / "views/habitatConsole" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function mountComponentGreybox()", app_txt)
+        standalone_calls = _re.findall(r"^\s*mountComponentGreybox\(\);\s*$", app_txt, flags=_re.M)
+        self.assertEqual(len(standalone_calls), 1, "mountComponentGreybox() must be invoked (not just defined)!")
+        self.assertIn('id="ihh-cg-body" style="display:block;', app_txt)
+        self.assertIn("MC 组件灰测面板", app_txt)
 
 
 

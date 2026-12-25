@@ -1,4 +1,4 @@
-"""Data Components 物品系统 SQLite 存储桥接层（自用分支灰测 v0.25.0-alpha）。
+"""Data Components 物品系统 SQLite 存储桥接层（自用分支灰测 v0.25.1-alpha）。
 
 核心职责：
 - 以现有 SSOT `items_state` 行为物理堆叠（`stack_uid = items_state.item_id`），物化全量组件存 `stack_json`、

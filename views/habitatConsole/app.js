@@ -2515,19 +2515,20 @@
       if (typeof bridge.ready === "function") await bridge.ready();
     }
     await loadAll(true);
+    mountComponentGreybox();
   }
 
   // =========================================================================
-  // MC Data Components Grey-Scale Drawer (v0.25.0-alpha self-use grey test, 0 LLM)
+  // MC Data Components Grey-Scale Drawer (v0.25.1-alpha self-use grey test, 0 LLM)
   // =========================================================================
   function mountComponentGreybox() {
     if (document.getElementById("ihh-comp-greybox")) return;
     const box = document.createElement("div");
     box.id = "ihh-comp-greybox";
-    box.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:9999;max-width:360px;font:12px/1.5 sans-serif;";
+    box.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483000;max-width:360px;font:12px/1.5 sans-serif;";;
     box.innerHTML = `
-      <button id="ihh-cg-toggle" style="padding:6px 10px;border-radius:10px;border:1px solid rgba(120,120,120,.4);background:rgba(35,45,65,.88);color:#fff;cursor:pointer;">MC 组件灰测</button>
-      <div id="ihh-cg-body" style="display:none;margin-top:6px;padding:10px;border-radius:12px;background:rgba(24,30,44,.95);color:#eef2ff;box-shadow:0 8px 24px rgba(0,0,0,.3);max-height:70vh;overflow:auto;">
+      <button id="ihh-cg-toggle" style="padding:8px 14px;border-radius:12px;border:2px solid #7dd3fc;background:linear-gradient(135deg,#0284c7,#4f46e5);color:#fff;font-weight:700;box-shadow:0 4px 16px rgba(2,132,199,.55);cursor:pointer;">🧩 MC 组件灰测面板</button>
+      <div id="ihh-cg-body" style="display:block;margin-top:6px;padding:10px;border-radius:12px;background:rgba(24,30,44,.95);color:#eef2ff;box-shadow:0 8px 24px rgba(0,0,0,.3);max-height:70vh;overflow:auto;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
           <button data-cg-act="reload_component_pack">热重载配方包</button>
           <button data-cg-act="merge_component_stacks">合并同组件堆叠</button>

@@ -199,7 +199,7 @@ python scripts/eval_biorhythm.py
 
 ---
 
-## v0.25.0-alpha 灰测：MC Data Components 物品组件与三包食物扩展（仅自用 `xinglan` 分支）
+## v0.25.1-alpha 灰测：MC Data Components 物品组件与三包食物扩展（仅自用 `xinglan` 分支）
 
 本版在自用分支灰测 **Minecraft 1.20.5+ / 1.21 Data Components 风格物品系统**（通用 `main` 分支暂不包含）：
 
