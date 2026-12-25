@@ -646,26 +646,46 @@ class TestV24AffectRelationFixes(unittest.TestCase):
         self.assertEqual(bond.active_seconds_in_stage, act_before_touch)
         self.assertEqual(bond.last_seen_ms, int((t0 + 200.0) * 1000))
 
-    def test_20_estranged_not_washed_by_single_game_or_touch(self) -> None:
-        t0 = 1_773_000_000.0
+    def test_20_estranged_reunion_thaws_on_chat_but_never_by_touch(self) -> None:
         bond = RelationshipBond(
             actor_id="est", display_name="疏", bond_arc="estranged", arc_reason="40天未见",
-            arc_updated_at=t0 - 40 * 86400.0, last_seen_ms=int((t0 - 40 * 86400.0) * 1000),
+            stage="熟人", peak_stage="熟人", interact_count=20, feed_count=5,
         )
-        RelationshipEngine.apply_interaction_event(bond, kind="game_play", now=t0)
-        self.assertEqual(bond.bond_arc, "estranged")
-        self.assertEqual(bond.last_seen_ms, int(t0 * 1000))
-        self.assertEqual(bond.repair_progress, 1)
-        RelationshipEngine.apply_interaction_event(bond, kind="pat", now=t0 + 60)
-        self.assertEqual(bond.bond_arc, "estranged")
-        self.assertEqual(bond.repair_progress, 1)
-        RelationshipEngine.apply_interaction_event(bond, kind="chat", now=t0 + 120)
-        self.assertEqual(bond.bond_arc, "estranged")
-        RelationshipEngine.apply_interaction_event(bond, kind="chat", now=t0 + 180)
-        self.assertEqual(bond.repair_progress, 3)
-        self.assertEqual(bond.bond_arc, "estranged")
-        RelationshipEngine.apply_interaction_event(bond, kind="chat", now=t0 + 240)
+        # Touch/pat never thaws estranged or adds repair_progress (anti head-pat abuse)
+        for t in range(5):
+            RelationshipEngine.apply_interaction_event(bond, kind="pat", now=1_700_000_000.0 + t * 100)
+            self.assertEqual(bond.bond_arc, "estranged")
+            self.assertEqual(bond.repair_progress, 0)
+        # Genuine returning conversation thaws estranged (documented 久别重逢 design)
+        RelationshipEngine.apply_interaction_event(bond, kind="chat", now=1_700_000_600.0)
         self.assertEqual(bond.bond_arc, "steady")
+
+        # Strained hurt arc still requires verbal repair steps, never touch or single chat
+        b2 = RelationshipBond(
+            actor_id="st", display_name="伤", bond_arc="strained", arc_reason="争执",
+            stage="熟人", peak_stage="熟人", interact_count=20, repair_progress=0,
+        )
+        for t in range(6):
+            RelationshipEngine.apply_interaction_event(b2, kind="pat", now=1_700_001_000.0 + t * 100)
+            self.assertEqual(b2.bond_arc, "strained")
+            self.assertEqual(b2.repair_progress, 0)
+        RelationshipEngine.apply_interaction_event(b2, kind="chat", now=1_700_001_700.0)
+        self.assertEqual(b2.bond_arc, "strained")
+
+        # Reunion discount only applies below peak and capped at peak (never above former peak)
+        b_rec = RelationshipBond(
+            actor_id="rec", display_name="归", stage="熟人", peak_stage="偏爱",
+            interact_count=40, feed_count=20, familiarity=0.60, warmth=0.59, trust=0.56, playfulness=0.40,
+        )
+        s_rec, p_rec = RelationshipEngine.compute_stage(b_rec)
+        self.assertEqual(s_rec, "偏爱")
+        self.assertEqual(p_rec, "偏爱")
+        b_cap = RelationshipBond(
+            actor_id="cap", display_name="限", stage="熟人", peak_stage="挚友",
+            interact_count=40, feed_count=20, familiarity=0.60, warmth=0.59, trust=0.56, playfulness=0.40,
+        )
+        s_cap, _ = RelationshipEngine.compute_stage(b_cap)
+        self.assertEqual(s_cap, "挚友")  # recovered former peak 挚友 but never jumped to 偏爱 above peak
 
     def test_21_resolve_needs_verified_loop_resolution_flag(self) -> None:
         t0 = time.time()

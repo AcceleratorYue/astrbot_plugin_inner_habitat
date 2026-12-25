@@ -393,7 +393,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.24.0-alpha"),
+            "version": getattr(self.plugin, "_version", "0.24.1-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),

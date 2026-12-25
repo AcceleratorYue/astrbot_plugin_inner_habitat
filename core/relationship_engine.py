@@ -166,7 +166,15 @@ class RelationshipEngine:
         """
         pin_idx = STAGE_INDEX.get(bond.pinned_min_stage, -1) if bond.pinned_min_stage else -1
         idx = RelationshipEngine._pure_target_stage_index(bond)
-        eff_idx = max(idx, pin_idx, 0)
+        peak_idx_doc = STAGE_INDEX.get(bond.peak_stage, 0)
+        reunion_idx = idx
+        # Documented design: 回落重逢后按折扣门槛找回昔日默契 —— ONLY when below historical peak, capped AT peak!
+        if peak_idx_doc > idx:
+            for cand in range(peak_idx_doc, idx, -1):
+                if RelationshipEngine._meets_stage_target(bond, cand, axis_scale=0.78):
+                    reunion_idx = cand
+                    break
+        eff_idx = max(idx, reunion_idx, pin_idx, 0)
         peak_idx = STAGE_INDEX.get(bond.peak_stage, 0)
         new_stage = STAGE_ORDER[eff_idx]
         new_peak = STAGE_ORDER[max(peak_idx, eff_idx)]
@@ -213,7 +221,9 @@ class RelationshipEngine:
         effective_hold = min(float(min_hold_sec), 6.0 * 3600.0) if cur_idx <= 2 else float(min_hold_sec)
         dwell = max(0.0, now_ts - float(bond.stage_since or now_ts))
 
-        if cur_idx < 4 and RelationshipEngine._meets_stage_target(bond, cur_idx + 1, axis_scale=1.0):
+        peak_idx_pre = STAGE_INDEX.get(bond.peak_stage, 0)
+        promo_scale = 0.78 if cur_idx < peak_idx_pre else 1.0
+        if cur_idx < 4 and RelationshipEngine._meets_stage_target(bond, cur_idx + 1, axis_scale=promo_scale):
             ratio_scale = max(0.0, float(min_active_ratio)) / 0.05
             req_active = (1800.0 if cur_idx >= 2 else 600.0) * ratio_scale
             if dwell >= effective_hold and float(bond.active_seconds_in_stage or 0.0) >= req_active:
@@ -365,13 +375,12 @@ class RelationshipEngine:
                 float(bond.active_seconds_in_stage or 0.0) + (60.0 if same_day_recent else 300.0), 4
             )
             bond.last_active_day_key = time.strftime("%Y-%m-%d", time.gmtime(now))
-            if bond.bond_arc == "estranged":
-                bond.repair_progress = int(bond.repair_progress or 0) + 1
-                if bond.repair_progress >= ESTRANGED_REPAIR_THRESHOLD:
-                    bond.bond_arc = "steady"
-                    bond.arc_reason = ""
-                    bond.repair_progress = 0
-                    bond.arc_updated_at = now
+            if bond.bond_arc == "estranged" and kind_l in {"chat", "feed", "craft_gift", "game_play", "game", "craft"}:
+                # Documented design: estranged is 久别生疏/重逢感, not a hurt arc — real non-touch reunion thaws it.
+                bond.bond_arc = "steady"
+                bond.arc_reason = ""
+                bond.repair_progress = 0
+                bond.arc_updated_at = now
 
         bond.last_seen_ms = int(now * 1000)
         bond.last_decay_at = now
@@ -470,15 +479,13 @@ class RelationshipEngine:
                     bond.arc_reason = ""
                     bond.repair_progress = 0
                     bond.arc_updated_at = now
-        elif bond.bond_arc == "estranged":
-            calm_cooldown = (now - float(bond.arc_updated_at or now)) >= 7 * 86400.0 and not ev.kept_silent
-            if pos_gain > 0 or is_apology or calm_cooldown:
-                bond.repair_progress = int(bond.repair_progress or 0) + 1 + (1 if is_apology else 0)
-                if bond.repair_progress >= ESTRANGED_REPAIR_THRESHOLD:
-                    bond.bond_arc = "steady"
-                    bond.arc_reason = ""
-                    bond.repair_progress = 0
-                    bond.arc_updated_at = now
+        elif bond.bond_arc == "estranged" and not touch_only_txt and not ev.kept_silent:
+            # Documented design: estranged (久别重逢生疏) thaws on genuine non-touch reunion talk,
+            # while strained/repairing hurt arcs still require apology/warmth repair_progress steps.
+            bond.bond_arc = "steady"
+            bond.arc_reason = ""
+            bond.repair_progress = 0
+            bond.arc_updated_at = now
 
         if not ev.kept_silent:
             bond.active_seconds_in_stage = round(float(bond.active_seconds_in_stage or 0.0) + 300.0, 4)

@@ -373,10 +373,10 @@ def physiology_delta_for_arrival(act_kind: str, phys_hint: str, display_name: st
 class InteractionRateLimiter:
     """Per-actor cooldown, group burst storm guard & hourly flood guard (technical safety only).
 
-    Cost/spam guard default: ``exempt_admin=False`` — admin identity does NOT bypass
-    cooldown / burst / hourly limits unless explicitly enabled via constructor
-    ``exempt_admin=True`` or per-call ``admin_exempt=True``. This prevents using admin status
-    to farm spatial gifts / head-pats that feed relation & affection counters.
+    Spatial cooldown policy (documented in operations_manual.md): ``exempt_admin=True`` by default
+    — owner/admin is not slowed down for ordinary spatial interactions. Relationship / head-pat /
+    gift anti-grind does NOT rely on this limiter and has its own persisted store-level guards that
+    never accept an admin flag, so affection anti-abuse remains admin-non-exempt.
 
     Relation/affection non-exemption note: this class only gates spatial interaction entry.
     Relation counter writes in ``main.py`` (``touch_relation_on_chat`` and
@@ -391,7 +391,7 @@ class InteractionRateLimiter:
         group_hourly_limit: int = 30,
         group_burst_limit: int = 5,
         group_burst_window_sec: int = 180,
-        exempt_admin: bool = False,
+        exempt_admin: bool = True,
     ) -> None:
         self.cooldown_sec = max(0, int(cooldown_sec))
         self.group_hourly_limit = max(1, int(group_hourly_limit))

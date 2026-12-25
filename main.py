@@ -201,7 +201,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.24.0-alpha"
+VERSION = "0.24.1-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -600,7 +600,19 @@ class InnerHabitatPlugin(Star):
         return self._game_health
 
     def _refresh_gm_provider(self) -> ExtractorHealth:
-        self._gm_health = resolve_gm_provider(self.context, self._config, self._extractor_health)
+        gm_h = resolve_gm_provider(self.context, self._config, self._extractor_health)
+        # Never let GM LLM silently borrow host fallback chain when allow_host_model_for_extraction=False:
+        # it may only call explicit gm_provider_id or an allowed explicit extractor model.
+        explicit_gm = str(cfg_get(self._config, "gm_provider_id", "") or "").strip()
+        if not explicit_gm and gm_h.available and not cfg_bool(self._config, "allow_host_model_for_extraction", False):
+            if self._extractor_health is None or not self._extractor_health.available or gm_h.provider_id != self._extractor_health.provider_id:
+                gm_h = ExtractorHealth(
+                    available=False,
+                    source="blocked_host_fallback",
+                    provider_id="",
+                    warning="未显式配置 gm_provider_id / extractor_provider_id，已阻止 GM 借用宿主模型",
+                )
+        self._gm_health = gm_h
         return self._gm_health
 
     def _gm_log_path(self) -> Path | None:
@@ -649,10 +661,9 @@ class InnerHabitatPlugin(Star):
                     "llm_skip_reason": "force_cooldown",
                 }
             self._store.set_runtime_meta("last_manual_gm_llm_patrol_ts", str(now_f))
-        if force_llm and not str(cfg_get(self._config, "gm_provider_id", "") or "").strip():
-            if not (self._extractor_health and self._extractor_health.available):
-                force_llm = False
         gm_h = self._refresh_gm_provider()
+        if force_llm and not (gm_h and gm_h.available):
+            force_llm = False
         return await GMObserver.run_patrol(
             self._store,
             self._config,
@@ -695,7 +706,7 @@ class InnerHabitatPlugin(Star):
         """When playing `vs_xinglan` Gomoku, let the lightweight game model pick one move from top tactical spots."""
         if not cfg_bool(self._config, "game_use_light_model", True):
             return ""
-        if not cfg_bool(self._config, "game_gomoku_llm_on_percent", False):
+        if not cfg_bool(self._config, "game_gomoku_llm_on_percent", True):
             return ""
         if self._game_health is None or not self._game_health.available:
             return ""
@@ -754,7 +765,7 @@ class InnerHabitatPlugin(Star):
         """Use the independent lightweight game model for a snappy 1-sentence mood-aware comment."""
         if not cfg_bool(self._config, "game_use_light_model", True):
             return base_msg
-        if not cfg_bool(self._config, "game_llm_commentary_on_percent", False):
+        if not cfg_bool(self._config, "game_llm_commentary_on_percent", True):
             return base_msg
         if self._game_health is None or not self._game_health.available:
             return base_msg
@@ -1044,7 +1055,7 @@ class InnerHabitatPlugin(Star):
     ) -> None:
         if self._shutting_down or self._store is None:
             return
-        if not cfg_bool(self._config, "item_profile_llm_enabled", False):
+        if not cfg_bool(self._config, "item_profile_llm_enabled", True):
             return
         try:
             catalog = self._store.list_item_catalog()
@@ -1229,7 +1240,7 @@ class InnerHabitatPlugin(Star):
                             prev_expectation=prev_exp,
                             relation_summary=rel_summary,
                             active_open_loops=loop_texts,
-                            include_cot=cfg_bool(self._config, "appraisal_include_cot", False),
+                            include_cot=cfg_bool(self._config, "appraisal_include_cot", True),
                             max_total_requests=2,
                             cooldown_guard=cd_guard,
                         )
@@ -1303,10 +1314,9 @@ class InnerHabitatPlugin(Star):
                     )
                     return
 
-                # Relationship interaction counters are credited ONLY after successful LLM appraisal + CAS commit.
+                # Relationship chat counter is credited ONLY after CAS commit succeeds (never pre-LLM / on CAS reject).
                 if (
-                    not used_local_fallback
-                    and ev.actor_id
+                    ev.actor_id
                     and not ev.is_autonomous
                     and not (ev.is_group and ev.kept_silent)
                     and str(ev.actor_name or "").strip().lower() != "system"
@@ -1318,6 +1328,18 @@ class InnerHabitatPlugin(Star):
 
                 if not ev.is_autonomous:
                     peer_loops = list((peer_ctx or {}).get("open_loops") or [])
+                    verified_loop_resolution = False
+                    if str((appraisal.open_loop_action or {}).get("op") or "") == "resolve" and not used_local_fallback:
+                        act_sum = str((appraisal.open_loop_action or {}).get("summary") or "").strip()
+                        for lp in peer_loops:
+                            lp_sum = str(lp.get("summary") if isinstance(lp, dict) else lp or "").strip()
+                            if not lp_sum:
+                                continue
+                            if (act_sum and (act_sum[:16] in lp_sum or lp_sum[:16] in (act_sum or ""))) or (
+                                lp_sum[:8] and lp_sum[:8] in (ev.user_text or "")
+                            ):
+                                verified_loop_resolution = True
+                                break
                     if not is_global_loop and not (ev.is_group and ev.kept_silent):
                         peer_loops = update_open_loops(peer_loops, appraisal.open_loop_action, now)
                     else:
@@ -1349,7 +1371,7 @@ class InnerHabitatPlugin(Star):
                         and f":GroupMessage:{ev.actor_id}" not in str(ev.umo or "")
                     ):
                         updated_bond = self._store.update_relation_after_appraisal(
-                            ev.actor_id, appraisal, ev, now=now
+                            ev.actor_id, appraisal, ev, now=now, verified_loop_resolution=verified_loop_resolution
                         )
                         if (
                             updated_bond is not None
@@ -1365,7 +1387,7 @@ class InnerHabitatPlugin(Star):
                                 now=now,
                             )
 
-                if not used_local_fallback and (not appraisal.is_emotionally_neutral or ep_meta["ape_level"] == "sharp_gap"):
+                if not appraisal.is_emotionally_neutral or ep_meta["ape_level"] == "sharp_gap":
                     self._store.insert_affect_episode(
                         episode_id=make_id("ep"),
                         ts=now,
@@ -1739,14 +1761,14 @@ class InnerHabitatPlugin(Star):
             nl_task = event.get_extra("_habitat_nl_task")
             if isinstance(nl_task, asyncio.Task) and not nl_task.done():
                 try:
-                    await asyncio.wait({nl_task}, timeout=0.35)
+                    await asyncio.wait_for(asyncio.shield(nl_task), timeout=2.2)
                 except Exception:
                     pass
 
             vis_task = event.get_extra("_habitat_visual_task")
             if isinstance(vis_task, asyncio.Task) and not vis_task.done():
                 try:
-                    await asyncio.wait({vis_task}, timeout=0.35)
+                    await asyncio.wait_for(asyncio.shield(vis_task), timeout=2.2)
                 except Exception:
                     pass
 
