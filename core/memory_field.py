@@ -2030,6 +2030,26 @@ class MemoryFieldStore:
                 active_buffs=buffs,
             )
 
+    def describe_effective_profile_source(self, item_name: str, props: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Describe which profile card governs eating/inspection: component_pack | embedded_snapshot | dictionary | heuristic_fallback."""
+        p_dict = props or {}
+        with self._lock:
+            conn = self._connect()
+            if isinstance(p_dict.get("item_profile"), dict):
+                raw_p = p_dict["item_profile"]
+                src = str(raw_p.get("source") or "")
+                kind = "component_pack" if src == "component_pack" else "embedded_snapshot"
+                label = "组件物性卡" if kind == "component_pack" else f"物品内嵌卡({src or 'custom'})"
+                prof = self._lookup_item_profile_locked(conn, item_name, p_dict)
+                return {"source_kind": kind, "label_zh": label, "item_key": prof.item_key, "profile_source": prof.source}
+            catalog = [ItemProfile.from_row(r) for r in conn.execute("SELECT * FROM item_catalog").fetchall()]
+            hit = match_catalog_profile(item_name, catalog)
+            if hit is not None:
+                label = "物性词典·GM审查" if hit.source == "gm_inferred" else ("物性词典·手改" if hit.source == "admin_edited" else "物性词典·内置")
+                return {"source_kind": "dictionary", "label_zh": label, "item_key": hit.item_key, "profile_source": hit.source}
+            prof_fb = heuristic_fallback_profile(item_name, physical_props=p_dict)
+            return {"source_kind": "heuristic_fallback", "label_zh": "本地启发兜底", "item_key": prof_fb.item_key, "profile_source": prof_fb.source}
+
     def _lookup_item_profile_locked(
         self, conn: sqlite3.Connection, item_name: str, props: dict[str, Any] | None = None
     ) -> ItemProfile:

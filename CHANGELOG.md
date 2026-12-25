@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.25.4-alpha (2026-12-25)
+GM 物性审查链修复与可观测性补齐（处理 GM 自检简报的实锤部分，剔除与防烧钱/原设定冲突的误报建议）。
+
+- **防止失败兜底污染物性词典（核心 bug 修复）**：旧 `infer_item_profile_via_gm` 在超时、401/额度错误、provider 不可用或 JSON 解析失败时会吞掉异常返回本地启发卡（`source="builtin"`、`item_key="auto_*"`），而 `_ensure_item_catalog_profile` 不检查来源就无条件 `upsert_item_profile` 并打「已收录」日志——导致一次失败兜底写进全局 `item_catalog` 词典，后续同名物品命中词典永不重审。现改为：**只有 `prof.source == "gm_inferred"` 的真实 GM 模型结果才写入词典**；失败回退不污染词典并打 `WARNING` 说明原因，同名物品后续可正常重审。
+- **审查模型调用严格单次化与防并发重复**：
+  - `infer_item_profile_via_gm` 内部 `call_llm_with_safe_fallback` 固定 `max_provider_attempts=1`、`fallback_provider_ids=[]`、`forbid_host_default_fallback=True`——单次物性审查底层最多 1 次模型请求，绝不跨 provider 链放大；
+  - 新增同名物品**在飞去重集合**（审查未完成的同名并发请求直接跳过）与 `INFO/WARNING` **按物品+原因 10 分钟节流**日志，防止群内多人连送同种陌生物同时打多份审查模型或刷爆日志。
+- **避免重复/无意义付费审查**：已带权威物性内嵌卡（`component_pack` / `gm_inferred` / `admin_edited`）或已匹配数据包组件物性卡（`ihh:food`/`pharma`/`brew`）的物品跳过 GM 审查（数据包卡已直接驱动进食 PK，GM 重猜存进旧表也不会被采用，纯属白烧）；已在旧 SQL 物性词典命中或功能开关关闭时也按节流 `INFO` 明确记录跳过原因。
+- **可观测性日志与物性来源可见**：
+  - 收录成功日志改为**无条件 `INFO`**（不再被 `debug_log=False` 隐藏）；跳过、模型未就绪、同名在飞跳过均为带物品名的节流 `INFO`，未产出模型卡与代码异常为带物品名与原因的 `WARNING`。
+  - `infer_item_profile_via_gm` 回退时把真实失败类型与摘要写入 `gm_reasoning` 传给调用方日志。
+  - 新增 `MemoryFieldStore.describe_effective_profile_source()` 区分当前生效物性来源（`component_pack` 组件物性卡 / `embedded_snapshot` 物品内嵌快照 / `dictionary` 物性词典·GM/手改/内置 / `heuristic_fallback` 本地启发兜底），并在 `space_interact(action="inspect")` 末尾显示「物性来源=…」，同时清理了 inspect 句子拼接的 `。，` 双标点。
+- **核对后不采纳的简报建议**：
+  - 简报称「启发式卡写进了 `physical_props.item_profile` 快照导致食用永不更新」——核对源码：普通启发式物品并不会在 `physical_props` 写 `item_profile`（仅数据包组件物品或手作自定义卡写入），`consume_event` 消费时 `_lookup_item_profile_locked` 本来就实时查 SQL `item_catalog` 词典，GM 成功收录后立即生效；内嵌卡优先级仅保留给组件数据包物化卡与手作专属卡（设计本意，不推翻）。
+  - 「NL 口头投喂被低置信度/冷却拦截后未进入物性审查」——属插件**防烧钱与防刷设计本身**：未生成空间物品的闲聊不触发后台审查模型，保持不变（仅把入库后的审查原因打清楚）。
+
+
+
 ## 0.25.3-alpha (2026-12-25)
 清理手动灰测面板：删除控制台「MC 组件灰测」悬浮抽屉及其专属 Web API 动作，保留物品组件与扩展食物在自用版的**全自动运行**与 LLM 工具入口。
 

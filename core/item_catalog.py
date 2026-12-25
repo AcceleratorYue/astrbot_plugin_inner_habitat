@@ -927,7 +927,9 @@ async def infer_item_profile_via_gm(
         return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
 
     if context is None or gm_health is None or not getattr(gm_health, "available", False) or not getattr(gm_health, "provider_id", ""):
-        return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
+        fb_un = heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
+        fb_un.gm_reasoning = "GM 推理跳过/失败: provider 不可用"
+        return fb_un
 
     try:
         resp = await call_llm_with_safe_fallback(
@@ -935,14 +937,18 @@ async def infer_item_profile_via_gm(
             chat_provider_id=gm_health.provider_id,
             prompt=f"请推断以下新入库物品的真实物理、饮食/手作属性卡片：\n物品名称：{name}\n动作类型：{act_kind}\n附带线索：{json.dumps(physical_props or {}, ensure_ascii=False)}",
             system_prompt=GM_ITEM_PROFILE_SYSTEM_PROMPT,
-            fallback_provider_ids=getattr(gm_health, "fallback_ids", None) or None,
+            fallback_provider_ids=[],
+            max_provider_attempts=1,
+            forbid_host_default_fallback=True,
         )
         raw_txt = str(getattr(resp, "completion_text", "") or "").strip()
         m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", raw_txt, re.S)
         js = m.group(1) if m else raw_txt[raw_txt.find("{") : raw_txt.rfind("}") + 1]
         data = json.loads(js)
         if not isinstance(data, dict):
-            return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
+            fb_nd = heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
+            fb_nd.gm_reasoning = "GM 推理失败: 返回 JSON 非对象"
+            return fb_nd
         key = re.sub(r"[^a-z0-9_]", "_", str(data.get("item_key") or "").lower()).strip("_")
         if not key:
             key = f"gm_{abs(hash(name)) % 100000}"
@@ -961,8 +967,10 @@ async def infer_item_profile_via_gm(
             gm_reasoning=str(data.get("gm_reasoning") or "GM 物性推理")[:80],
             updated_at=time.time(),
         )
-    except Exception:
-        return heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
+    except Exception as _gm_exc:
+        fb_ex = heuristic_fallback_profile(name, act_kind=act_kind, physical_props=physical_props)
+        fb_ex.gm_reasoning = f"GM 推理失败: {type(_gm_exc).__name__}: {str(_gm_exc)[:90]}"
+        return fb_ex
 
 
 _STATUS_EFFECT_META: dict[str, dict[str, Any]] = {

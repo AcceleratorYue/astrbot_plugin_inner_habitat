@@ -292,8 +292,9 @@ class SpaceGM:
                 f"查看物件「{target_item.display_name}」{qty_txt}({target_item.event_id})："
                 f"位置={loc_zh}，{target_item.provenance}，状态={temp}"
                 + (f"，感受：{sensory}" if sensory else "")
-                + f"，可执行动作：{', '.join(target_item.affordances)}。"
+                + f"，可执行动作：{', '.join(target_item.affordances)}"
                 + self.store.component_bridge().inspect_component_suffix(target_item.event_id)
+                + f"，物性来源={self.store.describe_effective_profile_source(target_item.display_name, props)['label_zh']}"
                 + "。",
             )
 

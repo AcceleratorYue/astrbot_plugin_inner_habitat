@@ -393,7 +393,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.25.3-alpha"),
+            "version": getattr(self.plugin, "_version", "0.25.4-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -1447,7 +1447,7 @@ class HabitatWebApi:
                 iid,
                 config=self.plugin._config,
                 log_path=log_p,
-                version=str(getattr(self.plugin, "_version", "0.25.3-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.25.4-alpha")),
             )
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
@@ -1499,7 +1499,7 @@ class HabitatWebApi:
                 space_gm=getattr(self.plugin, "_space_gm", None),
                 extractor_health=getattr(self.plugin, "_extractor_health", None),
                 gm_health=gm_h,
-                version=str(getattr(self.plugin, "_version", "0.25.3-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.25.4-alpha")),
             )
             res = await GMAdvisor.chat(
                 context=ctx,

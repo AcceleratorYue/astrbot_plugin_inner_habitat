@@ -201,7 +201,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.25.3-alpha"
+VERSION = "0.25.4-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1046,6 +1046,23 @@ class InnerHabitatPlugin(Star):
             )
         return created
 
+    def _log_profile_review_notice(self, level: str, dedupe_key: str, msg: str, cooldown_sec: float = 600.0) -> None:
+        cache = getattr(self, "_profile_review_notice_cache", None)
+        if cache is None:
+            cache = self._profile_review_notice_cache = {}
+        now_ts = time.time()
+        if now_ts - float(cache.get(dedupe_key, 0.0) or 0.0) < cooldown_sec:
+            return
+        if len(cache) > 256:
+            for k in list(cache.keys()):
+                if now_ts - float(cache.get(k, 0.0) or 0.0) > 2 * 86400.0:
+                    cache.pop(k, None)
+        cache[dedupe_key] = now_ts
+        if level == "warning":
+            logger.warning(msg)
+        else:
+            logger.info(msg)
+
     async def _ensure_item_catalog_profile(
         self,
         item_name: str,
@@ -1053,29 +1070,110 @@ class InnerHabitatPlugin(Star):
         act_kind: str = "feed",
         physical_props: dict[str, Any] | None = None,
     ) -> None:
-        if self._shutting_down or self._store is None:
+        clean_item_name = re.sub(r"\s+", " ", str(item_name or "")).strip()[:32]
+        if self._shutting_down or self._store is None or not clean_item_name:
             return
         if not cfg_bool(self._config, "item_profile_llm_enabled", True):
+            self._log_profile_review_notice(
+                "info", f"disabled:{clean_item_name}",
+                f"{LOG} 跳过 GM 物性审查 | name={clean_item_name} reason=item_profile_llm_disabled",
+            )
             return
+
+        props_l = physical_props if isinstance(physical_props, dict) else {}
+        ep = props_l.get("item_profile")
+        if isinstance(ep, dict) and str(ep.get("source") or "") in {"component_pack", "gm_inferred", "admin_edited"}:
+            self._log_profile_review_notice(
+                "info", f"emb:{clean_item_name}:{ep.get('source')}",
+                f"{LOG} 跳过 GM 物性审查（已有权威内嵌/组件物性卡）| name={clean_item_name} source={ep.get('source')}",
+            )
+            return
+
+        # New component datapack items already carry calibrated PK/pharma cards: never burn GM LLM to re-guess them
+        try:
+            from .core.item_components import find_datapack_item_by_name
+
+            dp_hit = find_datapack_item_by_name(clean_item_name)
+            if dp_hit is not None and any(
+                dp_hit.default_components.get(k) is not None for k in ("ihh:food", "ihh:pharma", "ihh:brew")
+            ):
+                self._log_profile_review_notice(
+                    "info", f"dp:{clean_item_name}",
+                    f"{LOG} 跳过 GM 物性审查（已有数据包组件物性卡）| name={clean_item_name} item_def_id={dp_hit.item_id}",
+                )
+                return
+        except Exception:
+            pass
+
         try:
             catalog = self._store.list_item_catalog()
-            if match_catalog_profile(item_name, catalog) is not None:
+            hit = match_catalog_profile(clean_item_name, catalog)
+            if hit is not None:
+                self._log_profile_review_notice(
+                    "info", f"incat:{clean_item_name}:{hit.item_key}",
+                    f"{LOG} 跳过 GM 物性审查（物性词典已收录）| name={clean_item_name} hit_key={hit.item_key} src={hit.source}",
+                )
                 return
-            gm_h = self._gm_health or self._refresh_gm_provider()
+        except Exception as exc_c:
+            self._log_profile_review_notice(
+                "warning", f"cat_err:{clean_item_name}",
+                f"{LOG} GM 物性审查词典查询异常 | name={clean_item_name} err={type(exc_c).__name__}:{str(exc_c)[:80]}",
+            )
+            return
+
+        inflight = getattr(self, "_profile_review_inflight", None)
+        if inflight is None:
+            inflight = self._profile_review_inflight = set()
+        if clean_item_name in inflight:
+            self._log_profile_review_notice(
+                "info", f"inflight:{clean_item_name}",
+                f"{LOG} 跳过 GM 物性审查（同名正在审查中）| name={clean_item_name}",
+            )
+            return
+
+        gm_h = self._refresh_gm_provider()
+        if gm_h is None or not gm_h.available or not gm_h.provider_id:
+            self._log_profile_review_notice(
+                "info", f"noprov:{clean_item_name}",
+                f"{LOG} 跳过 GM 物性审查（GM 模型未就绪）| name={clean_item_name} warning={getattr(gm_h, 'warning', '')}",
+            )
+            return
+
+        inflight.add(clean_item_name)
+        try:
             prof = await infer_item_profile_via_gm(
                 self.context,
                 gm_h,
-                item_name,
+                clean_item_name,
                 act_kind=act_kind,
                 physical_props=physical_props,
             )
-            self._store.upsert_item_profile(prof)
-            if cfg_bool(self._config, "debug_log", True):
-                logger.info(
-                    f"{LOG} GM 物性字典已收录新物品 | name={item_name} key={prof.item_key} src={prof.source}"
+            if prof is None or str(prof.source or "") != "gm_inferred":
+                reason_txt = str(getattr(prof, "gm_reasoning", "") or "local_heuristic_fallback")
+                is_rule_skip = reason_txt.startswith("规则跳过") or "违禁" in reason_txt
+                self._log_profile_review_notice(
+                    "info" if is_rule_skip else "warning",
+                    f"notgm:{clean_item_name}:{reason_txt[:24]}",
+                    f"{LOG} GM 物性审查{'本地规则跳过' if is_rule_skip else '未产出有效模型卡（未写入词典，保留兜底）'} | "
+                    f"name={clean_item_name} provider={gm_h.provider_id} reason={reason_txt}",
+                    cooldown_sec=600.0,
                 )
-        except Exception:
-            logger.debug(f"{LOG} GM 物性推理入库跳过: {item_name}", exc_info=True)
+                return
+            self._store.upsert_item_profile(prof)
+            logger.info(
+                f"{LOG} GM 物性审查已收录进词典 | name={clean_item_name} key={prof.item_key} "
+                f"provider={gm_h.provider_id} satiety={float(prof.phys_effects.get('satiety', 0.0) or 0.0):.2f}"
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self._log_profile_review_notice(
+                "warning", f"exc:{clean_item_name}:{type(exc).__name__}",
+                f"{LOG} GM 物性审查异常 | name={clean_item_name} err={type(exc).__name__}: {str(exc)[:120]}",
+                cooldown_sec=600.0,
+            )
+        finally:
+            inflight.discard(clean_item_name)
 
     async def _run_visual_verification(
         self,
