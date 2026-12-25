@@ -1,4 +1,4 @@
-"""Data Components 物品系统 SQLite 存储桥接层（自用分支灰测 v0.25.1-alpha）。
+"""Data Components 物品系统 SQLite 存储桥接层（自用分支灰测 v0.25.2-alpha）。
 
 核心职责：
 - 以现有 SSOT `items_state` 行为物理堆叠（`stack_uid = items_state.item_id`），物化全量组件存 `stack_json`、
@@ -22,6 +22,7 @@ from .item_components import (
     ItemComponentRegistry,
     ItemDefinition,
     ItemStack,
+    find_datapack_item_by_name,
     normalize_tag,
 )
 
@@ -246,61 +247,86 @@ class ComponentItemBridge:
         return ItemStack(item_id=item_def_id, count=max(1, int(count)), patch=patch_l).materialize_empty()
 
     def build_profile_dict_for_datapack(self, stack: ItemStack) -> dict[str, Any] | None:
-        """For datapack items, build `item_profile` dict from components so lookup_item_profile uses real component PK/mood."""
+        return component_profile_dict(stack, self.get_registry())
+
+    def backfill_component_storage(self, min_interval_sec: float = 0.0, now: float | None = None) -> dict[str, Any]:
+        """Idempotent backfill of materialized stack_json + item_provenance batches for all live items."""
+        now_ts = float(now if now is not None else time.time())
+        last_ts = float(getattr(self, "_last_backfill_ts", 0.0) or 0.0)
+        if min_interval_sec > 0 and (now_ts - last_ts) < min_interval_sec:
+            return {"skipped": True, "interval_throttled": True}
+
         reg = self.get_registry()
-        if reg.get(stack.item_id) is None:
-            return None
-        food_c = stack.get("ihh:food") or None
-        brew_c = stack.get("ihh:brew") or None
-        consum_c = stack.get("ihh:consumable") or None
-        pharma = stack.get("ihh:pharma") or {}
-        pk = dict(pharma.get("pk") or {}) if isinstance(pharma, dict) else {}
-        direct = list(pharma.get("direct_effects") or []) if isinstance(pharma, dict) else []
-        tags = [str(t) for t in (stack.get("ihh:tags") or [])]
-        is_drink = bool(brew_c) or any(t.startswith("drink:") or t == "drink" for t in tags) or any(
-            float(pk.get(k, 0.0) or 0.0) > 0 for k in ("alcohol", "hydration", "caffeine", "theanine")
-        ) and not food_c
-        nutrition = float((food_c or {}).get("nutrition", 0.0) or 0.0)
-        if nutrition > 0:
-            pk["satiety"] = max(float(pk.get("satiety", 0.0) or 0.0), nutrition)
-        if consum_c and "hydration" not in pk and is_drink:
-            pk["hydration"] = 0.12
-        has_edible_source = bool(food_c) or brew_c is not None or consum_c is not None or any(
-            float(pk.get(k, 0.0) or 0.0) > 0 for k in ("satiety", "hydration", "alcohol", "sugar", "caffeine")
-        )
-        inedible = not has_edible_source
-        phys: dict[str, Any] = dict(pk)
-        if direct:
-            phys["direct_effects"] = direct
-        mood = dict(stack.get("ihh:mood_effects") or {})
-        category = "drink" if (not inedible and is_drink) else ("food" if not inedible else ("decor" if stack.get("ihh:mood_aura") else "keepsake"))
-        stew = stack.get("ihh:suspicious_stew_effects") or {}
-        if isinstance(stew, dict):
-            for ef in stew.get("effects") or []:
-                if isinstance(ef, dict) and ef.get("effect_id"):
-                    direct.append({
-                        "effect_id": str(ef["effect_id"]),
-                        "amplifier": int(ef.get("amplifier", 0) or 0),
-                        "duration_sec": float(ef.get("duration_sec", ef.get("duration", 1800.0)) or 1800.0),
-                        "name": str(ef.get("name") or "迷之炖菜效果"),
-                        "cue_text": str(ef.get("cue_text") or ef.get("cue") or "吃完迷之炖菜后泛起奇妙感觉"),
-                    })
-            if direct:
-                phys["direct_effects"] = direct
-        return {
-            "item_key": stack.item_id,
-            "display_aliases": [stack.display_name(reg.get(stack.item_id))],
-            "category": category,
-            "phys_effects": phys,
-            "mood_effects": mood,
-            "craft_role": "finished",
-            "shelf_life_hours": float((stack.get("ihh:perishable") or {}).get("shelf_life_hours", 72.0) or 72.0) if isinstance(stack.get("ihh:perishable") or {}, dict) else 72.0,
-            "inedible": inedible,
-            "forbidden": False,
-            "source": "component_pack",
-            "gm_reasoning": "来自 MC Data Components 物化组件卡（food/pharma/flavor/mood_aura 直接驱动）",
-            "updated_at": time.time(),
-        }
+        processed = prov_added = mat_updated = upgraded = 0
+        with self.store._lock:
+            conn = self.store._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM items_state WHERE status NOT IN ('consumed','archived','trashed')"
+                ).fetchall()
+                for r in rows:
+                    processed += 1
+                    uid = str(r["item_id"])
+                    props = self._props_of(r)
+                    cnt_exist = int(conn.execute("SELECT COUNT(*) FROM item_provenance WHERE stack_uid=?", (uid,)).fetchone()[0] or 0)
+                    if cnt_exist == 0:
+                        aid = str(r["sender_id"] or "").strip()
+                        loc = str(r["location"] or "")
+                        okind = (
+                            "supply" if aid in {"space_supply", "space_system"}
+                            else ("self" if aid == "self" else ("mail" if loc == "mailbox" else "gift"))
+                        )
+                        qty = max(1, int(props.get("servings_remaining", props.get("servings_total", 1)) or 1))
+                        self.add_provenance_batch_conn(
+                            conn,
+                            stack_uid=uid,
+                            origin_actor_id=aid,
+                            origin_name=str(r["sender_name"] or ""),
+                            origin_kind=okind,
+                            source_umo=str(r["source_scope"] or ""),
+                            received_at=float(r["received_at"] or now_ts),
+                            qty=qty,
+                        )
+                        prov_added += 1
+
+                    if not props.get("item_def_id"):
+                        cur_ip = props.get("item_profile") if isinstance(props.get("item_profile"), dict) else {}
+                        cur_src = str(cur_ip.get("source") or "")
+                        if cur_src not in {"gm_inferred", "admin_edited", "component_pack"}:
+                            d_dp = find_datapack_item_by_name(str(r["display_name"] or ""), reg)
+                            if d_dp is not None:
+                                pd = component_profile_dict(reg.create_stack(d_dp.item_id, count=1), reg)
+                                if pd is not None and pd.get("category") not in {"decor"} and not pd.get("inedible"):
+                                    props["item_def_id"] = str(d_dp.item_id)
+                                    props["item_profile"] = pd
+                                    upgraded += 1
+
+                    cnt_use = max(1, int(props.get("servings_remaining", 1) or 1))
+                    _st, props_new, st_json, st_hash = self.prepare_row_component_fields(
+                        conn,
+                        item_key=str(r["item_key"] or "item"),
+                        display_name=str(r["display_name"] or "物品"),
+                        props=props,
+                        count=cnt_use,
+                    )
+                    old_sj = str(r["stack_json"] or "") if "stack_json" in r.keys() else ""
+                    conn.execute(
+                        "UPDATE items_state SET physical_props_json=?, stack_json=?, stack_hash=? WHERE item_id=?",
+                        (json.dumps(props_new, ensure_ascii=False), st_json, st_hash, uid),
+                    )
+                    if old_sj != st_json:
+                        mat_updated += 1
+                self.store._guard_put_json_conn(conn, "item_backfill_stats_json", {
+                    "last_run_ts": now_ts, "processed": processed, "prov_added": prov_added, "mat_updated": mat_updated, "upgraded": upgraded,
+                })
+                conn.execute("COMMIT;")
+                self._last_backfill_ts = now_ts
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+        return {"skipped": False, "processed": processed, "provenance_added": prov_added, "materialized_updated": mat_updated, "upgraded_existing": upgraded}
 
     def prepare_row_component_fields(
         self,
@@ -1340,3 +1366,62 @@ class ComponentItemBridge:
             if not parts:
                 return ""
             return "；组件信息：" + "；".join(parts)[:180]
+
+
+def component_profile_dict(stack: ItemStack, registry: ItemComponentRegistry) -> dict[str, Any] | None:
+    """Build `item_profile` dict from materialized components for datapack items (no store required)."""
+    if registry.get(stack.item_id) is None:
+        return None
+    food_c = stack.get("ihh:food") or None
+    brew_c = stack.get("ihh:brew") or None
+    consum_c = stack.get("ihh:consumable") or None
+    pharma = stack.get("ihh:pharma") or {}
+    pk = dict(pharma.get("pk") or {}) if isinstance(pharma, dict) else {}
+    direct = list(pharma.get("direct_effects") or []) if isinstance(pharma, dict) else []
+    tags = [str(t) for t in (stack.get("ihh:tags") or [])]
+    is_drink = (
+        bool(brew_c)
+        or any(t.startswith("drink:") or t == "drink" for t in tags)
+        or (any(float(pk.get(k, 0.0) or 0.0) > 0 for k in ("alcohol", "hydration", "caffeine", "theanine")) and not food_c)
+    )
+    nutrition = float((food_c or {}).get("nutrition", 0.0) or 0.0)
+    if nutrition > 0:
+        pk["satiety"] = max(float(pk.get("satiety", 0.0) or 0.0), nutrition)
+    if consum_c and "hydration" not in pk and is_drink:
+        pk["hydration"] = 0.12
+    has_edible_source = bool(food_c) or brew_c is not None or consum_c is not None or any(
+        float(pk.get(k, 0.0) or 0.0) > 0 for k in ("satiety", "hydration", "alcohol", "sugar", "caffeine")
+    )
+    inedible = not has_edible_source
+    phys: dict[str, Any] = dict(pk)
+    stew = stack.get("ihh:suspicious_stew_effects") or {}
+    if isinstance(stew, dict):
+        for ef in stew.get("effects") or []:
+            if isinstance(ef, dict) and ef.get("effect_id"):
+                direct.append({
+                    "effect_id": str(ef["effect_id"]),
+                    "amplifier": int(ef.get("amplifier", 0) or 0),
+                    "duration_sec": float(ef.get("duration_sec", ef.get("duration", 1800.0)) or 1800.0),
+                    "name": str(ef.get("name") or "迷之炖菜效果"),
+                    "cue_text": str(ef.get("cue_text") or ef.get("cue") or "吃完迷之炖菜后泛起奇妙感觉"),
+                })
+    if direct:
+        phys["direct_effects"] = direct
+    mood = dict(stack.get("ihh:mood_effects") or {})
+    category = "drink" if (not inedible and is_drink) else ("food" if not inedible else ("decor" if stack.get("ihh:mood_aura") else "keepsake"))
+    perish = stack.get("ihh:perishable") or {}
+    shelf_h = float(perish.get("shelf_life_hours", 72.0) or 72.0) if isinstance(perish, dict) else 72.0
+    return {
+        "item_key": stack.item_id,
+        "display_aliases": [stack.display_name(registry.get(stack.item_id))],
+        "category": category,
+        "phys_effects": phys,
+        "mood_effects": mood,
+        "craft_role": "finished",
+        "shelf_life_hours": shelf_h,
+        "inedible": inedible,
+        "forbidden": False,
+        "source": "component_pack",
+        "gm_reasoning": "来自 MC Data Components 物化组件卡（food/pharma/flavor 直接驱动）",
+        "updated_at": time.time(),
+    }

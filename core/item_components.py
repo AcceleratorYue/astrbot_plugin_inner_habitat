@@ -652,3 +652,74 @@ class ItemComponentRegistry:
                         if str(ref).startswith("#") or str(ref).startswith("tag:"):
                             self.add_tag(tname, self.items_in_tag(str(ref)))
         return n
+
+
+_SHARED_DP_STATE: dict[str, Any] = {"key": None, "reg": None}
+_GENERIC_SHORT_NAMES = {"面包", "蛋糕", "饼干", "糖果", "汤", "粥", "饭", "酒", "茶", "水", "牛奶", "咖啡"}
+
+
+def get_shared_datapack_registry() -> ItemComponentRegistry:
+    """Module-level registry cache keyed by JSON file mtimes (auto-refreshes when datapack files are edited)."""
+    import time as _time
+
+    ddir = Path(__file__).resolve().parent.parent / "data" / "item_components"
+    key_parts = []
+    if ddir.is_dir():
+        for sub in ("definitions", "tags"):
+            sd = ddir / sub
+            if sd.is_dir():
+                for f in sorted(sd.rglob("*.json")):
+                    try:
+                        key_parts.append((str(f.relative_to(ddir)), f.stat().st_mtime_ns))
+                    except OSError:
+                        pass
+    k = tuple(key_parts)
+    if _SHARED_DP_STATE.get("reg") is None or _SHARED_DP_STATE.get("key") != k:
+        reg = ItemComponentRegistry()
+        if ddir.is_dir():
+            reg.load_directory(ddir)
+        _SHARED_DP_STATE["reg"] = reg
+        _SHARED_DP_STATE["key"] = k
+    return _SHARED_DP_STATE["reg"]
+
+
+def find_datapack_item_by_name(item_name: str, registry: ItemComponentRegistry | None = None) -> ItemDefinition | None:
+    """Find datapack ItemDefinition by Chinese/alias display name (exact first, then nearest-length substring >=2 chars)."""
+    import re as _re
+
+    reg = registry or get_shared_datapack_registry()
+    raw_q = str(item_name or "").strip()
+    if not raw_q:
+        return None
+    q = _re.sub(r"^(?:一|两|二|几|半|\d+)(?:个|只|杯|碗|盘|碟|份|块|罐|条|颗|串|对|双|提|壶|瓶|勺|袋|包|箱|盒)+", "", raw_q).strip()
+    ql = q.lower()
+    raw_l = raw_q.lower()
+    defs = reg.definitions()
+    # Exact match
+    for d in defs:
+        nm = str(d.default_components.get("ihh:item_name") or "").strip()
+        if nm and nm.lower() in {ql, raw_l}:
+            return d
+    # Avoid generic tiny category words from mis-matching specific variants
+    if len(q) < 2 or q in _GENERIC_SHORT_NAMES:
+        return None
+    cands: list[tuple[int, int, ItemDefinition]] = []
+    for d in defs:
+        nm = str(d.default_components.get("ihh:item_name") or "").strip()
+        nml = nm.lower()
+        if not nml or min(len(nml), len(ql)) < 2:
+            continue
+        if ql in nml or nml in ql:
+            dlen = abs(len(nml) - len(ql))
+            min_len = min(len(nml), len(ql))
+            max_len = max(len(nml), len(ql))
+            # Tight guard: avoid short raw ingredients (e.g. "草莓" len 2) matching long products ("草莓气泡莫克泰" len 7)
+            if not (dlen <= 2 or (max_len > 0 and min_len / max_len >= 0.55)):
+                continue
+            overlap = min_len
+            cands.append((dlen, -overlap, d))
+    if not cands:
+        return None
+    cands.sort(key=lambda x: (x[0], x[1]))
+    # Guard extremely loose substring where query is generic modifier only (e.g. '甜') already filtered by len<2
+    return cands[0][2]

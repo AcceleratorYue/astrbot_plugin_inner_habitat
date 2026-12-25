@@ -36,6 +36,7 @@ class TestV25ComponentStoreWiring(unittest.TestCase):
         self.store = MemoryFieldStore(Path(self.td.name) / "ihh.db")
         self.bridge = self.store.component_bridge()
         self.reg = self.bridge.get_registry()
+        self._seed_seq = 0
 
     def tearDown(self) -> None:
         self.store.close()
@@ -54,7 +55,8 @@ class TestV25ComponentStoreWiring(unittest.TestCase):
                     merged_dc.setdefault(k, v)
             merged_dc.setdefault("ihh:item_name", display_name)
             self.reg.register(ItemDefinition(item_id=item_def_id, default_components=merged_dc))
-        ev_id = f"ev_{item_def_id.split(':')[-1]}_{int(ts * 1000)}_{servings}_{abs(hash((display_name, ts, sender_id, extra_props.__repr__() if extra_props else ''))) % 100000}"
+        self._seed_seq += 1
+        ev_id = f"ev_s{self._seed_seq}_{item_def_id.split(':')[-1].replace(':', '_')}_{servings}"
         ev = SpaceEvent(
             event_id=ev_id, ts=ts, kind=kind, actor_id=sender_id, actor_name=sender_name,
             source_umo=f"napcat:FriendMessage:{sender_id}", trust_tier="member",
@@ -539,8 +541,128 @@ class TestV25ComponentStoreWiring(unittest.TestCase):
         self.assertIn("function mountComponentGreybox()", app_txt)
         standalone_calls = _re.findall(r"^\s*mountComponentGreybox\(\);\s*$", app_txt, flags=_re.M)
         self.assertEqual(len(standalone_calls), 1, "mountComponentGreybox() must be invoked (not just defined)!")
-        self.assertIn('id="ihh-cg-body" style="display:block;', app_txt)
+        self.assertIn('id="ihh-cg-body" style="display:none;', app_txt)
         self.assertIn("MC 组件灰测面板", app_txt)
+
+
+    def test_15_resolve_incoming_new_datapack_food_auto_uses_component_pk_on_eat(self):
+        from core.item_catalog import resolve_incoming_item
+        from core.storage_engine import StorageEngine
+
+        # Pick a real datapack item with a distinctive non-builtin name and alcohol or sugar PK load
+        reg = self.reg
+        cand_item = None
+        for d in reg.definitions():
+            ph = d.default_components.get("ihh:pharma") or {}
+            pk = ph.get("pk") or {} if isinstance(ph, dict) else {}
+            food_c = d.default_components.get("ihh:food")
+            nm = str(d.default_components.get("ihh:item_name") or "")
+            if food_c and nm and (float(pk.get("alcohol", 0) or 0) >= 5 or float(pk.get("sugar", 0) or 0) >= 8):
+                # Skip names that already hit legacy builtin catalog
+                from core.item_catalog import match_catalog_profile, BUILTIN_ITEM_CATALOG
+                if match_catalog_profile(nm, BUILTIN_ITEM_CATALOG) is None:
+                    cand_item = (d.item_id, nm, pk)
+                    break
+        self.assertIsNotNone(cand_item, "Expected at least one new datapack food/wine not in legacy builtin catalog")
+        iid, nm, pk_expect = cand_item
+
+        # 1. Legacy builtin food keeps its legacy catalog profile untouched
+        legacy_spec = resolve_incoming_item("美式咖啡", catalog=self.store.list_item_catalog(), act_kind="feed")
+        self.assertEqual(legacy_spec.profile.item_key, "black_coffee")
+        self.assertNotEqual(legacy_spec.profile.source, "component_pack")
+
+        # 2. New datapack item resolves automatically to component_pack profile with item_def_id
+        spec = resolve_incoming_item(f"一碗{nm}" if not nm.startswith("一") else nm, catalog=self.store.list_item_catalog(), act_kind="feed")
+        self.assertEqual(spec.profile.source, "component_pack", f"Expected datapack match for {nm}, got {spec.profile.item_key} src={spec.profile.source}")
+        self.assertEqual(spec.physical_props.get("item_def_id"), iid)
+        self.assertIn("item_profile", spec.physical_props)
+
+        # 3. Deposit into space from two different givers via StorageEngine -> merges by stack_hash, 2 provenance batches
+        ok1, eid1, m1, meta1 = StorageEngine.deposit_resolved_item(
+            self.store, spec=spec, actor_id="giver_real_1", actor_name="真实甲", source_umo="napcat:GroupMessage:111",
+            trust_tier="member", raw_text=f"%喂 {nm}", servings=2, space_gm=None,
+        )
+        self.assertTrue(ok1, m1)
+        ok2, eid2, m2, meta2 = StorageEngine.deposit_resolved_item(
+            self.store, spec=spec, actor_id="giver_real_2", actor_name="真实乙", source_umo="napcat:GroupMessage:111",
+            trust_tier="member", raw_text=f"%喂 {nm}", servings=2, space_gm=None,
+        )
+        self.assertTrue(ok2, m2)
+        rel_before = self.store.get_relation("giver_real_1")
+        self.assertTrue(rel_before is None or int(rel_before.get("feed_count", 0)) == 0, "Delivery arrival alone gives no feed credit")
+
+        # 4. Eat from surviving merged row -> component PK loads must enter substance_load_json / gut_depot_json!
+        target_eid = eid1 if self.store.consume_event.__self__ and self._row_by_event(eid1)["status"] not in ("consumed", "archived") else eid2
+        ok_e = self.store.consume_event(target_eid, action="eat", portions=1, physiology_delta={"stomach_delta": 0.1})
+        self.assertTrue(ok_e)
+        prow = self.store._connect().execute("SELECT substance_load_json, gut_depot_json, active_effects_json FROM state_physiology WHERE id=1").fetchone()
+        plasma = json.loads(prow["substance_load_json"] or "{}")
+        depot = json.loads(prow["gut_depot_json"] or "{}")
+        # At least sugar or alcohol absorbed from the component pk
+        absorbed_alc = float(plasma.get("alcohol", 0.0)) + float(depot.get("alcohol", 0.0))
+        absorbed_sug = float(plasma.get("sugar", 0.0)) + float(depot.get("sugar", 0.0))
+        exp_alc = float(pk_expect.get("alcohol", 0.0) or 0.0)
+        exp_sug = float(pk_expect.get("sugar", 0.0) or 0.0)
+        if exp_alc > 0:
+            self.assertGreater(absorbed_alc, 0.0, f"Expected alcohol PK absorbed from {nm}: expected component {exp_alc}")
+        if exp_sug > 0:
+            self.assertGreater(absorbed_sug, 0.0, f"Expected sugar PK absorbed from {nm}: expected component {exp_sug}")
+
+        # Provenance batches exist for the item row(s) and qty_remaining never negative
+        conn = self.store._connect()
+        neg = int(conn.execute("SELECT COUNT(*) FROM item_provenance WHERE qty_remaining < 0").fetchone()[0])
+        self.assertEqual(neg, 0)
+
+    def test_16_backfill_existing_legacy_rows_is_idempotent_and_conserves_quantity(self):
+        conn = self.store._connect()
+        now = time.time()
+        # Simulate a pre-upgrade row directly inserted in SQL (no stack_json, no item_provenance)
+        conn.execute(
+            "INSERT INTO space_events (event_id, ts, kind, actor_id, actor_name, source_umo, trust_tier, item_key, display_name, payload_json, idempotency_key) VALUES (?, ?, 'feed', 'u_old', '老友', 'umo_old', 'member', 'milk_tea', '奶茶', '{}', 'idem_bf_1')",
+            ("ev_legacy_bf", now - 3600.0),
+        )
+        conn.execute("INSERT INTO event_consumption (event_id, status, seen_count) VALUES ('ev_legacy_bf', 'unseen', 0)")
+        conn.execute(
+            "INSERT INTO items_state (item_id, event_id, item_key, display_name, sender_id, sender_name, source_scope, received_at, physical_props_json, affordances_json, location, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("itm_bf_old", "ev_legacy_bf", "milk_tea", "奶茶", "u_old", "老友", "umo_old", now - 3600.0, json.dumps({"servings_total": 3, "servings_remaining": 3}), json.dumps(["drink"]), "desk", "seen", now - 3600.0),
+        )
+        conn.commit()
+
+        r1 = self.bridge.backfill_component_storage()
+        self.assertFalse(r1["skipped"])
+        self.assertGreaterEqual(r1["provenance_added"], 1)
+        row = self._row_by_event("ev_legacy_bf")
+        self.assertTrue(str(row["stack_json"] or ""))
+        st = self.bridge.stack_from_row(row)
+        self.assertTrue(st.is_materialized())
+        pb1 = conn.execute("SELECT COUNT(*), SUM(qty_total) FROM item_provenance WHERE stack_uid=?", (row["item_id"],)).fetchone()
+        self.assertEqual(int(pb1[0]), 1)
+        self.assertEqual(int(pb1[1]), 3)
+
+        # Second backfill is no-op on batches (no duplicates)
+        r2 = self.bridge.backfill_component_storage()
+        self.assertEqual(r2["provenance_added"], 0)
+        pb2 = conn.execute("SELECT COUNT(*), SUM(qty_total) FROM item_provenance WHERE stack_uid=?", (row["item_id"],)).fetchone()
+        self.assertEqual(int(pb2[0]), 1)
+        self.assertEqual(int(pb2[1]), 3)
+
+
+    def test_17_name_matching_guard_avoids_raw_ingredient_cocktail_mismatch(self):
+        from core.item_components import find_datapack_item_by_name
+
+        reg = self.reg
+        # Find a long product name with a 2-char ingredient prefix if exists (e.g. 草莓气泡莫克泰 starts with 草莓)
+        long_prod = None
+        for d in reg.definitions():
+            nm = str(d.default_components.get("ihh:item_name") or "")
+            if len(nm) >= 6 and "草莓" in nm and ("气泡" in nm or "酒" in nm or "饮" in nm):
+                long_prod = nm
+                break
+        if long_prod is not None and "草莓" in long_prod:
+            m = find_datapack_item_by_name("草莓", reg)
+            # Must never resolve plain 2-char strawberry to a 6+ char cocktail (either exact 草莓 ingredient or None)
+            self.assertTrue(m is None or len(str(m.default_components.get("ihh:item_name"))) <= 4,
+                            f"Raw 草莓 must not match long cocktail {long_prod} -> {m.default_components.get('ihh:item_name') if m else None}")
 
 
 

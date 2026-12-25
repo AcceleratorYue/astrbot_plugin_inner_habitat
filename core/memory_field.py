@@ -49,6 +49,10 @@ class MemoryFieldStore:
         self._conn: sqlite3.Connection | None = None
         self._connect()
         self.ensure_schema()
+        try:
+            self.component_bridge().backfill_component_storage()
+        except Exception:
+            pass
 
     def _connect(self) -> sqlite3.Connection:
         with self._lock:
@@ -1575,6 +1579,7 @@ class MemoryFieldStore:
             except Exception:
                 pass
         try:
+            self.component_bridge().backfill_component_storage(min_interval_sec=60.0, now=now)
             self.component_bridge().reconcile_auras(now=now)
         except Exception:
             pass

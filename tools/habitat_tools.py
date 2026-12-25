@@ -627,6 +627,8 @@ class SpaceToolsService:
             req_txt = " + ".join(f"{k}×{v}" for k, v in r.required_tags.items())
             mark = "【可制作】" if ok else "【缺材料】"
             lines.append(f"- {mark} {r.name} (`{r.recipe_id}`)：需要 {req_txt} → {r.output_item_name}")
+        if bool(self._cfg_val("item_components_enabled", True)):
+            lines.append("（另有扩展配方数据包：菜肴药膳/面点烘焙/自酿酒/鸡尾酒等支持标签原料与自定义菜名，可调用 craft_item(action='list_pack') 浏览、craft_item(action='craft_pack', recipe_id=...) 制作。）")
         return "\n".join(lines)
 
     async def render_craft_preview(

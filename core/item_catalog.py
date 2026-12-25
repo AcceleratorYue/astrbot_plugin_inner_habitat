@@ -281,6 +281,35 @@ def resolve_incoming_item(
     # 4. Lookup canonical profile (explicit ingredient override -> catalog -> heuristic)
     prof = match_catalog_profile(clean_name, cat_pool)
     is_explicit_ing = (preferred_container == "ingredient_box") or str(props.get("category") or "") == "ingredient"
+    dp_item_def_id = ""
+    if prof is None and not is_explicit_ing and not props.get("item_profile"):
+        try:
+            from .item_components import find_datapack_item_by_name, get_shared_datapack_registry
+            from .item_bridge import component_profile_dict
+
+            _reg_dp = get_shared_datapack_registry()
+            _d_dp = find_datapack_item_by_name(clean_name, _reg_dp)
+            if _d_dp is not None:
+                _pd_dp = component_profile_dict(_reg_dp.create_stack(_d_dp.item_id, count=1), _reg_dp)
+                if _pd_dp is not None and str(_pd_dp.get("category")) != "decor":
+                    prof = ItemProfile(
+                        item_key=str(_pd_dp["item_key"]),
+                        display_aliases=list(dict.fromkeys([clean_name, *list(_pd_dp.get("display_aliases") or [])])),
+                        category=str(_pd_dp.get("category") or "food"),
+                        culinary_values={},
+                        phys_effects=dict(_pd_dp.get("phys_effects") or {}),
+                        mood_effects=dict(_pd_dp.get("mood_effects") or {}),
+                        craft_role=str(_pd_dp.get("craft_role") or "finished"),
+                        shelf_life_hours=float(_pd_dp.get("shelf_life_hours") or 48.0),
+                        inedible=bool(_pd_dp.get("inedible", False)),
+                        forbidden=False,
+                        source="component_pack",
+                        gm_reasoning=str(_pd_dp.get("gm_reasoning") or "组件数据包物性卡"),
+                        updated_at=0.0,
+                    )
+                    dp_item_def_id = str(_d_dp.item_id)
+        except Exception:
+            dp_item_def_id = ""
     if prof is None:
         prof = heuristic_fallback_profile(clean_name, act_kind=act_kind, physical_props=props)
         if is_explicit_ing:
@@ -362,6 +391,9 @@ def resolve_incoming_item(
         "freshness_half_life_sec": float(props.get("freshness_half_life_sec") or max(3600.0, prof.shelf_life_hours * 3600.0 / 6.0)),
     }
 
+    if dp_item_def_id:
+        merged_props["item_def_id"] = dp_item_def_id
+        merged_props["item_profile"] = prof.to_dict()
     return ResolvedItemSpec(
         namespace_id=ns_id,
         item_key=prof.item_key,

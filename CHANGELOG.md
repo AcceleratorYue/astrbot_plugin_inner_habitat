@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.2-alpha (2026-12-25)
+自用版**全自动开跑**修正版：数据组件物品与扩展食物/药理/光环/溯源不再依赖手动点按钮，直接在日常投喂、进食、合成与自主生活中运行。
+
+- **自然投喂自动解析新数据包食物**：`resolve_incoming_item` 在**未命中**老内置物性表、且非显式原料/自定义卡时，自动按名称匹配内置组件数据包（328 个物品定义，支持量词剥离与长度差/比例防误匹配守卫），生成带 `pharma`/`food`/`mood_effects` 的 `component_pack` `ItemProfile` 与 `item_def_id` 物化堆叠——QQ 用户日常 `%喂` 或自然语言送的「陈皮红豆沙」「当归羊肉汤」「菠萝包」「青梅果酒」等会直接携带真实组件药理卡进入现有双室 PK 与状态系统。老内置食物保持原卡不变。
+- **物化快照与溯源批次自动全覆盖**：`MemoryFieldStore` 启动时自动运行一次幂等 `backfill_component_storage()`，`advance_time` 每 60 秒节流兜底补齐——为所有存活物品（含插件上线前已存在的旧物品）自动物化持久化 `stack_json`/`stack_hash` 并补齐缺失的 `item_provenance` 批次行，绝不重复插批次。合并键 `(item_id, stack_hash)`、FIFO 批次消耗与赠礼心意、Curios/衣橱状态桥接、`mood_aura` 光环同步在 `consume_event` / `try_merge_item_stack` / `advance_time` / 回收站中全部自动运行。
+- **角色自主发现新配方**：角色常用的 `craft_item(action='list_recipes')` 输出末尾自动附一行扩展组件配方提示，模型在对话或自主回合中可自然选择 `list_pack` / `craft_pack` 制作药膳、面点、果酒与特调，以及 `space_interact` 的 `equip`/`display` 自主搭配穿戴与摆件。
+- **名称匹配防误伤**：子串匹配收紧为「长度差 ≤2 或长度比 ≥0.55 且较短长度 ≥2 字」，避免原料「草莓」误配成长串的「草莓气泡莫克泰」，并保护 `gm_inferred`/`admin_edited` 手改物性卡不被自动升级覆盖。
+- 原「MC 组件灰测」悬浮抽屉保留为可选调试工具，改为**默认折叠**不占屏幕（日常自动运行完全不需要点它）。
+
+
+
 ## 0.25.1-alpha (2026-12-25)
 热修复灰测面板入口未挂载的问题（纯前端挂载修复，物品组件与食物内核不变）。
 
