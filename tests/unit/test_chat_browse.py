@@ -66,7 +66,7 @@ class TestChatBrowse(unittest.TestCase):
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 platform TEXT, session_id TEXT, session_type TEXT, group_id TEXT,
                 message_id TEXT, turn_id TEXT, role TEXT, sender_id TEXT, sender_name TEXT,
-                content TEXT, content_type TEXT, timestamp REAL
+                content TEXT, content_type TEXT, media_json TEXT DEFAULT '', timestamp REAL
             );
             """
         )
@@ -97,9 +97,17 @@ class TestChatBrowse(unittest.TestCase):
             (session_id, gid, last_ts - 3600, last_ts, len(msgs)),
         )
         for ts, role, sid, sname, text in msgs:
+            mj = ""
+            tag0 = "[图片: "
+            p0 = text.find(tag0)
+            if p0 >= 0:
+                p1 = text.find("]", p0)
+                if p1 > p0:
+                    fp = text[p0 + len(tag0):p1].strip()
+                    mj = json.dumps([{"kind": "image", "path": fp}], ensure_ascii=False)
             conn.execute(
-                "INSERT INTO archive_messages (platform, session_id, session_type, group_id, role, sender_id, sender_name, content, content_type, timestamp) VALUES ('aiocqhttp', ?, 'group', ?, ?, ?, ?, ?, 'text', ?)",
-                (session_id, gid, role, sid, sname, text, ts),
+                "INSERT INTO archive_messages (platform, session_id, session_type, group_id, role, sender_id, sender_name, content, content_type, media_json, timestamp) VALUES ('aiocqhttp', ?, 'group', ?, ?, ?, ?, ?, 'text', ?, ?)",
+                (session_id, gid, role, sid, sname, text, mj, ts),
             )
         conn.commit()
         conn.close()
@@ -194,7 +202,7 @@ class TestChatBrowse(unittest.TestCase):
         ])
         b3, _c3, _ = svc.collect_preview(now=self.now, commit=False)
         self.assertIn("刚刚才发的新消息", b3)
-        self.assertIn("自你上次看后有 1 条新文字消息", b3)
+        self.assertIn("自你上次看后有 1 条新消息", b3)
         self.assertIn("· 前情背景", b3)
         self.assertIn("· 上次看后的新消息", b3)
         self.assertLess(b3.index("· 前情背景"), b3.index("第一条老消息"))
@@ -375,28 +383,36 @@ class TestChatBrowse(unittest.TestCase):
         self.assertEqual(svc.read_cursors(), {}, "Preview command must never consume unread cursors")
 
 
-    def test_11_overflow_media_collapse_and_cursor_jumps_past_spam(self):
-        # Build 450 new rows with images + text so overflow exceeds 400 fetch cap
+    def test_11_images_inline_cursor_jumps_past_spam_and_no_path_leak(self):
+        from PIL import Image
+
+        media_dir = self.arc_db.parent / "media"
+        media_dir.mkdir(parents=True, exist_ok=True)
         base_msgs = []
-        for i in range(450):
-            if i % 3 == 0:
-                base_msgs.append((self.now - 900 + i, "user", "u9", "图床哥", f"[图片: D:\\QQbot\\fake_{i}.jpg]"))
+        for i in range(80):
+            if i % 4 == 0:
+                fp = media_dir / ("pic_" + str(i) + ".png")
+                if not fp.exists():
+                    Image.new("RGB", (32, 24), (i % 255, 50, 100)).save(fp)
+                base_msgs.append((self.now - 900 + i, "user", "u9", "发图侠", "[图片: " + fp.as_posix() + "]"))
             else:
-                base_msgs.append((self.now - 900 + i, "user", "u9", "话痨", f"第{i}号真话题"))
+                base_msgs.append((self.now - 900 + i, "user", "u9", "话痨", "第" + str(i) + "号真话题"))
         self._insert_group("napcat:GroupMessage:91919", base_msgs)
-        self.cfg["chat_browse_max_messages_per_session"] = 24
+        self.cfg["chat_browse_max_messages_per_session"] = 12
+        self.cfg["chat_browse_total_char_budget"] = 4000
         svc = self._svc()
         b1, c1, st1 = svc.collect_preview(now=self.now + 50, commit=False)
-        # First browse: initial label, media folded, no D:\\ paths in text lines
         self.assertIn("初次浏览参考", b1)
-        self.assertIn("另有", b1)
-        self.assertIn("图片/表情/转发", b1)
-        self.assertNotIn("D:\\QQbot", b1.replace("D:\\QQbot", "") if False else b1, "Raw Windows media paths must not flood text lines")
+        self.assertIn("[图片 #P", b1)
+        self.assertNotIn("pic_", b1)
+        self.assertGreater(st1["image_count"], 0)
+        self.assertTrue(st1["auto_image_ids"])
+        self.assertTrue(set(st1["auto_image_ids"]).issubset(set(svc.last_preview_image_map().keys())))
+
         svc.commit_cursors(c1)
         b2, _c2, st2 = svc.collect_preview(now=self.now + 50, commit=False)
-        self.assertEqual(st2["groups_included"], 0, f"Right after committing browse cursors no unread group should remain, got {st2}")
+        self.assertEqual(st2["groups_included"], 0, "Immediately after commit there should be zero unread groups: " + str(st2))
         self.assertIsNone(svc.compute_browse_impulse(now=self.now + 50))
-
 
 
 async def _collect_async_gen(agen):

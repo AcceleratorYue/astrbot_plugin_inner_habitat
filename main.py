@@ -148,7 +148,13 @@ class _HabitatStateServiceImpl:
 
 from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
-from .core.chat_browse import ChatBrowseService
+from .core.chat_browse import (
+    ChatBrowseService,
+    ViewChatImagesTool,
+    context_supports_vision,
+    prepare_image_for_model,
+    strip_view_chat_images,
+)
 from .core.biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
 from .core.config_utils import (
     call_llm_with_safe_fallback,
@@ -208,7 +214,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.27.0-alpha"
+VERSION = "0.27.1-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1894,6 +1900,55 @@ class InnerHabitatPlugin(Star):
             logger.warning(f"{LOG} 自主外发触发技术防洪保护：{reason}")
             tool_args["messages"] = []
 
+    def _attach_autonomous_browse_images(self, event: Any, req: ProviderRequest) -> None:
+        """Autonomous-only: mount view_chat_images tool on req.func_tool and attach selected real images if vision-capable."""
+        img_map = event.get_extra("_chat_browse_images_map", {}) if callable(getattr(event, "get_extra", None)) else {}
+        auto_ids = event.get_extra("_chat_browse_auto_ids", []) if callable(getattr(event, "get_extra", None)) else []
+        img_map = img_map if isinstance(img_map, dict) else {}
+        auto_ids = [str(x) for x in auto_ids] if isinstance(auto_ids, list) else []
+
+        # 1. Mount on-demand image tool ONLY on this autonomous turn's toolset (main chat 9-tool list unchanged)
+        fts = getattr(req, "func_tool", None)
+        if img_map and fts is not None and hasattr(fts, "add_tool") and fts.get_tool("view_chat_images") is None:
+            max_per = max(1, min(8, cfg_int(self._config, "chat_browse_tool_max_images", 4)))
+            try:
+                fts.add_tool(ViewChatImagesTool(
+                    image_map=img_map,
+                    astr_context=self.context,
+                    umo=str(getattr(event, "unified_msg_origin", "") or ""),
+                    max_per_call=max_per,
+                ))
+                logger.info(f"{LOG} 本轮自主刷群已动态挂载按需看图工具 view_chat_images | 索引图片={len(img_map)} 张")
+            except Exception as exc_m:
+                logger.debug(f"{LOG} 挂载 view_chat_images 失败: {exc_m}")
+
+        # 2. Auto-attach selected topic-origin images only when current provider supports vision (never break text-only APIs)
+        if not auto_ids or not cfg_bool(self._config, "chat_browse_auto_attach_images", True):
+            return
+        umo = str(getattr(event, "unified_msg_origin", "") or "")
+        if not context_supports_vision(self.context, umo):
+            return
+        urls = list(getattr(req, "image_urls", None) or [])
+        known = set(urls)
+        added = 0
+        for pid in auto_ids:
+            info = img_map.get(pid)
+            if not isinstance(info, dict):
+                continue
+            prep = prepare_image_for_model(str(info.get("path") or ""))
+            if prep is None:
+                continue
+            b64, mime = prep
+            data_url = f"data:{mime};base64,{b64}"
+            if data_url in known:
+                continue
+            known.add(data_url)
+            urls.append(data_url)
+            added += 1
+        if added:
+            req.image_urls = urls
+            logger.info(f"{LOG} 自主刷群首回合直接附上话题相关原图 | count={added}")
+
     @filter.on_llm_request(priority=5000)
     async def on_llm_request(self, event: AstrMessageEvent, req: ProviderRequest) -> None:
         if not cfg_bool(self._config, "enable", True):
@@ -1902,6 +1957,12 @@ class InnerHabitatPlugin(Star):
             self._ensure_ready()
             if self._projector is None or self._store is None:
                 return
+            try:
+                cleaned_ctx, removed_imgs = strip_view_chat_images(getattr(req, "contexts", None))
+                if removed_imgs:
+                    req.contexts = cleaned_ctx
+            except Exception:
+                pass
 
             is_auto = getattr(event, "source_id", "") == AUTONOMOUS_SOURCE_ID
 
@@ -1950,6 +2011,10 @@ class InnerHabitatPlugin(Star):
 
             # Autonomous turns already receive full structured materials in their prompt
             if is_auto:
+                try:
+                    self._attach_autonomous_browse_images(event, req)
+                except Exception as exc_img:
+                    logger.debug(f"{LOG} 自主刷群图像挂载/附图跳过: {exc_img}")
                 return
 
             now_ts = time.time()

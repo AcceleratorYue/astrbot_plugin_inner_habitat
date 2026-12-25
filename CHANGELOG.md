@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.27.1-alpha (2026-12-25)
+修正自主刷群中「纯图片/表情折叠成计数」造成的信息失真：很多时候图片本身就是话题原点、文字讨论围绕图片展开，现在让星澜真正能看到图。
+
+- **图像按原时间顺序原位保留锚点，不再折叠丢弃**：取消纯图片剔除计数逻辑，图片行在消息流中显示为 `[图片 #Px]`；同一条消息连发多张图时标注 `[第1张 #P2] [第2张 #P3] …`（群友说「第四张」时能精确对到编号）；`image+text` 图文混排把行内本地路径替换为编号并保留真人文字与 `[引用]` 上下文，图与话题零脱节。
+  - 仅索引 LivingArchive 归档 `media/` 目录内真实存在、后缀合法的图片文件（拒绝越界路径与系统文件）；本地文件已过期或不可读的行显示 `[图片（原图已过期/暂不可读）]`，绝不分配假编号、不泄露本机路径。
+- **首回合自动附上精选原图（多模态，仅视觉模型时启用）**：按纯本地规则挑选「提到她的图 / 带文字讨论语境的图 / 亲友近期图」（`chat_browse_auto_images` 默认最多 6 张，设 0 或关闭 `chat_browse_auto_attach_images` 可关），在 `main.py` 的 `on_llm_request` 里对 `is_auto` 自主回合用 PIL（GIF 取首帧、EXIF 方向校正、缩放至 ≤1024 JPEG）编码成 `data:image/jpeg;base64,...` 放入 `req.image_urls` 随原请求直接发给本体模型，并在提示词末尾按顺序标明编号对应关系。**仅当当前模型 `provider_config.modalities` 支持 `image`（或未声明限制）时注入**，纯文本模型绝不硬塞图片触发接口 400。
+- **只在自主回合动态挂载的按需看图工具 `view_chat_images`**：在 `on_llm_request` 里通过 `req.func_tool.add_tool(...)` 只给本轮自主回合挂载 `FunctionTool`（实现自定义 `call()`，宿主执行器直接调用），**日常聊天的常驻 9 个插件工具列表完全不变**。工具只接受本轮索引中的 `#P` 编号（兼容 `P1`/`#P1` 写法），拒绝外部路径或 URL，每次最多看 `chat_browse_tool_max_images`（默认 4）张；返回宿主原生支持的 MCP `CallToolResult`（`TextContent` + `ImageContent` JPEG base64），非视觉模型调用时返回明确文字提示不硬看图。
+- **历史图片防膨胀**：参照本机 `context_aware` 的 `strip_tool_images` 做法，在 `on_llm_request` 中把历史上下文里属于 `view_chat_images` 的旧图像部分剥离替换成文字提示（不触碰用户真实图片与其它工具图片），避免自主会话 24 轮内反复携带旧图。
+- **新增配置**：`chat_browse_auto_attach_images`（默认 true）、`chat_browse_auto_images`（默认 6）、`chat_browse_tool_max_images`（默认 4）。
+
+
+
 ## 0.27.0-alpha (2026-12-25)
 自主生活环新增「模拟人刷群聊天」感知层：每次自主生活触发前读取各活跃会话近期新消息，由星澜本体自行判断是否有兴趣并用 `send_message_to_user` 接话。
 

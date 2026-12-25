@@ -696,6 +696,8 @@ class AutonomousController:
                     except Exception:
                         pass
 
+                browse_img_map: dict[str, Any] = {}
+                browse_auto_ids: list[str] = []
                 if self.chat_browse is not None and cfg_bool(self.config, "autonomous_chat_browse_enabled", True):
                     try:
                         browse_txt, next_curs, browse_stats = await asyncio.to_thread(
@@ -704,6 +706,8 @@ class AutonomousController:
                         if browse_txt:
                             prompt = f"{prompt}\n\n{browse_txt}"
                             self._pending_browse_cursors = dict(next_curs)
+                            browse_img_map = self.chat_browse.last_preview_image_map()
+                            browse_auto_ids = list(browse_stats.get("auto_image_ids") or [])
                         self.store.set_runtime_meta("chat_browse_last_stats_json", json.dumps({**browse_stats, "wake_ts": now}, ensure_ascii=False))
                         logger.info(
                             f"[InnerHabitat] 自主刷群素材已附入提示词 | groups={browse_stats.get('groups_included', 0)} "
@@ -727,6 +731,8 @@ class AutonomousController:
                 )
                 event.set_extra("_send_gate_internal", True)
                 event.set_extra("_background_stop_signal", stop_signal)
+                event.set_extra("_chat_browse_images_map", browse_img_map)
+                event.set_extra("_chat_browse_auto_ids", browse_auto_ids)
 
                 await self.context.get_event_queue().put(event)
                 sess_mgr.bump_turn()

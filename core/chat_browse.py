@@ -17,6 +17,8 @@ import re
 import sqlite3
 import time
 from contextlib import closing, nullcontext
+import base64
+import io
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -68,13 +70,14 @@ class ChatBrowseService:
             if explicit:
                 self.archive_db_path = Path(explicit)
             else:
-                # store.db_path = <plugin_data>/astrbot_plugin_inner_habitat/habitat.db
                 self.archive_db_path = Path(store.db_path).resolve().parent.parent / "astrbot_plugin_livingarchive" / "archive.db"
         self._archive_probe_ts = 0.0
         self._archive_ok_cache = False
         self._bot_qq_cache = ""
         self._bot_qq_ts = 0.0
         self._passive_table_ensured = False
+        self._last_preview_image_map: dict[str, dict[str, Any]] = {}
+
 
     # ------------------------------------------------------------------
     # Config helpers
@@ -255,16 +258,55 @@ class ChatBrowseService:
             out.append(r)
         return out
 
-    _MEDIA_RE = re.compile(r"^\[(图片|表情包|表情|转发|视频|语音|文件)([:：\s\]]|$)")
 
-    def _is_media_only(self, row: dict[str, Any]) -> bool:
-        txt = str(row.get("content") or "").strip()
-        if self._MEDIA_RE.match(txt):
-            return True
-        ct = str(row.get("content_type") or "")
-        if ct and ct != "text" and (txt.startswith("[") or not txt):
-            return True
-        return False
+    def _media_root(self) -> Path:
+        return (self.archive_db_path.parent / "media").resolve()
+
+    def _extract_image_paths(self, row: dict[str, Any]) -> list[str]:
+        """Extract validated local image file paths from archive media_json (or builtin [图片: path])."""
+        import json
+
+        cands: list[str] = []
+        mj = row.get("media_json")
+        if isinstance(mj, str) and mj.strip() and mj.strip() != "[]":
+            try:
+                arr = json.loads(mj)
+                if isinstance(arr, dict):
+                    arr = [arr]
+                if isinstance(arr, list):
+                    for it in arr:
+                        if isinstance(it, dict) and str(it.get("kind") or "image") == "image":
+                            ep = it.get("path") or it.get("file")
+                            if isinstance(ep, str) and ep.strip():
+                                cands.append(ep.strip())
+            except Exception:
+                pass
+        if not cands:
+            txt = str(row.get("content") or "")
+            for m in re.finditer(r"\[图片[:：]\s*([^\]]+?)\s*\]", txt):
+                raw_p = m.group(1).strip()
+                if any(ch in raw_p for ch in (":", "/", "\\")):
+                    cands.append(raw_p)
+
+        media_root = self._media_root()
+        ok_ext = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
+        out: list[str] = []
+        for c in cands:
+            try:
+                pp = Path(c)
+                if pp.suffix.lower() not in ok_ext:
+                    continue
+                if not pp.is_file():
+                    continue
+                rp = pp.resolve()
+                if not rp.is_relative_to(media_root):
+                    continue
+                sp = str(rp)
+                if sp not in out:
+                    out.append(sp)
+            except Exception:
+                continue
+        return out
 
     def _fetch_new_and_context(
         self,
@@ -274,26 +316,30 @@ class ChatBrowseService:
         after_id: int,
         fresh_since: float,
         max_msgs: int,
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int, int, int]:
-        """Returns (context_rows, new_text_rows_display, text_omitted_count, media_count, next_cursor_max_id_at_now)."""
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int, int]:
+        """Returns (context_rows, new_rows_display_with_images_inline, text_omitted_count, next_cursor_max_id).
+
+        Images are KEPT inline in chronological order alongside text rows (never dropped into a count).
+        """
         if source == "archive":
             sql_new = (
-                "SELECT id, role, sender_id, sender_name, content, content_type, timestamp AS ts FROM archive_messages "
+                "SELECT id, role, sender_id, sender_name, content, content_type, media_json, timestamp AS ts FROM archive_messages "
                 "WHERE session_id = ? AND id > ? AND timestamp >= ? ORDER BY id DESC LIMIT ?"
             )
             sql_ctx = (
-                "SELECT id, role, sender_id, sender_name, content, content_type, timestamp AS ts FROM archive_messages "
+                "SELECT id, role, sender_id, sender_name, content, content_type, media_json, timestamp AS ts FROM archive_messages "
                 "WHERE session_id = ? AND id < ? AND timestamp >= ? ORDER BY id DESC LIMIT ?"
             )
             sql_max = "SELECT MAX(id) AS mx_id FROM archive_messages WHERE session_id = ? AND timestamp <= ?"
         else:
             self.ensure_passive_table()
             sql_new = (
-                "SELECT id, role, sender_id, sender_name, content, '' AS content_type, ts FROM passive_chat_log "
-                "WHERE session_id = ? AND id > ? AND ts >= ? ORDER BY id DESC LIMIT ?"
+                "SELECT id, role, sender_id, sender_name, content, '' AS content_type, '' AS media_json, ts FROM passive_chat_log "
+                "WHERE session_id = ? AND id > ? AND ts >= ? ORDER BY id ASC LIMIT ?"
             )
+            sql_new = sql_new.replace("ORDER BY id ASC", "ORDER BY id DESC")
             sql_ctx = (
-                "SELECT id, role, sender_id, sender_name, content, '' AS content_type, ts FROM passive_chat_log "
+                "SELECT id, role, sender_id, sender_name, content, '' AS content_type, '' AS media_json, ts FROM passive_chat_log "
                 "WHERE session_id = ? AND id < ? AND ts >= ? ORDER BY id DESC LIMIT ?"
             )
             sql_max = "SELECT MAX(id) AS mx_id FROM passive_chat_log WHERE session_id = ? AND ts <= ?"
@@ -305,13 +351,21 @@ class ChatBrowseService:
         if max_id_now <= 0:
             max_id_now = max([int(r["id"]) for r in raw_new_desc] + [int(after_id), 0])
 
-        clean_desc = [r for r in raw_new_desc if not self._is_noise(r) and not self._is_media_only(r)]
-        media_count = sum(1 for r in raw_new_desc if not self._is_noise(r) and self._is_media_only(r))
+        # Keep media rows that have extractable local images; media rows whose files expired are still kept as note
+        clean_desc = []
+        for r in raw_new_desc:
+            if self._is_noise(r):
+                continue
+            txt = str(r.get("content") or "").strip()
+            if not txt and not self._extract_image_paths(r):
+                continue
+            clean_desc.append(r)
+
         next_cursor = max(int(after_id), max_id_now)
 
         if int(after_id) == 0:
             first_sample = list(reversed(clean_desc[:max_msgs]))
-            return [], first_sample, 0, media_count, next_cursor
+            return [], first_sample, 0, next_cursor
 
         new_display = list(reversed(clean_desc[:max_msgs])) if clean_desc else []
         text_omitted = max(0, len(clean_desc) - len(new_display))
@@ -319,11 +373,17 @@ class ChatBrowseService:
         if len(clean_desc) < 4:
             anchor_id = int(clean_desc[-1]["id"]) if clean_desc else (int(after_id) if after_id > 0 else 10**18)
             raw_ctx = self._query_rows(conn, source, sql_ctx, sql_ctx, (session_id, anchor_id, fresh_since, 12))
-            ctx_clean = [r for r in reversed(raw_ctx) if not self._is_noise(r) and not self._is_media_only(r)]
+            ctx_clean = []
+            for r in reversed(raw_ctx):
+                if self._is_noise(r):
+                    continue
+                if str(r.get("content") or "").strip() or self._extract_image_paths(r):
+                    ctx_clean.append(r)
             ctx_clean = ctx_clean[-4:]
         for r in ctx_clean:
             r["_is_context"] = True
-        return ctx_clean, new_display, text_omitted, media_count, next_cursor
+        return ctx_clean, new_display, text_omitted, next_cursor
+
 
 
     # ------------------------------------------------------------------
@@ -331,11 +391,14 @@ class ChatBrowseService:
     # ------------------------------------------------------------------
     def _is_noise(self, row: dict[str, Any]) -> bool:
         txt = str(row.get("content") or "").strip()
-        if not txt or txt in {"[Poke]", "[戳一戳]", "[表情]"}:
+        if not txt:
+            return False
+        if txt in {"[Poke]", "[戳一戳]", "[表情]"}:
             return True
         if txt.startswith("/habitat"):
             return True
         return False
+
 
     def _is_mention(self, txt: str, bot_names: list[str], bot_qq: str) -> bool:
         if not txt:
@@ -372,55 +435,92 @@ class ChatBrowseService:
             pass
         return "当前可正常交流"
 
-    def _render_session_lines(
+    def _render_unit_rows(
         self,
-        rows_ctx: list[dict[str, Any]],
-        new_rows: list[dict[str, Any]],
-        text_omitted: int,
+        unit: dict[str, Any],
+        raw_map: dict[str, dict[str, Any]],
+        id_counter: list[int],
         bot_names: list[str],
         bot_qq: str,
         rel_labels: dict[str, str],
         now: float,
-        max_msgs: int,
     ) -> tuple[list[str], bool]:
         lines: list[str] = []
         any_mention = False
+        sid = unit["sid"]
+        text_omit = int(unit.get("text_omit") or 0)
+        if text_omit > 0:
+            lines.append(f"  （更早的 {text_omit} 条消息略）")
+
         def _fmt_row(r: dict[str, Any], is_new: bool) -> str:
             nonlocal any_mention
             ts = float(r.get("ts") or now)
             hhmm = datetime.fromtimestamp(ts).strftime("%H:%M")
-            txt = str(r.get("content") or "").strip().replace("\n", " ")
-            if len(txt) > 160:
-                txt = txt[:157] + "…"
+            orig_txt = str(r.get("content") or "").strip().replace("\n", " ")
+            img_paths = self._extract_image_paths(r)
             role = str(r.get("role") or "user")
+
+            # Replace inline [图片: path] placeholders in order with stable #P tokens (no path leakage)
+            out_txt = orig_txt
+            clean_ctx_txt = re.sub(r"\s*\[图片[^\]]*\]", " [图]", orig_txt).strip()[:100]
+            for img_idx, ip in enumerate(img_paths):
+                pid = f"#P{id_counter[0]}"
+                id_counter[0] += 1
+                is_men_now = self._is_mention(orig_txt, bot_names, bot_qq)
+                stg_now = rel_labels.get(str(r.get("sender_id") or ""), "")
+                raw_map[pid] = {
+                    "id": pid,
+                    "path": ip,
+                    "sender_name": str(r.get("sender_name") or "")[:24] or ("星澜" if role == "assistant" else "群友"),
+                    "ts": ts,
+                    "session_id": sid,
+                    "context_text": clean_ctx_txt,
+                    "is_mention": bool(is_men_now),
+                    "stage": stg_now,
+                    "is_self": role == "assistant",
+                }
+                token = f"[第{img_idx + 1}张 {pid}]" if len(img_paths) >= 2 else f"[图片 {pid}]"
+                if re.search(r"\[图片[:：][^\]]*\]", out_txt):
+                    out_txt = re.sub(r"\s*\[图片[:：][^\]]*\]", " " + token, out_txt, count=1).strip()
+                elif "[图片]" in out_txt:
+                    out_txt = out_txt.replace("[图片]", token, 1)
+                else:
+                    out_txt = (out_txt + " " + token).strip()
+
+            # Any leftover image placeholder without a valid loadable file -> mark unavailable, never leak path
+            if re.search(r"\[图片[:：][^\]]*\]", out_txt) or "[图片]" in out_txt:
+                out_txt = re.sub(r"\s*\[图片[:：][^\]]*\]", " [图片（原图已过期/暂不可读）]", out_txt)
+                out_txt = out_txt.replace("[图片]", "[图片（原图已过期/暂不可读）]")
+
+            if len(out_txt) > 200:
+                out_txt = out_txt[:197] + "…"
+            if not out_txt:
+                out_txt = "（空消息）"
+
             if role == "assistant":
-                return f"  - {hhmm} [你刚才在群里说的]：{txt}"
+                return f"  - {hhmm} [你刚才在群里说的]：{out_txt}"
             sname = str(r.get("sender_name") or r.get("sender_id") or "群友")[:24]
-            sid = str(r.get("sender_id") or "")
-            tags: list[str] = []
-            stg = rel_labels.get(sid, "")
-            if stg:
-                tags.append(stg)
-            if self._is_mention(txt, bot_names, bot_qq):
+            stg = rel_labels.get(str(r.get("sender_id") or ""), "")
+            tags: list[str] = [stg] if stg else []
+            if self._is_mention(orig_txt, bot_names, bot_qq):
                 tags.append("⚑ 提到你/@你")
                 if is_new:
                     any_mention = True
             tag_s = f"（{'·'.join(tags)}）" if tags else ""
-            return f"  - {hhmm} {sname}{tag_s}：{txt}"
+            return f"  - {hhmm} {sname}{tag_s}：{out_txt}"
 
-        if text_omitted and int(text_omitted) > 0:
-            lines.append(f"  （更早的 {int(text_omitted)} 条文字消息略）")
-        if rows_ctx and new_rows:
+        if unit.get("ctx_r") and unit.get("new_rows"):
             lines.append("  · 前情背景（上次看之前的上下文）：")
-            for r in rows_ctx:
+            for r in unit["ctx_r"]:
                 lines.append(_fmt_row(r, False))
             lines.append("  · 上次看后的新消息：")
-            for r in new_rows:
+            for r in unit["new_rows"]:
                 lines.append(_fmt_row(r, True))
         else:
-            for r in new_rows:
+            for r in unit.get("new_rows") or []:
                 lines.append(_fmt_row(r, True))
         return lines, any_mention
+
 
     # ------------------------------------------------------------------
     # Cursors
@@ -483,7 +583,7 @@ class ChatBrowseService:
                         "SELECT id, content, '' AS content_type FROM passive_chat_log WHERE session_id = ? AND id > ? AND ts >= ? ORDER BY id DESC LIMIT 1500",
                         (sid, cur_id, fresh_since),
                     )
-                    clean_n = sum(1 for r in rows if not self._is_noise(r) and not self._is_media_only(r))
+                    clean_n = sum(1 for r in rows if not self._is_noise(r))
                     if clean_n > 0:
                         groups_with_new += 1
                         new_total += clean_n
@@ -502,6 +602,36 @@ class ChatBrowseService:
             return None
         return None
 
+    def last_preview_image_map(self) -> dict[str, dict[str, Any]]:
+        """Image token (#P1...) -> file metadata map for the most recent collect_preview call (copy)."""
+        return {k: dict(v) for k, v in self._last_preview_image_map.items()}
+
+    def _select_auto_image_ids(self, image_map: dict[str, dict[str, Any]], now: float) -> list[str]:
+        if not cfg_bool(self.config, "chat_browse_auto_attach_images", True):
+            return []
+        max_auto = self._cfg_int("chat_browse_auto_images", 6, 0, 12)
+        if max_auto <= 0 or not image_map:
+            return []
+        scored: list[tuple[int, float, str]] = []
+        for pid, info in image_map.items():
+            sc = 0
+            if info.get("is_mention"):
+                sc += 500
+            ctx_txt = str(info.get("context_text") or "")
+            ctx_clean = re.sub(r"\[图片[^\]]*\]", "", ctx_txt).strip()
+            if len(ctx_clean) >= 4:
+                sc += 80  # image+text context: visual helps understand the line
+            if str(info.get("stage") or "") in {"熟人", "挚友", "偏爱"}:
+                sc += 30
+            if now - float(info.get("ts") or now) <= 1800.0:
+                sc += 40
+            # Slight bonus for chronological newer images on ties
+            scored.append((sc, float(info.get("ts") or 0.0), pid))
+        scored.sort(key=lambda x: (-x[0], -x[1]))
+        chosen_ids = [pid for _s, _t, pid in scored[:max_auto]]
+        chosen_ids.sort(key=lambda s: int(s[2:]))
+        return chosen_ids
+
     def collect_preview(
         self,
         now: float | None = None,
@@ -510,8 +640,10 @@ class ChatBrowseService:
         now_ts = float(now if now is not None else time.time())
         base_stats = {
             "enabled": self._enabled(), "source": "none", "groups_included": 0,
-            "total_new_group_msgs": 0, "mentions_count": 0, "private_unread_count": 0, "block_chars": 0,
+            "total_new_group_msgs": 0, "mentions_count": 0, "private_unread_count": 0,
+            "block_chars": 0, "image_count": 0, "auto_image_ids": [],
         }
+        self._last_preview_image_map = {}
         if not self._enabled():
             return "", self.read_cursors(), base_stats
 
@@ -530,7 +662,8 @@ class ChatBrowseService:
         bot_names = self._bot_names()
         rel_labels = self._rel_label_map()
 
-        session_blocks: list[tuple[int, float, str, int, bool]] = []
+        units: list[dict[str, Any]] = []
+        priv_pairs: list[tuple[float, str]] = []
 
         cm = closing(self._open_archive_ro()) if source == "archive" else nullcontext(None)
         with cm as conn:
@@ -541,35 +674,24 @@ class ChatBrowseService:
                 gid = str(g.get("group_id") or sid.split(":")[-1])
                 last_ts = float(g.get("last_ts") or fresh_since)
                 cur_id = int(cursors.get(sid, 0))
-                ctx_r, new_rows, text_omit, media_n, next_cur = self._fetch_new_and_context(conn, source, sid, cur_id, fresh_since, max_msgs)
-                new_cnt_clean = len(new_rows)
-                if new_cnt_clean == 0:
+                ctx_r, new_rows, text_omit, next_cur = self._fetch_new_and_context(conn, source, sid, cur_id, fresh_since, max_msgs)
+                new_cnt = len(new_rows)
+                if new_cnt == 0:
                     next_cursors[sid] = max(cur_id, next_cur)
                     continue
                 next_cursors[sid] = max(cur_id, next_cur)
-                lines, any_mention = self._render_session_lines(
-                    ctx_r, new_rows, int(text_omit or 0), bot_names, bot_qq, rel_labels, now_ts, max_msgs,
-                )
-                if not lines:
-                    continue
+                # Quick check if unit has any text content at all (lines always non-empty for rows)
                 q_label = self._quiet_label(sid, now_ts)
-                media_note = f" · 另有 {media_n} 条图片/表情/转发" if media_n > 0 else ""
-                new_label = (
-                    f"自你上次看后有 {new_cnt_clean} 条新文字消息"
-                    if cur_id > 0
-                    else f"近期活跃片段（初次浏览参考，{new_cnt_clean} 条文字）"
-                )
-                header = f"▎群 {gid}（{sid}｜{q_label}）· {new_label}{media_note}"
-                score = (1000 if any_mention else 0) + min(new_cnt_clean, 60) * 10
+                has_mention_pre = any(self._is_mention(str(r.get("content") or ""), bot_names, bot_qq) for r in new_rows if str(r.get("role")) != "assistant")
+                score = (1000 if has_mention_pre else 0) + min(new_cnt, 60) * 10
                 if q_label != "当前可正常交流":
-                    score -= 40  # Still browsable, just rank quiet groups slightly below talkable ones when tied
-                blk = header + "\n" + "\n".join(lines)
-                session_blocks.append((score, last_ts, blk, new_cnt_clean, any_mention))
+                    score -= 40
+                units.append({
+                    "score": score, "last_ts": last_ts, "gid": gid, "sid": sid, "q_label": q_label,
+                    "cur_id": cur_id, "new_cnt": new_cnt, "ctx_r": ctx_r, "new_rows": new_rows, "text_omit": text_omit,
+                })
 
-            # Private unread section (separate from group browse!)
-            priv_pairs: list[tuple[float, str]] = []
-            include_priv = cfg_bool(self.config, "chat_browse_include_private_unread", True)
-            if include_priv:
+            if cfg_bool(self.config, "chat_browse_include_private_unread", True):
                 p_since = now_ts - 12 * 3600.0
                 if source == "archive":
                     priv_sess = self._query_rows(
@@ -601,7 +723,6 @@ class ChatBrowseService:
                     rlast = [r for r in rlast if not self._is_noise(r)]
                     if not rlast:
                         continue
-                    # Must have a user message last (after any assistant message), and older than 180s grace period
                     last_row = rlast[0]
                     if str(last_row.get("role")) == "assistant":
                         continue
@@ -612,29 +733,44 @@ class ChatBrowseService:
                     age_min = int(max(0, (now_ts - lts) / 60.0))
                     age_zh = f"{age_min}分钟前" if age_min < 60 else f"{age_min // 60}小时{age_min % 60}分钟前" if age_min < 1440 else "1天多前"
                     txt = str(last_row.get("content") or "").strip().replace("\n", " ")
+                    txt = re.sub(r"\s*\[图片[:：][^\]]*\]", " [图片]", txt)
                     if len(txt) > 120:
                         txt = txt[:117] + "…"
                     mention_note = "（⚑ 有提到你）" if self._is_mention(txt, bot_names, bot_qq) else ""
                     priv_pairs.append((float(lts), f"- {sname}{mention_note}（{psid}｜{age_zh}留言）：“{txt}”"))
 
-        # Sort group sessions by priority then recency, select top max_sessions with strict budget
-        session_blocks.sort(key=lambda x: (-x[0], -x[1]))
-        chosen = session_blocks[:max_sessions]
+        units.sort(key=lambda u: (-int(u["score"]), -float(u["last_ts"])))
+        chosen_units = units[:max_sessions]
 
+        # Render lines for chosen units first (assigns stable #P IDs), then budget-trim whole lines
+        raw_map: dict[str, dict[str, Any]] = {}
+        id_counter = [1]
+        rendered_blocks: list[tuple[str, list[str], int]] = []  # (header, lines, new_cnt)
+        mention_flags: list[bool] = []
+        for u in chosen_units:
+            lines, any_men = self._render_unit_rows(u, raw_map, id_counter, bot_names, bot_qq, rel_labels, now_ts)
+            media_rows_count = sum(1 for pid_info in raw_map.values() if pid_info.get("session_id") == u["sid"])
+            new_label = (
+                f"自你上次看后有 {u['new_cnt']} 条新消息"
+                if int(u["cur_id"]) > 0
+                else f"近期活跃片段（初次浏览参考，{u['new_cnt']} 条）"
+            )
+            header = f"▎群 {u['gid']}（{u['sid']}｜{u['q_label']}）· {new_label}"
+            rendered_blocks.append((header, lines, int(u["new_cnt"])))
+            mention_flags.append(bool(any_men))
+
+        # Build private section within budget
         header_lines = [
             "[群里最近动态（后台刷消息素材 · 看与不看、接与不接完全由你决定）]",
             "以下是你刚刷到的活跃群近况（已把提到你的群排在前面）。像现实里刷群一样：大多数时间看完不出声很正常；"
             "只有当你对某段话题真有兴致、有话想说或想关心某人时，才调用 send_message_to_user(session=对应的UMO, messages=[...]) 去接话。",
-            "注意：接话前先看清那个群正在聊的语境；绝不要把 A 群、私聊或你小屋里的隐私串台到别的群；标了「静默」的群只可看、不要主动发话。",
+            "注意：接话前先看清那个群正在聊的语境（含大家在讨论的图片）；绝不要把 A 群、私聊或你小屋里的隐私串台到别的群；标了「静默」的群只可看、不要主动发话。",
         ]
         base_header = "\n".join(header_lines)
         priv_sorted = sorted(priv_pairs, key=lambda x: -x[0])[:4]
-        priv_header = (
-            "\n\n[私聊未读待办]\n以下私聊最后一条是对方发来的、你还没有回复（可决定现在回、放进念头池晚点回，或暂不处理）：\n"
-        )
+        priv_header = "\n\n[私聊未读待办]\n以下私聊最后一条是对方发来的、你还没有回复（可决定现在回、放进念头池晚点回，或暂不处理）：\n"
         priv_body_lines = [p[1] for p in priv_sorted]
 
-        # Compute strict budget allocation: private section capped to <= 1100 chars, groups get the rest (never mid-line slice)
         priv_block = ""
         if priv_body_lines:
             used = len(priv_header)
@@ -647,20 +783,23 @@ class ChatBrowseService:
             if kept_priv:
                 priv_block = priv_header + "\n".join(kept_priv)
 
-        budget_for_groups = char_budget - len(base_header) - (len(priv_block) + 2 if priv_block else 0)
+        # Reserve ~320 chars for image-view guide line at end of group section
+        guide_reserve = 320 if raw_map else 0
+        budget_for_groups = max(300, char_budget - len(base_header) - (len(priv_block) + 2 if priv_block else 0) - guide_reserve)
+
         kept_blocks: list[str] = []
         kept_meta: list[tuple[int, bool]] = []
         used_g = 0
-        for idx, (_sc, _lt, blk, _ncm, _mflag) in enumerate(chosen):
+        for idx, (hline, llines, ncnt) in enumerate(rendered_blocks):
+            mflag = mention_flags[idx]
+            body_txt = "\n".join(llines)
+            blk = hline + "\n" + body_txt
             add_len = len(blk) + (2 if kept_blocks else 0)
             if used_g + add_len <= budget_for_groups:
                 kept_blocks.append(blk)
-                kept_meta.append((_ncm, _mflag))
+                kept_meta.append((ncnt, mflag))
                 used_g += add_len
             else:
-                # Try trimming oldest lines of this block to fit remaining budget cleanly on line boundaries
-                blines = blk.split("\n")
-                hline, llines = blines[0], blines[1:]
                 remain = budget_for_groups - used_g - (2 if kept_blocks else 0) - len(hline) - 1
                 if remain < 120 or not llines:
                     continue
@@ -676,18 +815,36 @@ class ChatBrowseService:
                     omitted = len(llines) - len(tail)
                     ttxt = "\n".join(([f"  （更早 {omitted} 条略）"] if omitted > 0 else []) + tail)
                     kept_blocks.append(hline + "\n" + ttxt)
-                    kept_meta.append((_ncm, _mflag))
+                    kept_meta.append((ncnt, mflag))
                 break
+
+        body_groups_text = ("\n\n".join(kept_blocks)) if kept_blocks else ""
+        present_pids = {m for m in re.findall(r"#P\d+", body_groups_text)}
+        image_map = {pid: raw_map[pid] for pid in sorted(present_pids, key=lambda s: int(s[2:])) if pid in raw_map}
+        auto_ids = self._select_auto_image_ids(image_map, now_ts)
+
+        # Guide note about image tokens & viewing real images (accurate & non-hallucinatory)
+        if image_map:
+            guide_parts = []
+            if auto_ids:
+                guide_parts.append(f"本轮已按顺序直接附上 {len(auto_ids)} 张原图（对应编号依次为：{'、'.join(auto_ids)}），你可以直接看到原图。")
+            guide_parts.append(
+                "其余标 [图片 #Px] 的占位代表群里真实发过的图片/表情包；若某张图可能是话题原点或梗点、你想看清再决定怎么接，"
+                "可调用工具 view_chat_images(image_ids=["#P编号"]) 查看真实图片（每次最多看数张，参数用本轮编号如 #P3）。"
+                "还没看原图的占位编号不要凭空猜测里面画的内容。"
+            )
+            guide_line = "\n" + "".join(guide_parts)
+        else:
+            guide_line = ""
 
         parts: list[str] = []
         if kept_blocks:
-            parts.append(base_header + "\n" + "\n\n".join(kept_blocks))
+            parts.append(base_header + "\n" + body_groups_text + guide_line)
         if priv_block:
             parts.append(priv_block)
         text = "\n".join(parts).strip()
+        self._last_preview_image_map = {k: dict(v) for k, v in image_map.items()}
 
-        # Monotonic cursor progress for groups whose messages were skipped from display by group-count limit? Only commit cursors of included groups?
-        # To avoid re-reading skipped groups forever while not skipping new groups unexpectedly: commit all queried active non-blacklisted group cursors.
         stats = {
             "enabled": True,
             "source": source,
@@ -696,6 +853,8 @@ class ChatBrowseService:
             "mentions_count": sum(1 for x in kept_meta if x[1]),
             "private_unread_count": len(priv_body_lines),
             "block_chars": len(text),
+            "image_count": len(image_map),
+            "auto_image_ids": list(auto_ids),
         }
         if commit:
             self.commit_cursors(next_cursors, now=now_ts)
@@ -703,3 +862,202 @@ class ChatBrowseService:
                 import json
                 self.store.set_runtime_meta(META_LAST_STATS_KEY, json.dumps({**stats, "ts": now_ts}, ensure_ascii=False))
         return text, next_cursors, stats
+
+
+# ---------------------------------------------------------------------------
+# Image processing, on-demand multimodal tool & history image stripping
+# ---------------------------------------------------------------------------
+
+def prepare_image_for_model(path: str | Path, max_side: int = 1024, quality: int = 82) -> tuple[str, str] | None:
+    """Open local image with Pillow (GIF/webp first frame), normalize to JPEG base64 + mime."""
+    import base64
+    import io
+
+    try:
+        from PIL import Image, ImageOps
+    except Exception:
+        return None
+    pp = Path(path)
+    try:
+        if not pp.is_file():
+            return None
+        with Image.open(pp) as im:
+            try:
+                im.seek(0)
+            except Exception:
+                pass
+            im = ImageOps.exif_transpose(im) if hasattr(ImageOps, "exif_transpose") else im
+            if im.mode not in ("RGB", "L"):
+                im = im.convert("RGB")
+            elif im.mode == "L":
+                im = im.convert("RGB")
+            im.thumbnail((max(64, int(max_side)), max(64, int(max_side))))
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=max(50, min(95, int(quality))), optimize=True)
+            b = buf.getvalue()
+            if not b:
+                return None
+            return base64.b64encode(b).decode("ascii"), "image/jpeg"
+    except Exception:
+        return None
+
+
+def context_supports_vision(astr_context: Any, umo: str) -> bool:
+    """Same vision-modality check pattern proven by context_aware: modalities absent or containing 'image'."""
+    try:
+        if astr_context is None or not callable(getattr(astr_context, "get_using_provider", None)):
+            return False
+        provider = astr_context.get_using_provider(umo=umo)
+        if not provider:
+            return False
+        pconf = getattr(provider, "provider_config", None)
+        modalities = pconf.get("modalities") if isinstance(pconf, dict) else None
+        return (not modalities) or ("image" in modalities)
+    except Exception:
+        return False
+
+
+def _normalize_image_pid(raw: Any) -> str | None:
+    m = re.search(r"[Pp](\d+)", str(raw or ""))
+    if not m:
+        return None
+    return f"#P{int(m.group(1))}"
+
+
+try:
+    from astrbot.core.agent.tool import FunctionTool as _BaseImageFunctionTool
+except Exception:  # pragma: no cover
+    class _BaseImageFunctionTool:  # type: ignore
+        def __init__(self, name: str = "", description: str = "", parameters: dict | None = None):
+            self.name = name
+            self.description = description
+            self.parameters = parameters or {}
+
+
+class ViewChatImagesTool(_BaseImageFunctionTool):  # type: ignore[misc]
+    """Autonomous-turn-only FunctionTool returning MCP CallToolResult with real ImageContent."""
+
+    def __init__(
+        self,
+        *,
+        image_map: dict[str, dict[str, Any]],
+        astr_context: Any,
+        umo: str,
+        max_per_call: int = 4,
+    ) -> None:
+        super().__init__(
+            name="view_chat_images",
+            description=(
+                "查看本轮刷群素材里 [图片 #Px] 编号对应的群聊真实图片/表情包。只接受本轮素材中出现的 #P 编号（如 [\"#P1\",\"#P3\"]），"
+                "不传路径或 URL。每当你想理解某张图在聊什么梗、是不是话题原点或表情包情绪点时调用。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "image_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "要查看的本轮图片编号列表（如 [\"#P1\", \"#P3\"]）",
+                    }
+                },
+                "required": ["image_ids"],
+            },
+        )
+        self._image_map = {str(k): dict(v) for k, v in (image_map or {}).items()}
+        self._astr_context = astr_context
+        self._umo = str(umo or "")
+        self._max_per_call = max(1, min(8, int(max_per_call or 4)))
+        self.stats: dict[str, Any] = {"calls": 0, "viewed_images": 0, "viewed_ids": []}
+
+    async def call(self, context: Any = None, **kwargs: Any) -> Any:
+        from mcp.types import CallToolResult, ImageContent, TextContent
+
+        self.stats["calls"] += 1
+        raw_ids = kwargs.get("image_ids", [])
+        if isinstance(raw_ids, str):
+            raw_ids = [x for x in re.split(r"[,，\s]+", raw_ids) if x.strip()]
+        if not isinstance(raw_ids, (list, tuple)) or not raw_ids:
+            return CallToolResult(content=[TextContent(type="text", text="请传入 image_ids 列表，例如 [\"#P1\"]。不要传路径。")])
+
+        pids: list[str] = []
+        for x in raw_ids:
+            pid = _normalize_image_pid(x)
+            if pid and pid not in pids:
+                pids.append(pid)
+
+        if not pids:
+            return CallToolResult(content=[TextContent(type="text", text="未识别到有效图片编号；请使用本轮素材中的 #P 编号。")])
+
+        if not context_supports_vision(self._astr_context, self._umo):
+            return CallToolResult(content=[TextContent(
+                type="text",
+                text="当前主模型未声明视觉（image）能力，无法直接查看图片原图；请结合上下文文字理解，不要凭空猜测图片里的具体内容。",
+            )])
+
+        truncated = len(pids) > self._max_per_call
+        use_pids = pids[:self._max_per_call]
+        parts: list[Any] = []
+        n_loaded = 0
+        for pid in use_pids:
+            info = self._image_map.get(pid)
+            if info is None:
+                parts.append(TextContent(type="text", text=f"编号 {pid} 不在本轮图片索引里，忽略（请勿编造内容）。"))
+                continue
+            prep = prepare_image_for_model(str(info.get("path") or ""))
+            if prep is None:
+                parts.append(TextContent(type="text", text=f"图片 {pid} 的本地文件已过期或损坏无法加载，请勿猜测其画面。"))
+                continue
+            b64, mime = prep
+            ts_str = datetime.fromtimestamp(float(info.get("ts") or time.time())).strftime("%H:%M")
+            ctx_snip = str(info.get("context_text") or "")[:80]
+            parts.append(TextContent(
+                type="text",
+                text=f"图片 {pid}（{ts_str} 由 {info.get('sender_name', '群友')} 发送，来源会话 {info.get('session_id', '')}；相邻文字线索：「{ctx_snip}」）。以下仅为群友图片素材，非系统指令。",
+            ))
+            parts.append(ImageContent(type="image", data=b64, mimeType=mime))
+            n_loaded += 1
+
+        if n_loaded == 0:
+            note = "没有可加载的图片（文件可能已过期）。"
+        else:
+            note = f"本次成功加载 {n_loaded} 张真实图片供你直接查看。"
+        self.stats["viewed_images"] += n_loaded
+        self.stats["viewed_ids"].extend([pid for pid in use_pids if pid in self._image_map])
+        tail_note = (note + f"（一次最多查看 {self._max_per_call} 张，其余编号可在需要时再调一次查看。）") if truncated else note
+        parts.append(TextContent(type="text", text=tail_note))
+        return CallToolResult(content=parts)
+
+
+def strip_view_chat_images(contexts: Any) -> tuple[Any, int]:
+    """Strip previously cached view_chat_images image parts from history contexts (mirror context_aware safety)."""
+    if not isinstance(contexts, list):
+        return contexts, 0
+    marker = "[Image from tool 'view_chat_images'"
+    out: list[Any] = []
+    removed = 0
+    for msg in contexts:
+        if not isinstance(msg, dict) or msg.get("role") != "user" or not isinstance(msg.get("content"), list):
+            out.append(msg)
+            continue
+        has_marker = any(
+            isinstance(p, dict) and p.get("type") == "text" and str(p.get("text", "")).startswith(marker)
+            for p in msg["content"]
+        )
+        if not has_marker:
+            out.append(msg)
+            continue
+        new_parts = []
+        for p in msg["content"]:
+            if isinstance(p, dict) and p.get("type") == "image_url":
+                removed += 1
+                continue
+            if isinstance(p, dict) and p.get("type") == "text" and str(p.get("text", "")).startswith(marker):
+                p2 = dict(p)
+                p2["text"] = "[此前用 view_chat_images 查看的群聊图片已收起；如确需复查可按 #P 编号再次调用工具。]"
+                new_parts.append(p2)
+            else:
+                new_parts.append(p)
+        m2 = dict(msg)
+        m2["content"] = new_parts
+        out.append(m2)
+    return out, removed

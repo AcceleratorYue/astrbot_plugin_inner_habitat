@@ -446,5 +446,20 @@
     "description": "单独附「私聊未读待办」小节（不混进刷群块，3分钟宽限期内正在回复的不算未读）",
     "type": "bool",
     "default": true
+  },
+  "chat_browse_auto_attach_images": {
+    "description": "自主刷群首回合直接附上精选原图（仅当当前主模型支持视觉 image 时；其余图片可用 view_chat_images 按需看）",
+    "type": "bool",
+    "default": true
+  },
+  "chat_browse_auto_images": {
+    "description": "自主刷群首回合最多直接附几张精选图（提到你的图/带文字语境图优先，0 为关闭首回合自动附图）",
+    "type": "int",
+    "default": 6
+  },
+  "chat_browse_tool_max_images": {
+    "description": "view_chat_images 单次最多查看几张真实图片（按需看图工具一次调用上限）",
+    "type": "int",
+    "default": 4
   }
 }
