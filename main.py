@@ -201,7 +201,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.25.4-alpha"
+VERSION = "0.25.5-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -948,6 +948,21 @@ class InnerHabitatPlugin(Star):
             self._local_action_guard = LocalActionRateGuard.from_dict(raw, hourly_cap=20)
         return self._local_action_guard
 
+    async def _acquire_l2_llm_slot(self, lguard: Any, actor_id: str, scope_key: str, *, hourly_cap: int, max_wait_sec: float = 4.5) -> tuple[bool, str]:
+        """Effect-first L2 slot acquisition: wait briefly in queue for an in-flight action on same actor/scope
+        instead of dropping a genuine consecutive gift/feed on the floor."""
+        deadline = time.monotonic() + max(0.1, float(max_wait_sec))
+        while True:
+            ok_go, why_no = lguard.try_begin_llm(
+                actor_id, scope_key, now=time.time(), hourly_cap=hourly_cap
+            )
+            if ok_go:
+                self._save_action_guard()
+                return True, why_no
+            if why_no != "inflight_busy" or time.monotonic() >= deadline:
+                return False, why_no
+            await asyncio.sleep(0.25)
+
     def _save_action_guard(self) -> None:
         if self._store is not None and getattr(self, "_local_action_guard", None) is not None:
             self._store.set_runtime_meta(
@@ -977,11 +992,11 @@ class InnerHabitatPlugin(Star):
             return False
         lguard = self._get_action_guard()
         scope_key = identity.source_umo or (f"group:{identity.group_id}" if identity.is_group else f"private:{identity.actor_id}")
-        ok_go, why_no = lguard.try_begin_llm(
-            identity.actor_id, scope_key, now=time.time(),
-            hourly_cap=cfg_int(self._config, "nl_llm_hourly_cap", 20),
+        ok_go, why_no = await self._acquire_l2_llm_slot(
+            lguard, identity.actor_id, scope_key,
+            hourly_cap=cfg_int(self._config, "nl_llm_hourly_cap", 300),
+            max_wait_sec=4.5,
         )
-        self._save_action_guard()
         if not ok_go:
             if cfg_bool(self._config, "debug_log", True):
                 logger.debug(f"{LOG} NL L2 在飞闸/小时预算拦截 | {why_no} actor={identity.actor_id}")
@@ -1198,11 +1213,11 @@ class InnerHabitatPlugin(Star):
             return False
         lguard = self._get_action_guard()
         scope_key = identity.source_umo or (f"group:{identity.group_id}" if identity.is_group else f"private:{identity.actor_id}")
-        ok_go, _ = lguard.try_begin_llm(
-            identity.actor_id, scope_key, now=time.time(),
-            hourly_cap=cfg_int(self._config, "visual_llm_hourly_cap", 20),
+        ok_go, _ = await self._acquire_l2_llm_slot(
+            lguard, identity.actor_id, scope_key,
+            hourly_cap=cfg_int(self._config, "visual_llm_hourly_cap", 300),
+            max_wait_sec=4.5,
         )
-        self._save_action_guard()
         if not ok_go:
             return False
         llm_consumed = True
@@ -1433,9 +1448,12 @@ class InnerHabitatPlugin(Star):
                             lp_sum = str(lp.get("summary") if isinstance(lp, dict) else lp or "").strip()
                             if not lp_sum:
                                 continue
+                            gram_hit = False
+                            if len(act_sum) >= 4 and len(lp_sum) >= 4:
+                                gram_hit = any(act_sum[i:i + 4] in lp_sum for i in range(len(act_sum) - 3))
                             if (act_sum and (act_sum[:16] in lp_sum or lp_sum[:16] in (act_sum or ""))) or (
                                 lp_sum[:8] and lp_sum[:8] in (ev.user_text or "")
-                            ):
+                            ) or gram_hit:
                                 verified_loop_resolution = True
                                 break
                     if not is_global_loop and not (ev.is_group and ev.kept_silent):

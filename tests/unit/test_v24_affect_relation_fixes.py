@@ -751,132 +751,111 @@ class TestV24AffectRelationFixes(unittest.TestCase):
         )
         self.assertGreater(bond.repair_progress, 0)
 
-    def test_25_touch_credit_4_in_10min_dodge_until_expiry_and_cooldown(self) -> None:
+    def test_25_touch_credit_gentle_cooldown_and_brief_playful_dodge(self) -> None:
         hist: list[float] = []
-        until = 0.0
-        daily = 0
         base = 1_000_000.0
-        r_first = apply_touch_credit(now=base, touch_history=hist, is_annoyed_until=until, daily_pats=daily, day_key="2026-12-25")
-        self.assertIsInstance(r_first, TouchCreditResult)
-        self.assertGreater(r_first.credit_gain_scale, 0.0)
-        # Cooldown: 20s after credited touch gets reduced/zero credit
-        hist = r_first.new_touch_history
-        r_cool = apply_touch_credit(now=base + 20.0, touch_history=hist, is_annoyed_until=0.0, daily_pats=r_first.new_daily_pats, day_key="2026-12-25")
+        r_first = apply_touch_credit(now=base, touch_history=hist, is_annoyed_until=0.0, daily_pats=0, day_key="2026-12-25")
+        self.assertAlmostEqual(r_first.credit_gain_scale, 1.0, places=4)
+        # 5s later (inside 12s cooldown): gentle 25% feedback instead of cold zero
+        r_cool = apply_touch_credit(now=base + 5.0, touch_history=r_first.new_touch_history, is_annoyed_until=0.0, daily_pats=r_first.new_daily_pats, day_key="2026-12-25")
+        self.assertGreater(r_cool.credit_gain_scale, 0.0)
         self.assertLess(r_cool.credit_gain_scale, r_first.credit_gain_scale)
-        self.assertEqual(r_cool.credit_gain_scale, 0.0)
         self.assertEqual(r_cool.reason, "touch_cooldown")
 
-        # Fresh isolated 4 raw attempts inside 10min (last at base+1200 so outside cooldown of first)
-        h4: list[float] = []
-        u4 = 0.0
-        d4 = 0
-        res4 = None
+        # Ordinary 4 affectionate pats in a row should NEVER trigger dodge
+        h_n, u_n, d_n = [], 0.0, 0
         for dt in (0.0, 20.0, 40.0, 60.0):
-            res4 = apply_touch_credit(now=base + dt, touch_history=h4, is_annoyed_until=u4, daily_pats=d4, day_key="d")
-            h4, u4, d4 = res4.new_touch_history, res4.annoyed_until, res4.new_daily_pats
-        assert res4 is not None
-        self.assertTrue(res4.is_annoyed)
-        self.assertTrue(res4.triggered_annoyance)
-        self.assertEqual(res4.dodge_action, "dodge_protect_head")
-        self.assertEqual(res4.credit_gain_scale, 0.0)
-        self.assertAlmostEqual(res4.annoyed_until, base + 60.0 + 1200.0, places=3)
-        self.assertEqual(len(res4.new_touch_history), 4)
+            rn = apply_touch_credit(now=base + dt, touch_history=h_n, is_annoyed_until=u_n, daily_pats=d_n, day_key="d")
+            h_n, u_n, d_n = rn.new_touch_history, rn.annoyed_until, rn.new_daily_pats
+            self.assertFalse(rn.is_annoyed, "Normal 4 pats must feel welcomed, not dodged!")
 
-        # Poke during annoyed window: still dodges, 0 credit, does NOT extend expiry
+        # Extreme rapid spam: 15 attempts within 10min triggers brief 90s playful dodge with 0.15 warmth credit
+        h15, u15, d15 = [], 0.0, 0
+        res_last = None
+        for i in range(15):
+            ts_i = base + i * 10.0  # last at base+140
+            res_last = apply_touch_credit(now=ts_i, touch_history=h15, is_annoyed_until=u15, daily_pats=d15, day_key="d")
+            h15, u15, d15 = res_last.new_touch_history, res_last.annoyed_until, res_last.new_daily_pats
+        assert res_last is not None
+        self.assertTrue(res_last.is_annoyed)
+        self.assertTrue(res_last.triggered_annoyance)
+        self.assertGreater(res_last.credit_gain_scale, 0.0, "Playful dodge still gives 0.15 warmth feedback, not zero")
+        self.assertAlmostEqual(res_last.annoyed_until, base + 140.0 + 90.0, places=3)
+
+        # Poke during dodge: still playful, tiny credit, does NOT extend dodge timer
         mid = apply_touch_credit(
-            now=base + 60.0 + 300.0, touch_history=res4.new_touch_history,
-            is_annoyed_until=res4.annoyed_until, daily_pats=res4.new_daily_pats, day_key="d",
-            config={"cooldown_sec": 90.0},
+            now=base + 160.0, touch_history=res_last.new_touch_history,
+            is_annoyed_until=res_last.annoyed_until, daily_pats=res_last.new_daily_pats, day_key="d",
         )
         self.assertTrue(mid.is_annoyed)
         self.assertFalse(mid.triggered_annoyance)
-        self.assertEqual(mid.credit_gain_scale, 0.0)
-        self.assertEqual(mid.dodge_action, "dodge_protect_head")
-        self.assertEqual(mid.annoyed_until, res4.annoyed_until)
+        self.assertEqual(mid.credit_gain_scale, 0.15)
+        self.assertEqual(mid.annoyed_until, res_last.annoyed_until)
 
-        # After 20min expiry -> recovers cleanly with positive credit
+        # After 90s expiry recovers cleanly with full positive credit
         after = apply_touch_credit(
-            now=res4.annoyed_until + 10.0, touch_history=mid.new_touch_history,
+            now=res_last.annoyed_until + 10.0, touch_history=mid.new_touch_history,
             is_annoyed_until=mid.annoyed_until, daily_pats=mid.new_daily_pats, day_key="d",
         )
         self.assertFalse(after.is_annoyed)
-        self.assertFalse(after.triggered_annoyance)
-        self.assertEqual(after.dodge_action, "")
         self.assertGreater(after.credit_gain_scale, 0.0)
         self.assertIsInstance(TouchGuardConfig(), TouchGuardConfig)
 
-    def test_26_touch_credit_daily_cap_and_spaced_100s_spam(self) -> None:
+    def test_26_touch_credit_soft_tail_and_curve_never_hard_zero(self) -> None:
         cap_res = apply_touch_credit(
-            now=5000.0, touch_history=[], is_annoyed_until=0.0, daily_pats=8, day_key="2026-12-25",
-            config={"annoy_threshold": 4},
+            now=5000.0, touch_history=[], is_annoyed_until=0.0, daily_pats=60, day_key="2026-12-25",
         )
-        self.assertEqual(cap_res.credit_gain_scale, 0.0)
-        self.assertEqual(cap_res.reason, "daily_touch_cap_reached")
+        self.assertAlmostEqual(cap_res.credit_gain_scale, 0.05, places=4)
+        self.assertEqual(cap_res.reason, "daily_touch_soft_tail")
 
-        # 10 touches spaced 100s apart with high annoy threshold to isolate window curve & daily cap:
-        # credit never increases and later touches are strictly 0 gain.
+        # Spaced touches above cooldown follow smooth non-increasing curve with positive floor (>=0.1)
         h: list[float] = []
         d = 0
-        zero_after: list[float] = []
-        for i in range(10):
+        vals: list[float] = []
+        for i in range(12):
             r = apply_touch_credit(
-                now=10_000.0 + i * 100.0, touch_history=h, is_annoyed_until=0.0,
+                now=10_000.0 + i * 20.0, touch_history=h, is_annoyed_until=0.0,
                 daily_pats=d, day_key="2026-12-25", config={"annoy_threshold": 999},
             )
             h, d = r.new_touch_history, r.new_daily_pats
-            self.assertLessEqual(r.credit_gain_scale, 1.0 if i == 0 else 0.6)
-            zero_after.append(r.credit_gain_scale)
-        self.assertTrue(all(v == 0.0 for v in zero_after[5:]))
-        self.assertLessEqual(d, 8)
-        # Unconfigured defaults also give strictly 0 credit on the tail of that 100s-spaced burst
-        h2: list[float] = []
-        d2 = 0
-        u2 = 0.0
-        tail_zero = []
-        for i in range(10):
-            r = apply_touch_credit(now=20_000.0 + i * 100.0, touch_history=h2, is_annoyed_until=u2, daily_pats=d2, day_key="x")
-            h2, d2, u2 = r.new_touch_history, r.new_daily_pats, r.annoyed_until
-            tail_zero.append(r.credit_gain_scale)
-        self.assertTrue(all(v == 0.0 for v in tail_zero[5:]))
+            vals.append(r.credit_gain_scale)
+        self.assertTrue(all(v > 0.0 for v in vals), f"Window curve must stay positive, got {vals}")
+        self.assertTrue(all(vals[i + 1] <= vals[i] + 1e-6 for i in range(len(vals) - 1)), f"Curve must be non-increasing: {vals}")
 
-    def test_27_gift_weekly_caps_and_daily_diminishing(self) -> None:
+    def test_27_gift_smooth_weekly_diminishing_no_hard_zero(self) -> None:
         g1 = compute_gift_credit(
             item_id="cake", tags=["food:sweet"], taste_map={"food:sweet": 1.0}, day_key="d1", week_key="w1",
             daily_full_used=0, weekly_full_used=0,
         )
-        self.assertIsInstance(g1, GiftCreditResult)
-        self.assertEqual(g1.weekly_full_next, 1)
-        self.assertEqual(g1.daily_full_next, 1)
-        self.assertTrue(g1.is_full_credit)
         self.assertAlmostEqual(g1.multiplier, 1.0, places=4)
-        self.assertLessEqual(g1.axis_gains["warmth"], 0.06)
-        self.assertGreater(g1.axis_gains["warmth"], 0.03)
+        self.assertTrue(g1.is_full_credit)
 
-        # Second weekly gift on a NEW day: week_mult 0.6 * day_mult 1.0 = 0.6 (consumes 2nd weekly slot)
         g2 = compute_gift_credit(
             item_id="cake2", tags=["food:sweet"], taste_map={"food:sweet": 1.0}, day_key="d2", week_key="w1",
             daily_full_used=0, weekly_full_used=g1.weekly_full_next, gift_kind_counts=g1.new_kind_counts,
         )
-        self.assertAlmostEqual(g2.multiplier, 0.6, places=4)
-        self.assertEqual(g2.weekly_full_next, 2)
+        self.assertAlmostEqual(g2.multiplier, 0.65, places=4)
 
-        # Same day second gift (fresh week counter so weekly cap not binding) -> daily partial 0.25
         gd = compute_gift_credit(
             item_id="cake", tags=[], day_key="d1", week_key="w1", daily_full_used=1, weekly_full_used=0,
         )
-        self.assertAlmostEqual(gd.multiplier, 0.25, places=4)
-        self.assertFalse(gd.is_full_credit)
+        self.assertAlmostEqual(gd.multiplier, 0.5, places=4)
 
-        # 3rd weekly gift onward: strictly zero
+        # 3rd weekly gift gives heartfelt 0.35 curve credit instead of 0
         g3 = compute_gift_credit(
-            item_id="cake", tags=["food:sweet"], day_key="d3", week_key="w1",
+            item_id="cake3", tags=["food:sweet"], day_key="d3", week_key="w1",
             daily_full_used=0, weekly_full_used=g2.weekly_full_next, gift_kind_counts=g2.new_kind_counts,
         )
-        self.assertEqual(g3.multiplier, 0.0)
-        self.assertEqual(g3.reason, "weekly_gift_cap_reached")
-        self.assertTrue(all(v == 0.0 for v in g3.axis_gains.values()))
-        self.assertEqual(g3.weekly_full_next, 2)
-        self.assertEqual(g3.daily_full_next, 0)
+        self.assertAlmostEqual(g3.multiplier, 0.35, places=4)
+        self.assertGreater(g3.axis_gains["warmth"], 0.0)
+
+        # Later gifts soften smoothly to 0.12 floor (>0, never harsh zero)
+        g6 = compute_gift_credit(
+            item_id="cake6", tags=["food:sweet"], day_key="d6", week_key="w1",
+            daily_full_used=0, weekly_full_used=g3.weekly_full_next + 2, gift_kind_counts=g3.new_kind_counts,
+        )
+        self.assertAlmostEqual(g6.multiplier, 0.12, places=4)
+        self.assertGreater(g6.axis_gains["warmth"], 0.0)
 
     def test_28_gift_taste_matrix_repeat_decay_and_caps(self) -> None:
         tmap = {"food:sweet": 1.25, "food:bitter": 0.4}

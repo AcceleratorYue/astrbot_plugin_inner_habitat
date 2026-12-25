@@ -31,29 +31,38 @@ class TestV24StoreWiring(unittest.TestCase):
         )
         self.store.record_space_event(ev, create_item=None, physiology_delta=None)
 
-    def test_01_touch_annoyance_persisted_and_admin_not_exempt(self):
+    def test_01_normal_pats_warm_and_extreme_spam_playful_dodge_persisted(self):
         admin_qq = "2394211873"
         t0 = time.time() - 3600.0
-        # Space pokes slightly within cooldown for first 3, dense 4th triggers annoyance
-        for i, dt in enumerate((0, 5, 10, 12)):
-            self._poke(admin_qq, t0 + dt, f"a{i}")
-        b_after4 = self.store.get_relation(admin_qq)
-        phys = self.store.get_physiology()
-        self.assertIn("躲开", str(phys.touch_trace or ""), f"Expected dodge touch_trace, got {phys.touch_trace!r}")
-        w_after4 = float(b_after4["axes"]["warmth"])
+        # 4 normal affectionate pats spaced 20s: warm welcome, NO dodge
+        for i, dt in enumerate((0, 20, 40, 60)):
+            self._poke(admin_qq, t0 + dt, f"n{i}")
+        phys_n = self.store.get_physiology()
+        self.assertNotIn("偏头躲", str(phys_n.touch_trace or ""), f"Normal 4 pats must not trigger dodge, got {phys_n.touch_trace}")
+        w_norm = float(self.store.get_relation(admin_qq)["axes"]["warmth"])
+        self.assertGreater(w_norm, 0.08)
 
-        # 5th and 6th pokes while annoyed give ZERO warmth gain
-        self._poke(admin_qq, t0 + 14, "a5")
-        self._poke(admin_qq, t0 + 16, "a6")
-        b_after6 = self.store.get_relation(admin_qq)
-        self.assertAlmostEqual(float(b_after6["axes"]["warmth"]), w_after4, places=5)
+        # Extreme rapid spam: 15 pokes within 30s pushes total attempts in 10min past 15 -> playful dodge trace
+        for i in range(15):
+            self._poke(admin_qq, t0 + 65.0 + i * 1.0, f"s{i}")
+        phys_d = self.store.get_physiology()
+        self.assertIn("偏头躲", str(phys_d.touch_trace or ""), f"Expected playful dodge trace, got {phys_d.touch_trace}")
 
-        # Persisted annoyance survives closing & reopening DB
+        # Close & reopen store: dodge state & annoyed_until persisted in SQLite
+        gj_row = self.store.get_runtime_meta(f"touch_guard_v1:{admin_qq}", "{}")
         self.store.close()
         self.store = MemoryFieldStore(Path(self.td.name) / "ihh.db")
-        self._poke(admin_qq, t0 + 20, "a7")
-        b_after7 = self.store.get_relation(admin_qq)
-        self.assertAlmostEqual(float(b_after7["axes"]["warmth"]), w_after4, places=5)
+        import json as _j
+        gj_after = _j.loads(self.store.get_runtime_meta(f"touch_guard_v1:{admin_qq}", "{}"))
+        self.assertAlmostEqual(float(gj_after["annoyed_until"]), float(_j.loads(gj_row)["annoyed_until"]), places=2)
+        self.assertGreater(float(gj_after["annoyed_until"]), t0 + 60.0, "Playful dodge expiry must be persisted in simulated timeline across reopen")
+
+        # During dodge still gets a tiny positive warmth feedback (not cold zero)
+        w_before = float(self.store.get_relation(admin_qq)["axes"]["warmth"])
+        self._poke(admin_qq, t0 + 90.0, "during_dodge")
+        w_after = float(self.store.get_relation(admin_qq)["axes"]["warmth"])
+        self.assertGreater(w_after, w_before, "During playful dodge still gives tiny warm feedback")
+        self.assertLess(w_after - w_before, 0.005, "Dodge feedback stays gentle/bounded")
 
     def test_02_delivery_zero_credit_eat_credit_weekly_cap_admin_not_exempt(self):
         giver = "2394211873"  # admin QQ explicitly — must NOT be exempt
@@ -90,11 +99,14 @@ class TestV24StoreWiring(unittest.TestCase):
         w2 = float(rel2["axes"]["warmth"])
         self.assertGreaterEqual(w2, w1)
 
-        # Consume 3rd..6th within same week -> weekly cap reached -> 0 warmth gain!
+        # Consume 3rd..6th in same week: smooth diminishing positive warmth (never cold 0), admin not exempt from curve
         for i in range(2, 6):
             self.store.consume_event(event_ids[i], action="eat", now=t0 + 300 + i * 10)
         rel6 = self.store.get_relation(giver)
-        self.assertAlmostEqual(float(rel6["axes"]["warmth"]), w2, places=5, msg="Weekly gift cap must give 0 axis gain after cap!")
+        w6 = float(rel6["axes"]["warmth"])
+        self.assertEqual(int(rel6["feed_count"]), 6)
+        self.assertGreater(w6, w2, "Each consumed gift still brings positive warmth")
+        self.assertLess(w6 - w2, (w2 - w1) * 0.6, "Later gifts are smoothly diminished compared with first two gifts")
 
     def test_03_offline_10h_no_wake_up_new_hangover_and_persist_peak(self):
         now = time.time() - 12 * 3600.0
@@ -214,16 +226,16 @@ class TestV24StoreWiring(unittest.TestCase):
     def test_06_nl_touch_keywords_and_curio_receive_single_credit(self):
         giver = "2394211873"
         t0 = time.time() - 600.0
-        # 1) NL pat with non-standard item_key & name "揉揉脑袋" still goes through touch guard (4th within window triggers dodge)
-        for i in range(4):
+        # 1) NL pat with non-standard item_key & name "揉揉脑袋" goes through touch guard; extreme rapid 15 pats trigger playful head-turn
+        for i in range(15):
             ev = SpaceEvent(
-                event_id=f"nlt_{i}", ts=t0 + i * 2, kind="act", actor_id=giver, actor_name="主人",
+                event_id=f"nlt_{i}", ts=t0 + i * 1.5, kind="act", actor_id=giver, actor_name="主人",
                 source_umo="napcat:FriendMessage:2394211873", trust_tier="admin",
                 item_key="custom_act_99", display_name="揉揉脑袋",
                 payload={"raw_text": "揉揉脑袋"}, idempotency_key=f"nlt_{i}",
             )
             self.store.record_space_event(ev, create_item=None, physiology_delta={"touch_trace": "刚才似乎被轻轻揉了一下"})
-        self.assertIn("躲开", str(self.store.get_physiology().touch_trace or ""))
+        self.assertIn("偏头躲", str(self.store.get_physiology().touch_trace or ""))
 
         # 2) Non-edible keepsake (贝壳风铃) credits on place ("收下"), never double-credits on later store/collect
         eid_keep = "keep_evt_1"

@@ -308,21 +308,21 @@
     "default": true
   },
   "appraisal_max_per_hour": {
-    "description": "后台情绪抽取每小时最大 LLM 调用次数（预算硬顶）",
+    "description": "每小时抽取评估防失控兜底上限（默认 400，正常聊天不会触顶麻木）",
     "type": "int",
     "hint": "超过后自动改用本地规则评估（0 API），防止循环或高频聊天把抽取费打爆。",
-    "default": 30
+    "default": 400
   },
   "appraisal_max_per_day": {
-    "description": "后台情绪抽取每日最大 LLM 调用次数（预算硬顶）",
+    "description": "每日抽取评估防失控兜底上限（默认 3000，正常聊天不会触顶麻木）",
     "type": "int",
-    "default": 120
+    "default": 3000
   },
   "evaluate_autonomous_turns": {
     "description": "自主生活环回合是否也触发回合后 LLM 情绪抽取",
     "type": "bool",
     "hint": "默认关闭：自主后台回合不额外触发回合后付费评估，避免自循环烧钱。",
-    "default": false
+    "default": true
   },
   "dream_lm_maintenance_enabled": {
     "description": "做梦时联动触发外部 LivingMemory 私有整理器（含其付费 LLM）",
@@ -354,19 +354,19 @@
     "default": 120.0
   },
   "touch_credit_cooldown_sec": {
-    "description": "摸头计好感的信用冷却秒数（硬防刷，管理员不豁免）",
+    "description": "摸头顺滑曲线冷却秒数（冷却内仍给 25% 温柔反馈，不归零）",
     "type": "float",
-    "default": 90.0
+    "default": 12.0
   },
   "touch_annoyance_threshold": {
-    "description": "10 分钟内摸头达到此次数触发「被摸烦了躲开」",
+    "description": "10 分钟内连续摸头达到此次数才触发短暂俏皮偏头躲（日常连摸不受影响）",
     "type": "int",
-    "default": 4
+    "default": 15
   },
   "touch_annoyance_duration_sec": {
-    "description": "被摸烦后持续躲开不收受好感的时间（秒）",
+    "description": "偏头躲小插曲持续秒数（90s 短暂停顿，期间仍有 15% 好感互动）",
     "type": "float",
-    "default": 1200.0
+    "default": 90.0
   },
   "relationship_stage_min_hold_hours": {
     "description": "关系升阶最短驻留小时数（阶段滞回防震荡）",
@@ -380,14 +380,14 @@
     "default": true
   },
   "nl_llm_hourly_cap": {
-    "description": "单用户单群每小时自然语言 L2 LLM 判定次数硬上限（原子预扣，重启仍有效）",
+    "description": "单用户单群每小时自然语言 L2 LLM 判定高顶（防死循环，正常连送不丢弃，在飞自动排队）",
     "type": "int",
-    "default": 20
+    "default": 300
   },
   "visual_llm_hourly_cap": {
-    "description": "单用户单群每小时视觉 VLM 判定次数硬上限（缓存命中不计）",
+    "description": "单用户单群每小时视觉 VLM 判定高顶（防死循环，正常连发自动排队）",
     "type": "int",
-    "default": 20
+    "default": 300
   },
   "web_owner_usernames": {
     "description": "额外允许在 WebUI 触发付费模型/做梦/唤醒的登录用户名列表（留空仅用宿主 dashboard 管理员用户名）",

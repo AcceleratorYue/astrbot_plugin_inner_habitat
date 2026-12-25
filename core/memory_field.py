@@ -1039,9 +1039,9 @@ class MemoryFieldStore:
 
         cfg_over = getattr(self, "guard_config", None) or {}
         tcfg = TouchGuardConfig(
-            cooldown_sec=float(cfg_over.get("touch_credit_cooldown_sec", 90.0) or 90.0),
-            annoy_threshold=max(2, int(cfg_over.get("touch_annoyance_threshold", 4) or 4)),
-            annoy_duration_sec=float(cfg_over.get("touch_annoyance_duration_sec", 1200.0) or 1200.0),
+            cooldown_sec=float(cfg_over["touch_credit_cooldown_sec"]) if cfg_over.get("touch_credit_cooldown_sec") is not None else 12.0,
+            annoy_threshold=max(2, int(cfg_over.get("touch_annoyance_threshold", 15) or 15)),
+            annoy_duration_sec=float(cfg_over.get("touch_annoyance_duration_sec", 90.0) or 90.0),
         )
         res = apply_touch_credit(
             now=ts,
@@ -1058,13 +1058,13 @@ class MemoryFieldStore:
             "day_key": res.day_key or day_key,
         })
 
-        if res.is_annoyed:
-            # Non-lethal "被摸烦了躲开" feedback in physiology touch trace (visible in Projector & UI)
+        is_dodge = bool(res.is_annoyed)
+        if is_dodge:
+            # Playful affectionate reaction (NOT cold refusal): still applies tiny 0.15 warmth credit below
             conn.execute(
                 "UPDATE state_physiology SET touch_trace = ?, touch_expires_at = ?, updated_at = ? WHERE id = 1",
-                ("被摸得有点烦了，先躲开护住脑袋缓一缓", max(ts + 600.0, float(res.annoyed_until)), ts),
+                ("被摸得头顶痒痒的，笑着偏头躲开了一点，发梢都蹭乱了", max(ts + 30.0, float(res.annoyed_until)), ts),
             )
-            return False, {"dodge": True, "reason": res.reason, "credit_gain_scale": 0.0}
 
         scale = float(res.credit_gain_scale)
         if scale <= 0.0:
@@ -1085,7 +1085,7 @@ class MemoryFieldStore:
             bond.display_name = actor_name
         RelationshipEngine.evaluate_stage_hysteresis(bond, now=ts)
         self._save_bond_locked(conn, bond)
-        return True, {"dodge": False, "reason": res.reason, "credit_gain_scale": scale}
+        return True, {"dodge": is_dodge, "reason": res.reason, "credit_gain_scale": scale}
 
     def _apply_gift_consumption_credit_locked(
         self,

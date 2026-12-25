@@ -202,5 +202,25 @@ class TestMainPipelineCostAndACL(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(executed), 1)
 
 
+    async def test_05_l2_slot_queue_waits_for_inflight_instead_of_dropping(self):
+        from astrbot_plugin_inner_habitat.core.nl_interaction import LocalActionRateGuard
+        import asyncio as _aio
+
+        plugin = await self._make_plugin(_SpyLLMContext(), {"enable_autonomous_loop": False})
+        lg = LocalActionRateGuard(hourly_cap=300, cooldown_sec=0.0)
+        # Occupy actor/scope slot with an in-flight lease
+        ok1, _ = lg.try_begin_llm("u_queue", "scope_q", now=1000.0, hourly_cap=300)
+        self.assertTrue(ok1)
+
+        async def release_soon():
+            await _aio.sleep(0.4)
+            lg.end_llm("u_queue", "scope_q", success_or_consume=True, now=1000.5)
+
+        task_rel = _aio.create_task(release_soon())
+        # Patch time.time in slot helper? Helper uses real time.time for lease & monotonic for deadline — consistent.
+        ok2, why = await plugin._acquire_l2_llm_slot(lg, "u_queue", "scope_q", hourly_cap=300, max_wait_sec=2.5)
+        await task_rel
+        self.assertTrue(ok2, f"Second genuine action should queue and get slot after inflight finishes, not dropped! why={why}")
+
 if __name__ == "__main__":
     unittest.main()

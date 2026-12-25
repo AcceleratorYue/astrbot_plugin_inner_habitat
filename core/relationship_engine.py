@@ -546,14 +546,15 @@ class RelationshipEngine:
 
 @dataclass
 class TouchGuardConfig:
-    cooldown_sec: float = 90.0
+    # Effect-first defaults: normal affectionate pats always feel warm; only extreme rapid spam triggers a brief playful dodge.
+    cooldown_sec: float = 12.0
     window_sec: float = 7200.0
-    window_curve: tuple[float, ...] = (1.0, 0.6, 0.3, 0.1, 0.05, 0.0)
-    daily_full_cap: int = 8
+    window_curve: tuple[float, ...] = (1.0, 0.8, 0.6, 0.45, 0.35, 0.25, 0.2, 0.15, 0.1)
+    daily_full_cap: int = 60
     annoy_window_sec: float = 600.0
-    annoy_threshold: int = 4
-    annoy_duration_sec: float = 1200.0
-    cooldown_credit_scale: float = 0.0
+    annoy_threshold: int = 15
+    annoy_duration_sec: float = 90.0
+    cooldown_credit_scale: float = 0.25
 
 
 @dataclass
@@ -612,19 +613,13 @@ def apply_touch_credit(
     day_key: str,
     config: TouchGuardConfig | dict | None = None,
 ) -> TouchCreditResult:
-    """Pure head-pat credit, cooldown, 2h decay curve, daily cap & annoyance dodge guard.
+    """Pure effect-first head-pat warmth curve with gentle smoothing & extreme-spam playful dodge.
 
-    Persist `new_touch_history` (raw timestamps, 2h retention), `annoyed_until` and
-    `new_daily_pats` (plus caller-managed day_key rollover) in runtime_meta. Lead owns
-    SQLite persistence; this function is side-effect free.
-
-    - Cooldown: raw gap to previous touch < cooldown_sec (90s) -> credit scale = cooldown_credit_scale (0).
-    - 2h curve: idx-th touch in window_sec gets window_curve[idx] (last element repeats for overflow).
-    - Daily effective cap: daily_pats >= daily_full_cap -> credit_gain_scale = 0.
-    - Annoyance: raw touches (including cooldown-rejected ones) within annoy_window_sec (10 min)
-      >= annoy_threshold (4) while NOT already annoyed -> annoyed for annoy_duration_sec (20 min),
-      credit_gain_scale=0 and dodge_action="dodge_protect_head". Touches DURING annoyance all get
-      0 credit and keep dodging WITHOUT extending annoyed_until, so expiry always recovers cleanly.
+    - Normal pats give full curve credit (1.0, 0.8, 0.6... floor 0.1), never cold-zero on the 5th pat.
+    - Cooldown (12s default): still gives `cooldown_credit_scale` (0.25) warm feedback instead of 0.
+    - Daily cap (60 default): soft tail 0.05 tiny warmth so continued affection is acknowledged without farming.
+    - Playful dodge: only extreme density (>=15 raw touches in 10min default) triggers a short 90s playful head-turn
+      with 0.15 warmth credit; expiry recovers cleanly without extending when patted again during dodge.
     """
     cfg = _coerce_touch_config(config)
     t_now = float(now)
@@ -637,8 +632,6 @@ def apply_touch_credit(
     prior_sorted = sorted(prior)
     new_hist = sorted(prior_sorted + [t_now])
 
-    # Reconstruct credit-eligible touches in the 2h window: touches closer than cooldown_sec
-    # to the previous credit-eligible touch were themselves cooldown-blocked (0 credit).
     credit_times: list[float] = []
     for t in prior_sorted:
         if not credit_times or (t - credit_times[-1]) >= float(cfg.cooldown_sec):
@@ -648,14 +641,18 @@ def apply_touch_credit(
 
     existing_until = max(0.0, float(is_annoyed_until or 0.0))
     already_annoyed = t_now < existing_until
-    recent_attempts = [t for t in new_hist if (t_now - t) < float(cfg.annoy_window_sec)]
+    # Count only attempts AFTER the previous dodge window ended so a short 90s dodge never loops back immediately
+    recent_attempts = [
+        t for t in new_hist
+        if (t_now - t) < float(cfg.annoy_window_sec) and (t > existing_until if existing_until > 0 else True)
+    ]
     triggered = (not already_annoyed) and len(recent_attempts) >= max(1, int(cfg.annoy_threshold))
 
     if already_annoyed or triggered:
         annoyed_until = existing_until if already_annoyed else (t_now + float(cfg.annoy_duration_sec))
         return TouchCreditResult(
-            multiplier=0.0,
-            credit_gain_scale=0.0,
+            multiplier=0.15,
+            credit_gain_scale=0.15,
             is_annoyed=True,
             triggered_annoyance=bool(triggered),
             dodge_action="dodge_protect_head",
@@ -666,33 +663,32 @@ def apply_touch_credit(
             day_key=str(day_key or ""),
         )
 
+    curve = [float(x) for x in cfg.window_curve] or [0.1]
     if int(daily_pats) >= int(cfg.daily_full_cap):
+        tail_scale = round(max(0.05, curve[-1] * 0.5), 4)
         return TouchCreditResult(
-            multiplier=0.0,
-            credit_gain_scale=0.0,
+            multiplier=tail_scale,
+            credit_gain_scale=tail_scale,
             is_annoyed=False,
             triggered_annoyance=False,
             dodge_action="",
             annoyed_until=0.0,
             new_touch_history=new_hist,
             new_daily_pats=int(daily_pats),
-            reason="daily_touch_cap_reached",
+            reason="daily_touch_soft_tail",
             day_key=str(day_key or ""),
         )
 
-    curve = [float(x) for x in cfg.window_curve] or [1.0]
     win_credit = [t for t in credit_times if (t_now - t) < float(cfg.window_sec)]
     idx = len(win_credit)
     curve_mult = curve[idx] if idx < len(curve) else curve[-1]
     cool_mult = float(cfg.cooldown_credit_scale) if in_cooldown else 1.0
-    final_mult = round(max(0.0, min(1.0, curve_mult * cool_mult)), 4)
+    final_mult = round(max(0.05, min(1.0, curve_mult * cool_mult)), 4)
     if in_cooldown:
         reason = "touch_cooldown"
-    elif curve_mult <= 0.0:
-        reason = "window_curve_diminished"
     else:
         reason = "ok"
-    new_daily = int(daily_pats) + (1 if final_mult > 0.0 else 0)
+    new_daily = int(daily_pats) + 1
     return TouchCreditResult(
         multiplier=final_mult,
         credit_gain_scale=final_mult,
@@ -719,21 +715,13 @@ def compute_gift_credit(
     gift_kind_counts: dict[str, int] | None = None,
     base_gain: float = 1.0,
 ) -> GiftCreditResult:
-    """Pure gift credit (only call AFTER recipient actually accepted/ate the gift).
+    """Pure effect-first gift warmth curve (caller persists counters; only call after actually eaten/received).
 
-    Frequency semantics (caller persists daily_full_used, weekly_full_used per day/week and
-    gift_kind_counts per day or per item window):
-    - weekly_full_used is the count of weekly allowance gifts already consumed:
-      slot 0 -> week_mult 1.0, slot 1 -> week_mult 0.6, >=2 -> multiplier 0.0 with
-      reason="weekly_gift_cap_reached" and axis_gains all 0 (3rd gift onward in a week = 0).
-      Every positively-credited gift advances weekly_full_next by 1 and daily_full_next by 1.
-    - Daily diminishing within the weekly allowance: daily_full_used==0 -> day_mult 1.0,
-      ==1 -> 0.25, >=2 -> 0.1. Overall frequency mult = week_mult * day_mult.
-    - Taste matrix: mean of taste_map[tag] over matching tags (fallback to item_id key if present,
-      default 1.0 when no tag matches), clamped to [0.2, 1.5].
-    - Same item_id repeat today: * (1 / (1 + 0.6 * prior_count_of_item)).
-    - Full-credit single-gift axis base (at multiplier 1.0): warmth 0.05, trust 0.03,
-      familiarity 0.025, playfulness 0.015, hard-capped per call at warmth<=0.06, trust<=0.04.
+    - Effect-first: weekly curve 1.0 -> 0.65 -> 0.35 -> 0.12 soft floor (NO hard-zero 3rd gift coldness).
+    - Same-day curve 1.0 -> 0.5 -> 0.2 (gentle diminishing), plus same-item repeat decay 1/(1+0.6*prior).
+    - Taste matrix clamped to [0.2, 1.5]; per-call axis gains capped at warmth 0.06 / trust 0.04 / fam 0.04 / play 0.04.
+    - Anti-grind relies on diminishing curve + item-once provenance + stage dwell/active-seconds gates,
+      so normal gifts always feel heartfelt while mass farming stays negligible.
     """
     tmap = taste_map if isinstance(taste_map, dict) else {}
     matched = [float(tmap[t]) for t in (tags or []) if t in tmap and isinstance(tmap[t], (int, float))]
@@ -755,30 +743,27 @@ def compute_gift_credit(
         new_counts[key] = prior_kind + 1
 
     caps = {"warmth": 0.06, "trust": 0.04, "familiarity": 0.04, "playfulness": 0.04}
-    zero_gains = {"warmth": 0.0, "trust": 0.0, "familiarity": 0.0, "playfulness": 0.0}
 
-    if w_used >= 2:
-        return GiftCreditResult(
-            axis_gains=zero_gains,
-            multiplier=0.0,
-            daily_full_next=d_used,
-            weekly_full_next=w_used,
-            new_kind_counts=new_counts,
-            is_full_credit=False,
-            reason="weekly_gift_cap_reached",
-        )
+    if w_used == 0:
+        week_mult = 1.0
+    elif w_used == 1:
+        week_mult = 0.65
+    elif w_used == 2:
+        week_mult = 0.35
+    else:
+        week_mult = 0.12
 
-    week_mult = 1.0 if w_used == 0 else 0.6
     if d_used == 0:
         day_mult = 1.0
-        is_full = True
+        day_full = True
     elif d_used == 1:
-        day_mult = 0.25
-        is_full = False
+        day_mult = 0.5
+        day_full = False
     else:
-        day_mult = 0.1
-        is_full = False
+        day_mult = 0.2
+        day_full = False
 
+    is_full = bool(day_full and w_used == 0)
     repeat_mult = 1.0 / (1.0 + 0.6 * prior_kind)
     total_mult = week_mult * day_mult * taste_factor * repeat_mult
     bg = max(0.0, float(base_gain or 0.0))
@@ -790,10 +775,12 @@ def compute_gift_credit(
     }
     gains = {k: round(min(caps[k], max(0.0, v)), 4) for k, v in raw_gains.items()}
     mult_out = round(total_mult, 4)
-    if w_used == 1:
-        reason = "weekly_second_gift"
-    elif is_full:
+    if is_full:
         reason = "full_daily_gift"
+    elif w_used == 1:
+        reason = "weekly_second_gift"
+    elif w_used >= 3:
+        reason = "weekly_soft_diminish"
     else:
         reason = "daily_partial_gift"
     return GiftCreditResult(
@@ -802,7 +789,7 @@ def compute_gift_credit(
         daily_full_next=d_used + 1,
         weekly_full_next=w_used + 1,
         new_kind_counts=new_counts,
-        is_full_credit=bool(is_full and w_used == 0),
+        is_full_credit=is_full,
         reason=reason,
     )
 

@@ -69,9 +69,9 @@ DEFAULTS: dict[str, Any] = {
     # --- Cost guard / anti-runaway defaults (v24 hardening) ---
     "allow_host_model_for_extraction": False,
     "appraisal_include_cot": True,
-    "appraisal_max_per_hour": 30,
-    "appraisal_max_per_day": 120,
-    "evaluate_autonomous_turns": False,
+    "appraisal_max_per_hour": 400,
+    "appraisal_max_per_day": 3000,
+    "evaluate_autonomous_turns": True,
     "appraisal_local_fallback_on_skip": False,
     "dream_lm_maintenance_enabled": False,
     "dream_force_cooldown_sec": 1800.0,
@@ -79,8 +79,8 @@ DEFAULTS: dict[str, Any] = {
     "photo_tool_cooldown_sec": 120.0,
     "item_profile_llm_enabled": True,
     "item_components_enabled": True,
-    "nl_llm_hourly_cap": 20,
-    "visual_llm_hourly_cap": 20,
+    "nl_llm_hourly_cap": 300,
+    "visual_llm_hourly_cap": 300,
     "web_owner_usernames": [],
 }
 
