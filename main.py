@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 import time
+from sys import maxsize
 from pathlib import Path
 from typing import Any
 
@@ -147,6 +148,7 @@ class _HabitatStateServiceImpl:
 
 from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
+from .core.chat_browse import ChatBrowseService
 from .core.biorhythm import BiorhythmEngine, BiorhythmParams, BiorhythmState
 from .core.config_utils import (
     call_llm_with_safe_fallback,
@@ -206,7 +208,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.26.0-alpha"
+VERSION = "0.27.0-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -299,6 +301,7 @@ class InnerHabitatPlugin(Star):
         self._rate_limiter: InteractionRateLimiter | None = None
         self._quiet_resolver: QuietHoursResolver | None = None
         self._autonomous: AutonomousController | None = None
+        self._chat_browse: ChatBrowseService | None = None
         self._web_api: HabitatWebApi | None = None
         self._visual_dedup = VisualDedupCache(ttl_sec=600.0, max_size=256)
         self._supply_scheduler: SupplyScheduler | None = None
@@ -490,6 +493,11 @@ class InnerHabitatPlugin(Star):
             context=self.context,
             astrbot_data_dir=self._resolve_astrbot_data_dir(),
         )
+        self._chat_browse = ChatBrowseService(
+            store=self._store,
+            config=self._config,
+            quiet_resolver=self._quiet_resolver,
+        )
         self._autonomous = AutonomousController(
             context=self.context,
             config=self._config,
@@ -500,6 +508,7 @@ class InnerHabitatPlugin(Star):
             extractor_health=self._extractor_health,
             continuity=self._continuity,
             gm_patrol_cb=self._scheduled_gm_patrol,
+            chat_browse=self._chat_browse,
         )
         if self._eval_sem is None:
             self._eval_sem = asyncio.Semaphore(2)
@@ -1562,6 +1571,23 @@ class InnerHabitatPlugin(Star):
     # M2/M3 消息入站拦截 + 主人活动让路
     # ------------------------------------------------------------------
 
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=maxsize - 3)
+    async def on_passive_chat_capture(self, event: AstrMessageEvent) -> None:
+        """High-priority passive chat ring recorder (fallback source only; never stops event or calls LLM)."""
+        try:
+            if getattr(event, "event_kind", "") == "agent_wakeup":
+                return
+            if not cfg_bool(self._config, "autonomous_chat_browse_enabled", True):
+                return
+            if self._chat_browse is None:
+                if self._store is None:
+                    return
+                self._chat_browse = ChatBrowseService(store=self._store, config=self._config, quiet_resolver=self._quiet_resolver)
+            if self._chat_browse.should_capture_passive():
+                self._chat_browse.record_passive_event(event)
+        except Exception:
+            pass
+
     @filter.event_message_type(filter.EventMessageType.ALL, priority=10)
     async def on_message(self, event: AstrMessageEvent) -> None:
         if not cfg_bool(self._config, "enable", True):
@@ -2079,7 +2105,12 @@ class InnerHabitatPlugin(Star):
         response: LLMResponse | None,
     ) -> None:
         if getattr(event, "source_id", "") == AUTONOMOUS_SOURCE_ID and self._autonomous is not None:
+            was_stopped = bool(self._autonomous._active_stop_signal is not None and self._autonomous._active_stop_signal.is_set())
             self._autonomous._active_stop_signal = None
+            try:
+                self._autonomous.commit_browse_cursors_if_done(completed=not was_stopped)
+            except Exception:
+                pass
 
         if self._shutting_down or not cfg_bool(self._config, "enable", True):
             return
@@ -3009,6 +3040,35 @@ class InnerHabitatPlugin(Star):
         for iss in issues:
             lines.append(f"- [{iss['severity']}] {iss['issue_id']} | {iss['title']}（命中 {iss['occurrences']} 次）")
         yield event.plain_result("\n".join(lines))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("browse")
+    async def cmd_browse(self, event: AstrMessageEvent, arg: str = "") -> Any:
+        """[Admin] 预览自主环下次刷群素材：/habitat browse [full]（纯本地只读预览，不推进游标、不调 LLM）"""
+        self._ensure_ready()
+        if self._chat_browse is None:
+            yield event.plain_result("刷群浏览模块尚未就绪。")
+            return
+        block, _curs, stats = self._chat_browse.collect_preview(now=time.time(), commit=False)
+        head = (
+            f"自主刷群预览（只读预览，不推进游标、0 LLM）\n"
+            f"- 开关={stats.get('enabled')} | 数据源={stats.get('source')}（archive=LivingArchive只读 / builtin=内景被动环形缓存）\n"
+            f"- 覆盖活跃群={stats.get('groups_included')} 个 · 新消息合计={stats.get('total_new_group_msgs')} 条 · 提到你的群={stats.get('mentions_count')} 个\n"
+            f"- 私聊未读待办={stats.get('private_unread_count')} 条 · 本次素材字符数={stats.get('block_chars')}"
+        )
+        want_full = str(arg or "").strip().lower() in {"full", "1", "完整", "all"}
+        body = block or "（当前最近新鲜期内没有可展示的活跃群新消息或未读私聊。）"
+        limit = 3200 if want_full else 1600
+        if len(body) > limit:
+            cut = body.rfind("\n", 0, limit)
+            if cut < limit // 2:
+                cut = limit
+            head_b = head + "\n\n" + body[:cut] + f"\n…（还有 {len(body) - cut} 字，可加参数 full 查看）"
+        else:
+            head_b = head + "\n\n" + body
+        yield event.plain_result(head_b)
+        if len(body) > limit and want_full:
+            yield event.plain_result("【刷群素材下半段】\n" + body[limit:limit + 3200])
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("bio")

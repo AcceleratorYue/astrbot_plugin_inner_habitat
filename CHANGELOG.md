@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.27.0-alpha (2026-12-25)
+自主生活环新增「模拟人刷群聊天」感知层：每次自主生活触发前读取各活跃会话近期新消息，由星澜本体自行判断是否有兴趣并用 `send_message_to_user` 接话。
+
+- **新增 `core/chat_browse.py`**（纯本地 SQL，0 LLM 预处理、0 额外模型调用）：
+  - **主数据源**：以 `mode=ro` 只读方式桥接 `LivingArchive` 的 `archive.db`（实时秒级落盘，含完整 `[引用:…]` 与 `[At:QQ]` 文本和 `role='assistant'` 星澜本人发言），能看到内景原先 `priority=10` 监听器因其他插件 `stop_event` 而看不到的日常群聊（那些没 @ 她、没触发她评估的纯闲聊群也能读到）。
+  - **通用降级源（`builtin`）**：内景新增 `priority=maxsize-3` 纯被动监听钩子与环形表 `passive_chat_log`（不 `stop_event`、不写大库、仅 3000 行环形），当未安装归档插件或配置 `chat_browse_source=builtin` 时自动使用，为后续移植通用 `main` 留好后路。
+  - **增量未读游标防复读**：游标持久化在 `runtime_meta` `chat_browse_cursors_json`，**仅在本轮自主回合正常完成（未被管理员来信打断）后提交**（`commit_browse_cursors_if_done`）；预览命令不推进游标，游标推进取会话 `MAX(id)` 一次性越过刷屏段，绝不把同一句话反复当新话题。
+  - **消息清洗与兴趣锚点**：严格过滤 `session_blacklist` 黑名单群、过滤超过新鲜期（默认 90 分钟）的老群；纯图片/表情/转发折叠计数不带本地路径，保留引用上下文；星澜自己的发言标为 `[你刚才在群里说的]` 防跨群精分；标出 `⚑ 提到你/@你`（识别 `bot_names` 与 `[At:QQ]`）、发言者关系阶段（如 `熟人/挚友`），把提到她的群排在前面；前情背景与「上次看后的新消息」分小节标明。
+  - **私聊未读单独成节 `[私聊未读待办]`**：只列最后一条是对方发的、超过 3 分钟宽限期（避免误标正在回复中的消息）、12 小时内的私聊，不混进刷群块；排除 `webchat` 会话。
+  - **静默与隐私边界**：标出静默群「只可看不宜主动发话」，提示词明确禁止跨群/私串台；外发仍受原有黑名单、NapCat 离线转存念头池、精准静默与防洪四道闸约束。
+  - **唤醒联动**：`chat_browse_wake_on_new_chat=true` 时，屋里无其他动因但群里有新动态也可触发一次刷群唤醒（仍受 45 分钟最小间隔、生物钟与管理员避让约束）。
+- **配置项**：新增 `autonomous_chat_browse_enabled`、`chat_browse_source`、`chat_browse_max_sessions`、`chat_browse_max_messages_per_session`、`chat_browse_total_char_budget`、`chat_browse_freshness_minutes`、`chat_browse_wake_on_new_chat`、`chat_browse_include_private_unread` 共 8 项 schema 与默认值。
+- **新管理员指令**：`/habitat browse [full]` 实时只读预览下一次会喂给星澜的刷群与私聊未读文本块（显示来源/群数/新消息数/字符数，不推进游标、0 LLM）。
+
+
+
 ## 0.26.0-alpha (2026-12-25)
 内置 GM（550W MOSS）2.0 四包全量升级：源码精读与三层情绪提案回滚、v0.25 零 Token 硬探针与 Issue 复验闭环、认识送礼人与新工坊的世界生活导演与 GM 造物工坊、真实基线回放沙盒与 QQ 内 GM 交互。GM 模型保持现有配置不变；设计原则为**效果优先**。
 

@@ -401,6 +401,7 @@ class AutonomousController:
         extractor_health: ExtractorHealth | None = None,
         continuity: ContinuityMonitor | None = None,
         gm_patrol_cb: Any = None,
+        chat_browse: Any = None,
     ) -> None:
         self.context = context
         self.config = config
@@ -421,6 +422,8 @@ class AutonomousController:
         self._last_wake_at: float = 0.0
         self._consecutive_errors = 0
         self._stopped = False
+        self.chat_browse = chat_browse
+        self._pending_browse_cursors: dict[str, int] | None = None
 
     def _admin_umo(self) -> str:
         return str(cfg_get(self.config, "admin_umo", "") or "").strip()
@@ -607,6 +610,13 @@ class AutonomousController:
                 impulses = detect_endogenous_impulses(
                     self.store, last_wake_at=self._last_wake_at, now=now
                 )
+                if self.chat_browse is not None and cfg_bool(self.config, "autonomous_chat_browse_enabled", True):
+                    try:
+                        cb_imp = self.chat_browse.compute_browse_impulse(now=now)
+                        if cb_imp and cb_imp not in impulses:
+                            impulses.append(cb_imp)
+                    except Exception:
+                        pass
                 if not impulses:
                     continue
                 await self.wake_once(reason="clock_impulse", impulses=impulses, force=False)
@@ -641,6 +651,7 @@ class AutonomousController:
             if self._admin_turn_active(admin_umo):
                 return False, "管理员当前正有主回合运行中，延后自主唤醒"
 
+        self._pending_browse_cursors = None
         async with self._running_lock:
             try:
                 from astrbot.core.agent.events import AgentSessionRef
@@ -685,6 +696,23 @@ class AutonomousController:
                     except Exception:
                         pass
 
+                if self.chat_browse is not None and cfg_bool(self.config, "autonomous_chat_browse_enabled", True):
+                    try:
+                        browse_txt, next_curs, browse_stats = await asyncio.to_thread(
+                            self.chat_browse.collect_preview, now=now, commit=False
+                        )
+                        if browse_txt:
+                            prompt = f"{prompt}\n\n{browse_txt}"
+                            self._pending_browse_cursors = dict(next_curs)
+                        self.store.set_runtime_meta("chat_browse_last_stats_json", json.dumps({**browse_stats, "wake_ts": now}, ensure_ascii=False))
+                        logger.info(
+                            f"[InnerHabitat] 自主刷群素材已附入提示词 | groups={browse_stats.get('groups_included', 0)} "
+                            f"new_msgs={browse_stats.get('total_new_group_msgs', 0)} mentions={browse_stats.get('mentions_count', 0)} "
+                            f"priv_unread={browse_stats.get('private_unread_count', 0)} chars={browse_stats.get('block_chars', 0)} src={browse_stats.get('source')}"
+                        )
+                    except Exception as exc_b:
+                        logger.debug(f"[InnerHabitat] 自主刷群素材收集跳过: {exc_b}")
+
                 stop_signal = asyncio.Event()
                 self._active_stop_signal = stop_signal
                 event = AgentWakeupEvent(
@@ -709,6 +737,17 @@ class AutonomousController:
                 )
                 return True, f"已唤醒独立自主回合（cid={autonomous_cid[:8]}…，昼夜节律={circ.phase}）"
             except Exception as exc:
+                self._pending_browse_cursors = None
                 self._consecutive_errors += 1
                 logger.exception("[InnerHabitat] 自主唤醒入队失败")
                 return False, f"自主唤醒失败：{exc}"
+    def commit_browse_cursors_if_done(self, *, completed: bool = True) -> None:
+        """Commit passive browse cursors only after the autonomous turn completes without admin preemption."""
+        pending = self._pending_browse_cursors
+        self._pending_browse_cursors = None
+        if not completed or not pending or self.chat_browse is None:
+            return
+        try:
+            self.chat_browse.commit_cursors(pending)
+        except Exception:
+            logger.debug("[InnerHabitat] 提交自主刷群游标失败", exc_info=True)

@@ -401,5 +401,50 @@
     "description": "MC Data Components 组件化物品与扩展配方灰测开关（堆叠哈希、批次溯源 FIFO、Curios 饰品/衣橱叠穿与展示槽光环）",
     "type": "bool",
     "default": true
+  },
+  "autonomous_chat_browse_enabled": {
+    "description": "自主生活回合刷群/私聊未读浏览开关（本地只读取聊天，不新增 LLM 调用，由星澜本体决定是否接话）",
+    "type": "bool",
+    "default": true
+  },
+  "chat_browse_source": {
+    "description": "刷群消息来源：auto=优先 LivingArchive archive.db 只读、缺失用内景被动缓存；archive=强制归档库；builtin=内景高优先级被动缓存",
+    "type": "string",
+    "default": "auto",
+    "options": [
+      "auto",
+      "archive",
+      "builtin"
+    ]
+  },
+  "chat_browse_max_sessions": {
+    "description": "每次自主唤醒最多带进几个活跃群（提到她的群优先排前）",
+    "type": "int",
+    "default": 6
+  },
+  "chat_browse_max_messages_per_session": {
+    "description": "每个会话最多带多少条新消息（超出保留最新部分）",
+    "type": "int",
+    "default": 24
+  },
+  "chat_browse_total_char_budget": {
+    "description": "刷群+私聊未读素材块总字符预算（按完整行取舍不截半句话）",
+    "type": "int",
+    "default": 8000
+  },
+  "chat_browse_freshness_minutes": {
+    "description": "只刷最近 N 分钟内活跃过的群（防拿陈年旧消息当新话题）",
+    "type": "int",
+    "default": 90
+  },
+  "chat_browse_wake_on_new_chat": {
+    "description": "屋里无其他动因时，群里自上次看后有新消息也可作为内源唤醒动因",
+    "type": "bool",
+    "default": true
+  },
+  "chat_browse_include_private_unread": {
+    "description": "单独附「私聊未读待办」小节（不混进刷群块，3分钟宽限期内正在回复的不算未读）",
+    "type": "bool",
+    "default": true
   }
 }
