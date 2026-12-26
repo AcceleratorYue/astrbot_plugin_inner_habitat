@@ -3,6 +3,11 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+try:
+    from PIL import Image as _PILImg
+    PIL_AVAILABLE = True
+except ImportError:
+    PIL_AVAILABLE = False
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -55,6 +60,7 @@ class TestV13GameCorner(unittest.TestCase):
         self.assertEqual(parse_game_percent_command("%游戏规则 五子棋"), ("rules", "五子棋", ""))
         self.assertIn("15×15", get_rules_text("gomoku"))
 
+    @unittest.skipUnless(PIL_AVAILABLE, 'Pillow required for image rendering test')
     def test_02_gomoku_play_win_render_and_projector(self) -> None:
         class _FakeEv:
             def __init__(self) -> None:
@@ -114,6 +120,7 @@ class TestV13GameCorner(unittest.TestCase):
         peer = self.store.get_peer_context(umo, "u_fish")
         self.assertTrue(any("五子棋" in lp["summary"] for lp in (peer or {}).get("open_loops", [])))
 
+    @unittest.skipUnless(PIL_AVAILABLE, 'Pillow required for image rendering test')
     def test_03_reversi_and_blackjack_engines(self) -> None:
         # 1. Reversi legal move & stone flipping + Pillow PNG
         umo = "napcat:FriendMessage:10001"
@@ -183,6 +190,7 @@ class TestV13GameCorner(unittest.TestCase):
         self.assertTrue(ok_h)
         self.assertTrue(len(msg_h) > 6)
 
+    @unittest.skipUnless(PIL_AVAILABLE, 'Pillow required for image rendering test')
     def test_05_multiplayer_blackjack_gm_player_dealer(self) -> None:
         umo = "napcat:GroupMessage:bj_multi"
         ok_open, msg_open, img_open = self.tools.play_board_game(

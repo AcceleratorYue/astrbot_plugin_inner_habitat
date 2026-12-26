@@ -13,13 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from astrbot.core.star.plugin_service import PluginServiceRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT.parent) not in sys.path:
     sys.path.insert(0, str(ROOT.parent))
-if r"D:\QQbot\astrbot" not in sys.path:
-    sys.path.insert(0, r"D:\QQbot\astrbot")
 
 import astrbot_plugin_inner_habitat.main as ih_main  # type: ignore
 from astrbot_plugin_inner_habitat.core import autonomous_loop as al_mod  # type: ignore
@@ -384,7 +381,11 @@ class TestChatBrowse(unittest.TestCase):
 
 
     def test_11_images_inline_cursor_jumps_past_spam_and_no_path_leak(self):
-        from PIL import Image
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest('Pillow required for image indexing unit check')
+            return
 
         media_dir = self.arc_db.parent / "media"
         media_dir.mkdir(parents=True, exist_ok=True)

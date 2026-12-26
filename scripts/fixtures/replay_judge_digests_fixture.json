@@ -1,0 +1,2876 @@
+[
+  {
+    "ts": 1796800000.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "deep",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796800060.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796800240.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796800540.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796801140.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796801740.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796801800.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796801860.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796802160.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796802760.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "deep",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796802880.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796803000.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796803120.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796803420.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796803480.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796803540.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "deep",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796803660.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796803840.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796803900.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796804200.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796804380.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796804680.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796804860.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796804920.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796805040.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796805340.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796805400.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796805460.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796805760.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796805940.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796806060.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796806180.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796806780.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796806900.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796807020.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796807080.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796807680.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796808280.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796808400.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796809000.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796809300.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796809420.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796809720.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796810020.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796810200.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796810260.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796810380.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796810680.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796810980.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796811100.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796811700.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796811880.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796812000.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796812060.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796812180.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796812360.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796812960.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796813560.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796814160.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796814340.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796814400.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796815000.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796815300.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796815480.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796815540.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796816140.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796816440.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796816620.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796816740.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796816860.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796817040.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796817220.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796817520.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796817700.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796817820.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796817880.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796818480.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796818660.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796818720.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796819320.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796819920.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796820520.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796820640.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796821240.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796821420.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "deep",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796821540.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796821600.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796821900.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796822500.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796822560.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "连续追问让人有点烦躁",
+        "direction": "irritated",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "sharp_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796822860.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796822920.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796823100.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796823280.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796823460.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796823760.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796823940.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796824240.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796824420.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796824720.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796824780.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796824900.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796825080.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796825260.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [],
+    "other_intent_tom": "",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": true
+  },
+  {
+    "ts": 1796825440.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796825620.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796825920.0,
+    "evidence_mode": "overt_appraisal",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "clear_utterance"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796826040.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796826100.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796826220.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796826520.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796826700.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "希望对方接着聊这个话题",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796826820.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796827120.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796827240.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796827300.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方的新话题引起了好奇",
+        "direction": "curious",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796827420.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "想顺着话题多聊几句",
+        "direction": "approach",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796828020.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "挂念对方的近况与休息",
+        "direction": "care",
+        "persistence": "lingering",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "期待约定能按时兑现",
+      "prev_check": "aligned"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796828080.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "对方态度能缓和一些",
+      "prev_check": "none"
+    },
+    "is_emotionally_neutral": false
+  },
+  {
+    "ts": 1796828260.0,
+    "evidence_mode": "cot",
+    "salient_concerns": [
+      {
+        "target_ref": "other",
+        "concern": "对方语气有些生硬需要观察",
+        "direction": "guard",
+        "persistence": "fleeting",
+        "anchor": "fixture_digest",
+        "evidence_type": "explicit_cot"
+      }
+    ],
+    "other_intent_tom": "对方在分享日常或试探边界",
+    "stance_hint": "",
+    "open_loop_action": {
+      "op": "none",
+      "summary": ""
+    },
+    "expectation_next": {
+      "expect": "想看对方下一步怎么回应",
+      "prev_check": "mild_gap"
+    },
+    "is_emotionally_neutral": false
+  }
+]

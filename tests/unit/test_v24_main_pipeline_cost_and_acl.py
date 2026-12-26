@@ -8,9 +8,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from astrbot.core.star.plugin_service import PluginServiceRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT.parent) not in sys.path:
@@ -30,7 +30,7 @@ _VALID_APPRAISAL_JSON = (
 
 class _SpyLLMContext:
     def __init__(self, completion: str = _VALID_APPRAISAL_JSON, providers: dict | None = None) -> None:
-        self.service = PluginServiceRegistry()
+        self.service = SimpleNamespace()
         self.calls: list[dict] = []
         self.completion = completion
         self._providers = providers or {}

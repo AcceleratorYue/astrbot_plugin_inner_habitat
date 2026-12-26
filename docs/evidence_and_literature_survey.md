@@ -1,7 +1,9 @@
 # 内生情感与虚拟生活空间：开源项目、学术文献与本地运行时调研证据库
 
+> **历史留档说明（证据时间范围：2026-12-09 立项初期调研批次）**：本文归档的是当时调研时间点的开源项目、学术文献与本地运行时源码证据（所引本机运行时路径、历史账号、补丁行号与插件版本均为当时快照，绝对私人路径链接已泛化为纯文字标签），**不代表当前仓库代码与宿主运行时现状**。最新版本特性与架构状态请看 [CHANGELOG.md](../CHANGELOG.md) 与 [subsystem_architecture_and_roadmap.md](subsystem_architecture_and_roadmap.md)。
+
 - **日期**：2026-12-09
-- **目标宿主**：AstrBot `v4.30.2`（本地运行环境：`D:\QQbot\astrbot`；实时包路径：`C:\Users\23942\AppData\Roaming\uv\tools\astrbot\Lib\site-packages\astrbot`，本地补丁对齐源码副本：`D:\QQbot\_work\astrbot430_patched`）
+- **目标宿主**：AstrBot `v4.30.2`（本地运行环境：`D:\QQbot\astrbot`；实时包路径：`<本机用户目录>\AppData\Roaming\uv\tools\astrbot\Lib\site-packages\astrbot`，本地补丁对齐源码副本：`D:\QQbot\_work\astrbot430_patched`）
 - **服务角色**：星澜（星海 ミラ / Hoshiumi Mira，角色卡见 `D:\XingLan_Space\星澜_正式角色设定卡.md`）
 - **文档定位**：本文件完整归档第一阶段与第一轮补充定向调研的全部实证材料，作为第二阶段插件架构设计、实现验收及后续实验对照的**证据层基准**。所有本地结论均经源码/配置/数据库实测核验，所有外部文献与开源项目均附公开链接与机制边界说明。
 
@@ -104,7 +106,7 @@
 
 4. **[Unveiling the Cognitive Compass (HitEmotion / TMPO)](https://arxiv.org/abs/2602.00971)**（Luo et al., 2026） & **[EmoOmni (E-CoT)](https://arxiv.org/abs/2602.21900)**（Tian et al., 2026）
    - **核心命题**：HitEmotion 将情感推理分为三层 ToM 阶梯（表层感知 → 关系/目标建模 → 二阶意图/反讽/因果归因），防止 CoT 只做表面词面贴标签；EmoOmni 证明多模态 Thinker 与 Talker 若只靠隐状态隐式传递会严重丢失情感细节，需产出显式的 **E-CoT 高层策略指令**桥接表达端。
-   - **架构映射**：状态反哺块需要区分“对方在干嘛（ToM 二阶意图）→ 我内部如何评估 → 表达策略倾向”，与本机后置表情包/语音模块协同而不丢失语境（也直接修补 [预思考方案星澜批注](<D:/XingLan_Space/data/预思考_方案_v4_2026-11-29_星澜批注.md#L109-L112>) 所指“反讽定调丢在半路”问题）。
+   - **架构映射**：状态反哺块需要区分“对方在干嘛（ToM 二阶意图）→ 我内部如何评估 → 表达策略倾向”，与本机后置表情包/语音模块协同而不丢失语境（也直接修补 `预思考方案星澜批注` 所指“反讽定调丢在半路”问题）。
 
 5. **[Controlling Long-Horizon Behavior in Language Model Agents with Explicit State Dynamics](https://arxiv.org/abs/2601.16087)**（Subaharan, 2026）
    - **核心命题**：在 25 轮固定对话协议上对比无状态、一阶指数平滑（EMA）和二阶动量（Momentum）状态更新：无状态会在长对话中出现人格与语气突跳；一阶支持自然回归基线；二阶引入**情绪惯性与滞回（hysteresis）**，形成“稳定性 vs 响应度”的显式可控权衡。
@@ -164,8 +166,8 @@
 
 ### 5.1 实机运行路径与核心补丁基线
 
-- **真实运行时源码**：`C:\Users\23942\AppData\Roaming\uv\tools\astrbot\Lib\site-packages\astrbot\`（已打本地补丁 **C1–C19**，详见 [AstrBot_4.30.2_本地补丁总账.md](<D:/QQbot/docs/AstrBot_4.30.2_本地补丁总账.md>) 与 [Gemini思考链泄露根因与修复_20261209.md](<D:/QQbot/docs/Gemini思考链泄露根因与修复_20261209.md>)）。
-- **模型配置实况**（[cmd_config.json](<D:/QQbot/astrbot/data/cmd_config.json>)）：
+- **真实运行时源码**：`<本机用户目录>\AppData\Roaming\uv\tools\astrbot\Lib\site-packages\astrbot\`（已打本地补丁 **C1–C19**，详见 `AstrBot_4.30.2_本地补丁总账.md` 与 `Gemini思考链泄露根因与修复_20261209.md`）。
+- **模型配置实况**（`cmd_config.json`）：
   - 主对话模型：`starryapi_gemini/gemini-4-hydrogen`（备选：`starryapi_glm/glm-5.3-flash`、`deepseek_source/deepseek-flash`）；
   - 功能模型（C2/C3 补丁）：`functional_provider_id = starryapi_minimax/MiniMax-M3.1-Flash`（备选 `xiaoyiapi_glm/glm-5.3-flash`、`deepseek_source/deepseek-flash`），可直接在插件内通过 `context.llm_generate` / `llm_generate_with_fallback` 复用，无需另配一套重型辅助模型池；
   - 9 个配置 Provider Source 的适配器类型全部为 `openai_chat_completion`。
@@ -173,12 +175,12 @@
 ### 5.2 重大实测发现 1：CoT 在本地实跑中的真实分布与钩子盲区
 
 1. **`on_llm_response` 漏掉全部工具调用轮次的 CoT**：
-   - 核对 [tool_loop_agent_runner.py:212-217](<D:/QQbot/_work/astrbot430_patched/core/agent/runners/tool_loop_agent_runner.py#L212-L217>) 与 [1428-1444](<D:/QQbot/_work/astrbot430_patched/core/agent/runners/tool_loop_agent_runner.py#L1428-L1444>)：`on_llm_response` **只在最终无工具调用的纯回复分支调用**。星澜调用文件工具、执行 Python 或调用 `keep_silent` 时的中间思考，均以 `ThinkPart(think=..., encrypted=...)`（[message.py:94-103](<D:/QQbot/_work/astrbot430_patched/core/agent/message.py#L94-L103>)）追加进 `run_context.messages`（[run_context.py:15](<D:/QQbot/_work/astrbot430_patched/core/agent/run_context.py#L15>)），**不触发 `on_llm_response`**。
-   - 且本机 `astrbot_plugin_suanle_bushuo` 在 `on_llm_response(priority=90)` 与 `on_agent_done(priority=90)`（[main.py:530,545,736](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_suanle_bushuo/main.py#L545>)）会清空 `resp.reasoning_content = ""`；因 `star_handler.py:26` 按 `-priority` 降序执行（数值大先跑），`priority < 90` 均会在 `resp` 被清空后才运行。而 `ThinkPart` 在此之前的第 212 行已写入 `run_context.messages`。因此**主提取钩子必须设在 `on_agent_done`，且以 `run_context.messages` 中的 `ThinkPart.think` 为主数据源**（同时兼容 `response is None` 的异常/取消退出，过滤仅含 `encrypted` 密文签名而 `think` 为空的块）。
+   - 核对 `tool_loop_agent_runner.py:212-217` 与 `1428-1444`：`on_llm_response` **只在最终无工具调用的纯回复分支调用**。星澜调用文件工具、执行 Python 或调用 `keep_silent` 时的中间思考，均以 `ThinkPart(think=..., encrypted=...)`（`message.py:94-103`）追加进 `run_context.messages`（`run_context.py:15`），**不触发 `on_llm_response`**。
+   - 且本机 `astrbot_plugin_suanle_bushuo` 在 `on_llm_response(priority=90)` 与 `on_agent_done(priority=90)`（`main.py:530,545,736`）会清空 `resp.reasoning_content = ""`；因 `star_handler.py:26` 按 `-priority` 降序执行（数值大先跑），`priority < 90` 均会在 `resp` 被清空后才运行。而 `ThinkPart` 在此之前的第 212 行已写入 `run_context.messages`。因此**主提取钩子必须设在 `on_agent_done`，且以 `run_context.messages` 中的 `ThinkPart.think` 为主数据源**（同时兼容 `response is None` 的异常/取消退出，过滤仅含 `encrypted` 密文签名而 `think` 为空的块）。
 2. **实库 `data_v4.db` 验证：`ThinkPart.think` 实际为低频间歇可用（约 7% 明文），不可假定每轮必有**：
    - 复核对 `D:\QQbot\astrbot\data\data_v4.db`（只读查询）近 500 条 `conversation_events` 及最新 100 条 `assistant` 消息抽样核验：
      - 近 500 条事件含 433 条 `message.appended`，仅 4 条含 `type="think"`；近 30 条窗口曾出现 `0/30`，而在最新 100 条 `assistant` 回复窗口中实测 **`non_empty_think = 7`（`gemini-4-hydrogen` 6 条、`glm-5.3-flash` 1 条，`enc_only = 0`）**，均以明文 `{"type": "think", "think": "...", "encrypted": null}` 形式落盘（并非 `reasoning_content` 顶层键，前期若仅按 `reasoning_content` 或窄时间窗抽样易低估）。
-   - 同时对照 `D:\QQbot\astrbot\data\logs\astrbot.log` 与 [Gemini思考链泄露根因与修复_20261209.md](<D:/QQbot/docs/Gemini思考链泄露根因与修复_20261209.md>)：约 93% 常规轮次上游 `starryapi` 网关不返回结构化思考块，偶发将英文思考摘要混入 `content` 并在 `tool_loop_agent_runner.py:1430` 被本地补丁 **C19**（`strip_thought_leak`）原地覆盖剥除——**纯插件在不修改核心的前提下无法读取 C19 已剥离的摘要**。
+   - 同时对照 `D:\QQbot\astrbot\data\logs\astrbot.log` 与 `Gemini思考链泄露根因与修复_20261209.md`：约 93% 常规轮次上游 `starryapi` 网关不返回结构化思考块，偶发将英文思考摘要混入 `content` 并在 `tool_loop_agent_runner.py:1430` 被本地补丁 **C19**（`strip_thought_leak`）原地覆盖剥除——**纯插件在不修改核心的前提下无法读取 C19 已剥离的摘要**。
    - **对设计的硬性修正**：
      - **轨 A（主证据）**：在 `on_agent_done` 读取 `run_context.messages` 中所有非空 `ThinkPart.think`（跳过仅有 `encrypted` 签名的密文块）及尚未被清空时的 `response.reasoning_content`；
      - **轨 B（C19 剥离摘要）**：需要修改核心才能旁路透传，**不纳入纯插件初版范围**（标记 `leaked_summary=unavailable`）；
@@ -186,28 +188,28 @@
 
 ### 5.3 重大实测发现 2：自由自主唤醒的唯一正确运行时入口与隔离边界
 
-- 核对 [internal.py:79](<D:/QQbot/_work/astrbot430_patched/core/pipeline/process_stage/method/agent_sub_stages/internal.py#L79>)、[message_tools.py:247-263,390](<D:/QQbot/_work/astrbot430_patched/core/astr_agent_runtime/tools/message_tools.py#L247-L263>) 与 [core/star/context.py:884](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/star/context.py#L884>)：
-  - `wake_main_agent`（位于 [core/agent_wakeup.py:17](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/agent_wakeup.py#L17>)）以 `source="plugin"` 唤醒时，`emit_output = True`；只有 **`source="background_task"`**（或 `"cron"`）时 `emit_output = False`（默认静默工作不发消息），且 `AgentWakeupEvent.__init__` 硬编码 `enable_streaming=False`（自主回合不走流式），同时允许调用 `send_message_to_user` 向任意目标会话发话。
+- 核对 `internal.py:79`、`message_tools.py:247-263,390` 与 `core/star/context.py:884`：
+  - `wake_main_agent`（位于 `core/agent_wakeup.py:17`）以 `source="plugin"` 唤醒时，`emit_output = True`；只有 **`source="background_task"`**（或 `"cron"`）时 `emit_output = False`（默认静默工作不发消息），且 `AgentWakeupEvent.__init__` 硬编码 `enable_streaming=False`（自主回合不走流式），同时允许调用 `send_message_to_user` 向任意目标会话发话。
   - **关键跨窗发送事实**：`SendMessageToUserTool` 底层直接调用 `context.send_message(target_session, message_chain)`（`platform.send_by_session`），**完全绕过 AstrBot 入站/装饰管线（即不经过 `quiet_hours`、`attention_gate`、`reply_budget`、`smart_reply_tag`）**。因此自主外发必须自建轻量安全护栏（冷却/防洪峰/目标时段感知）。
   - **历史隔离与防抢锁实测**：
     - `runtime.py:242` 要求 `agent_session` 指向的 `Conversation` 必须事先存在且 `conversation.umo == umo`；
     - 而 `conversation_mgr.py:279-314` 的 `new_conversation()` 会把 `sel_conv_id` 切走（劫持管理员当前对话）！必须直接调用 `manager.db.create_conversation(...)` 建一条专用的 `autonomous_cid`（不动 `sel_conv_id`），再通过 `AgentSessionRef("astrbot", autonomous_cid)` 传入 `wake_main_agent(umo=管理员UMO, role="admin", source="background_task")`——既能享受 C14 的 `D:\XingLan_Space` 根目录主权与 `quiet_hours._is_admin` 豁免，又彻底隔离管理员私聊历史。
     - 同时因 `session.py:70,116` 仍会对 `self.umo` 加主会话执行锁并短暂写入 `_active_main[umo]`，自主回合需采用**空闲优先 + 短步数上限 + `stop_signal` 让路机制**，避免阻塞管理员即时私聊。
 - 现有插件对 `AgentWakeupEvent` 的真实联动：
-  - [livingmemory/core/astrbot_compat.py:111](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_livingmemory/core/astrbot_compat.py#L111>) 与 [livingarchive/main.py:245](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_livingarchive/main.py#L245>) 在**写入侧（`conversation_manager.py:151` / `memory_reflection.py:265`）**会跳过 `event_kind == "agent_wakeup"`；但 `livingmemory` 的**召回侧 `handle_memory_recall`（`memory_recall.py:103`）并未跳过**，只是它按事件当前 `umo`（管理员私聊）做召回。因此当星澜在自主回合打算联系其他群或群友时，仍需插件主动提供只读跨对象背景摘要（`sqlite3 mode=ro` 查 `livingmemory.db` + `人.json`）；
-  - [quiet_hours/main.py:1369-1375,1660,1697](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_quiet_hours/main.py#L1369-L1375>) 会对非管理员按 `is_at_or_wake_command` 拦截，但对 `self._is_admin(event)` 显式放行；
-  - [attention_gate/send_gate/request_kind.py:84](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_attention_gate/send_gate/request_kind.py#L84>) 识别 `_send_gate_internal=True` 为 `INTERNAL` 请求：自主 `AgentWakeupEvent` 构造时附带 `_send_gate_internal=True` 即可避免被 `send_gate` 误归类为 `CHAT_PRIVATE` 外部来信而进入窗口等待。
+  - `livingmemory/core/astrbot_compat.py:111` 与 `livingarchive/main.py:245` 在**写入侧（`conversation_manager.py:151` / `memory_reflection.py:265`）**会跳过 `event_kind == "agent_wakeup"`；但 `livingmemory` 的**召回侧 `handle_memory_recall`（`memory_recall.py:103`）并未跳过**，只是它按事件当前 `umo`（管理员私聊）做召回。因此当星澜在自主回合打算联系其他群或群友时，仍需插件主动提供只读跨对象背景摘要（`sqlite3 mode=ro` 查 `livingmemory.db` + `人.json`）；
+  - `quiet_hours/main.py:1369-1375,1660,1697` 会对非管理员按 `is_at_or_wake_command` 拦截，但对 `self._is_admin(event)` 显式放行；
+  - `attention_gate/send_gate/request_kind.py:84` 识别 `_send_gate_internal=True` 为 `INTERNAL` 请求：自主 `AgentWakeupEvent` 构造时附带 `_send_gate_internal=True` 即可避免被 `send_gate` 误归类为 `CHAT_PRIVATE` 外部来信而进入窗口等待。
 
 ### 5.4 重大实测发现 3：空间、工具与 35 个已装插件的共存格局
 
 - **原生工作区与技能底座已就绪**：
-  - [workspace.py:65-95](<D:/QQbot/_work/astrbot430_patched/core/workspace.py#L65-L95>)（C14）：管理员私聊 `2394211873` 映射至 `D:\XingLan_Space` 根；群聊映射至 `member_workspace/groups/<gid>`；非管理员私聊映射至 `member_workspace/private/<uid>`；
-  - [main_agent/workspace.py:40](<D:/QQbot/_work/astrbot430_patched/core/astr_agent_runtime/main_agent/workspace.py#L40>)：原生自动读取 `<workspace>/EXTRA_PROMPT.md` 注入系统提示；
-  - [skill_manager.py:460](<D:/QQbot/_work/astrbot430_patched/core/skills/skill_manager.py#L460>)：原生自动扫描 `<workspace>/skills/<name>/SKILL.md` 作为会话级技能；
-  - [cmd_config.json](<D:/QQbot/astrbot/data/cmd_config.json>) 已开启 `computer_use_runtime = "local"`（Windows AppContainer + C15 配额），管理员下具备 `host` + `execution` + `network`，普通成员受限于 `workspace` 沙箱与 `20 次/分` 配额。
+  - `workspace.py:65-95`（C14）：管理员私聊 `2394211873` 映射至 `D:\XingLan_Space` 根；群聊映射至 `member_workspace/groups/<gid>`；非管理员私聊映射至 `member_workspace/private/<uid>`；
+  - `main_agent/workspace.py:40`：原生自动读取 `<workspace>/EXTRA_PROMPT.md` 注入系统提示；
+  - `skill_manager.py:460`：原生自动扫描 `<workspace>/skills/<name>/SKILL.md` 作为会话级技能；
+  - `cmd_config.json` 已开启 `computer_use_runtime = "local"`（Windows AppContainer + C15 配额），管理员下具备 `host` + `execution` + `network`，普通成员受限于 `workspace` 沙箱与 `20 次/分` 配额。
 - **本机 34 个已装插件（33 个 `astrbot_plugin_*` + `meme_manager`，目录另含 `data/`）的钩子占位与冲突红线**：
-  1. **绝不直接改 `req.system_prompt`**：[AstrNa/dynamic_system_prompt.py:98,222](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_AstrNa/astrna/modules/dynamic_system_prompt.py#L98>) 会包装其他插件的 `on_llm_request` 并把动态 `system_prompt` 增量迁走；本机 `livingmemory`、`lm_scope`、`context_aware`、`reply_budget`、`smart_reply_tag` 等 **14 个插件**已形成事实共识——统一向 `req.extra_user_content_parts` 追加 `TextPart(...).mark_as_temp()`（[message.py:68](<D:/QQbot/_work/astrbot430_patched/core/agent/message.py#L68>)），不写数据库历史、不击穿前缀缓存。
-  2. **优先级避让区间**：`-10` 已被 `context_aware`（[main.py:3639](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_context_aware/main.py#L3639>)）和 `lm_scope` 双占；`90000` / `100000` / `900000` 已被 `smart_reply_tag`、`reasoning_guard`、`attention_gate` 占用；`reply_budget` 在 `-100000`（[main.py:415](<D:/QQbot/astrbot/data/plugins/astrbot_plugin_reply_budget/main.py#L415>)）。新插件注入优先级应选在 **`5000`** 左右（晚于硬门控和清洗插件、早于 `AstrNa(1000)` 和后置预算/记忆桥），并参考 `lm_scope` 在注入前清理自身旧标记防重复。
+  1. **绝不直接改 `req.system_prompt`**：`AstrNa/dynamic_system_prompt.py:98,222` 会包装其他插件的 `on_llm_request` 并把动态 `system_prompt` 增量迁走；本机 `livingmemory`、`lm_scope`、`context_aware`、`reply_budget`、`smart_reply_tag` 等 **14 个插件**已形成事实共识——统一向 `req.extra_user_content_parts` 追加 `TextPart(...).mark_as_temp()`（`message.py:68`），不写数据库历史、不击穿前缀缓存。
+  2. **优先级避让区间**：`-10` 已被 `context_aware`（`main.py:3639`）和 `lm_scope` 双占；`90000` / `100000` / `900000` 已被 `smart_reply_tag`、`reasoning_guard`、`attention_gate` 占用；`reply_budget` 在 `-100000`（`main.py:415`）。新插件注入优先级应选在 **`5000`** 左右（晚于硬门控和清洗插件、早于 `AstrNa(1000)` 和后置预算/记忆桥），并参考 `lm_scope` 在注入前清理自身旧标记防重复。
   3. **职责正交不抢活**：
      - 事实与对话摘要检索交给 `livingmemory` + `livingarchive`（本插件如需查阅，只走 `mode=ro` 只读连接）；
      - 发言权与沉默工具已有 `attention_gate`、`reply_budget` 与 `suanle_bushuo`（`keep_silent`）；

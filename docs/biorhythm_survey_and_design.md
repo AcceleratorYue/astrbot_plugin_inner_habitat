@@ -29,8 +29,9 @@
    - 结合 `D:\XingLan_Space\星澜_正式角色设定卡.md` 的「**Mira 变双星明暗周期**」：亮面话多灵动，暗面（疲惫或深夜）静悄悄浮在海天交界水面喘气少话，累极或犯困时只轻回“只是有点困了”或少字短句，而非机械报错拒绝。
 
 ### 1.3 本机环境实测基线与当前架构断点
-1. **本机实测 24h QQ 群聊节律**（对 `751966140` 与 `957302634` 各 5,000 条真实消息采样）：
+1. **本机实测 24h QQ 群聊节律**（对 `751966140` 与 `957302634` 各 5,000 条真实消息的早期历史采样，非实时滚动统计）：
    - `00:00–00:59` 仍处夜聊余波（462 / 494 条）；`01:30–06:59` 陷入全天谷底（`04:00` 为 0 条）；`09:00–13:00` 上升、`14:00–17:00` 偏缓、`19:00–23:59` 为全天最高社交峰（`23:00` 达 1,290 条）。
+   - 与评测 JSON 的口径对应：首版归档的小时分布向量已固定为 [docs/biorhythm_eval.json](biorhythm_eval.json) 的 `qq_hourly_dist`（`00` 点 `0.0956`、`23` 点最高 `0.1798`、`04` 点 `0.0` 等，24 个值合计约 1.0），评测脚本将其硬编码为常量 `REFERENCE_QQ_HOURLY_DIST` 作为跨机器可复现基线。
 2. **现行插件链路的 4 个行为断层**：
    - `core/circadian.py`（`v0.8.0`）仅用 `0.15/0.40/0.65/0.85` 四个固定时段数值，无过程 $S$ 熬夜累积、无过程 $W$ 起床惯性、无社交电量消耗；
    - `astrbot_plugin_attention_gate` 跳过所有私聊与 `@Bot`，且群聊主动门槛（`reply_value_threshold=1.5`）完全不感知生物钟与疲惫度；
@@ -87,4 +88,5 @@
 
 ### 2.4 模块 3：标定与验证方案
 - 新增 `scripts/eval_biorhythm.py` 仿真 48 小时典型场景（标准日夜、深夜连续被叫醒导致次日睡眠惯性与补觉、高冲突群聊耗尽社交电量进入暗面休息），并对照本机 24 小时 QQ 消息分布验证 `reply_desire`、阈值偏移与醒睡切换滞回的收敛稳定性。
+- **评测复现口径说明**：运行 `python scripts/eval_biorhythm.py --check` 可一键只读校验 [docs/biorhythm_eval.json](biorhythm_eval.json)（默认使用归档参考 QQ 小时分布基线 `REFERENCE_QQ_HOURLY_DIST` + 固定起点 `2026-12-10 07:00` 的 48h 仿真，结果 100% 确定可复现，一致 exit 0、不一致 exit 1、绝不写文件，输出 `qq_dist_source="archived_reference_baseline"`；实测当前默认摘要为 `mean_sleep_desire=0.1346`、`mean_evening_desire=0.6281`、`dark_phase_triggers_under_burst=24`）。如需查看实时本机群聊小时分布，可加 `--qq-journal <journal.jsonl>`（可重复传入多次，或用环境变量 `IHH_QQ_JOURNALS` 按系统路径分隔符 `os.pathsep` 分隔多路径）；用户日志模式输出 `qq_dist_source="user_supplied_journals"`，默认只打印不覆盖仓库基准 JSON，显式指定 `--out <路径>` 才会另存文件。脚本为纯本地计算，零 LLM 调用、零外网请求，且内置无 AstrBot 环境下的 stdlib logger 桩以支持纯 Python 直接运行。
 - 全量扩展纯单元测试 + 跨插件联测 + 实机 WebUI 节律波形观测。

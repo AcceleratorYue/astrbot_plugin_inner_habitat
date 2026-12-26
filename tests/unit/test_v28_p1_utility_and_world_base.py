@@ -15,8 +15,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT.parent) not in sys.path:
     sys.path.insert(0, str(ROOT.parent))
-if r"D:\QQbot\astrbot" not in sys.path:
-    sys.path.insert(0, r"D:\QQbot\astrbot")
 
 from astrbot_plugin_inner_habitat.core.item_catalog import (  # type: ignore
     BUILTIN_ITEM_CATALOG,

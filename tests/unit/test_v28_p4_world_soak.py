@@ -24,8 +24,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 if str(ROOT.parent) not in sys.path:
     sys.path.insert(0, str(ROOT.parent))
-if r"D:\QQbot\astrbot" not in sys.path:
-    sys.path.insert(0, r"D:\QQbot\astrbot")
 
 from core.geo_travel import OFFLINE_LANDMARKS  # noqa: E402
 from core.gm_sandbox import WorldCausalDirector  # noqa: E402

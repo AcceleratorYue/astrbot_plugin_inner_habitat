@@ -17,7 +17,12 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 if str(PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(PLUGIN_ROOT))
 
-import httpx  # noqa: E402
+try:
+    import httpx  # noqa: E402
+    HAS_HTTPX = True
+except ImportError:
+    httpx = None  # type: ignore[assignment]
+    HAS_HTTPX = False
 
 from core.affect_engine import AffectEngine  # noqa: E402
 from core.circadian import (  # noqa: E402
@@ -199,6 +204,7 @@ def _make_ev(*, user_text: str = "今天心情还行", cot: str = "") -> TurnEvi
     )
 
 
+@unittest.skipUnless(HAS_HTTPX, 'httpx package required')
 class TestV24CostGuard(unittest.TestCase):
     """Every test hard-blocks ALL outbound HTTP & sockets; asserts 0 external network attempts."""
 

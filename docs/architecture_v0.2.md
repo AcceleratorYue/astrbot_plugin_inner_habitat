@@ -1,9 +1,11 @@
 # AstrBot 插件架构设计方案（v0.2 复核定稿版）：内生情感与虚拟生活空间
 
+> **历史版本快照说明**：本文是立项初期 v0.2 架构复核定稿快照，文中涉及的本机路径（含历史账号/群号）、行号、版本号与模块状态均为当时环境记录，**不代表当前代码现状**（本机绝对路径 Markdown 链接已泛化为纯文字标签，行号标签保留）。当前最新架构与子系统拆解请参阅 [subsystem_architecture_and_roadmap.md](subsystem_architecture_and_roadmap.md)，操作与配置请参阅 [operations_manual.md](operations_manual.md)。
+
 - **插件暂定名**：`astrbot_plugin_inner_habitat`
 - **版本**：`v0.2`（整合两份独立复核审查意见与第三次源码实测核验）
 - **日期**：2026-12-10
-- **适配宿主**：AstrBot `v4.30.2`（实时运行时路径：`C:\Users\23942\AppData\Roaming\uv\tools\astrbot\Lib\site-packages\astrbot\`，本地核心补丁基线 C1–C19）
+- **适配宿主**：AstrBot `v4.30.2`（实时运行时路径：`<本机用户目录>\AppData\Roaming\uv\tools\astrbot\Lib\site-packages\astrbot\`，本地核心补丁基线 C1–C19）
 - **证据层基准**：[evidence_and_literature_survey.md](evidence_and_literature_survey.md)
 - **当前状态**：已完成架构复核定稿，**尚未修改核心补丁、尚未在 `data/plugins/` 创建运行目录**（待启动 M0 前置校验后动工）。
 
@@ -11,7 +13,7 @@
 
 ## 0. v0.2 复核订正总账（消解上一轮 9 项缺陷）
 
-本版针对 [复核意见](<C:/Users/23942/OneDrive/Desktop/复核意见.md>) 的两份独立审查意见逐条做了代码级交叉核验，确认并修正以下关键事实与设计：
+本版针对 `复核意见` 的两份独立审查意见逐条做了代码级交叉核验，确认并修正以下关键事实与设计：
 
 | # | 议题 | 复核与三次源码核验结论 | v0.2 修订动作 |
 |---|---|---|---|
@@ -42,11 +44,11 @@
 
 ### 2.1 全生命周期钩子排布
 
-（注：AstrBot 按 `priority` 数值**由大到小**执行，[star_handler.py:26](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/star/star_handler.py#L26>)）
+（注：AstrBot 按 `priority` 数值**由大到小**执行，`star_handler.py:26`）
 
 | 钩子 | 优先级 | 核心职责 | 关键并发/安全约束 |
 |---|---|---|---|
-| `Star.initialize()` | — | 初始化 SQLite WAL、执行 `functional_provider_id` 自检、准备隔离 `autonomous_cid`、拉起异步内生时钟 | **禁止**使用已弃用的 `context.register_task`（[context.py:1169](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/star/context.py#L1169>)）；退出在 `terminate()` 取消任务。 |
+| `Star.initialize()` | — | 初始化 SQLite WAL、执行 `functional_provider_id` 自检、准备隔离 `autonomous_cid`、拉起异步内生时钟 | **禁止**使用已弃用的 `context.register_task`（`context.py:1169`）；退出在 `terminate()` 取消任务。 |
 | `on_message` (`ALL`) | `-50` | 物理事件与自然语言互动预捕获（L1/L2 漏斗）、戳一戳关联记账 | 晚于平台过滤/黑名单，不依赖主 LLM 是否决定回复（即被 `attention_gate` 拦截未发言的投喂照样留痕）。 |
 | `on_llm_request` | `5000` | 清理自身旧 marker 后，追加单个 `<inner_habitat_context>` 到 `req.extra_user_content_parts`（`TextPart(...).mark_as_temp()`） | **严禁改写 `req.system_prompt` 或 `req.contexts`**；避开 `-10`（`context_aware`/`lm_scope`）、早于 `AstrNa(1000)` 与 `reply_budget(-100000)`；只读已提交快照。 |
 | `on_llm_response` | `120` | 极轻旁路：在 `suanle_bushuo(90)` 清空 `resp` 前，将非空 `resp.reasoning_content` 暂存 `event.set_extra("_habitat_resp_cot", ...)` | 纯内存拷贝，耗时 `<0.1ms`，不做任何网络/磁盘 I/O。 |
@@ -247,7 +249,7 @@
 
 ### 6.1 独立自主会话机制（绕开 `new_conversation()` 劫持陷阱）
 
-经过源码级验证（[runtime.py:242](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/astr_agent_runtime/runtime.py#L242>)、[conversation_mgr.py:279-314](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/conversation_mgr.py#L279-L314>)）：
+经过源码级验证（`runtime.py:242`、`conversation_mgr.py:279-314`）：
 
 1. **建账与隔离方式**：
    - 插件首次初始化时，检查 `habitat.db` 是否已有记录的 `autonomous_cid`；若无，直接调用底层 `await context.conversation_manager.db.create_conversation(user_id=ADMIN_UMO, platform_id="napcat", title="[InnerHabitat] 自主空间")` 创建专用对话记录——**绝对不调用 `conversation_manager.new_conversation()`**，从而 100% 不改写管理员私聊的 `sel_conv_id` 与聊天历史！

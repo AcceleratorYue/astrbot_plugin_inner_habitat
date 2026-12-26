@@ -19,8 +19,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT.parent) not in sys.path:
     sys.path.insert(0, str(ROOT.parent))
-if r"D:\QQbot\astrbot" not in sys.path:
-    sys.path.insert(0, r"D:\QQbot\astrbot")
 
 from astrbot.api.event import filter as astro_filter  # noqa: E402
 

@@ -3,7 +3,7 @@
     {
       "params": [
         1.0,
-        36.0,
+        8.0,
         0.35,
         0.55
       ],
@@ -11,14 +11,37 @@
         "noise_peak_slow": 0.0993,
         "sustained_hits_of_4": 4.0,
         "peak_strain": 1.4,
-        "policy_trigger_turn": 2.0,
+        "policy_trigger_turn": 3.0,
         "pre_dream_strain": 1.4,
         "post_dream_strain": 0.588,
         "recovery_ratio": 0.58,
         "debt_clearance": 0.8011,
         "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.1572,
-        "slow_at_12h": 0.4134,
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 0.6094,
+        "sep_score": 1.0,
+        "pareto_score": 0.8814
+      }
+    },
+    {
+      "params": [
+        1.0,
+        18.0,
+        0.35,
+        0.55
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0993,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 3.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 0.9673,
         "sep_score": 1.0,
         "pareto_score": 0.8814
       }
@@ -28,20 +51,43 @@
         1.0,
         36.0,
         0.35,
+        0.55
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0993,
+        "sustained_hits_of_4": 4.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 3.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 1.1637,
+        "sep_score": 1.0,
+        "pareto_score": 0.8814
+      }
+    },
+    {
+      "params": [
+        1.0,
+        8.0,
+        0.35,
         0.35
       ],
       "metrics": {
         "noise_peak_slow": 0.1053,
         "sustained_hits_of_4": 4.0,
         "peak_strain": 1.4,
-        "policy_trigger_turn": 2.0,
+        "policy_trigger_turn": 3.0,
         "pre_dream_strain": 1.4,
         "post_dream_strain": 0.588,
         "recovery_ratio": 0.58,
         "debt_clearance": 0.8011,
         "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.1572,
-        "slow_at_12h": 0.3805,
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 0.6094,
         "sep_score": 1.0,
         "pareto_score": 0.8779
       }
@@ -51,28 +97,28 @@
         1.0,
         18.0,
         0.35,
-        0.55
+        0.35
       ],
       "metrics": {
-        "noise_peak_slow": 0.0993,
+        "noise_peak_slow": 0.1053,
         "sustained_hits_of_4": 4.0,
         "peak_strain": 1.4,
-        "policy_trigger_turn": 2.0,
+        "policy_trigger_turn": 3.0,
         "pre_dream_strain": 1.4,
         "post_dream_strain": 0.588,
         "recovery_ratio": 0.58,
         "debt_clearance": 0.8011,
         "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.1572,
-        "slow_at_12h": 0.3282,
-        "sep_score": 0.9689,
-        "pareto_score": 0.8751
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 0.9673,
+        "sep_score": 1.0,
+        "pareto_score": 0.8779
       }
     },
     {
       "params": [
         1.0,
-        18.0,
+        36.0,
         0.35,
         0.35
       ],
@@ -80,16 +126,39 @@
         "noise_peak_slow": 0.1053,
         "sustained_hits_of_4": 4.0,
         "peak_strain": 1.4,
-        "policy_trigger_turn": 2.0,
+        "policy_trigger_turn": 3.0,
         "pre_dream_strain": 1.4,
         "post_dream_strain": 0.588,
         "recovery_ratio": 0.58,
         "debt_clearance": 0.8011,
         "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.1572,
-        "slow_at_12h": 0.3019,
-        "sep_score": 0.9313,
-        "pareto_score": 0.8642
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 1.1637,
+        "sep_score": 1.0,
+        "pareto_score": 0.8779
+      }
+    },
+    {
+      "params": [
+        1.0,
+        8.0,
+        0.22,
+        0.75
+      ],
+      "metrics": {
+        "noise_peak_slow": 0.0586,
+        "sustained_hits_of_4": 3.0,
+        "peak_strain": 1.4,
+        "policy_trigger_turn": 3.0,
+        "pre_dream_strain": 1.4,
+        "post_dream_strain": 0.588,
+        "recovery_ratio": 0.58,
+        "debt_clearance": 0.8011,
+        "ambivalence_turns_of_7": 7.0,
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 0.6094,
+        "sep_score": 1.0,
+        "pareto_score": 0.8546
       }
     },
     {
@@ -109,96 +178,82 @@
         "recovery_ratio": 0.58,
         "debt_clearance": 0.8011,
         "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.1572,
-        "slow_at_12h": 0.5143,
+        "fast_at_3h": 0.3572,
+        "slow_at_12h": 0.9673,
         "sep_score": 1.0,
         "pareto_score": 0.8546
-      }
-    },
-    {
-      "params": [
-        1.0,
-        36.0,
-        0.22,
-        0.75
-      ],
-      "metrics": {
-        "noise_peak_slow": 0.0586,
-        "sustained_hits_of_4": 3.0,
-        "peak_strain": 1.4,
-        "policy_trigger_turn": 3.0,
-        "pre_dream_strain": 1.4,
-        "post_dream_strain": 0.588,
-        "recovery_ratio": 0.58,
-        "debt_clearance": 0.8011,
-        "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.1572,
-        "slow_at_12h": 0.6475,
-        "sep_score": 1.0,
-        "pareto_score": 0.8546
-      }
-    },
-    {
-      "params": [
-        2.5,
-        18.0,
-        0.35,
-        0.55
-      ],
-      "metrics": {
-        "noise_peak_slow": 0.0993,
-        "sustained_hits_of_4": 4.0,
-        "peak_strain": 1.4,
-        "policy_trigger_turn": 2.0,
-        "pre_dream_strain": 1.4,
-        "post_dream_strain": 0.588,
-        "recovery_ratio": 0.58,
-        "debt_clearance": 0.8011,
-        "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.6821,
-        "slow_at_12h": 0.4296,
-        "sep_score": 0.8589,
-        "pareto_score": 0.8532
-      }
-    },
-    {
-      "params": [
-        2.5,
-        36.0,
-        0.35,
-        0.55
-      ],
-      "metrics": {
-        "noise_peak_slow": 0.0993,
-        "sustained_hits_of_4": 4.0,
-        "peak_strain": 1.4,
-        "policy_trigger_turn": 2.0,
-        "pre_dream_strain": 1.4,
-        "post_dream_strain": 0.588,
-        "recovery_ratio": 0.58,
-        "debt_clearance": 0.8011,
-        "ambivalence_turns_of_7": 7.0,
-        "fast_at_3h": 0.6821,
-        "slow_at_12h": 0.5311,
-        "sep_score": 0.8589,
-        "pareto_score": 0.8532
       }
     }
+  ],
+  "grid_summary": {
+    "grid_size": 81,
+    "max_pareto_score": 0.8814,
+    "max_pareto_tied_count": 3,
+    "max_pareto_tied_params": [
+      [
+        1.0,
+        8.0,
+        0.35,
+        0.55
+      ],
+      [
+        1.0,
+        18.0,
+        0.35,
+        0.55
+      ],
+      [
+        1.0,
+        36.0,
+        0.35,
+        0.55
+      ]
+    ],
+    "sort_key": "(-pareto_score, -sep_score, fast_hl_h, slow_hl_h, slow_alpha, momentum_beta)"
+  },
+  "selected_default_params": [
+    1.0,
+    36.0,
+    0.35,
+    0.55
   ],
   "selected_default": {
     "noise_peak_slow": 0.0993,
     "sustained_hits_of_4": 4.0,
     "peak_strain": 1.4,
-    "policy_trigger_turn": 2.0,
+    "policy_trigger_turn": 3.0,
     "pre_dream_strain": 1.4,
     "post_dream_strain": 0.588,
     "recovery_ratio": 0.58,
     "debt_clearance": 0.8011,
     "ambivalence_turns_of_7": 7.0,
-    "fast_at_3h": 0.1572,
-    "slow_at_12h": 0.4134,
+    "fast_at_3h": 0.3572,
+    "slow_at_12h": 1.1637,
     "sep_score": 1.0,
     "pareto_score": 0.8814
+  },
+  "manual_baseline": {
+    "params": [
+      2.5,
+      18.0,
+      0.22,
+      0.55
+    ],
+    "metrics": {
+      "noise_peak_slow": 0.0624,
+      "sustained_hits_of_4": 3.0,
+      "peak_strain": 1.4,
+      "policy_trigger_turn": 3.0,
+      "pre_dream_strain": 1.4,
+      "post_dream_strain": 0.588,
+      "recovery_ratio": 0.58,
+      "debt_clearance": 0.8011,
+      "ambivalence_turns_of_7": 7.0,
+      "fast_at_3h": 0.9426,
+      "slow_at_12h": 0.9673,
+      "sep_score": 0.7287,
+      "pareto_score": 0.7982
+    }
   },
   "ablation": {
     "A_Stateless": {
@@ -222,14 +277,14 @@
       "peak_strain": 1.4,
       "policy_trigger_turn": 0.0,
       "pre_dream_strain": 1.4,
-      "post_dream_strain": 0.8107,
-      "recovery_ratio": 0.4209,
+      "post_dream_strain": 1.2473,
+      "recovery_ratio": 0.1091,
       "debt_clearance": 0.2289,
       "ambivalence_turns_of_7": 7.0,
-      "fast_at_3h": 0.1572,
-      "slow_at_12h": 0.4998,
+      "fast_at_3h": 0.3572,
+      "slow_at_12h": 1.1637,
       "sep_score": 1.0,
-      "pareto_score": 0.766
+      "pareto_score": 0.7348
     },
     "C_SecondOrder_NoAllostasis": {
       "noise_peak_slow": 0.0993,
@@ -237,41 +292,138 @@
       "peak_strain": 1.4,
       "policy_trigger_turn": 0.0,
       "pre_dream_strain": 1.4,
-      "post_dream_strain": 0.7529,
-      "recovery_ratio": 0.4622,
+      "post_dream_strain": 1.2473,
+      "recovery_ratio": 0.1091,
       "debt_clearance": 0.2289,
       "ambivalence_turns_of_7": 7.0,
-      "fast_at_3h": 0.1572,
-      "slow_at_12h": 0.4134,
+      "fast_at_3h": 0.3572,
+      "slow_at_12h": 1.1637,
       "sep_score": 1.0,
-      "pareto_score": 0.8124
+      "pareto_score": 0.7771
     },
     "D_Full_Allostasis_Dream": {
       "noise_peak_slow": 0.0993,
       "sustained_hits_of_4": 4.0,
       "peak_strain": 1.4,
-      "policy_trigger_turn": 2.0,
+      "policy_trigger_turn": 3.0,
       "pre_dream_strain": 1.4,
       "post_dream_strain": 0.588,
       "recovery_ratio": 0.58,
       "debt_clearance": 0.8011,
       "ambivalence_turns_of_7": 7.0,
-      "fast_at_3h": 0.1572,
-      "slow_at_12h": 0.4134,
+      "fast_at_3h": 0.3572,
+      "slow_at_12h": 1.1637,
       "sep_score": 1.0,
       "pareto_score": 0.8814
     }
   },
   "live_replay": {
-    "replayed_turns": 72,
-    "cot_turns": 60,
-    "overt_turns": 12,
-    "final_mood": "因「把上一张迷糊动画像当作午睡汇报，并暂缓斗嘴验收」而心里勾起了好奇",
-    "max_allostatic_load": 0.7627,
+    "replayed_turns": 120,
+    "cot_turns": 100,
+    "overt_turns": 20,
+    "final_mood": "心里同时在拉扯：一方面想亲近搭话，另一方面又心里微存防备",
+    "max_allostatic_load": 1.0276,
     "policies_triggered": [
       "cognitive_reappraisal",
-      "situation_retreat"
-    ]
+      "situation_retreat",
+      "situation_retreat",
+      "cognitive_reappraisal",
+      "cognitive_reappraisal",
+      "cognitive_reappraisal",
+      "cognitive_reappraisal",
+      "cognitive_reappraisal",
+      "situation_retreat",
+      "cognitive_reappraisal"
+    ],
+    "replay_source": "builtin_deterministic_fixture",
+    "prev_check_distribution": {
+      "aligned": 48,
+      "mild_gap": 24,
+      "none": 36,
+      "sharp_gap": 12
+    },
+    "policy_trigger_counts": {
+      "cognitive_reappraisal": 7,
+      "situation_retreat": 3
+    },
+    "digest_sample": [
+      {
+        "ts": 1796800000.0,
+        "evidence_mode": "cot",
+        "salient_concerns": [
+          {
+            "target_ref": "other",
+            "concern": "对方语气有些生硬需要观察",
+            "direction": "guard",
+            "persistence": "deep",
+            "anchor": "fixture_digest",
+            "evidence_type": "explicit_cot"
+          }
+        ],
+        "other_intent_tom": "对方在分享日常或试探边界",
+        "stance_hint": "",
+        "open_loop_action": {
+          "op": "none",
+          "summary": ""
+        },
+        "expectation_next": {
+          "expect": "希望对方接着聊这个话题",
+          "prev_check": "sharp_gap"
+        },
+        "is_emotionally_neutral": false
+      },
+      {
+        "ts": 1796800060.0,
+        "evidence_mode": "cot",
+        "salient_concerns": [
+          {
+            "target_ref": "other",
+            "concern": "挂念对方的近况与休息",
+            "direction": "care",
+            "persistence": "lingering",
+            "anchor": "fixture_digest",
+            "evidence_type": "explicit_cot"
+          }
+        ],
+        "other_intent_tom": "对方在分享日常或试探边界",
+        "stance_hint": "",
+        "open_loop_action": {
+          "op": "none",
+          "summary": ""
+        },
+        "expectation_next": {
+          "expect": "希望对方接着聊这个话题",
+          "prev_check": "aligned"
+        },
+        "is_emotionally_neutral": false
+      },
+      {
+        "ts": 1796800240.0,
+        "evidence_mode": "overt_appraisal",
+        "salient_concerns": [
+          {
+            "target_ref": "other",
+            "concern": "对方语气有些生硬需要观察",
+            "direction": "guard",
+            "persistence": "lingering",
+            "anchor": "fixture_digest",
+            "evidence_type": "clear_utterance"
+          }
+        ],
+        "other_intent_tom": "对方在分享日常或试探边界",
+        "stance_hint": "",
+        "open_loop_action": {
+          "op": "none",
+          "summary": ""
+        },
+        "expectation_next": {
+          "expect": "希望对方接着聊这个话题",
+          "prev_check": "mild_gap"
+        },
+        "is_emotionally_neutral": false
+      }
+    ],
+    "qq_interval_samples": 40
   },
   "qq_interval_samples": 40
 }

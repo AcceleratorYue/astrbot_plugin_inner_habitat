@@ -6,6 +6,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+try:
+    from PIL import Image as _PILImg
+    PIL_AVAILABLE = True
+except ImportError:
+    PIL_AVAILABLE = False
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -102,6 +107,7 @@ class TestWebUIApiAndAssets(unittest.TestCase):
         self.assertLess(bridge_pos, app_pos)
         self.assertIn('type="module"', html)
 
+    @unittest.skipUnless(PIL_AVAILABLE, 'Pillow required for image rendering test')
     def test_02_web_api_register_unregister_and_payloads(self) -> None:
         self.api.register()
         # In pure Python without astrbot.api.web, register() safely skips without error

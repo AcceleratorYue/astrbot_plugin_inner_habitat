@@ -1,5 +1,7 @@
 # 开发实录、真实阻碍与测试数据留档 (`astrbot_plugin_inner_habitat`)
 
+> **历史留档说明**：本文记录的是插件立项与早期 M0–M3 开发阶段（含当时宿主版本、源码行号、本地补丁编号、实测数据与本机路径/账号）的阶段性开发留档与决策依据，**不代表当前代码版本与模块现状**（本机绝对路径链接已泛化为纯文字标签）。最新版本特性与已交付状态请以 [CHANGELOG.md](../CHANGELOG.md) 与 [subsystem_architecture_and_roadmap.md](subsystem_architecture_and_roadmap.md) 为准，操作与配置请参阅 [operations_manual.md](operations_manual.md)。
+
 本文档忠实记录从环境核查、M0 搭建、离线回归到实机部署期间遇到的**真实工程阻碍、代码层修正依据以及完整实测数据**，供后续 M1–M3 演进与复查使用。
 
 ---
@@ -19,16 +21,16 @@
 
 ### 阻碍 3：`suanle_bushuo` 与 `star_handler` 优先级反向风险
 - **现象**：独立复核意见一建议把 `on_agent_done` 设在 `priority=50` 以早于 `suanle_bushuo(90)` 读取 `resp.reasoning_content`。
-- **源码核验**：[star_handler.py:26](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/star/star_handler.py#L26>) 排序为 `key=lambda h: -h.extras_configs["priority"]`，**数值越大越先执行**。`50 < 90` 实际仍会在 `suanle_bushuo` 清空 `resp` 之后才执行！
+- **源码核验**：`star_handler.py:26` 排序为 `key=lambda h: -h.extras_configs["priority"]`，**数值越大越先执行**。`50 < 90` 实际仍会在 `suanle_bushuo` 清空 `resp` 之后才执行！
 - **解法**：v0.2 改为两段协同——`on_llm_response(priority=120)` 抢先暂存未清空的 `resp.reasoning_content`；`on_agent_done(priority=-100)` 则读取早在 `tool_loop_agent_runner.py:212` 写入的 `run_context.messages` `ThinkPart.think`，并精准拿到 `suanle` 写入的沉默标志。
 
 ### 阻碍 4：`conversation_mgr.new_conversation()` 劫持管理员当前对话陷阱
 - **现象**：为隔离自主内心独白而尝试为 `AgentWakeupEvent` 提供独立 `agent_session` 时，发现 `runtime.py:242` 强校验目标 `Conversation` 必须事先存在且 `conversation.umo == umo`。
-- **源码核验**：[conversation_mgr.py:279-314](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/conversation_mgr.py#L279-L314>) 的 `new_conversation()` 在建库后会直接覆盖 `self.session_conversations[umo]` 和 `sel_conv_id`，导致管理员私聊会话被切走！
+- **源码核验**：`conversation_mgr.py:279-314` 的 `new_conversation()` 在建库后会直接覆盖 `self.session_conversations[umo]` 和 `sel_conv_id`，导致管理员私聊会话被切走！
 - **解法**：M3 建自主会话时**禁止调用 `new_conversation()`**，改为直接调底层 `manager.db.create_conversation(...)` 建 `autonomous_cid`；同时因 `session.py:70` 仍锁 `self.umo`，设计空闲优先调度与 `stop_signal` 让路机制。
 
 ### 阻碍 5：`Context.send_message` 绕开 AstrBot 全部管道门控
-- **源码核验**：[message_tools.py:390](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/astr_agent_runtime/tools/message_tools.py#L390>) 调用 [context.py:884](<C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Lib/site-packages/astrbot/core/star/context.py#L884>) `send_message()`，直达 `platform.send_by_session()`，不走 `quiet_hours` 与 `attention_gate`。因此自由自主环必须把“社交无硬上限”与“单实例/防洪峰技术保护”分离。
+- **源码核验**：`message_tools.py:390` 调用 `context.py:884` `send_message()`，直达 `platform.send_by_session()`，不走 `quiet_hours` 与 `attention_gate`。因此自由自主环必须把“社交无硬上限”与“单实例/防洪峰技术保护”分离。
 
 ### 阻碍 6：M0 编码实踩 —— Python `sqlite3.executescript()` 隐式提交事务
 - **现象**：M0 首次运行 `tests/test_m0_offline.py` 全部 6 条用例报 `sqlite3.OperationalError: cannot commit - no transaction is active`，随后 Windows 下未释放连接导致临时目录清理报 `PermissionError: [WinError 32]`。
@@ -57,7 +59,7 @@
 ## 二、M0 实机测试与 M1 验证数据
 
 ### 2.1 离线单测与 AstrBot SDK / `cache_diag` 联合验证（2026-12-10）
-- **运行环境**：`C:/Users/23942/AppData/Roaming/uv/tools/astrbot/Scripts/python.exe`（Python 3.12.13）
+- **运行环境**：`<本机用户目录>/AppData/Roaming/uv/tools/astrbot/Scripts/python.exe`（Python 3.12.13）
 - **测试脚本**：`tests/test_m0_offline.py`（7 项全过，耗时 `2.886s`）：
   1. `test_01_ssot_idempotency_and_agent_sovereignty`: `OK`（重复 `idempotency_key` 零重复入库；`EXTRA_PROMPT.md` / `日记` / `刻痕` / 既有目录完全不受影响；信箱内 `<!--INNER_HABITAT_BLOCK-->` 与 `<system>` 注入标签被清除）。
   2. `test_02_delete_all_projections_and_rebuild_100pct`: `OK`（删除全部衍生文件 `GLANCE.md`、`桌面.md`、`身体与节律.json`、`人.json`、`念头池.md`、`物件/*.json`、`信箱/*.md` 后调用 `rebuild_projections()`，100% 字节级一致恢复，`GLANCE.md` 长度 `<= 800`）。

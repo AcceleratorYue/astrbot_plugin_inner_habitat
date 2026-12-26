@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (xinglan 维护同步 · 2026-12-26，运行版本仍为 0.28.0-alpha)
+仓库测试桩、评测脚本、文档与配置表一致性专项维护（仅 `xinglan` 分支提交，不 bump 版本、不改 `main`；运行时代码仅补上 `portal_from_home` 开关的真实读取门禁与一处注释更新）。
+
+### 日志
+- **单测桩与宿主集成彻底分离（修复「单测绕过 stub」）**：补全 `tests/unit/__init__.py` 为完整的纯标准库 AstrBot 宿主桩（`filter` 全套装饰器、`Star`/`StarTools`、`ProviderRequest`、`Image`/`Plain`、`GreedyStr`、自主唤醒值对象与 `astrbot.api.web`），桩包 `__path__ = []` 阻断真实 `astrbot` 从 site-packages 泄漏；`scripts/run_tests.py unit` 在干净子进程中**先导入 `tests.unit` 安装桩、再带 `top_level_dir` 发现测试**（裸跑 `unittest discover -s tests/unit` 不带 `-t .` 会跳过 `__init__.py` 的问题在文档与运行脚本中明确说明并统一规避），并在测试后断言桩未被替换且无任何带真实 `__file__` 的 `astrbot.core.*` / `astrbot.api.star.*` 模块泄漏。将直接依赖宿主内部类的用例（`PluginServiceRegistry`/`CommandFilter`/`ToolSet`/`ProviderRequest`/真实 `llm_tools` 与 `docstring_parser`）无损拆入 `tests/integration/`（`test_service_contracts.py` 迁入集成目录，新增 `tests/integration/test_main_host_coupling.py`）。实测纯桩单测在**完全未安装 AstrBot**的裸 Python 下也能 0 失败运行。
+- **清除硬编码私人路径**：移除测试与评测脚本中的本机绝对路径（如 `D:\QQbot\...`、`D:\XingLan_Space` 与 `C:\Users\...` 私人绝对链接）。测试与脚本改用仓库相对路径、CLI 参数或环境变量（`--plugins-dir` / `IHH_TEST_COMPANION_PLUGINS_DIR`），Pillow/`httpx` 未装时可选项优雅跳过。
+- **评测脚本可复现化与数值重同步**：`eval_calibration_ablation.py` 与 `eval_biorhythm.py` 增加 `--out`、`--check`（只读比对，不通过退出码 1）与本地真实日志参数 `--digests`/`--qq-journal`（传真实日志默认只打印到 stdout、绝不污染仓库基准 JSON）。消融默认回放改用固定种子生成的 120 轮基准语料（归档于 `scripts/fixtures/replay_judge_digests_fixture.json`），生物钟默认 `qq_hourly_dist` 固定用归档参考基线向量；修复 `print("\\n")` 字面反斜杠与 Windows UTF-8 stdout。重生成 `eval_results.json` 与 `biorhythm_eval.json`，`calibration_and_ablation_report.md` 主表更新为当前代码真实输出（保留 v0.6.0 旧值小字历史说明，消除并列最高分被隐藏的误导并写明 `slow_at_12h` 口径），同步修正 `DynamicsParams` 过时数值注释。
+- **架构路线图、SVG、运维手册与 README 全面校准**：重写 `docs/subsystem_architecture_and_roadmap.md`（扩展为 S0–S9 十个子系统完整模块归属、跨子系统约束、已完成里程碑复盘与真实未落地后续路线），同步更新 `system_architecture.svg`（补 S9 卡片、修正 11/12 工具与交互数），历史设计文档加版本快照 banner 并去除本机绝对链接。`operations_manual.md` 配置表与 `_conf_schema.json` 对齐，补部署清单漏项、纠正 `max_inject_chars` 默认值与成本门禁说明。清理 `_conf_schema.json` 中 3 个尚未实现代码读取分支的死开关（`world_npc_llm_dialog`、`world_director_llm_brief`、`world_map_provider`），把 `portal_from_home`（`false` 时需先去海湾小广场开启）真实接入 `portal_travel` 门禁。
+
 ## 0.28.0-alpha (2026-12-26)
 全新三层世界拓展：在保留海畔阁楼室内的基础上，加入星湾小镇聚落、通往真实地理世界的次元传送门、可主动使用的实用物品体系，以及配套的种植采集、零花钱与自制品出售经济和同步 WebUI。本版本在 `xinglan` 自用分支一次性发布（P1–P4 分阶段开发与分阶段全量门禁验收）。
 

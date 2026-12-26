@@ -624,9 +624,10 @@ class DynamicsParams:
     """Empirically calibrated parameters for affective dynamics & interoceptive allostasis.
 
     Defaults selected via 81-point grid sweep + 72-turn live replay (scripts/eval_calibration_ablation.py):
-    - fast_half_life_sec=3600.0 (1.0h): clears transient fast spike to 0.157 by +3.5h
-    - slow_half_life_sec=129600.0 (36.0h): preserves 0.413 slow mood continuity across 12h
-    - slow_alpha=0.35, momentum_beta=0.55: 4/4 sustained pickup with 0.099 noise peak (<< 0.50 hysteresis)
+    - fast_half_life_sec=3600.0 (1.0h) and slow_half_life_sec=129600.0 (36.0h) belong to one of the 3
+      tied top pareto_score=0.8814 combinations from the 81-point grid sweep (strongest slow-mood continuity);
+    - exact reproducible benchmark metrics live in docs/eval_results.json (regenerate/verify via
+      `python scripts/eval_calibration_ablation.py --check`); see docs/calibration_and_ablation_report.md.
     """
 
     fast_half_life_sec: float = 1.0 * 3600.0

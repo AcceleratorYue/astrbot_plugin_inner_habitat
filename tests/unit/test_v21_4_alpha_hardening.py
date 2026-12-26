@@ -3,6 +3,11 @@ from __future__ import annotations
 import asyncio
 import sys
 import unittest
+try:
+    from PIL import Image as _PILImg
+    PIL_AVAILABLE = True
+except ImportError:
+    PIL_AVAILABLE = False
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -104,6 +109,7 @@ class TestV214AlphaHardening(unittest.TestCase):
         self.assertEqual(resp.completion_text, "ok:patched")
         self.assertEqual(ctx.received_fallback, ["backup/ok"])
 
+    @unittest.skipUnless(PIL_AVAILABLE, 'Pillow required for image rendering test')
     def test_04_requirements_declares_pillow_and_font_loader_safe(self) -> None:
         req = (PLUGIN_ROOT / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("Pillow", req)

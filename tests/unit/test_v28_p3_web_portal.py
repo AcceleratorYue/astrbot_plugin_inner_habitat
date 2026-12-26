@@ -12,11 +12,19 @@ import tempfile
 import threading
 import time
 import unittest
+try:
+    from PIL import Image as _PILImg
+    PIL_AVAILABLE = True
+except ImportError:
+    PIL_AVAILABLE = False
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:
+    Image = None  # type: ignore[assignment]
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 if str(PLUGIN_ROOT) not in sys.path:
@@ -188,6 +196,7 @@ class TestV28P3WebPortal(unittest.TestCase):
     # ------------------------------------------------------------------
     # 2. Thumbnails & journals safety
     # ------------------------------------------------------------------
+    @unittest.skipUnless(PIL_AVAILABLE, 'Pillow required for image rendering test')
     def test_04_build_world_payload_safe_thumbnails_journals_and_json_parsing(self) -> None:
         db_parent = Path(self.store.db_path).parent
         media_dir = db_parent / "travel_media" / "trip1"
@@ -339,6 +348,7 @@ class TestV28P3WebPortal(unittest.TestCase):
     # ------------------------------------------------------------------
     # 3. Parity, JS syntax and UI markers
     # ------------------------------------------------------------------
+    @unittest.skipUnless(PIL_AVAILABLE, 'Pillow required for image rendering test')
     def test_06_parity_node_check_and_ui_markers(self) -> None:
         web_py = (PLUGIN_ROOT / "plugin_api" / "web_api.py").read_text(encoding="utf-8")
         app_js = (PLUGIN_ROOT / "views" / "habitatConsole" / "app.js").read_text(encoding="utf-8")

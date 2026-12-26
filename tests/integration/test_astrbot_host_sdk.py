@@ -284,7 +284,24 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
         cw.mkdir(parents=True, exist_ok=True)
         os.chdir(cw)
         try:
-            plugins_root = Path(r"D:\QQbot\astrbot\data\plugins")
+            import os as _os
+            env_plugins = _os.environ.get("IHH_TEST_COMPANION_PLUGINS_DIR", "").strip()
+            candidates: list[Path] = []
+            if env_plugins:
+                candidates.append(Path(env_plugins))
+            astrbot_root_env = _os.environ.get("ASTRBOT_ROOT", "").strip()
+            if astrbot_root_env:
+                candidates.append(Path(astrbot_root_env) / "data" / "plugins")
+            # Pre-chdir cwd was repo root; also check its parent workspace standard layout and sibling plugins
+            candidates.append(Path(prev) / "data" / "plugins")
+            candidates.append(Path(prev).parent / "data" / "plugins")
+            candidates.append(PLUGIN_ROOT.resolve().parent)
+            plugins_root = next(
+                (c for c in candidates if (c / "astrbot_plugin_reply_budget" / "main.py").is_file() and (c / "astrbot_plugin_suanle_bushuo" / "main.py").is_file()),
+                None,
+            )
+            if plugins_root is None:
+                self.skipTest("Companion plugins not found (pass --plugins-dir or IHH_TEST_COMPANION_PLUGINS_DIR to locate them)")
             rb_path = plugins_root / "astrbot_plugin_reply_budget" / "main.py"
             sl_path = plugins_root / "astrbot_plugin_suanle_bushuo" / "main.py"
             if not rb_path.is_file() or not sl_path.is_file():

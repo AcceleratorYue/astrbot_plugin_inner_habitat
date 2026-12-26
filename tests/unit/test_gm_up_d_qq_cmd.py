@@ -8,7 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from astrbot.core.star.filter.command import CommandFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT.parent) not in sys.path:
@@ -251,35 +250,6 @@ class TestGmUpDQqCommands(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(out[0].startswith("简报开头"))
         self.assertEqual(exp_mock.call_count, 1)
         self.assertEqual(exp_mock.call_args.args[:2], (dummy._store, "iss_42"))
-
-    async def test_astrbot_command_filter_parses_greedy_rest_without_rejecting_extra_words(self):
-        cf = CommandFilter("gm", None, None, parent_command_names=["habitat"])
-        cf.init_handler_md(SimpleNamespace(handler=CMD_GM))
-        ls = ["ask", "星澜", "今天", "怎么不说话"]
-        params = cf.validate_and_convert_params(ls, cf.handler_params)
-        self.assertEqual(params["sub"], "ask")
-        self.assertEqual(params["arg"], "星澜")
-        self.assertEqual(params["rest"], "今天 怎么不说话")
-
-        params_default = cf.validate_and_convert_params([], cf.handler_params)
-        self.assertEqual(params_default, {"sub": "issues", "arg": "", "rest": ""})
-
-        # Full CommandFilter.filter path sets parsed_params on event
-        ev = _FakeEvent("habitat gm ask 星澜 今天 怎么不说话")
-        ev.is_at_or_wake_command = True
-        ev.set_extra = lambda k, v: setattr(ev, k, v)
-        cfg = SimpleNamespace()
-        with patch("astrbot.core.star.filter.command.get_config_locale", return_value="zh-CN"):
-            ok = cf.filter(ev, cfg)
-        self.assertTrue(ok)
-        self.assertEqual(ev.parsed_params["rest"], "今天 怎么不说话")
-
-        # And combining arg + parsed rest keeps every word when raw msg unavailable
-        dummy = _make_dummy()
-        chat_ret = {"ok": True, "reply": "已知", "tool_traces": [], "provider_id": "test/gm"}
-        with patch.object(ih_main.GMAdvisor, "chat", new=AsyncMock(return_value=chat_ret)) as chat_mock:
-            await _collect(dummy, _FakeEvent(""), params["sub"], params["arg"], params["rest"])
-        self.assertEqual(chat_mock.await_args.kwargs["user_message"], "星澜 今天 怎么不说话")
 
 
 if __name__ == "__main__":

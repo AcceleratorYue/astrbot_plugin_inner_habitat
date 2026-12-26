@@ -730,6 +730,18 @@ class PortalTravelService:
         if 1 <= hour < 5:
             return False, "现在已经凌晨一两点到五点的深夜时段啦，月光都倦了，该好好休息睡觉养精神；明天天亮之后再开次元传送门去远方吧。"
 
+        # Honor `portal_from_home` config gate (default True; when False must depart from town plaza)
+        allow_from_home = True
+        try:
+            cfg_dict = getattr(self.engine, "config", None) or (getattr(self.engine.store, "guard_config", None) or {})
+            if isinstance(cfg_dict, dict) and "portal_from_home" in cfg_dict:
+                val_pfh = cfg_dict.get("portal_from_home")
+                allow_from_home = (val_pfh.lower() not in {"false", "0", "no", "off"}) if isinstance(val_pfh, str) else bool(val_pfh)
+        except Exception:
+            allow_from_home = True
+        if not allow_from_home and str(st.get("layer") or "home") == "home":
+            return False, "当前配置关闭了在阁楼室内直接开启次元传送门（portal_from_home=false）——请先 `go_to` 去星湾小镇的海湾小广场（vil:plaza），走到那扇月汐传送门地标前再开启吧。"
+
         resolved = await self._resolve_destination(destination, now_ts)
         if resolved is None:
             q_disp = str(destination or "").strip()
