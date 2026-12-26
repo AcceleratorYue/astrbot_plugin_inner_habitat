@@ -541,6 +541,140 @@ class WorldCausalDirector:
         return candidates
 
     @staticmethod
+    def _build_world_life_spark_candidate(
+        store: MemoryFieldStore,
+        *,
+        now_ts: float,
+        today: str,
+    ) -> tuple[str, str, str, str] | None:
+        """P4: Life-experience thought candidate from her real external travel notes / gathered harvests.
+
+        Pure read-only local queries (0 LLM, 0 network). Returns the same 4-tuple shape as
+        `_build_life_spark_candidates` entries: (text, target_actor_id, source_event_id, urge_reason).
+        Only present when a fresh external experience actually exists.
+        """
+        import re
+
+        def _clean_text(raw: Any, max_len: int = 38) -> str:
+            s = re.sub(r"[0-9０-９]+", "", str(raw or ""))
+            s = re.sub(r"\s+", " ", s).strip().rstrip("。！!～~，,；;：: ")
+            return s[:max_len].rstrip("。！!～~，,；;：: ")
+
+        # 1) Recent travel notes (last 48h): food / souvenir / sight / poi
+        note_rows: list[Any] = []
+        try:
+            with store._lock:
+                conn = store._connect()
+                note_rows = conn.execute(
+                    """
+                    SELECT note_id, kind, summary, ts
+                    FROM world_travel_notes
+                    WHERE kind IN ('food', 'souvenir', 'sight', 'poi')
+                      AND ts >= ? AND ts <= ?
+                      AND TRIM(COALESCE(summary, '')) != ''
+                    ORDER BY ts DESC, rowid DESC
+                    LIMIT 12
+                    """,
+                    (now_ts - 48 * 3600.0, now_ts + 3600.0),
+                ).fetchall()
+        except Exception:
+            note_rows = []
+
+        tpl_by_kind: dict[str, list[str]] = {
+            "food": [
+                "{s}，那股热乎好闻的味道好像还留在嘴边呢，现在回想一下都有点馋了，真想找时间再慢慢尝一回",
+                "{s}，那口特别的滋味我到现在还记得清清楚楚，光是想想就觉得心里暖暖的，下次路过还想再去尝一次",
+                "{s}，第一口吃到嘴里的惊喜劲儿现在还记得，舌尖好像又泛起那股香味了，真想有机会再去慢慢品尝",
+            ],
+            "souvenir": [
+                "{s}，挑这个小物件的时候看了好久，光是想一想它摆在窗台上的样子就觉得开心，真想赶紧带回家找个好位置放好",
+                "{s}，这件带着当地气息的小纪念品真叫人喜欢，看到它就像又看见了那边的街巷和天光，得好好收着它",
+            ],
+            "sight": [
+                "{s}，那片光影和风景还在脑子里慢慢回放呢，安安静静想着就觉得心里软软的，真想把这份好看记久一点",
+                "{s}，亲眼看到那片景色的那一刻真说不出的舒坦，风吹过来的温度好像还能感觉到，过阵子再想起来大概也会微笑吧",
+            ],
+            "poi": [
+                "{s}，在陌生的街角慢慢逛过来的那种松弛劲儿真让人怀念，要是下次还有空闲，真想顺着那条路再慢慢走一遍",
+                "{s}，那个街角的小店和人声都还留在印象里，边走边看的感觉真好，真想再去发现几个这样的小角落",
+            ],
+        }
+
+        for r in note_rows:
+            note_id = str(r["note_id"] or "").strip()
+            if not note_id:
+                continue
+            seid = f"world_note:{note_id}"
+            try:
+                if store.has_thought_for_source_event(seid):
+                    continue
+            except Exception:
+                pass
+            s_clean = _clean_text(r["summary"], 38)
+            if len(s_clean) < 4:
+                continue
+            kind = str(r["kind"] or "sight").strip()
+            tpls = tpl_by_kind.get(kind) or tpl_by_kind["sight"]
+            idx = int(hashlib.sha1(f"wl:{today}:{seid}".encode("utf-8")).hexdigest()[:8], 16) % len(tpls)
+            txt = tpls[idx].replace("{s}", s_clean)
+            txt = re.sub(r"[0-9０-９]+", "", txt).strip()
+            if txt and txt not in {str(t.get("content") or "") for t in store.get_thought_pool(limit=20, now=now_ts)}:
+                return txt, "", seid, "外部世界生活见闻"
+
+        # 2) Fallback: self-grown / self-gathered item from last 24h
+        item_rows: list[Any] = []
+        try:
+            with store._lock:
+                conn = store._connect()
+                item_rows = conn.execute(
+                    """
+                    SELECT i.item_id AS item_id, i.event_id AS event_id, i.display_name AS display_name,
+                           p.origin_kind AS origin_kind, p.received_at AS recv_ts
+                    FROM item_provenance p
+                    JOIN items_state i ON i.item_id = p.stack_uid
+                    WHERE p.origin_kind IN ('gathered', 'grown')
+                      AND p.qty_remaining > 0
+                      AND p.received_at >= ? AND p.received_at <= ?
+                      AND COALESCE(i.status, '') NOT IN ('consumed', 'archived', 'trashed')
+                    ORDER BY p.received_at DESC, p.prov_id DESC
+                    LIMIT 12
+                    """,
+                    (now_ts - 24 * 3600.0, now_ts + 3600.0),
+                ).fetchall()
+        except Exception:
+            item_rows = []
+
+        for r in item_rows:
+            ev_raw = str(r["event_id"] or r["item_id"] or "").strip()
+            if not ev_raw:
+                continue
+            seid = f"world_item:{ev_raw}"
+            try:
+                if store.has_thought_for_source_event(seid):
+                    continue
+            except Exception:
+                pass
+            nm = _clean_text(r["display_name"], 16)
+            if not nm:
+                continue
+            if str(r["origin_kind"] or "") == "grown":
+                tpls_g = [
+                    f"自己亲手种出来的{nm}，摘下来捧在手心那一下特别有成就感，从一颗小种子养到收获的感觉真踏实，想好好尝尝这份新鲜",
+                    f"看着自己种出来的{nm}，就觉得每天去菜畦边浇水松土的功夫都没白费，这份亲手得来的收获让人心里美滋滋的",
+                ]
+            else:
+                tpls_g = [
+                    f"前阵子在外面亲手采到的{nm}还收在身边呢，在野外慢慢翻找小宝贝的感觉特别有意思，每次看到它都想起那天的风",
+                    f"采到{nm}那一下真是偶遇的小惊喜，蹲在草丛边端详了好久，大自然里藏着这么多好玩的小东西，真想再去逛逛",
+                ]
+            idx_g = int(hashlib.sha1(f"wlg:{today}:{seid}".encode("utf-8")).hexdigest()[:8], 16) % len(tpls_g)
+            txt_g = re.sub(r"[0-9０-９]+", "", tpls_g[idx_g]).strip()
+            if txt_g:
+                return txt_g, "", seid, "外部世界生活见闻"
+
+        return None
+
+    @staticmethod
     def tick(store: MemoryFieldStore, *, now: float | None = None) -> list[str]:
         now_ts = float(now if now is not None else time.time())
         today = datetime.fromtimestamp(now_ts).strftime("%Y-%m-%d")
@@ -573,6 +707,15 @@ class WorldCausalDirector:
             order = ["craft_share", "gift_echo", "weather_warm"]
             rot = int(hashlib.sha1(today.encode("utf-8")).hexdigest()[:8], 16) % len(order)
             order = order[rot:] + order[:rot]
+            # P4: external world life notes share the exact same daily spark budget (cap 2) and kind dedup;
+            # placed after existing candidates with moderate priority and only when fresh experiences exist.
+            try:
+                wl_cand = WorldCausalDirector._build_world_life_spark_candidate(store, now_ts=now_ts, today=today)
+            except Exception:
+                wl_cand = None
+            if wl_cand is not None:
+                candidates["world_life"] = wl_cand
+                order.append("world_life")
 
             for kind in order:
                 if spark_count + len(created_notes) >= 2:

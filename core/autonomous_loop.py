@@ -183,6 +183,41 @@ def detect_endogenous_impulses(
     idle_hours = (now - last_wake_at) / 3600.0 if last_wake_at > 0 else 99.0
     if idle_hours >= 3.5:
         impulses.append("距离上次自主整理已有一阵子，可做自由漫游或空间整理")
+    try:
+        we = store.world_engine()
+        try:
+            plots_now = list(we.list_plots(now) or [])
+        except TypeError:
+            plots_now = list(we.list_plots() or [])
+        if any(isinstance(p, dict) and p.get("stage") == "ripe" for p in plots_now):
+            impulses.append("星湾小镇农场的菜畦里有作物成熟了，可以去收菜")
+        st_w = we.get_state() or {}
+        layer_w = str(st_w.get("layer") or "home")
+        hour_w = datetime.fromtimestamp(now).hour
+        if layer_w != "home":
+            if hour_w < 6 or hour_w >= 21:
+                impulses.insert(0, "天色已晚/夜深了，你还在外面，该用 return_home 回阁楼休息了")
+            else:
+                loc_w = str(st_w.get("location_name") or "小镇").strip() or "小镇"
+                impulses.append(
+                    f"你现在出门在外（在{loc_w}），可以继续逛、吃喝随身包里的东西、和小镇居民聊聊或用 world_market 逛逛店"
+                )
+                try:
+                    if layer_w == "portal_real":
+                        impulses.append(
+                            f"你正在真实世界的旅行中（此刻在{loc_w}），可以用 sightsee 看看风景、try_local_food 品尝当地小吃、write_note 写段旅行手账，想回家用 return_home"
+                        )
+                except Exception:
+                    pass
+        else:
+            if idle_hours >= 6.0 and 8 <= hour_w < 18:
+                arrived_ts = float(st_w.get("arrived_at") or 0.0)
+                if arrived_ts <= 0 or (now - arrived_ts) >= 1800.0:
+                    impulses.append(
+                        "屋里一切都好，如果想透透气也可以去星湾小镇的海边或公园走走（用 `world_explore(action='go_to', ...)`），不想去就继续宅着"
+                    )
+    except Exception:
+        pass
     return impulses
 
 
@@ -383,6 +418,20 @@ def build_autonomous_prompt(
         + outbound_clause
         + diary_cooldown_hint
     )
+    try:
+        layer_p = str((store.world_engine().get_state() or {}).get("layer") or "home")
+        if layer_p == "home":
+            lines.append(
+                "- 外出提示：你此刻在阁楼里；想出门看看可以调 world_explore(action='go_to', location_id='vil:beach' 或 vil:park 等) 去星湾小镇；"
+                '种花收菜、逛店买卖和看小钱包用 world_market 工具。在外时如需使用雨伞/暖手宝/保温杯等实用物品，用 `space_interact(action="use")`。'
+            )
+        else:
+            lines.append(
+                '- 你正出门在外：周围情况和可去地点可用 world_explore(action="look") 查看；想回阁楼调 world_explore(action="return_home")；'
+                '吃饭喝水直接对随身包里的食物用 space_interact(eat/drink) 即可。如需使用雨伞/暖手宝/保温杯等实用物品，用 `space_interact(action="use")`。'
+            )
+    except Exception:
+        pass
     return "\n".join(lines)
 
 

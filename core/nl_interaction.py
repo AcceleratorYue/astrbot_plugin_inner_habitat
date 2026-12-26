@@ -948,6 +948,61 @@ def handle_percent_command(
         space_gm.rebuild_projections(now=now_ts)
         return True, f"已将空调设为「{HVAC_MODE_ZH[nxt.hvac_mode]}」· 目标 {nxt.hvac_target_c:.1f}°C（当前室内 {nxt.indoor_temp_c:.1f}°C）。"
 
+    if cmd in {"%去哪了", "%星澜在哪"}:
+        # 群友只读公开位置查询：不扣频率配额、不输出星贝余额或私聊细节
+        try:
+            we = space_gm.store.world_engine()
+            st = we.get_state() or {}
+            layer = str(st.get("layer") or "home")
+            loc_name = str(st.get("location_name") or "").strip() or "海畔阁楼"
+            if st.get("in_transit"):
+                tt = st.get("transit_target") or {}
+                if isinstance(tt, dict):
+                    tgt_name = str(tt.get("location_name") or tt.get("name") or tt.get("location_id") or "").strip()
+                else:
+                    tgt_name = str(tt or "").strip()
+                if not tgt_name:
+                    tgt_name = loc_name
+                text = f"星澜正在路上（前往{tgt_name}）～"
+            elif layer == "home":
+                text = "星澜这会儿在阁楼里待着呢～"
+            elif layer == "portal_real":
+                text = f"星澜这会儿正在{loc_name}旅行呢～"
+            else:
+                text = f"星澜这会儿正在{loc_name}逛逛呢～"
+            wx_txt = ""
+            try:
+                wj = st.get("weather_json")
+                if isinstance(wj, str) and wj.strip():
+                    wj = json.loads(wj)
+                if isinstance(wj, dict):
+                    wx_txt = str(wj.get("weather_zh") or wj.get("weather") or wj.get("label") or wj.get("kind") or "").strip()
+                elif isinstance(st.get("weather"), str):
+                    wx_txt = str(st.get("weather") or "").strip()
+            except Exception:
+                wx_txt = ""
+            if wx_txt and wx_txt not in text:
+                text = text.rstrip("～") + f"，这会儿{wx_txt}～"
+            return True, text
+        except Exception:
+            return True, "星澜这会儿在阁楼里待着呢～"
+
+    if cmd in {"%用", "%使用"}:
+        if not arg:
+            return False, "用法：%用 <物品名称>（如：%用 雨伞）"
+        ok_rate_u, msg_rate_u = limiter.check_and_consume(
+            actor_id=identity.actor_id,
+            source_umo=identity.source_umo,
+            is_group=identity.is_group,
+            is_admin=identity.is_admin,
+        )
+        if not ok_rate_u:
+            return False, msg_rate_u
+        ok_u, msg_u = space_gm.consume_item_via_actor(
+            action="use", target_event_id=arg, note=f"%用 by {identity.actor_name}"
+        )
+        return ok_u, msg_u
+
     if cmd in {"%喂", "%递", "%送", "%摸头", "%送信", "%囤", "%囤原料"}:
         if cmd in {"%喂", "%递", "%送", "%囤", "%囤原料"}:
             is_bad, bad_term = check_forbidden_contraband(arg)

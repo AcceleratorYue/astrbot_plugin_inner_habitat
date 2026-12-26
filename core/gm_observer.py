@@ -83,6 +83,211 @@ def tail_inner_habitat_logs(
     return hits[-max(1, min(100, int(limit))) :]
 
 
+def collect_world_hard_probes(store: MemoryFieldStore, *, now: float | None = None) -> list[dict[str, Any]]:
+    """Six zero-token deterministic world hard probes (pure local SQLite, per-probe isolation)."""
+    now_ts = float(now if now is not None else time.time())
+
+    def _wallet_negative() -> dict[str, Any] | None:
+        with store._lock:
+            rows = store._connect().execute(
+                "SELECT balance FROM world_wallet WHERE balance < 0 ORDER BY id ASC LIMIT 5"
+            ).fetchall()
+        if not rows:
+            return None
+        balances = [int(r[0]) for r in rows]
+        b0 = balances[0]
+        return {
+            "fingerprint": "world_wallet_negative",
+            "severity": "bug",
+            "category": "world",
+            "title": f"世界小钱包余额出现负值（当前 balance={b0} 星贝）",
+            "diagnosis": f"world_wallet 表检测到 {len(rows)} 行负余额，当前首行 balance={b0} 星贝（异常余额示例：{balances}）。小钱包账本物理上不应出现负余额，说明可能存在绕过扣款校验或并发写旁路。",
+            "suggested_action": {
+                "type": "admin_check",
+                "key": "world_wallet.balance",
+                "recommended_value": "核对近期扣款流水并使用 world_wallet_adjust 提案修正至非负余额",
+                "reason": "负余额会破坏零花钱账本不变量并影响后续消费/回滚判定",
+            },
+        }
+
+    def _ledger_mismatch() -> dict[str, Any] | None:
+        with store._lock:
+            conn = store._connect()
+            wrow = conn.execute("SELECT balance FROM world_wallet WHERE id=1").fetchone()
+            lrow = conn.execute(
+                "SELECT id, delta, kind, balance_after FROM world_ledger ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        if wrow is None or lrow is None:
+            return None
+        balance = int(wrow[0] or 0)
+        balance_after = int(lrow[3] or 0)
+        if balance == balance_after:
+            return None
+        diff = balance - balance_after
+        return {
+            "fingerprint": "world_ledger_mismatch",
+            "severity": "warn",
+            "category": "world",
+            "title": f"小钱包余额与末笔账本不一致（差 {diff:+d} 星贝）",
+            "diagnosis": f"world_wallet.balance={balance} 星贝，但 world_ledger 最新一笔（id={lrow[0]}, kind={lrow[2]}, delta={lrow[1]}, balance_after）balance_after={balance_after} 星贝，差额 delta={diff:+d} 星贝，疑似存在未记账的资金写入旁路。",
+            "suggested_action": {
+                "type": "admin_check",
+                "key": "world_ledger.balance_after",
+                "recommended_value": "排查绕过 adjust_wallet/add_ledger_entry_conn 的直接 SQL 改余额路径",
+                "reason": "账实不一致会导致回滚与资金审计失去可靠基准",
+            },
+        }
+
+    def _travel_overdue() -> dict[str, Any] | None:
+        with store._lock:
+            row = store._connect().execute(
+                "SELECT in_transit_until, layer, location_id, transit_from_name FROM world_state WHERE id=1 AND in_transit_until > 0 LIMIT 1"
+            ).fetchone()
+        if row is None:
+            return None
+        until_ts = float(row[0] or 0.0)
+        overdue_sec = now_ts - until_ts
+        if not (until_ts > 0 and overdue_sec > 1800.0):
+            return None
+        return {
+            "fingerprint": "world_travel_overdue",
+            "severity": "warn",
+            "category": "world",
+            "title": f"旅途倒计时已超期 {int(overdue_sec // 60)} 分钟仍未落点",
+            "diagnosis": f"world_state.in_transit_until={until_ts:.0f}（出发地 {row[3] or '未知'}，当前 layer={row[1]} / location_id={row[2]}），距截止时间 now-in_transit_until 已超过 {overdue_sec:.0f} 秒（阈值 1800 秒），世界位置仍未推进。",
+            "suggested_action": {
+                "type": "admin_check",
+                "key": "world_state.in_transit_until",
+                "recommended_value": "检查世界 tick / 位置结算推进任务是否停滞并触发一次旅途结算",
+                "reason": "旅途落点推进卡滞会使角色长时间停留在移动中状态",
+            },
+        }
+
+    def _plot_invalid_stage() -> dict[str, Any] | None:
+        with store._lock:
+            row = store._connect().execute(
+                "SELECT plot_index, stage FROM world_plots WHERE stage NOT IN ('empty','seed','sprout','grow','ripe') LIMIT 1"
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "fingerprint": "world_plot_invalid_stage",
+            "severity": "warn",
+            "category": "world",
+            "title": f"菜畦 #{row[0]} 阶段值非法（stage={row[1]!r}）",
+            "diagnosis": f"world_plots 中 plot_index={row[0]} 的 stage='{row[1]}' 不在合法枚举 ('empty','seed','sprout','grow','ripe') 内，可能导致成熟判定、浇水与收获状态机异常。",
+            "suggested_action": {
+                "type": "admin_check",
+                "key": "world_plots.stage",
+                "recommended_value": "核对该菜畦种植/收获写入路径并将 stage 修正回合法枚举值",
+                "reason": "非法阶段枚举会破坏菜畦生命周期状态机推进",
+            },
+        }
+
+    def _sold_or_used_still_active() -> dict[str, Any] | None:
+        with store._lock:
+            rows = store._connect().execute(
+                "SELECT i.item_id, i.display_name, i.status, c.consumed_action FROM event_consumption c "
+                "JOIN items_state i ON i.event_id = c.event_id "
+                "WHERE c.consumed_action IN ('sold','used_up') AND i.status IN ('unseen','seen','stale') LIMIT 5"
+            ).fetchall()
+        if not rows:
+            return None
+        samples = [f"{r[0]}({r[1]},status={r[2]},action={r[3]})" for r in rows]
+        return {
+            "fingerprint": "world_sold_or_used_still_active",
+            "severity": "warn",
+            "category": "world",
+            "title": f"已售出/已用尽的物品仍处于活跃状态（示例 {len(rows)} 件）",
+            "diagnosis": f"检测到 event_consumption.consumed_action IN ('sold','used_up') 但 items_state.status 仍为 unseen/seen/stale 的活跃物品，示例：{'; '.join(samples)}（consumed_action={rows[0][3]}，status={rows[0][2]}）。",
+            "suggested_action": {
+                "type": "admin_check",
+                "key": "event_consumption.consumed_action",
+                "recommended_value": "核对出售/用尽路径对 items_state.status 与 event_consumption 的事务同步更新",
+                "reason": "已售出或用尽物品仍活跃会导致重复出售、重复食用或背包幻影物品",
+            },
+        }
+
+    def _outdoor_after_curfew() -> dict[str, Any] | None:
+        local_hour = datetime.fromtimestamp(now_ts).hour
+        if not (0 <= local_hour < 5):
+            return None
+        with store._lock:
+            row = store._connect().execute(
+                "SELECT layer, location_id, location_name FROM world_state WHERE id=1 LIMIT 1"
+            ).fetchone()
+        if row is None or str(row[0] or "home") == "home":
+            return None
+        return {
+            "fingerprint": "world_outdoor_after_curfew",
+            "severity": "info",
+            "category": "world",
+            "title": f"深夜 {local_hour:02d} 时仍未回阁楼（layer={row[0]}）",
+            "diagnosis": f"当前本地小时为 {local_hour}（处于 0~5 点深夜门禁时段），但 world_state.layer='{row[0]}'、location_id='{row[1]}'（{row[2]}），星澜仍在户外/外部世界未回阁楼休息。",
+            "suggested_action": {
+                "type": "admin_check",
+                "key": "world_state.layer",
+                "recommended_value": "观察夜间作息提醒与回家/睡觉联动是否触发（仅提示，非强制故障）",
+                "reason": "深夜在外属于作息提示信号，供管理员关注角色作息规律",
+            },
+        }
+
+    anomalies: list[dict[str, Any]] = []
+    for probe_fn in (
+        _wallet_negative,
+        _ledger_mismatch,
+        _travel_overdue,
+        _plot_invalid_stage,
+        _sold_or_used_still_active,
+        _outdoor_after_curfew,
+    ):
+        try:
+            item = probe_fn()
+            if isinstance(item, dict):
+                anomalies.append(item)
+        except Exception:
+            continue
+    return anomalies
+
+
+def _collect_world_telemetry_section(store: MemoryFieldStore, now_ts: float) -> dict[str, Any]:
+    section: dict[str, Any] = {
+        "layer": "home",
+        "location_id": "home:room",
+        "wallet_balance": 0,
+        "ripe_plots": 0,
+        "active_events": 0,
+    }
+    for key, sql, params in (
+        ("state", "SELECT layer, location_id FROM world_state WHERE id=1 LIMIT 1", ()),
+        ("wallet", "SELECT balance FROM world_wallet WHERE id=1 LIMIT 1", ()),
+        ("ripe", "SELECT COUNT(*) FROM world_plots WHERE stage='ripe'", ()),
+        (
+            "events",
+            "SELECT COUNT(*) FROM (SELECT 1 FROM world_events WHERE status IN ('open','active') "
+            "AND (COALESCE(expires_at, 0) <= 0 OR expires_at >= ?) LIMIT 1000)",
+            (now_ts,),
+        ),
+    ):
+        try:
+            with store._lock:
+                row = store._connect().execute(sql, params).fetchone()
+            if row is None:
+                continue
+            if key == "state":
+                section["layer"] = str(row[0] or "home")
+                section["location_id"] = str(row[1] or "home:room")
+            elif key == "wallet":
+                section["wallet_balance"] = int(row[0] or 0)
+            elif key == "ripe":
+                section["ripe_plots"] = int(row[0] or 0)
+            elif key == "events":
+                section["active_events"] = int(row[0] or 0)
+        except Exception:
+            continue
+    return section
+
+
 def collect_telemetry_snapshot(
     store: MemoryFieldStore,
     config: Any,
@@ -595,13 +800,15 @@ def collect_telemetry_snapshot(
             }
         )
 
+    anomalies.extend(collect_world_hard_probes(store, now=now_ts))
+
     health_level = "healthy"
     if any(a["severity"] == "bug" for a in anomalies):
         health_level = "degraded"
     elif anomalies:
         health_level = "attention"
 
-    return {
+    tele_result: dict[str, Any] = {
         "ts": int(now_ts),
         "ts_str": datetime.fromtimestamp(now_ts).strftime("%Y-%m-%d %H:%M:%S"),
         "health_level": health_level,
@@ -662,6 +869,10 @@ def collect_telemetry_snapshot(
         "blacklist_count": len(normalize_blacklist_entries(cfg_get(config, "session_blacklist", []))),
         "anomalies": anomalies,
     }
+    world_section = dict(tele_result.get("world") or {})
+    world_section.update(_collect_world_telemetry_section(store, now_ts))
+    tele_result["world"] = world_section
+    return tele_result
 
 
 def _extract_json_block(raw: str) -> dict[str, Any] | None:

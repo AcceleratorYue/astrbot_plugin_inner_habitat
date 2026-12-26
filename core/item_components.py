@@ -127,6 +127,8 @@ def normalize_component_id(key: str) -> str:
         raise ComponentValidationError("Empty component id")
     if k in MC_COMPONENT_MAP:
         return MC_COMPONENT_MAP[k]
+    if k in {"utility", "ihh:utility"}:
+        return "ihh:utility"
     if ":" not in k:
         cand = f"{NAMESPACE}:{k}"
         if cand in BUILTIN_COMPONENT_SPECS:
@@ -254,6 +256,27 @@ def validate_component_value(comp_id: str, value: Any) -> Any:
         if isinstance(value, dict) and "rgb" in value:
             return {"rgb": int(value["rgb"]) & 0xFFFFFF, "show_in_tooltip": bool(value.get("show_in_tooltip", True))}
         raise ComponentValidationError(f"Invalid dyed_color: {value!r}")
+    if cid == "ihh:utility":
+        if not isinstance(value, dict):
+            raise ComponentValidationError("utility must be dict")
+        k_name = str(value.get("kind") or "").strip()
+        if not k_name:
+            raise ComponentValidationError("utility requires non-empty 'kind'")
+        ct = str(value.get("consumable_type") or "durability")
+        if ct not in {"durability", "count", "none"}:
+            raise ComponentValidationError("utility.consumable_type must be durability | count | none")
+        out_u = copy.deepcopy(value)
+        out_u["kind"] = k_name
+        out_u["consumable_type"] = ct
+        if "uses_total" in out_u and out_u["uses_total"] is not None:
+            ut_n = int(out_u["uses_total"])
+            if ut_n < 1:
+                raise ComponentValidationError("utility.uses_total must be >= 1")
+            out_u["uses_total"] = ut_n
+        if "scene_tags" in out_u and out_u["scene_tags"] is not None and not isinstance(out_u["scene_tags"], (list, tuple)):
+            raise ComponentValidationError("utility.scene_tags must be list")
+        return _require_json_safe(out_u, cid)
+
     if cid in {"ihh:pharma", "ihh:mood_aura", "ihh:food", "ihh:flavor_profile", "ihh:brew", "ihh:dough", "ihh:thermal_insulation", "ihh:custom_data", "ihh:gift_wrap"}:
         if not isinstance(value, dict):
             raise ComponentValidationError(f"{cid} must be dict")

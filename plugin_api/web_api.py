@@ -156,6 +156,19 @@ def _q_str(query: Any, key: str, default: str = "") -> str:
     return str(val).strip() if val is not None else default
 
 
+def _to_int(value: Any, default: int = 0) -> int:
+    try:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return int(default)
+        return int(value)
+    except (TypeError, ValueError):
+        return int(default)
+
+
+def _json_plain(value: Any) -> Any:
+    return json.loads(json.dumps(value, ensure_ascii=False, default=str))
+
+
 def _is_liquid_text(name: str) -> bool:
     return any(w in name for w in ("水", "茶", "奶", "咖啡", "汤", "汁", "可乐", "饮"))
 
@@ -351,6 +364,111 @@ def _gm_patches_from_params(pr: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+def _gm_proposal_strict_int(value: Any) -> int | None:
+    """Strict integer / integer-string parser for world GM proposals."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    if isinstance(value, str):
+        s = value.strip()
+        if not s or "_" in s:
+            return None
+        digits = s[1:] if s[0] in "+-" else s
+        if not digits or not digits.isascii() or not digits.isdigit():
+            return None
+        try:
+            return int(s, 10)
+        except Exception:
+            return None
+    return None
+
+
+def _gm_proposal_village_locations() -> dict[str, Any]:
+    try:
+        from ..core.world_engine import VILLAGE_LOCATIONS
+    except ImportError:
+        try:
+            from core.world_engine import VILLAGE_LOCATIONS  # type: ignore
+        except Exception:
+            VILLAGE_LOCATIONS = {}  # type: ignore
+    return dict(VILLAGE_LOCATIONS or {})
+
+
+def _gm_proposal_engine_result(res: Any) -> tuple[bool, str]:
+    if isinstance(res, tuple) and len(res) >= 2:
+        return bool(res[0]), str(res[1] or "")
+    return bool(res), "" if isinstance(res, bool) else str(res or "")
+
+
+def _gm_proposal_wallet_row(store: Any) -> tuple[int, int]:
+    with store._lock:
+        row = store._connect().execute("SELECT balance, allowance_daily FROM world_wallet WHERE id=1").fetchone()
+    if row is None:
+        return 0, 120
+    bal = int(row[0] if row[0] is not None else 0)
+    allow = int(row[1] if row[1] is not None else 120)
+    return bal, allow
+
+
+def _gm_validate_world_proposal_params(
+    store: Any, at: str, pr: dict[str, Any]
+) -> tuple[bool, str, dict[str, Any], dict[str, Any]]:
+    """Validate & normalize world proposal params; returns (ok, err, clean_params, snap_fields)."""
+    if at == "world_allowance_config":
+        raw_amount = pr.get("allowance_daily") or pr.get("amount")
+        amount = _gm_proposal_strict_int(raw_amount)
+        if amount is None or not (1 <= amount <= 2000):
+            return False, f"world_allowance_config 参数校验失败：allowance_daily 必须是 1~2000 的整数星贝（收到 {raw_amount!r}）", {}, {}
+        _bal, old_allowance = _gm_proposal_wallet_row(store)
+        clean = {"allowance_daily": amount}
+        return True, "", clean, {"old_allowance": old_allowance, "allowance_daily": amount}
+
+    if at == "world_wallet_adjust":
+        delta = _gm_proposal_strict_int(pr.get("delta"))
+        if delta is None or delta == 0 or not (-10000 <= delta <= 10000):
+            return False, f"world_wallet_adjust 参数校验失败：delta 必须是非零整数且范围 -10000~10000（收到 {pr.get('delta')!r}）", {}, {}
+        reason = str(pr.get("reason") or "").strip()[:80] or "GM 世界提案调整"
+        balance_before, _old_allowance = _gm_proposal_wallet_row(store)
+        if delta < 0 and balance_before < -delta:
+            return (
+                False,
+                f"world_wallet_adjust 参数校验失败：当前钱包余额 {balance_before} 星贝不足以扣减 {abs(delta)} 星贝（不允许扣成负余额）",
+                {},
+                {},
+            )
+        clean = {"delta": delta, "reason": reason}
+        return True, "", clean, {"delta": delta, "reason": reason, "balance_before": balance_before}
+
+    if at == "world_event_inject":
+        valid_locs = _gm_proposal_village_locations()
+        ev_title = str(pr.get("title") or "").strip()[:40]
+        if not ev_title:
+            return False, "world_event_inject 参数校验失败：title 不能为空", {}, {}
+        ev_loc = str(pr.get("location_id") or "").strip() or "vil:plaza"
+        if not valid_locs or ev_loc not in valid_locs:
+            return False, f"world_event_inject 参数校验失败：location_id=`{ev_loc}` 不在小镇合法场所内（可选 {sorted(valid_locs)}）", {}, {}
+        ev_narrative = str(pr.get("narrative_md") or "").strip()[:200]
+        if not ev_narrative:
+            loc_name = str((valid_locs.get(ev_loc) or {}).get("name") or "小镇街角")
+            ev_narrative = f"小镇的{loc_name}最近有了新动静——「{ev_title}」，邻里间都在议论这件新鲜事。"[:200]
+        raw_dur = pr.get("duration_hours")
+        duration_hours = 6 if raw_dur is None else _gm_proposal_strict_int(raw_dur)
+        if duration_hours is None or not (1 <= duration_hours <= 72):
+            return False, f"world_event_inject 参数校验失败：duration_hours 必须是 1~72 的整数（收到 {raw_dur!r}）", {}, {}
+        clean = {
+            "title": ev_title,
+            "location_id": ev_loc,
+            "narrative_md": ev_narrative,
+            "duration_hours": duration_hours,
+        }
+        return True, "", clean, {"event_params": dict(clean)}
+
+    return False, f"非世界提案类型 `{at}`", {}, {}
+
+
 async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
     """Apply a pending GM proposal with pre-recorded rollback_snapshot. Shared by WebUI & /habitat gm apply."""
     store = getattr(plugin, "_store", None)
@@ -366,7 +484,13 @@ async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
         return False, f"提案 {pid} 当前状态为 {prop.get('status')}，仅 pending 状态可应用。"
 
     at = str(prop.get("action_type") or "")
-    pr = dict(prop.get("params") or {})
+    raw_pr = prop.get("params")
+    if isinstance(raw_pr, str):
+        try:
+            raw_pr = json.loads(raw_pr or "{}")
+        except Exception:
+            raw_pr = {}
+    pr = dict(raw_pr) if isinstance(raw_pr, dict) else {}
     snapshot: dict[str, Any] = {"action_type": at, "recorded_at": time.time()}
 
     # Pre-validate all static constraints BEFORE writing rollback_snapshot and executing.
@@ -411,12 +535,34 @@ async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
         bridge = store.component_bridge()
         if not callable(getattr(bridge, "forge_custom_component_item", None)):
             return False, "自定义物品锻造接口尚未就绪（forge_custom_component_item 缺失）"
+    elif at == "world_allowance_config":
+        ok_wv, msg_wv, clean_pr, snap_fields = _gm_validate_world_proposal_params(store, at, pr)
+        if not ok_wv:
+            return False, msg_wv
+        pr = clean_pr
+        prop["params"] = clean_pr
+        snapshot.update(snap_fields)
+    elif at == "world_wallet_adjust":
+        ok_wv, msg_wv, clean_pr, snap_fields = _gm_validate_world_proposal_params(store, at, pr)
+        if not ok_wv:
+            return False, msg_wv
+        pr = clean_pr
+        prop["params"] = clean_pr
+        snapshot.update(snap_fields)
+    elif at == "world_event_inject":
+        ok_wv, msg_wv, clean_pr, snap_fields = _gm_validate_world_proposal_params(store, at, pr)
+        if not ok_wv:
+            return False, msg_wv
+        pr = clean_pr
+        prop["params"] = clean_pr
+        snapshot.update(snap_fields)
     else:
         return False, f"不支持的提案动作 `{at}`"
 
     prop["rollback_snapshot"] = snapshot
     store.save_gm_proposal(prop)
 
+    wallet_applied_delta = 0
     try:
         result_msg = ""
         if at == "config_patch":
@@ -493,6 +639,73 @@ async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
                 + "，数据包已热重载。"
             )
 
+        elif at == "world_allowance_config":
+            engine = store.world_engine()
+            amount = int(snapshot["allowance_daily"])
+            old_allowance = int(snapshot["old_allowance"])
+            ok_a, msg_a = _gm_proposal_engine_result(engine.set_allowance(amount))
+            if not ok_a:
+                return False, f"调整每日零花钱额度失败（已中止）：{msg_a}"
+            result_msg = f"每日零花钱额度已从 {old_allowance} 星贝调整为 {amount} 星贝。"
+
+        elif at == "world_wallet_adjust":
+            engine = store.world_engine()
+            delta = int(snapshot["delta"])
+            reason = str(snapshot.get("reason") or "GM 世界提案调整")
+            bal_before = int(snapshot["balance_before"])
+            ok_w, msg_w = _gm_proposal_engine_result(engine.adjust_wallet(delta, f"GM提案:{reason}"))
+            if not ok_w:
+                return False, f"小钱包差额调整未生效（已中止）：{msg_w}"
+            wallet_applied_delta = delta
+            bal_now, _allow_now = _gm_proposal_wallet_row(store)
+            sign_txt = "增加" if delta > 0 else "扣减"
+            result_msg = (
+                f"小钱包差额调整已入账：调前余额 {bal_before} 星贝，{sign_txt} {abs(delta)} 星贝"
+                f"（delta={'+' if delta > 0 else ''}{delta}），调后余额 {bal_now} 星贝（事由：{reason}）。"
+            )
+
+        elif at == "world_event_inject":
+            ep = dict(snapshot["event_params"])
+            now_ts = time.time()
+            duration_hours = int(ep["duration_hours"])
+            expires_at = now_ts + duration_hours * 3600
+            event_id = make_id("wevent")
+            snapshot["event_id"] = event_id
+            with store._lock:
+                conn = store._connect()
+                conn.execute("BEGIN IMMEDIATE;")
+                try:
+                    conn.execute(
+                        "INSERT INTO world_events (event_id, title, kind, location_id, narrative_md, status, choices_json, reward_rule_json, started_at, expires_at, resolved_at, resolution_note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            event_id,
+                            str(ep["title"]),
+                            "flavor",
+                            str(ep["location_id"]),
+                            str(ep["narrative_md"]),
+                            "open",
+                            "{}",
+                            "{}",
+                            now_ts,
+                            expires_at,
+                            0.0,
+                            "",
+                            "gm_proposal",
+                        ),
+                    )
+                    conn.execute("COMMIT;")
+                except Exception:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK;")
+                    raise
+            store.save_gm_proposal(prop)
+            exp_str = datetime.fromtimestamp(expires_at).strftime("%Y-%m-%d %H:%M:%S")
+            loc_label = str(ep["location_id"] or "全镇")
+            result_msg = (
+                f"已投放小镇事件「{ep['title']}」（编号 {event_id}，场所 {loc_label}，持续 {duration_hours} 小时，"
+                f"预计 {exp_str} 到期）。"
+            )
+
         store.mark_gm_proposal(pid, "applied", result_msg=result_msg)
         return True, result_msg
     except Exception as e:
@@ -518,6 +731,17 @@ async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
                     cand_id = str(bridge.normalize_custom_item_id(str(pr.get("item_id") or ""), str(pr.get("display_name") or "")))
                 if cand_id.startswith("ihh:custom_") and bridge.get_registry().get(cand_id) is not None and callable(getattr(bridge, "remove_custom_component_item", None)):
                     bridge.remove_custom_component_item(cand_id)
+            elif at == "world_allowance_config" and snapshot.get("old_allowance") is not None:
+                store.world_engine().set_allowance(int(snapshot["old_allowance"]))
+            elif at == "world_wallet_adjust" and wallet_applied_delta:
+                # Reverse ledger compensation entry; never delete existing ledger rows.
+                store.world_engine().adjust_wallet(-int(snapshot["delta"]), f"GM提案异常补偿冲正:{pid}")
+            elif at == "world_event_inject" and snapshot.get("event_id"):
+                with store._lock:
+                    store._connect().execute(
+                        "UPDATE world_events SET status='expired', resolved_at=?, resolution_note='GM提案异常撤回' WHERE event_id=?",
+                        (time.time(), str(snapshot["event_id"])),
+                    )
             store.save_gm_proposal(prop)
         except Exception:
             logger.warning(f"提案 {pid} 异常后的补偿回滚未完成", exc_info=True)
@@ -625,6 +849,55 @@ async def rollback_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str
             else:
                 result_msg = "已刷新类操作无需数据回滚，已再次确认状态"
 
+        elif at == "world_allowance_config":
+            if snap_info_root.get("old_allowance") is None:
+                return False, "回滚快照缺少 old_allowance，无法恢复每日零花钱额度"
+            old_allowance = int(snap_info_root["old_allowance"])
+            ok_a, msg_a = _gm_proposal_engine_result(store.world_engine().set_allowance(old_allowance))
+            if not ok_a:
+                return False, f"回滚每日零花钱额度失败：{msg_a}"
+            result_msg = f"已恢复每日零花钱额度为 {old_allowance} 星贝。"
+
+        elif at == "world_wallet_adjust":
+            pr_rb = prop.get("params") if isinstance(prop.get("params"), dict) else {}
+            raw_delta_rb = snap_info_root.get("delta") if snap_info_root.get("delta") is not None else pr_rb.get("delta")
+            delta_rb = _gm_proposal_strict_int(raw_delta_rb)
+            if delta_rb is None or delta_rb == 0:
+                return False, "回滚快照缺少有效 delta，无法安全冲正钱包差额"
+            engine = store.world_engine()
+            ok_rb_w, msg_rb_w = _gm_proposal_engine_result(engine.adjust_wallet(-delta_rb, f"GM提案回滚冲正:{pid}"))
+            if not ok_rb_w:
+                return (
+                    False,
+                    f"回滚冲正失败：当前钱包余额不足或账本调整被拒绝，无法完成 {-delta_rb:+d} 星贝的反向冲正"
+                    f"（原调整 {'+' if delta_rb > 0 else ''}{delta_rb} 星贝）：{msg_rb_w}",
+                )
+            bal_after_rb, _allow_after_rb = _gm_proposal_wallet_row(store)
+            result_msg = (
+                f"已通过反向冲正账本流水回滚钱包差额：冲正金额 {-delta_rb:+d} 星贝（原调整 {'+' if delta_rb > 0 else ''}{delta_rb} 星贝），"
+                f"冲正后当前余额 {bal_after_rb} 星贝，历史账本流水全部保留未删改。"
+            )
+
+        elif at == "world_event_inject":
+            event_id = str(snap_info_root.get("event_id") or "").strip()
+            if not event_id:
+                return False, "回滚快照缺少 event_id，无法撤回小镇事件"
+            now_rb = time.time()
+            with store._lock:
+                conn = store._connect()
+                conn.execute("BEGIN IMMEDIATE;")
+                try:
+                    conn.execute(
+                        "UPDATE world_events SET status='expired', resolved_at=?, resolution_note='GM提案回滚撤回' WHERE event_id=?",
+                        (now_rb, event_id),
+                    )
+                    conn.execute("COMMIT;")
+                except Exception:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK;")
+                    raise
+            result_msg = "已撤回该小镇事件（标记过期归档）"
+
         else:
             return False, f"不支持的提案动作 `{at}`，无法回滚"
 
@@ -650,6 +923,7 @@ class HabitatWebApi:
             ("overview", self.get_overview, ["GET"], "InnerHabitat 概览与内景状态"),
             ("home", self.get_home, ["GET"], "InnerHabitat 小屋五角落拓扑、摆件溯源、茶水角与定时补给"),
             ("space", self.get_space, ["GET"], "InnerHabitat 生活空间、桌面物件、日记与刻痕"),
+            ("world", self.get_world, ["GET"], "InnerHabitat 外部世界、星湾小镇、钱包、菜畦与商店快照"),
             ("evaluations", self.get_evaluations, ["GET"], "InnerHabitat 双轨评估摘要、CAS审计与会话隔离"),
             ("relations", self.get_relations, ["GET"], "InnerHabitat 客观人物关系物证"),
             ("gm", self.get_gm, ["GET"], "InnerHabitat GM遥测、观察日志、Issue提案与顾问对话"),
@@ -772,7 +1046,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.27.1-alpha"),
+            "version": getattr(self.plugin, "_version", "0.28.0-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -1826,7 +2100,7 @@ class HabitatWebApi:
                 iid,
                 config=self.plugin._config,
                 log_path=log_p,
-                version=str(getattr(self.plugin, "_version", "0.27.1-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.28.0-alpha")),
             )
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
@@ -1878,7 +2152,7 @@ class HabitatWebApi:
                 space_gm=getattr(self.plugin, "_space_gm", None),
                 extractor_health=getattr(self.plugin, "_extractor_health", None),
                 gm_health=gm_h,
-                version=str(getattr(self.plugin, "_version", "0.27.1-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.28.0-alpha")),
             )
             res = await GMAdvisor.chat(
                 context=ctx,
@@ -2053,7 +2327,477 @@ class HabitatWebApi:
             )
             return True, f"已完成 {res.get('turns_replayed', 0)} 轮历史沙盒反事实回放对比。", res
 
+        if action == "world_go_to":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "go_to", None)):
+                return False, "外部世界引擎未就绪", {}
+            target = str(payload.get("target") or payload.get("location_id") or "").strip()
+            if not target:
+                return False, "请指定要前往的小镇场所或 home", {}
+            ok, msg = engine.go_to(target)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_return_home":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "go_to", None)):
+                return False, "外部世界引擎未就绪", {}
+            ok, msg = engine.go_to("home")
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_plot_water":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "water", None)):
+                return False, "种植菜畦服务未就绪", {}
+            idx = _to_int(payload.get("plot_index", 0), 0)
+            ok, msg = engine.water(idx)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_plot_harvest":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "harvest", None)):
+                return False, "种植菜畦服务未就绪", {}
+            idx = _to_int(payload.get("plot_index", 0), 0)
+            ok, msg = engine.harvest(idx)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_shop_buy":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "buy", None)):
+                return False, "商店服务未就绪", {}
+            sku = str(payload.get("sku") or "").strip()
+            shop_id = str(payload.get("shop_id") or "").strip()
+            count = max(1, _to_int(payload.get("count") or 1, 1))
+            if not sku:
+                return False, "请选择要购买的商品", {}
+            ok, msg = engine.buy(sku, shop_id=shop_id, count=count)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_shop_sell":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "sell", None)):
+                return False, "寄卖服务未就绪", {}
+            target = str(payload.get("target_event_id") or payload.get("item_id") or payload.get("target") or "").strip()
+            portions = max(1, _to_int(payload.get("portions") or 1, 1))
+            if not target:
+                return False, "请选择要出售的物品", {}
+            ok, msg = engine.sell(target, portions=portions)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_utility_use":
+            store = getattr(self.plugin, "_store", None)
+            if store is None or not callable(getattr(store, "use_utility_item", None)):
+                return False, "存储或实用物品服务未就绪", {}
+            target = str(payload.get("target_event_id") or payload.get("item_id") or payload.get("target") or "").strip()
+            if not target:
+                return False, "请选择要使用的实用物品", {}
+            ok, msg = store.use_utility_item(target, note="WebUI 使用")
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_allowance_set":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "set_allowance", None)):
+                return False, "钱包服务未就绪", {}
+            amount = _to_int(payload.get("allowance_daily") or payload.get("amount") or 120, 120)
+            ok, msg = engine.set_allowance(amount)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_wallet_adjust":
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "adjust_wallet", None)):
+                return False, "钱包服务未就绪", {}
+            delta = _to_int(payload.get("delta") or 0, 0)
+            reason = str(payload.get("reason") or "WebUI 调整").strip() or "WebUI 调整"
+            ok, msg = engine.adjust_wallet(delta, reason)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_event_admin":
+            store = getattr(self.plugin, "_store", None)
+            if store is None or not callable(getattr(store, "_connect", None)) or not hasattr(store, "_lock"):
+                return False, "存储未就绪，无法投放小镇事件", {}
+            try:
+                from ..core.world_engine import VILLAGE_LOCATIONS
+            except ImportError:
+                try:
+                    from core.world_engine import VILLAGE_LOCATIONS  # type: ignore
+                except Exception:
+                    VILLAGE_LOCATIONS = {}  # type: ignore
+            valid_locs = set(VILLAGE_LOCATIONS.keys()) or {
+                "vil:plaza", "vil:park", "vil:beach", "vil:farm",
+                "vil:market", "vil:teahouse", "vil:woods", "vil:pier",
+            }
+            location_id = str(payload.get("location_id") or "vil:plaza").strip() or "vil:plaza"
+            if location_id not in valid_locs:
+                location_id = "vil:plaza"
+            title = _sanitize_untrusted(str(payload.get("title") or "小镇的新鲜事").strip() or "小镇的新鲜事", 40)[:40]
+            narrative = _sanitize_untrusted(
+                str(payload.get("narrative_md") or "小镇的街角刚刚发生了一点新鲜事，风吹过公告栏和檐角的风铃。").strip()[:200],
+                200,
+            )[:200]
+            kind = str(payload.get("kind") or "flavor").strip()[:32] or "flavor"
+            now_ts = time.time()
+            event_id = make_id("wevent")
+            expires_at = now_ts + 6 * 3600
+            try:
+                with store._lock:
+                    conn = store._connect()
+                    conn.execute(
+                        "INSERT INTO world_events (event_id, title, kind, location_id, narrative_md, status, choices_json, reward_rule_json, started_at, expires_at, resolved_at, resolution_note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            event_id,
+                            title,
+                            kind,
+                            location_id,
+                            narrative,
+                            "open",
+                            "{}",
+                            "{}",
+                            now_ts,
+                            expires_at,
+                            0.0,
+                            "",
+                            "admin",
+                        ),
+                    )
+            except Exception as exc:
+                return False, f"投放小镇事件失败：{type(exc).__name__}: {exc}", {}
+            return True, f"已向小镇投放小事件「{title}」。", {"action": action, "event_id": event_id, "expires_at": expires_at}
+
+        if action == "world_portal_search":
+            query = str(payload.get("query") or payload.get("destination") or "").strip()
+            if not query:
+                return False, "请输入想查询的城市或景点名字", {}
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "search_places", None)):
+                return False, "地点检索服务未就绪", {}
+            import asyncio
+
+            try:
+                cands = await asyncio.to_thread(engine.search_places, query, 6)
+            except Exception as exc:
+                return False, f"查找地点失败：{type(exc).__name__}: {exc}", {}
+            if not isinstance(cands, list):
+                cands = []
+            return True, f"找到 {len(cands)} 个相关地点", {"candidates": _json_plain(cands), "query": query}
+
+        if action == "world_portal_go":
+            destination = str(payload.get("destination") or payload.get("target") or payload.get("query") or "").strip()
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "portal_travel", None)):
+                return False, "次元传送门服务未就绪", {}
+            ok, msg = await engine.portal_travel(destination)
+            return bool(ok), str(msg or ""), {"action": action}
+
+        if action == "world_poi_go":
+            poi_name = str(payload.get("poi_name") or payload.get("target") or "").strip()
+            if not poi_name:
+                return False, "请提供想去的周边 POI 名称", {}
+            store = getattr(self.plugin, "_store", None)
+            engine = store.world_engine() if store is not None and callable(getattr(store, "world_engine", None)) else None
+            if engine is None or not callable(getattr(engine, "go_poi", None)):
+                return False, "周边 POI 导览服务未就绪", {}
+            ok, msg = await engine.go_poi(poi_name)
+            return bool(ok), str(msg or ""), {"action": action}
+
         return False, f"未知操作：{action}", {}
+
+    def build_world_payload(self) -> dict[str, Any]:
+        """Build read-only external world, wallet, farm, shop, bag and travel snapshot for WebUI."""
+        ensure_fn = getattr(self.plugin, "_ensure_ready", None)
+        if callable(ensure_fn):
+            ensure_fn()
+        store = getattr(self.plugin, "_store", None)
+        empty_out = {
+            "ok": False,
+            "world": None,
+            "shop_details": {},
+            "bag_items": [],
+            "travel": {},
+            "journals": {},
+            "journal_list": [],
+        }
+        if store is None:
+            return {**empty_out, "message": "存储未就绪"}
+        we_factory = getattr(store, "world_engine", None)
+        if not callable(we_factory):
+            return {**empty_out, "message": "世界引擎未就绪"}
+        try:
+            engine = we_factory()
+            snapshot = engine.get_world_snapshot()
+            if not isinstance(snapshot, dict):
+                snapshot = {}
+            snapshot = _json_plain(snapshot)
+        except Exception as exc:
+            logger.warning(f"[InnerHabitat] 读取世界快照失败: {type(exc).__name__}: {exc}")
+            return {**empty_out, "message": f"世界快照读取失败：{type(exc).__name__}"}
+
+        shops_raw = snapshot.get("shops") or []
+        shop_meta: dict[str, dict[str, Any]] = {}
+        shop_ids: list[str] = []
+        if isinstance(shops_raw, list):
+            for sh in shops_raw:
+                if not isinstance(sh, dict):
+                    continue
+                sid = str(sh.get("shop_id") or "").strip()
+                if sid and sid not in shop_ids:
+                    shop_ids.append(sid)
+                    shop_meta[sid] = sh
+        if not shop_ids:
+            try:
+                with store._lock:
+                    rows = store._connect().execute("SELECT shop_id FROM world_shops ORDER BY shop_id").fetchall()
+                shop_ids = [str(r[0]) for r in rows if r and r[0]]
+            except Exception:
+                shop_ids = []
+
+        shop_details: dict[str, Any] = {}
+        for sid in shop_ids:
+            try:
+                detail = engine.list_shop(sid)
+                if isinstance(detail, dict):
+                    shop_details[sid] = _json_plain(detail)
+            except Exception as exc:
+                logger.warning(f"[InnerHabitat] 读取商店货架失败 {sid}: {type(exc).__name__}: {exc}")
+            if sid not in shop_details:
+                shop_details[sid] = {
+                    "shop_id": sid,
+                    "name": str(shop_meta.get(sid, {}).get("name") or sid),
+                    "location_id": str(shop_meta.get(sid, {}).get("location_id") or ""),
+                    "items": [],
+                }
+
+        bag_items: list[dict[str, Any]] = []
+        try:
+            active_items = store.get_active_items(include_stale=False)
+        except TypeError:
+            active_items = store.get_active_items()
+        except Exception:
+            active_items = []
+        for it in active_items or []:
+            try:
+                if isinstance(it, dict):
+                    props = it.get("physical_props") if isinstance(it.get("physical_props"), dict) else {}
+                    loc = str(it.get("location") or "")
+                    ns = str(it.get("namespace_id") or props.get("namespace_id") or "")
+                    serv_rem = _to_int(it.get("servings_remaining", props.get("servings_remaining", 1)), 1)
+                    aff_raw = it.get("affordances")
+                    iid = str(it.get("item_id") or "")
+                    eid = str(it.get("event_id") or "")
+                    name = str(it.get("display_name") or "")
+                    status = str(it.get("status") or "")
+                else:
+                    raw_props = getattr(it, "physical_props", None)
+                    props = raw_props if isinstance(raw_props, dict) else {}
+                    loc = str(getattr(it, "location", "") or "")
+                    ns_attr = getattr(it, "namespace_id", "")
+                    ns = str(ns_attr or props.get("namespace_id") or "")
+                    serv_rem = _to_int(getattr(it, "servings_remaining", props.get("servings_remaining", 1)), 1)
+                    aff_raw = getattr(it, "affordances", [])
+                    iid = str(getattr(it, "item_id", "") or "")
+                    eid = str(getattr(it, "event_id", "") or "")
+                    name = str(getattr(it, "display_name", "") or "")
+                    status = str(getattr(it, "status", "") or "")
+                uprof_raw = props.get("utility_profile")
+                uprof = uprof_raw if isinstance(uprof_raw, dict) and uprof_raw else None
+                is_utility = bool(
+                    uprof
+                    or ns.startswith("util:")
+                    or str(props.get("category") or "") == "utility"
+                    or "use" in [str(a) for a in (aff_raw if isinstance(aff_raw, list) else [])]
+                )
+                if not (loc == "bag" or (loc == "desk" and is_utility)):
+                    continue
+                ctype = str((uprof or {}).get("consumable_type") or "durability")
+                uses_total = max(1, _to_int((uprof or {}).get("uses_total"), 1))
+                uses_rem: Any = props.get("utility_uses_remaining")
+                if uses_rem is None and uprof is not None:
+                    stack_info: Any = props.get("stack_json")
+                    if isinstance(stack_info, str) and stack_info:
+                        try:
+                            stack_info = json.loads(stack_info)
+                        except Exception:
+                            stack_info = {}
+                    comps = stack_info.get("components") if isinstance(stack_info, dict) else None
+                    if isinstance(comps, dict) and "ihh:max_damage" in comps:
+                        max_d = _to_int(comps.get("ihh:max_damage"), uses_total)
+                        dmg = _to_int(comps.get("ihh:damage"), 0)
+                        uses_total = max(uses_total, max_d)
+                        uses_rem = max(0, max_d - dmg)
+                    elif ctype == "none":
+                        uses_rem = None
+                    else:
+                        uses_rem = uses_total
+                bag_items.append(
+                    {
+                        "item_id": iid,
+                        "event_id": eid,
+                        "display_name": name,
+                        "location": loc,
+                        "status": status,
+                        "servings_remaining": serv_rem,
+                        "namespace_id": ns or str(props.get("namespace_id") or ""),
+                        "utility_profile": _json_plain(uprof) if uprof else None,
+                        "affordances": [str(a) for a in (aff_raw if isinstance(aff_raw, list) else [])],
+                        "uses_remaining": None if uses_rem is None else max(0, _to_int(uses_rem, 0)),
+                        "uses_total": uses_total,
+                    }
+                )
+            except Exception:
+                continue
+        bag_items.sort(key=lambda x: (0 if x.get("location") == "bag" else 1, x.get("display_name") or ""))
+
+        # P3 travel snapshot: top-level convenience copy plus parsed JSON columns.
+        travel_raw: dict[str, Any] = {}
+        travel_fn = getattr(engine, "get_travel_snapshot", None)
+        if callable(travel_fn):
+            try:
+                raw_t = engine.get_travel_snapshot(20)
+                if isinstance(raw_t, dict):
+                    travel_raw = raw_t
+            except Exception as exc:
+                logger.warning(f"[InnerHabitat] 读取旅行快照失败: {type(exc).__name__}: {exc}")
+        if not travel_raw and isinstance(snapshot, dict) and any(
+            k in snapshot for k in ("active_trip", "recent_trips", "travel_notes", "journal_dir")
+        ):
+            travel_raw = {
+                k: snapshot.get(k)
+                for k in ("active_trip", "recent_trips", "travel_notes", "journal_dir")
+                if k in snapshot
+            }
+        try:
+            travel: dict[str, Any] = _json_plain(travel_raw) if travel_raw else {}
+        except Exception:
+            travel = {}
+        if not isinstance(travel.get("journal_dir"), str) or not travel.get("journal_dir"):
+            travel["journal_dir"] = str(snapshot.get("journal_dir") or "") if isinstance(snapshot, dict) else ""
+        if not isinstance(travel.get("recent_trips"), list):
+            travel["recent_trips"] = []
+        if not isinstance(travel.get("travel_notes"), list):
+            travel["travel_notes"] = []
+
+        def _norm_trip_row(row: Any) -> dict[str, Any] | None:
+            if not isinstance(row, dict):
+                return None
+            item = dict(row)
+            for jkey, default_val in (
+                ("weather_json", {}),
+                ("cultural_json", {}),
+                ("pois_json", []),
+                ("highlights_json", []),
+            ):
+                val = item.get(jkey)
+                if isinstance(val, str):
+                    try:
+                        val = json.loads(val) if val.strip() else default_val
+                    except Exception:
+                        val = default_val
+                if val is None or not isinstance(val, type(default_val)):
+                    val = default_val
+                item[jkey] = val
+            return item
+
+        travel["active_trip"] = _norm_trip_row(travel.get("active_trip"))
+        travel["recent_trips"] = [
+            norm for norm in (_norm_trip_row(r) for r in travel["recent_trips"]) if norm is not None
+        ]
+        travel["travel_notes"] = [dict(n) for n in travel["travel_notes"] if isinstance(n, dict)]
+
+        # Safe photo thumbnails: strictly confined to <db_dir>/travel_media, <=8MB source.
+        import base64
+        import io
+        import re as _re
+
+        try:
+            from PIL import Image as _PilImage
+        except Exception:
+            _PilImage = None  # type: ignore[assignment]
+
+        try:
+            media_root = (Path(store.db_path).parent / "travel_media").resolve()
+        except Exception:
+            media_root = None
+        for note in travel["travel_notes"]:
+            note.pop("thumb_data_url", None)
+            if note.get("kind") != "photo" or not note.get("photo_path") or media_root is None or _PilImage is None:
+                continue
+            try:
+                resolved_path = Path(str(note["photo_path"])).resolve()
+                if not resolved_path.is_relative_to(media_root):
+                    continue
+                if not resolved_path.is_file():
+                    continue
+                if resolved_path.stat().st_size > 8 * 1024 * 1024:
+                    continue
+                with _PilImage.open(resolved_path) as im:
+                    if im.mode in ("RGBA", "LA", "P"):
+                        rgba = im.convert("RGBA")
+                        rgb = _PilImage.new("RGB", rgba.size, (255, 255, 255))
+                        rgb.paste(rgba, mask=rgba.split()[-1])
+                        im_work = rgb
+                    else:
+                        im_work = im.convert("RGB")
+                    im_work.thumbnail((420, 420))
+                    buf = io.BytesIO()
+                    im_work.save(buf, format="JPEG", quality=84)
+                note["thumb_data_url"] = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+            except Exception:
+                continue
+
+        # Her own Markdown travel journals: at most 4 newest, <=100KB, inside journal_dir only.
+        journals: dict[str, str] = {}
+        journal_list: list[dict[str, Any]] = []
+        journal_dir_raw = str(travel.get("journal_dir") or "")
+        if journal_dir_raw:
+            try:
+                journal_root = Path(journal_dir_raw).resolve()
+                candidates: list[tuple[float, str, Path, int]] = []
+                if journal_root.is_dir():
+                    for entry in journal_root.iterdir():
+                        try:
+                            if entry.suffix.lower() != ".md":
+                                continue
+                            resolved_j = entry.resolve()
+                            if not resolved_j.is_relative_to(journal_root) or not resolved_j.is_file():
+                                continue
+                            st = resolved_j.stat()
+                            if st.st_size > 100 * 1024:
+                                continue
+                            candidates.append((float(st.st_mtime), entry.name, resolved_j, int(st.st_size)))
+                        except Exception:
+                            continue
+                    candidates.sort(key=lambda item: (-item[0], item[1]))
+                    for mtime, fname, fpath, fsize in candidates:
+                        if len(journal_list) >= 4:
+                            break
+                        try:
+                            text = fpath.read_text(encoding="utf-8")
+                        except Exception:
+                            continue
+                        m = _re.search(r"(\d{4}-\d{2}-\d{2})", fname)
+                        hint = m.group(1) if m else datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
+                        journals[fname] = text
+                        journal_list.append({"filename": fname, "trip_date_hint": hint, "size": fsize})
+            except Exception:
+                pass
+
+        return {
+            "ok": True,
+            "world": snapshot,
+            "shop_details": shop_details,
+            "bag_items": _json_plain(bag_items[:100]),
+            "travel": travel,
+            "journals": journals,
+            "journal_list": journal_list,
+        }
 
     def build_home_payload(self) -> dict[str, Any]:
         self.plugin._ensure_ready()
@@ -2266,6 +3010,17 @@ class HabitatWebApi:
             timeline_page=_q_int(q, "timeline_page", 1),
             timeline_size=_q_int(q, "timeline_size", 15, 1, 100),
         )
+        return astrbot_web.json_response({"status": "ok", "data": data})
+
+    async def get_world(self):
+        try:
+            q = astrbot_web.request.query
+        except Exception:
+            q = None
+        data = self.build_world_payload()
+        section = _q_str(q, "section", "")
+        if section and isinstance(data.get("world"), dict) and section in data["world"]:
+            data = {**data, "section": section, "section_data": data["world"].get(section)}
         return astrbot_web.json_response({"status": "ok", "data": data})
 
     async def get_evaluations(self):

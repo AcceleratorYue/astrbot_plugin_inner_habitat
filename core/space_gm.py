@@ -263,6 +263,12 @@ class SpaceGM:
             self.rebuild_projections(now=now)
             return True, cmsg
 
+        if act == "use":
+            ok_u, msg_u = self.store.use_utility_item(target_event_id, note=note, now=now)
+            if ok_u:
+                self.rebuild_projections(now=now)
+            return ok_u, msg_u
+
         active = self.store.get_active_items(include_stale=True)
         placed = self.store.get_placed_items()
         pool = active + (placed if act in {"inspect", "place", "trash", "discard", "salvage"} else [])
@@ -345,7 +351,9 @@ class SpaceGM:
             prof = self.store.lookup_item_profile(target_item.display_name, target_item.physical_props)
             if prof.forbidden:
                 return False, f"「{target_item.display_name}」属于禁止进入空间的违禁物，无法食用。"
-            if prof.inedible or target_item.namespace_id.startswith("curio:") or target_item.namespace_id.startswith("decor:"):
+            if prof.inedible or target_item.namespace_id.startswith(("curio:", "decor:", "util:")) or prof.category == "utility":
+                if target_item.namespace_id.startswith("util:") or prof.category == "utility" or (target_item.physical_props or {}).get("utility_profile"):
+                    return False, f"「{target_item.display_name}」是用来用的实用物件，不是吃的啦～想让我用它可以用 use 动作（或用 `%用 {target_item.display_name}`）。"
                 return False, f"「{target_item.display_name}」不是能吃喝的东西哦，可以摆到窗台/书架、收进次元仓库或扔进垃圾桶。"
             if act == "eat":
                 sat = float((prof.phys_effects or {}).get("satiety", 0.25) or 0.25)
@@ -688,7 +696,15 @@ class SpaceGM:
                 if self.skills_dir.is_dir()
                 else 0
             )
+            _out_label = ""
+            try:
+                _wr = self.store._connect().execute("SELECT layer, location_name FROM world_state WHERE id=1").fetchone()
+                if _wr and str(_wr[0] or "home") != "home":
+                    _out_label = str(_wr[1] or "外部世界")
+            except Exception:
+                _out_label = ""
             glance = self._render_glance(
+                outdoor_location_label=_out_label,
                 space_root=self.root,
                 now=now,
                 active_items=desk_items,
@@ -743,6 +759,7 @@ class SpaceGM:
         diary_cnt: int = 0,
         skill_cnt: int = 0,
         cues: list[str] | None = None,
+        outdoor_location_label: str = "",
     ) -> str:
         dt_str = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M")
         item_preview = "、".join(it.display_name for it in active_items[:3]) or "暂无"
@@ -759,7 +776,11 @@ class SpaceGM:
             f"- 念头池（{thoughts_cnt}）→ `内景/念头池.md`｜刻痕→ `内景/刻痕.jsonl`｜游戏规则→ `生活/游戏角规则.md`｜休眠记录→ `生活/离线与休眠记录.md`",
             f"- 自有创作：日记 {diary_cnt} 篇（`生活/日记/`）｜自写技能 {skill_cnt} 个（`skills/`）",
         ]
+        cap_glance = 800
+        if outdoor_location_label:
+            lines.insert(1, f"- 📍 此刻所在外景：{outdoor_location_label}（出门在外，不在阁楼屋里；回阁楼用 return_home）")
+            cap_glance = 880
         text = "\n".join(lines).strip() + "\n"
-        if len(text) > 800:
-            text = text[:795].rstrip() + "\n...\n"
+        if len(text) > cap_glance:
+            text = text[:cap_glance - 5].rstrip() + "\n...\n"
         return text

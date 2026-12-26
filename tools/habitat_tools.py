@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import json
+import math
+import random
+import shutil
 import sqlite3
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +93,7 @@ class SpaceToolsService:
         valid = {
             "eat",
             "drink",
+            "use",
             "place",
             "store_pantry",
             "move_fridge",
@@ -119,6 +124,579 @@ class SpaceToolsService:
             if not still_active:
                 self.store.resolve_matching_thoughts(source_event_id=target_event_id)
         return msg
+
+    def world_explore(
+        self,
+        *,
+        action: str,
+        location_id: str = "",
+        npc_id: str = "",
+        message: str = "",
+        event_id: str = "",
+        gift_event_id: str = "",
+    ) -> str:
+        """星湾小镇外出、探索、移动、采集、垂钓、NPC 互动与世界事件参与（纯本地/引擎结算，0 额外 LLM）。"""
+        act = (action or "").strip().lower()
+        valid = {
+            "look",
+            "go_to",
+            "portal_travel",
+            "return_home",
+            "stroll",
+            "gather",
+            "fish",
+            "talk",
+            "join_event",
+        }
+        if act not in valid:
+            return (
+                f"不支持的外出探索动作 `{action}`；可用动作："
+                "look（查看当前场所与在场居民）、"
+                "go_to（去小镇场所，location_id 填 vil:plaza/vil:park/vil:beach/vil:farm/vil:market/vil:teahouse/vil:woods/vil:pier 或中文名如 月汐海滩/广场/公园/农场/集市/茶馆/后山/渔港）、"
+                "return_home（返回海畔阁楼）、stroll（在小镇当前场所散步）、"
+                "gather（采集当前场所资源）、fish（抛竿/收竿钓鱼，需鱼竿）、"
+                "talk（与 NPC 说话，填 npc_id 和 message，可选 gift_event_id 送礼）、"
+                "join_event（参与当前事件，填 event_id）、"
+                "portal_travel（次元传送门真实地理旅行，即将开放）。"
+            )
+
+        we = self.store.world_engine()
+        now_ts = time.time()
+
+        if act == "look":
+            text = str(we.describe_current_place() or "").strip()
+            try:
+                npcs_here = [n for n in (we.list_npcs() or []) if isinstance(n, dict) and n.get("here_now")]
+                names = [str(n.get("name") or "").strip() for n in npcs_here if n.get("name")]
+                missing = [nm for nm in names if nm not in text]
+                if missing:
+                    text = (text + "\n" if text else "") + "这会儿在这里的人：" + "、".join(missing) + "。"
+            except Exception:
+                pass
+            return text or "这会儿四周安安静静的，没什么特别的动静。"
+
+        if act == "go_to":
+            target = (location_id or "").strip()
+            if not target:
+                # 效果优先兜底：模型偶尔把地点填进 npc_id / message / event_id
+                for cand in (npc_id, message, event_id):
+                    c = (cand or "").strip()
+                    if c:
+                        target = c
+                        break
+            if not target:
+                return (
+                    "想去哪儿逛逛呀？请在 location_id 填地点 ID 或中文名（如 vil:beach、月汐海滩、广场、公园、"
+                    "农场、集市、茶馆、后山、渔港）；回阁楼用 return_home。"
+                )
+            _ok, msg = we.go_to(target, now=now_ts)
+            return str(msg or "")
+
+        if act == "portal_travel":
+            return "次元传送门的真实地理坐标校准还在最后调试中，先在星湾小镇逛逛吧（可用 go_to 去小广场/海滩/公园等）。"
+
+        if act == "return_home":
+            _ok, msg = we.go_to("home", now=now_ts)
+            return str(msg or "")
+
+        if act == "stroll":
+            st = we.get_state() or {}
+            if str(st.get("layer") or "home") != "village":
+                return "先到小镇户外再慢慢散步吧（可先 go_to 去海滩或公园）"
+            place = str(we.describe_current_place() or "").strip()
+            stroll_lines = [
+                "海风从发梢穿过去，带着一点咸咸的暖意，脚步也跟着慢了下来。",
+                "沿路慢慢走了一圈，看云影在地上挪，心里那点紧绷不知不觉松开了些。",
+                "鞋底踩过干净的小路，听见远处的鸟叫和海浪声叠在一起，挺自在的。",
+                "顺手把路边的野花看了个遍，没摘，就记下了它们今天开得挺好。",
+                "在街角停了一会儿，看来往的人和猫各忙各的，小镇的时间过得很慢。",
+                "空气里有晒过太阳的味道，伸了个懒腰，感觉整个人松快了不少。",
+                "沿着小路绕了一小段，发现平时没留意的橱窗和小招牌也挺有意思。",
+            ]
+            line = random.choice(stroll_lines)
+            return (place + "\n" if place else "") + line
+
+        if act == "gather":
+            _ok, msg = we.gather(now=now_ts)
+            return str(msg or "")
+
+        if act == "fish":
+            _ok, msg = we.fish(now=now_ts)
+            return str(msg or "")
+
+        if act == "talk":
+            npc_ref = (npc_id or "").strip()
+            msg_text = message or ""
+            if not npc_ref:
+                return (
+                    "想和谁聊聊呢？请把居民 ID 填在 npc_id（可先 look 看身边有谁），想说的话填在 message；"
+                    "例如 action='talk', npc_id='npc_linjie', message='今天店里有什么新鲜货？'"
+                )
+            known_ids = set()
+            try:
+                known_ids = {str(n.get("npc_id") or "") for n in (we.list_npcs() or []) if isinstance(n, dict)}
+            except Exception:
+                known_ids = set()
+            is_npc_id = npc_ref.startswith("npc_") or npc_ref in known_ids
+            if not msg_text.strip():
+                if not is_npc_id:
+                    return (
+                        f"「{npc_ref[:30]}」看起来像是想对居民说的话～请把居民 ID 填在 npc_id（如 npc_linjie，可先 look 看身边有谁），"
+                        f"把想说的话填在 message，例如：npc_id='npc_linjie', message='{npc_ref[:20]}'。"
+                    )
+                return (
+                    f"想跟 {npc_ref} 说什么呀？请在 message 里填上想说的话"
+                    "（例如 message='今天生意怎么样？'，也可以顺手用 gift_event_id 送一件小礼物）。"
+                )
+            if not is_npc_id:
+                # 模型把名字或话填进了 npc_id：尝试按 NPC 名字匹配
+                try:
+                    for n in (we.list_npcs() or []):
+                        if isinstance(n, dict) and str(n.get("name") or "").strip() and str(n.get("name")).strip() == npc_ref:
+                            npc_ref = str(n.get("npc_id") or npc_ref)
+                            is_npc_id = True
+                            break
+                except Exception:
+                    pass
+                if not is_npc_id and len(npc_ref) > 24:
+                    return (
+                        f"npc_id 看起来不像居民 ID（收到：{npc_ref[:30]}…）。请把居民 ID（如 npc_linjie）填在 npc_id，"
+                        "把想说的话填在 message 再试一次。"
+                    )
+            _ok, msg = we.talk_npc(npc_ref, msg_text, gift_event_id=(gift_event_id or "").strip(), now=now_ts)
+            return str(msg or "")
+
+        if act == "join_event":
+            eid = (event_id or "").strip()
+            if not eid:
+                try:
+                    evs = we.get_active_events() or []
+                    if len(evs) == 1:
+                        eid = str(evs[0].get("event_id") or "").strip()
+                    elif len(evs) == 0:
+                        return "这会儿没有正在进行的世界小事件，先四处逛逛吧（可用 look 查看周围）。"
+                    else:
+                        lines = ["当前有多个进行中的事件，请在 event_id 里选一个再参与："]
+                        for e in evs[:8]:
+                            lines.append(f"- {e.get('event_id')}：{e.get('title')}")
+                        return "\n".join(lines)
+                except Exception:
+                    return "请提供要参与的事件 event_id（可先用 look 查看当前场所进行中的事件）。"
+            _ok, msg = we.join_event(eid, now=now_ts)
+            return str(msg or "")
+
+        return "这个动作暂时处理不了，可用 look 看看周围再决定。"
+
+    async def world_explore_async(
+        self,
+        *,
+        action: str,
+        location_id: str = "",
+        npc_id: str = "",
+        message: str = "",
+        event_id: str = "",
+        gift_event_id: str = "",
+        destination: str = "",
+        poi_name: str = "",
+        text: str = "",
+        food_name: str = "",
+    ) -> str:
+        """P3 次元传送门与真实地理旅行异步动作入口；非 P3 动作原样委托给同步 world_explore。"""
+        act = (action or "").strip().lower()
+        we = self.store.world_engine()
+
+        if act == "portal_travel":
+            npc_ref = (npc_id or "").strip()
+            npc_dest = "" if npc_ref.lower().startswith("npc_") else npc_ref
+            dest = (destination or location_id or npc_dest or "").strip()
+            _ok, msg = await we.portal_travel(dest)
+            return str(msg or "")
+
+        if act == "go_poi":
+            pname = (poi_name or location_id or message or "").strip()
+            if not pname:
+                return "请提供想去的周边 POI 名字或序号（如 poi_name='2'）"
+            _ok, msg = await we.go_poi(pname)
+            return str(msg or "")
+
+        if act == "sightsee":
+            _ok, msg = we.sightsee()
+            return str(msg or "")
+
+        if act == "try_local_food":
+            _ok, msg = we.try_local_food((food_name or poi_name or "").strip())
+            return str(msg or "")
+
+        if act == "buy_souvenir":
+            _ok, msg = we.buy_souvenir()
+            return str(msg or "")
+
+        if act == "write_note":
+            note_text = (text or message or "").strip()
+            if not note_text:
+                return "请把你想写进旅行手账的话填在 text 里（用你自己的第一人称口吻）"
+            _ok, msg = we.write_travel_note(note_text)
+            return str(msg or "")
+
+        if act == "refresh_weather":
+            ref = await we.refresh_trip_weather()
+            trip = we.get_active_trip() or {}
+            w = trip.get("weather_json") if isinstance(trip, dict) else None
+            if isinstance(w, str):
+                try:
+                    w = json.loads(w)
+                except Exception:
+                    w = {}
+            if not isinstance(w, dict):
+                w = {}
+            if not w and isinstance(ref, dict):
+                cand_w = ref.get("weather_json")
+                w = cand_w if isinstance(cand_w, dict) else ref
+            w_label = str(w.get("weather_label") or w.get("weather_zh") or w.get("weather") or "").strip()
+            temp_c = w.get("temp_c")
+            temp_txt = f"{temp_c}°C" if temp_c is not None and str(temp_c) != "" else ""
+            light = str(w.get("lighting_label") or "").strip()
+            place = str((trip.get("destination_name") if isinstance(trip, dict) else "") or "").strip()
+            head = f"此刻{place}的天气" if place else "此刻当地的天气"
+            bits = [b for b in (w_label, temp_txt, light) if b]
+            if bits:
+                return f"{head}：" + "，".join(bits)
+            return f"{head}已刷新，可以出门感受当地空气啦～"
+
+        return self.world_explore(
+            action=act,
+            location_id=location_id,
+            npc_id=npc_id,
+            message=message,
+            event_id=event_id,
+            gift_event_id=gift_event_id,
+        )
+
+    @staticmethod
+    def _resolve_shop_sku(we: Any, query: str, shop_id: str = "") -> str:
+        """把模型传入的商品中文名模糊映射成货架 sku；找不到时原样返回。"""
+        q = (query or "").strip()
+        if not q:
+            return q
+        ql = q.lower()
+
+        def _scan_items(items: list[dict[str, Any]]) -> str | None:
+            norm_items = [it for it in items if isinstance(it, dict) and it.get("sku")]
+            # 1) sku 精确匹配
+            for it in norm_items:
+                if str(it.get("sku") or "").strip() == q:
+                    return str(it["sku"])
+            for it in norm_items:
+                if str(it.get("sku") or "").strip().lower() == ql:
+                    return str(it["sku"])
+            # 2) display_name 精确匹配
+            for it in norm_items:
+                if str(it.get("display_name") or "").strip() == q:
+                    return str(it["sku"])
+            # 3) display_name 包含 query（选名称最短最贴近的）
+            contains = [it for it in norm_items if q and q in str(it.get("display_name") or "")]
+            if contains:
+                contains.sort(key=lambda it: len(str(it.get("display_name") or "")))
+                return str(contains[0]["sku"])
+            # 4) query 包含完整 display_name（如「买一份草莓果酱」）
+            rev = [it for it in norm_items if str(it.get("display_name") or "").strip() and str(it.get("display_name")).strip() in q]
+            if rev:
+                rev.sort(key=lambda it: len(str(it.get("display_name") or "")), reverse=True)
+                return str(rev[0]["sku"])
+            return None
+
+        candidate_shop_ids: list[str] = []
+        if (shop_id or "").strip():
+            candidate_shop_ids.append(shop_id.strip())
+        else:
+            try:
+                for s in (we.shops_here() or []):
+                    if isinstance(s, dict) and s.get("shop_id"):
+                        candidate_shop_ids.append(str(s["shop_id"]))
+            except Exception:
+                pass
+
+        for sid in candidate_shop_ids:
+            try:
+                info = we.list_shop(sid) or {}
+                found = _scan_items(list(info.get("items") or []))
+                if found:
+                    return found
+            except Exception:
+                continue
+        return q
+
+    def world_market(
+        self,
+        *,
+        action: str,
+        plot_index: int = -1,
+        seed_name: str = "",
+        shop_id: str = "",
+        sku: str = "",
+        target_event_id: str = "",
+        portions: int = 1,
+        item_name: str = "",
+    ) -> str:
+        """星湾小镇菜畦种植、商店买卖、寄卖清单与小钱包查询（纯本地结算，0 额外 LLM）。"""
+        act = (action or "").strip().lower()
+        valid = {
+            "list_plots",
+            "plant",
+            "water",
+            "harvest",
+            "list_shop",
+            "buy",
+            "sell",
+            "sell_preview",
+            "wallet",
+        }
+        if act not in valid:
+            return (
+                f"不支持的集市/农场动作 `{action}`；可用动作："
+                "list_plots（看 6 块菜畦与种子参考）、plant（播种，填 seed_name，plot_index 0~5 不填自动找空地）、"
+                "water（浇水，plot_index<0 自动浇全部）、harvest（收获，plot_index<0 自动收全部成熟菜畦）、"
+                "list_shop（看店铺货架与折扣，可填 shop_id）、buy（购买，sku 可填 sku 或商品中文名，portions 份数）、"
+                "sell（出售，target_event_id 或 item_name 指定物品，portions 份数）、"
+                "sell_preview（查看可出售物品估价清单）、wallet（查看小钱包余额与最近流水）。"
+            )
+
+        we = self.store.world_engine()
+        try:
+            p_idx = int(plot_index)
+        except (TypeError, ValueError):
+            p_idx = -1
+        try:
+            count = max(1, int(portions if portions is not None else 1))
+        except (TypeError, ValueError):
+            count = 1
+
+        stage_zh_map = {
+            "empty": "空地",
+            "seed": "种子",
+            "sprout": "发芽",
+            "grow": "生长中",
+            "growing": "生长中",
+            "ripe": "成熟可收",
+        }
+
+        if act == "list_plots":
+            plots = list(we.list_plots() or [])
+            plots.sort(key=lambda p: int(p.get("plot_index", 0) or 0))
+            lines = ["【星湾小镇菜畦一览（共 6 畦，plot_index 编号 0~5）】"]
+            for p in plots[:6]:
+                idx = int(p.get("plot_index", 0) or 0)
+                stg = str(p.get("stage") or "empty").strip().lower()
+                stg_zh = stage_zh_map.get(stg, str(p.get("stage") or "生长中"))
+                crop = str(p.get("crop_name") or "").strip()
+                if stg == "empty" or not crop:
+                    lines.append(f"- 第 {idx} 畦（plot_index={idx}）：空地，可播种")
+                elif stg == "ripe":
+                    lines.append(f"- 第 {idx} 畦（plot_index={idx}）：{crop} · 成熟可收！可以直接 harvest 收获")
+                else:
+                    rem_sec = p.get("ready_in_sec")
+                    if rem_sec is not None:
+                        mins = max(1, int(math.ceil(max(0.0, float(rem_sec)) / 60.0)))
+                        tail = f"预计还需约 {mins} 分钟成熟"
+                    else:
+                        prog = p.get("progress")
+                        if prog is not None:
+                            pv = float(prog)
+                            pct = int(round(pv * 100 if pv <= 1.0 else pv))
+                            tail = f"生长进度约 {pct}%"
+                        else:
+                            tail = "正在慢慢长大"
+                    lines.append(f"- 第 {idx} 畦（plot_index={idx}）：{crop} · {stg_zh}（{tail}）")
+            try:
+                crops = list(we.list_crops() or [])
+            except Exception:
+                crops = []
+            if crops:
+                lines.append("【种子参考】（在种子铺购买，plant 时 seed_name 填作物名或种子名均可）：")
+                for c in crops:
+                    if not isinstance(c, dict):
+                        continue
+                    cname = str(c.get("name") or "").strip()
+                    sname = str(c.get("seed_name") or cname).strip()
+                    sp = c.get("seed_price", "?")
+                    gh = c.get("grow_hours", "?")
+                    yc = c.get("yield_count")
+                    y_txt = f"，收获约 {yc} 份" if yc is not None else ""
+                    lines.append(f"- {cname}｜种子名：{sname}｜{sp} 星贝｜生长约 {gh} 小时{y_txt}")
+            lines.append("小提示：plant 不填 plot_index 会自动选第一块空地；water/harvest 不填 plot_index 会批量照料或收获。")
+            return "\n".join(lines)
+
+        if act == "plant":
+            seed = (seed_name or item_name or "").strip()
+            if not seed:
+                return "播种需要种子名～请在 seed_name 填种子名（如 小白菜种子、薄荷种子、番茄苗、草莓苗、向日葵种子），可先 list_plots 看种子参考。"
+            if p_idx < 0:
+                plots = list(we.list_plots() or [])
+                empty_idxs = sorted(
+                    int(p.get("plot_index", 0) or 0) for p in plots if str(p.get("stage") or "empty") == "empty"
+                )
+                if not empty_idxs:
+                    return "现在 6 块菜畦都种满了，没有空地播种；可以先 harvest 收成熟作物，或先 list_plots 看看。"
+                p_idx = empty_idxs[0]
+            _ok, msg = we.plant(p_idx, seed)
+            return str(msg or "")
+
+        if act == "water":
+            if p_idx >= 0:
+                _ok, msg = we.water(p_idx)
+                return str(msg or "")
+            plots = list(we.list_plots() or [])
+            non_empty = [p for p in plots if str(p.get("stage") or "empty") != "empty"]
+            waterable = [p for p in non_empty if str(p.get("stage") or "") != "ripe"]
+            if not non_empty:
+                return "菜畦这会儿全是空地，不用浇水；先用 plant 播种吧。"
+            if not waterable:
+                return "菜畦里的作物都已经成熟啦，不用再浇水，直接 harvest 收获吧！"
+            waterable.sort(key=lambda p: int(p.get("plot_index", 0) or 0))
+            lines = [f"给 {len(waterable)} 块菜畦浇了一遍水："]
+            for p in waterable:
+                idx = int(p.get("plot_index", 0) or 0)
+                _ok, m = we.water(idx)
+                lines.append(f"- 第 {idx} 畦（{p.get('crop_name') or '作物'}）：{m}")
+            return "\n".join(lines)
+
+        if act == "harvest":
+            if p_idx >= 0:
+                _ok, msg = we.harvest(p_idx)
+                return str(msg or "")
+            plots = list(we.list_plots() or [])
+            ripe = [p for p in plots if str(p.get("stage") or "") == "ripe"]
+            if not ripe:
+                return "现在还没有成熟可收的作物（可用 list_plots 看各菜畦还要多久成熟）。"
+            ripe.sort(key=lambda p: int(p.get("plot_index", 0) or 0))
+            lines = [f"收获了 {len(ripe)} 块成熟菜畦："]
+            for p in ripe:
+                idx = int(p.get("plot_index", 0) or 0)
+                _ok, m = we.harvest(idx)
+                lines.append(f"- 第 {idx} 畦（{p.get('crop_name') or '作物'}）：{m}")
+            return "\n".join(lines)
+
+        if act == "list_shop":
+            sid = (shop_id or "").strip()
+            here = [s for s in (we.shops_here() or []) if isinstance(s, dict)]
+            prefix = ""
+            if not sid:
+                if len(here) == 1:
+                    sid = str(here[0].get("shop_id") or "").strip()
+                elif len(here) > 1:
+                    shop_lines = ["当前这里有这些店可以逛（用 shop_id 指定要看哪一家）："]
+                    for s in here:
+                        shop_lines.append(f"- {s.get('name')}（shop_id=`{s.get('shop_id')}`）")
+                    prefix = "\n".join(shop_lines) + "\n\n"
+                    sid = str(here[0].get("shop_id") or "").strip()
+                else:
+                    all_shops = [s for s in (we.list_shops_all() or []) if isinstance(s, dict)]
+                    lines = ["这里附近没有店铺。星湾小镇的商店分布如下（去对应店里才能购买）："]
+                    for s in all_shops:
+                        lines.append(
+                            f"- {s.get('name')}（shop_id=`{s.get('shop_id')}`）｜位置：{s.get('location_id')}｜类型：{s.get('shop_kind') or '杂货'}"
+                        )
+                    lines.append("小提示：先 world_explore(action='go_to', location_id='集市' 或对应地点)，再 list_shop 看货架；购买用 buy。")
+                    return "\n".join(lines)
+
+            info = we.list_shop(sid) or {}
+            name = info.get("name") or sid
+            lines = [f"【{name}】（shop_id=`{info.get('shop_id') or sid}`）"]
+            bi = info.get("buy_interest") or {}
+            bi_label = str(bi.get("label") or "").strip() if isinstance(bi, dict) else ""
+            if bi_label:
+                mult = bi.get("mult") if isinstance(bi, dict) else None
+                suffix = f"（收购系数 {mult}）" if mult is not None and str(mult) not in bi_label else ""
+                lines.append(f"今日收购热潮：{bi_label}{suffix}")
+            items = list(info.get("items") or [])
+            if items:
+                lines.append("货架商品：")
+            else:
+                lines.append("这会儿货架上看不到商品。")
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                dname = it.get("display_name") or it.get("sku")
+                sku_s = str(it.get("sku") or "")
+                eff = it.get("effective_price", it.get("unit_price"))
+                unit = it.get("unit_price", eff)
+                if unit is not None and eff is not None and unit != eff:
+                    price_txt = f"{eff} 星贝（原价 {unit} → 现价 {eff}）"
+                else:
+                    price_txt = f"{eff} 星贝"
+                stock = it.get("stock", -1)
+                stock_txt = "常备" if stock == -1 else f"库存 {stock}"
+                lines.append(f"- {dname}（sku: `{sku_s}`）｜{price_txt}｜{stock_txt}")
+            lines.append("购买用 action='buy'，sku 填上面的 sku 或商品中文名，portions 填份数。")
+            return prefix + "\n".join(lines)
+
+        if act == "buy":
+            q = (sku or item_name or "").strip()
+            if not q:
+                return "购买需要商品名或 sku～请先用 list_shop 看货架，再用 sku（或商品中文名）加 portions 购买。"
+            sid = (shop_id or "").strip()
+            resolved_sku = self._resolve_shop_sku(we, q, shop_id=sid)
+            _ok, msg = we.buy(resolved_sku, shop_id=sid, count=count)
+            return str(msg or "")
+
+        if act == "sell":
+            target = (target_event_id or item_name or sku or "").strip()
+            if not target:
+                return "出售需要指定物品～请先用 sell_preview 查看可卖清单，再用 target_event_id（或 item_name 填名称）加 portions 出售。"
+            _ok, msg = we.sell(target, portions=count)
+            return str(msg or "")
+
+        if act == "sell_preview":
+            items = list(we.sell_list_preview(25) or [])
+            if not items:
+                return "现在还没有适合拿去卖的东西（可以种点菜、做点手作、钓几条鱼或去海边捡贝壳再来）。"
+            lines = ["【可出售物品参考（前 25 项）】"]
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                ref_id = it.get("event_id") or it.get("item_id") or ""
+                name = it.get("display_name") or ref_id
+                remain = it.get("servings_remaining", "?")
+                up = it.get("unit_price", "?")
+                reason = str(it.get("reason") or "").strip()
+                gift_tag = "（朋友送的）" if it.get("is_gift_item") else ""
+                lines.append(f"- {name}{gift_tag}（id: `{ref_id}`）｜剩 {remain} 份｜参考单价 {up} 星贝｜{reason}")
+            lines.append("出售用 action='sell'，target_event_id 填上面的 id（或 item_name 填名称），portions 填份数。")
+            return "\n".join(lines)
+
+        if act == "wallet":
+            w = we.get_wallet() or {}
+            bal = int(w.get("balance") or 0)
+            allow = int(w.get("allowance_daily") or 0)
+            last_date = str(w.get("last_allowance_date") or "").strip()
+            today = datetime.fromtimestamp(time.time()).strftime("%Y-%m-%d")
+            allow_state = "今日零花钱已到账" if last_date == today else "今日零花钱尚未发放，跨天会自动到账"
+            lines = [
+                f"小钱包现有 {bal} 星贝，每日零花钱 {allow} 星贝（{allow_state}；最近发放日期：{last_date or '暂无'}）。",
+                "最近账目（最多 5 笔）：",
+            ]
+            entries = list(we.list_ledger(5) or [])
+            if not entries:
+                lines.append("- 还没有账目记录。")
+            for row in entries[:5]:
+                if not isinstance(row, dict):
+                    continue
+                try:
+                    hhmm = datetime.fromtimestamp(float(row.get("ts") or time.time())).strftime("%H:%M")
+                except Exception:
+                    hhmm = "--:--"
+                delta = int(row.get("delta") or 0)
+                sign_txt = f"+{delta}" if delta >= 0 else f"{delta}"
+                label = str(row.get("item_name") or row.get("note") or row.get("kind") or "账目变动").strip()
+                note = str(row.get("note") or "").strip()
+                if note and note not in label and row.get("item_name"):
+                    label = f"{label}（{note}）"
+                ba = row.get("balance_after")
+                ba_txt = f"（余 {ba} 星贝）" if ba is not None else ""
+                lines.append(f"- {hhmm} {sign_txt} 星贝 · {label}{ba_txt}")
+            return "\n".join(lines)
+
+        return "暂时处理不了这个集市动作。"
 
     def home_action(
         self,
@@ -537,15 +1115,66 @@ class SpaceToolsService:
         if chosen_preset and presets_list and chosen_preset not in presets_list:
             chosen_preset = "自拍" if "自拍" in presets_list else ""
 
+        world_layer = "home"
+        world_loc_id = ""
+        world_loc_name = ""
+        world_weather: dict[str, Any] = {}
+        try:
+            with self.store._lock:
+                wrow = self.store._connect().execute(
+                    "SELECT layer, location_id, location_name, weather_json FROM world_state WHERE id=1"
+                ).fetchone()
+            if wrow is not None:
+                wd = wrow if isinstance(wrow, dict) else dict(wrow)
+                world_layer = str(wd.get("layer") or "home")
+                world_loc_id = str(wd.get("location_id") or "")
+                world_loc_name = str(wd.get("location_name") or "")
+                raw_w = wd.get("weather_json")
+                if isinstance(raw_w, dict):
+                    world_weather = raw_w
+                elif raw_w:
+                    try:
+                        parsed_w = json.loads(raw_w)
+                        if isinstance(parsed_w, dict):
+                            world_weather = parsed_w
+                    except Exception:
+                        world_weather = {}
+        except Exception:
+            world_layer = "home"
+
+        is_exterior = bool(world_layer and world_layer != "home")
+        exterior_line = ""
+        if is_exterior:
+            w_label = str(
+                world_weather.get("weather_label")
+                or world_weather.get("weather_zh")
+                or world_weather.get("weather")
+                or "当地天气"
+            ).strip()
+            temp_c = world_weather.get("temp_c")
+            weather_txt = f"{w_label}（{temp_c}°C）" if temp_c is not None and str(temp_c) != "" else w_label
+            light_label = str(world_weather.get("lighting_label") or "").strip()
+            ext_parts = [
+                f"外景地点：{world_loc_name or '户外景点'}",
+                f"当地天气：{weather_txt}",
+            ]
+            if light_label:
+                ext_parts.append(f"光线：{light_label}")
+            ext_parts.append("自然光影氛围，真实户外街景风景作背景，不在室内卧室")
+            exterior_line = "，".join(ext_parts)
+
+        use_home_scene = bool(include_home_scene) and not is_exterior
+        user_extra = _sanitize_untrusted(extra_prompt, 240)
+        final_extra = f"{exterior_line} {user_extra}".strip() if exterior_line else user_extra
         scene_prompt = WardrobeEngine.build_scene_prompt(
             wardrobe=wardrobe,
-            home=home if include_home_scene else None,
-            extra_prompt=_sanitize_untrusted(extra_prompt, 240),
-            desk_items=desk_items if (include_home_scene and include_desk_props) else None,
+            home=home if use_home_scene else None,
+            extra_prompt=final_extra,
+            desk_items=desk_items if (use_home_scene and include_desk_props) else None,
             override_outfit=outfit,
             include_outfit=True,
-            include_scene=bool(include_home_scene),
-            include_props=bool(include_home_scene and include_desk_props),
+            include_scene=use_home_scene,
+            include_props=bool(use_home_scene and include_desk_props),
         )
         gen_kw: dict[str, Any] = {
             "prompt": scene_prompt,
@@ -597,11 +1226,59 @@ class SpaceToolsService:
                 pending.extend(paths)
                 event.set_extra("_habitat_pending_images", pending)
 
-        return (
-            True,
-            f"已拍好生活照（穿搭：{outfit.name}｜角落：{HOME_CORNERS.get(home.current_corner, {}).get('name', home.current_corner)}｜天气：{home.weather}），图片将在本轮回复一并发送给对方。",
-            paths,
-        )
+        travel_photo_recorded = False
+        if paths and world_layer == "portal_real":
+            try:
+                src_photo = Path(paths[0])
+                if src_photo.is_file():
+                    trip_info: dict[str, Any] = {}
+                    try:
+                        t_obj = self.store.world_engine().get_active_trip()
+                        if isinstance(t_obj, dict):
+                            trip_info = t_obj
+                    except Exception:
+                        trip_info = {}
+                    trip_id = str(trip_info.get("trip_id") or "").strip()
+                    if not trip_id:
+                        try:
+                            with self.store._lock:
+                                trow = self.store._connect().execute(
+                                    "SELECT trip_id FROM world_trips WHERE status='active' ORDER BY started_at DESC LIMIT 1"
+                                ).fetchone()
+                            if trow is not None:
+                                td_row = trow if isinstance(trow, dict) else dict(trow)
+                                trip_id = str(td_row.get("trip_id") or "").strip()
+                        except Exception:
+                            trip_id = ""
+                    trip_id = (trip_id or "current_trip").replace("..", "_").replace("/", "_").replace("\\", "_")
+                    album_dir = Path(self.store.db_path).parent / "travel_media" / trip_id
+                    album_dir.mkdir(parents=True, exist_ok=True)
+                    dst_photo = album_dir / src_photo.name
+                    if src_photo.resolve() != dst_photo.resolve():
+                        shutil.copy2(str(src_photo), str(dst_photo))
+                    loc_name = (world_loc_name or str(trip_info.get("destination_name") or "") or "旅途中").strip()
+                    with self.store._lock:
+                        self.store._connect().execute(
+                            "INSERT INTO world_travel_notes (note_id, trip_id, location_id, location_name, kind, summary, photo_path, journal_file, ts) "
+                            "VALUES (?, ?, ?, ?, 'photo', ?, ?, '', ?)",
+                            (
+                                make_id("tnote"),
+                                trip_id,
+                                world_loc_id,
+                                loc_name,
+                                f"在{loc_name}拍下的旅行照片",
+                                str(dst_photo),
+                                float(now_ts),
+                            ),
+                        )
+                    travel_photo_recorded = True
+            except Exception:
+                travel_photo_recorded = False
+
+        base_msg = f"已拍好生活照（穿搭：{outfit.name}｜角落：{HOME_CORNERS.get(home.current_corner, {}).get('name', home.current_corner)}｜天气：{home.weather}），图片将在本轮回复一并发送给对方。"
+        if travel_photo_recorded:
+            base_msg += "\n这次外景照片也收进了你的旅行手账相册～"
+        return True, base_msg, paths
 
     def craft_list_or_check(self, *, action: str) -> str:
         act = (action or "").strip().lower()

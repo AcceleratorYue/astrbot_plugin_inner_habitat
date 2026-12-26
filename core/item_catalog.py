@@ -117,6 +117,8 @@ def _infer_namespace_and_tags(
         ns_prefix = "ingredient"
     elif cat == "outfit":
         ns_prefix = "outfit"
+    elif cat == "utility":
+        ns_prefix = "util"
     else:
         ns_prefix = "food"
     ns_id = f"{ns_prefix}:{item_key}"
@@ -158,6 +160,11 @@ def _infer_namespace_and_tags(
 
     if cat == "ingredient":
         tags.append("#ingredient")
+
+    if cat == "utility":
+        for _ut in ("#utility", "#usable", "#inedible"):
+            if _ut not in tags:
+                tags.append(_ut)
 
     # Preserve deterministic order & uniqueness
     dedup: list[str] = []
@@ -278,9 +285,34 @@ def resolve_incoming_item(
             reject_reason=f"哪有把「{clean_name}」塞进投喂口的呀，才不吃自己呢！",
         )
 
-    # 4. Lookup canonical profile (explicit ingredient override -> catalog -> heuristic)
-    prof = match_catalog_profile(clean_name, cat_pool)
+    # 4. Lookup canonical profile (explicit ingredient override -> utility catalog -> legacy catalog -> component datapack -> heuristic)
     is_explicit_ing = (preferred_container == "ingredient_box") or str(props.get("category") or "") == "ingredient"
+    is_utility_item = False
+    from .utility_items import match_utility_catalog, build_utility_item_profile, utility_profile_from_component
+
+    if (not is_explicit_ing) and isinstance(props.get("utility_profile"), dict) and props.get("utility_profile"):
+        _u_ik = str(props.get("item_key") or f"custom_util_{abs(hash(clean_name)) % 100000}")
+        prof = build_utility_item_profile(_u_ik, clean_name)
+        props["utility_profile"] = utility_profile_from_component(props["utility_profile"])
+        is_utility_item = True
+    else:
+        prof = match_catalog_profile(clean_name, cat_pool)
+    if prof is not None and str(prof.category or "").lower() == "utility":
+        is_utility_item = True
+        if not isinstance(props.get("utility_profile"), dict):
+            _ue0 = match_utility_catalog(clean_name)
+            if _ue0 is not None:
+                props["utility_profile"] = _ue0["utility_profile"]
+    if (not is_explicit_ing) and prof is None:
+        _u_ent = match_utility_catalog(clean_name)
+        if _u_ent is not None:
+            prof = build_utility_item_profile(_u_ent["item_key"], _u_ent["display_name"], _u_ent["aliases"])
+            props["utility_profile"] = _u_ent["utility_profile"]
+            is_utility_item = True
+    if is_utility_item and isinstance(props.get("utility_profile"), dict):
+        _up_u = props["utility_profile"]
+        _unit_u = max(1, int(_up_u.get("uses_total", 1) or 1))
+        props["utility_uses_remaining"] = _unit_u * max(1, int(servings or 1))
     dp_item_def_id = ""
     if prof is None and not is_explicit_ing and not props.get("item_profile"):
         try:
@@ -308,10 +340,17 @@ def resolve_incoming_item(
                         updated_at=0.0,
                     )
                     dp_item_def_id = str(_d_dp.item_id)
+                    if str(_pd_dp.get("category")) == "utility":
+                        is_utility_item = True
+                        if isinstance(_pd_dp.get("utility_profile"), dict):
+                            props["utility_profile"] = _pd_dp["utility_profile"]
+                            props["utility_uses_remaining"] = int(_pd_dp["utility_profile"].get("uses_total", 20) or 20) * max(1, int(servings or 1))
         except Exception:
             dp_item_def_id = ""
     if prof is None:
         prof = heuristic_fallback_profile(clean_name, act_kind=act_kind, physical_props=props)
+        if str(prof.category or "") == "utility":
+            is_utility_item = True
         if is_explicit_ing:
             prof.category = "ingredient"
             prof.craft_role = "base"
@@ -321,7 +360,7 @@ def resolve_incoming_item(
     is_curio = (
         prof.category == "keepsake" and prof.item_key != "star_sand"
     ) or (
-        prof.inedible and prof.category not in {"ingredient", "decor", "outfit", "keepsake"}
+        prof.inedible and prof.category not in {"ingredient", "decor", "outfit", "keepsake", "utility"}
     )
     if (
         not is_explicit_ing
@@ -333,7 +372,9 @@ def resolve_incoming_item(
         prof.category = "keepsake"
         prof.inedible = True
 
-    cat = "curio" if is_curio else ("ingredient" if is_explicit_ing else prof.category)
+    if is_utility_item:
+        is_curio = False
+    cat = "utility" if is_utility_item else ("curio" if is_curio else ("ingredient" if is_explicit_ing else prof.category))
     ns_id, tags = _infer_namespace_and_tags(
         item_key=prof.item_key,
         category=cat if not is_curio else "keepsake",
@@ -347,6 +388,8 @@ def resolve_incoming_item(
     # Determine canonical container & safe affordances
     if preferred_container in {"desk", "pantry", "fridge", "ingredient_box", "dimension_vault", "windowsill", "shelf", "bed_nook", "tea_corner"}:
         container = "pantry" if preferred_container == "fridge" else preferred_container
+    elif is_utility_item:
+        container = preferred_container if preferred_container in {"desk", "bag"} else "desk"
     elif is_curio or cat == "decor":
         container = "dimension_vault" if is_curio else "desk"
     elif cat == "ingredient":
@@ -356,7 +399,14 @@ def resolve_incoming_item(
     else:
         container = "desk"
 
-    if is_curio:
+    if is_utility_item:
+        from .utility_items import UTILITY_AFFORDANCES
+
+        affordances = list(UTILITY_AFFORDANCES)
+        phys_hint = "utility"
+        _up_ct = str((props.get("utility_profile") or {}).get("consumable_type") or "durability")
+        stackable, max_stack = (False, 1) if _up_ct == "durability" else (True, 16)
+    elif is_curio:
         affordances = ["inspect", "place", "store", "discard"]
         phys_hint = "none"
         stackable, max_stack = False, 1
@@ -391,6 +441,14 @@ def resolve_incoming_item(
         "freshness_half_life_sec": float(props.get("freshness_half_life_sec") or max(3600.0, prof.shelf_life_hours * 3600.0 / 6.0)),
     }
 
+    if is_utility_item:
+        merged_props["category"] = "utility"
+        merged_props["curio"] = False
+        if isinstance(props.get("utility_profile"), dict):
+            merged_props["utility_profile"] = props["utility_profile"]
+        merged_props["utility_uses_remaining"] = int(props.get("utility_uses_remaining") or max(1, int(servings or 1)))
+        merged_props["item_profile"] = prof.to_dict()
+        merged_props["storable"] = True
     if dp_item_def_id:
         merged_props["item_def_id"] = dp_item_def_id
         merged_props["item_profile"] = prof.to_dict()
@@ -898,6 +956,21 @@ def heuristic_fallback_profile(name: str, *, act_kind: str = "feed", physical_pr
         phys["spice"] = 1.0
     elif any(k in low for k in ("糖", "甜", "糕", "饼", "蜜", "雪糕")):
         phys["sugar"] = 18.0
+    from .utility_items import looks_like_utility_root
+
+    if looks_like_utility_root(raw_txt):
+        return ItemProfile(
+            item_key=f"util_auto_{abs(hash(raw_txt)) % 100000}",
+            display_aliases=[raw_txt],
+            category="utility",
+            phys_effects={},
+            mood_effects={"comfort": 0.08},
+            craft_role="finished",
+            shelf_life_hours=87600.0,
+            inedible=True,
+            source="builtin",
+            gm_reasoning="本地实用物词根判定为实用物品（不可食用，可 use）",
+        )
     return ItemProfile(
         item_key=f"auto_{abs(hash(raw_txt)) % 100000}",
         display_aliases=[raw_txt],

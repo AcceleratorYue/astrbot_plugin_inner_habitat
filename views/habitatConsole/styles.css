@@ -1176,3 +1176,286 @@ textarea {
 .mc-dur-fill.eff-pos { background: #10b981; }
 .mc-dur-fill.eff-neg { background: #ef4444; }
 .mc-dur-fill.eff-mix { background: #f59e0b; }
+
+/* =========================================================================
+   P2 World Expansion: HUD Pills, View Switcher, Town SVG Map & World Panels
+   ========================================================================= */
+.glass-pill.world-hud-pill {
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  user-select: none;
+}
+.glass-pill.world-hud-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.2);
+}
+.glass-pill.world-hud-pill.on-transit { border-color: rgba(245, 158, 11, 0.7); }
+
+.world-view-switcher {
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.town-map-layer {
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 26px 64px rgba(10, 28, 56, 0.32);
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.island-stage.town-view-active .hotspot-anchor,
+.island-stage.town-view-active .xinglan-actor,
+.island-stage.town-view-active .moss-mounted,
+.island-stage.town-view-active .storage-vault-mounted,
+.island-stage.town-view-active .moss-red-pulse {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.town-road-edge {
+  fill: none;
+  stroke: rgba(164, 152, 128, 0.34);
+  stroke-width: 14;
+  stroke-linecap: round;
+}
+.town-road {
+  fill: none;
+  stroke: #fbf5e6;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.town-node { cursor: pointer; outline: none; }
+.town-node-card {
+  fill: rgba(255, 255, 255, 0.91);
+  stroke: rgba(255, 255, 255, 0.99);
+  stroke-width: 2;
+  filter: drop-shadow(0 5px 10px rgba(30, 58, 95, 0.16));
+  transition: fill 0.16s ease, stroke 0.16s ease;
+}
+.town-node:hover .town-node-card,
+.town-node:focus-visible .town-node-card {
+  fill: rgba(240, 249, 255, 0.98);
+  stroke: #38bdf8;
+  stroke-width: 2.5;
+}
+.town-node.is-current .town-node-card {
+  stroke: #2563eb;
+  stroke-width: 3;
+}
+
+.glass-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+.world-drawer-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  scrollbar-width: thin;
+}
+.world-drawer-tabs .chip-act { flex-shrink: 0; margin: 0; }
+.world-panel-body { display: flex; flex-direction: column; gap: 10px; }
+.world-notice { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; flex-wrap: wrap; }
+
+.world-grid-locs { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 8px; }
+.world-loc-card { padding: 10px 11px; display: flex; flex-direction: column; gap: 4px; }
+.world-loc-card.is-current { border-color: rgba(37, 99, 235, 0.55); background: rgba(59, 130, 246, 0.10); }
+.world-loc-card h4 { align-items: flex-start; flex-wrap: wrap; gap: 5px; margin-bottom: 2px; font-size: 12.2px; }
+.world-loc-card .form-row { margin-top: auto; padding-top: 3px; }
+.world-flavor { font-size: 11.4px; line-height: 1.45; color: var(--subglass-head); background: rgba(56, 189, 248, 0.09); border-radius: 9px; padding: 4px 7px; }
+.world-deal-chip { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; background: var(--chip-bg); border: 1px solid var(--chip-border); font-size: 11px; }
+.world-narrative { font-size: 12px; line-height: 1.55; margin-top: 5px; white-space: pre-wrap; word-break: break-word; user-select: text; }
+
+.world-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+.world-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 13px; }
+.world-wallet-hero { text-align: left; }
+.world-balance-big { font-size: 32px; font-weight: 900; letter-spacing: 0.5px; margin-top: 4px; color: var(--drawer-title); }
+.world-balance-big span { font-size: 14px; font-weight: 700; opacity: 0.8; }
+.world-delta-pos { color: #10b981; font-weight: 700; }
+.world-delta-neg { color: #ef4444; font-weight: 700; }
+html[data-tod="dawn"] .world-delta-pos, html[data-tod="day"] .world-delta-pos { color: #059669; }
+html[data-tod="dawn"] .world-delta-neg, html[data-tod="day"] .world-delta-neg { color: #dc2626; }
+
+.world-grid-plots { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; }
+.world-plot-card { padding: 10px 11px; }
+.world-plot-card.stage-ripe { border-color: rgba(245, 158, 11, 0.72); box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22); }
+.world-progress-track { height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.26); overflow: hidden; }
+.world-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #34d399, #38bdf8); transition: width 0.35s ease; }
+
+.world-table-wrap { overflow-x: auto; border-radius: 12px; }
+.world-table { width: 100%; border-collapse: collapse; font-size: 11.8px; color: var(--drawer-text); }
+.world-table th, .world-table td { text-align: left; padding: 6px 8px; border-bottom: 1px dashed var(--subglass-border); vertical-align: top; }
+.world-table th { font-weight: 700; color: var(--drawer-muted); font-size: 11px; white-space: nowrap; }
+.world-table tbody tr:last-child td { border-bottom: none; }
+
+.world-sale-tag { display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 6px; background: rgba(245, 158, 11, 0.18); color: #b45309; font-size: 10.5px; font-weight: 700; }
+.world-gift-divider { margin: 12px 0 4px; padding: 6px 9px; border-radius: 10px; background: rgba(244, 114, 182, 0.12); font-size: 11.8px; font-weight: 700; color: var(--drawer-text); }
+.world-gift-tag { display: inline-block; margin-left: 4px; font-size: 10.5px; color: #db2777; font-weight: 600; }
+.world-utility-type { display: inline-block; padding: 1px 7px; border-radius: 8px; background: rgba(16, 185, 129, 0.14); font-size: 10.8px; font-weight: 700; color: var(--subglass-head); }
+.world-tag-pill { display: inline-block; margin: 2px 4px 0 0; padding: 1px 6px; border-radius: 7px; background: var(--chip-bg); border: 1px solid var(--chip-border); font-size: 10.4px; }
+
+/* ==========================================================================
+   P3 Dimension Portal Canvas Layer, Journals & Photo Album (Liquid Glass)
+   ========================================================================== */
+.portal-map-layer {
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 26px 64px rgba(20, 12, 58, 0.42);
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background:
+    radial-gradient(circle at 74% 32%, rgba(168, 85, 247, 0.34), transparent 34%),
+    radial-gradient(circle at 24% 72%, rgba(56, 189, 248, 0.28), transparent 36%),
+    radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.16), transparent 48%),
+    linear-gradient(135deg, #172554 0%, #2e1065 52%, #0f2942 100%);
+}
+.portal-map-layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.8) 1px, transparent 1.6px),
+    radial-gradient(circle, rgba(216, 180, 254, 0.65) 1px, transparent 1.5px);
+  background-size: 64px 64px, 97px 97px;
+  background-position: 0 0, 23px 31px;
+  opacity: 0.42;
+}
+.portal-map-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 22px;
+  width: 100%;
+  height: 100%;
+  padding: 28px 30px;
+  box-sizing: border-box;
+}
+.portal-map-side {
+  flex: 0 0 330px;
+  border-radius: 24px;
+  padding: 20px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-y: auto;
+  color: var(--drawer-text);
+}
+.portal-side-kicker { font-size: 10px; letter-spacing: 1.4px; font-weight: 800; color: #8b5cf6; }
+.portal-side-title { font-size: 23px; font-weight: 900; letter-spacing: 0.5px; color: var(--drawer-title); }
+.portal-side-desc { font-size: 12.2px; line-height: 1.6; color: var(--drawer-muted); }
+.portal-map-side input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--drawer-text);
+  font-size: 12.5px;
+  outline: none;
+}
+.portal-side-label { font-size: 11px; font-weight: 700; color: var(--drawer-muted); margin-top: 4px; }
+.portal-chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.portal-chip-list .chip-act { font-size: 11px; }
+
+.portal-hero-panel {
+  flex: 1;
+  min-width: 0;
+  border-radius: 28px;
+  padding: 20px 26px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--drawer-text);
+}
+.portal-ring-wrap { position: relative; width: 216px; height: 216px; flex-shrink: 0; margin-bottom: 6px; }
+.portal-ring-svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 0 22px rgba(168, 85, 247, 0.45)); }
+.portal-ring-outer { transform-origin: 120px 120px; animation: portalSpin 28s linear infinite; }
+.portal-ring-mid { transform-origin: 120px 120px; animation: portalSpin 19s linear infinite reverse; }
+.portal-ring-inner { transform-origin: 120px 120px; animation: portalSpin 13s linear infinite; }
+.portal-ring-glow { transform-origin: 120px 120px; animation: portalBreath 3.8s ease-in-out infinite; }
+.portal-ring-emoji { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 42px; filter: drop-shadow(0 4px 14px rgba(88, 28, 135, 0.35)); pointer-events: none; }
+@keyframes portalSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes portalBreath { 0%, 100% { opacity: 0.65; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
+
+.portal-map-dynamic { width: 100%; max-width: 560px; }
+.portal-status-pill { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.32); color: #7c3aed; font-size: 11px; font-weight: 800; margin-bottom: 8px; }
+.portal-hero-title { margin: 2px 0 8px; font-size: 27px; line-height: 1.28; font-weight: 900; color: var(--drawer-title); letter-spacing: 0.4px; }
+.portal-hero-address { font-size: 12.5px; line-height: 1.55; color: var(--drawer-muted); max-width: 500px; margin: 0 auto; }
+.portal-mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; text-align: left; }
+.portal-mini-card { padding: 10px 13px; border-radius: 14px; background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.38); display: flex; flex-direction: column; gap: 4px; }
+.portal-mini-card span { font-size: 11px; color: var(--drawer-muted); }
+.portal-mini-card strong { font-size: 13px; color: var(--drawer-text); }
+
+.island-stage.portal-view-active .hotspot-anchor,
+.island-stage.portal-view-active .xinglan-actor,
+.island-stage.portal-view-active .moss-mounted,
+.island-stage.portal-view-active .storage-vault-mounted,
+.island-stage.portal-view-active .moss-red-pulse {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.portal-search-row input, .portal-hot-chips .chip-act { color: var(--drawer-text); }
+.portal-hot-label { margin-top: 10px; font-size: 11.4px; font-weight: 700; color: var(--drawer-muted); }
+.portal-hot-chips { flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.portal-candidates-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 9px; border-top: 1px dashed var(--subglass-border); font-size: 12.5px; }
+.portal-candidate-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.world-portal-cand { border-radius: 12px; }
+.portal-stat-tile { padding: 9px 11px; border-radius: 12px; background: rgba(168, 85, 247, 0.07); border: 1px solid rgba(168, 85, 247, 0.16); font-size: 12.5px; }
+.world-culture-details { margin-top: 10px; border-radius: 12px; padding: 8px 11px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.2); font-size: 12px; }
+.world-culture-details summary { cursor: pointer; font-weight: 800; color: var(--subglass-head); user-select: none; }
+.world-culture-body { margin-top: 7px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; color: var(--drawer-text); user-select: text; }
+.world-poi-section { margin-top: 12px; }
+.world-poi-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12.5px; margin-bottom: 4px; }
+.world-poi-row { border-radius: 11px; }
+
+.world-journal-card { margin-bottom: 8px; padding: 11px 12px; }
+.world-journal-card:last-child { margin-bottom: 0; }
+.world-journal-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--drawer-text); margin-bottom: 7px; }
+.world-journal-text {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid var(--subglass-border);
+  color: var(--drawer-text);
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12.4px;
+  line-height: 1.72;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.world-trip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 8px; }
+.world-trip-card { cursor: pointer; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; outline: none; }
+.world-trip-card:hover, .world-trip-card:focus-visible { transform: translateY(-1px); border-color: rgba(139, 92, 246, 0.55); }
+.world-trip-card.is-focused { border-color: rgba(139, 92, 246, 0.78); background: rgba(168, 85, 247, 0.1); box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18); }
+.world-trip-badge.is-active { border-color: rgba(16, 185, 129, 0.55); color: #059669; font-weight: 800; }
+.world-trip-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+
+.world-note-timeline { display: flex; flex-direction: column; gap: 7px; }
+.world-note-item { border-radius: 12px; }
+.world-note-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11.5px; }
+.world-note-kind { display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.13); color: var(--subglass-head); font-weight: 700; font-size: 11px; }
+.world-photo-thumb {
+  display: block;
+  max-width: 100%;
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+  transition: max-width 0.25s ease, box-shadow 0.2s ease;
+}
+.world-photo-thumb:hover { box-shadow: 0 10px 26px rgba(139, 92, 246, 0.28); }

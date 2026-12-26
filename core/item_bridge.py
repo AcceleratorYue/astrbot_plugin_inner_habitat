@@ -212,6 +212,7 @@ class ComponentItemBridge:
 
         reg = self.get_registry()
         allowed_keys = set(BUILTIN_COMPONENT_SPECS.keys())
+        allowed_keys.add('ihh:utility')
         for d in reg.definitions():
             if not d.item_id.startswith("ihh:custom_"):
                 allowed_keys.update(d.default_components.keys())
@@ -1718,7 +1719,8 @@ def component_profile_dict(stack: ItemStack, registry: ItemComponentRegistry) ->
     has_edible_source = bool(food_c) or brew_c is not None or consum_c is not None or any(
         float(pk.get(k, 0.0) or 0.0) > 0 for k in ("satiety", "hydration", "alcohol", "sugar", "caffeine")
     )
-    inedible = not has_edible_source
+    has_utility_comp = isinstance(stack.get("ihh:utility"), dict)
+    inedible = True if has_utility_comp else (not has_edible_source)
     phys: dict[str, Any] = dict(pk)
     stew = stack.get("ihh:suspicious_stew_effects") or {}
     if isinstance(stew, dict):
@@ -1734,7 +1736,7 @@ def component_profile_dict(stack: ItemStack, registry: ItemComponentRegistry) ->
     if direct:
         phys["direct_effects"] = direct
     mood = dict(stack.get("ihh:mood_effects") or {})
-    category = "drink" if (not inedible and is_drink) else ("food" if not inedible else ("decor" if stack.get("ihh:mood_aura") else "keepsake"))
+    category = "utility" if has_utility_comp else ("drink" if (not inedible and is_drink) else ("food" if not inedible else ("decor" if stack.get("ihh:mood_aura") else "keepsake")))
     perish = stack.get("ihh:perishable") or {}
     shelf_h = float(perish.get("shelf_life_hours", 72.0) or 72.0) if isinstance(perish, dict) else 72.0
     return {
@@ -1750,4 +1752,5 @@ def component_profile_dict(stack: ItemStack, registry: ItemComponentRegistry) ->
         "source": "component_pack",
         "gm_reasoning": "来自 MC Data Components 物化组件卡（food/pharma/flavor 直接驱动）",
         "updated_at": time.time(),
+        **({"utility_profile": dict(stack.get("ihh:utility"))} if has_utility_comp else {}),
     }

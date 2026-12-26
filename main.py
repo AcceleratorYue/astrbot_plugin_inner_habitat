@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import re
 import time
+from datetime import datetime
 from sys import maxsize
 from pathlib import Path
 from typing import Any
@@ -214,7 +216,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.27.1-alpha"
+VERSION = "0.28.0-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -2264,7 +2266,7 @@ class InnerHabitatPlugin(Star):
         穿戴饰品/叠穿衣物用 equip（target_surface 填槽名如 hairpin、necklace、wardrobe:outer，末尾加 :cosmetic 表示纯外观美容位），脱下用 unequip；家具/摆件正式摆入展示槽开启光环用 display（target_surface 填 shelf/windowsill/desk 或 display:shelf_0），收进仓库或丢弃光环会自动关闭。
 
         Args:
-            action(string): 要执行的动作：eat、drink、place、store_pantry、move_fridge、move_vault、tidy、store、discard、trash、salvage、inspect、cleanup_stale，或 equip（穿戴）、unequip（脱下）、display（正式摆上展示槽）
+            action(string): 要执行的动作：eat、drink、use（主动使用实用物品如雨伞/暖手宝/手电/保温杯/书）、place、store_pantry、move_fridge、move_vault、tidy、store、discard、trash、salvage、inspect、cleanup_stale，或 equip（穿戴）、unequip（脱下）、display（正式摆上展示槽）
             target_event_id(string): 可选，目标物件的 event_id 或名称；action 为 tidy 或 cleanup_stale 时可留空
             target_surface(string): place 时可填 windowsill/shelf/desk 等；equip 时填槽位名（如 hairpin、necklace、wardrobe:outer）；display 时填展示面或展示槽标识
             portions(number): 当 action 为 eat 或 drink 时本次消耗几份，默认为 1
@@ -2280,6 +2282,104 @@ class InnerHabitatPlugin(Star):
             target_surface=target_surface,
             portions=portions,
             note=note,
+        )
+
+    @filter.llm_tool(name="world_explore")
+    async def tool_world_explore(
+        self,
+        event: AstrMessageEvent,
+        action: str,
+        location_id: str = "",
+        npc_id: str = "",
+        message: str = "",
+        event_id: str = "",
+        gift_event_id: str = "",
+        destination: str = "",
+        poi_name: str = "",
+        text: str = "",
+        food_name: str = "",
+    ) -> str:
+        """外出探索、星湾小镇互动与次元传送门真实地理旅行的移动/体验工具。在家或小镇可用 go_to 去小镇场所、look 看周围、stroll 散步、gather 采集、fish 垂钓、talk 和居民聊天、join_event 参与小事件；用 portal_travel 开启次元传送门去真实城市或景点（destination 填「天津五大道」「杭州西湖」「大理洱海」等，留空随机去热门地），抵达真实目的地后可 go_poi 逛周边真实地点、sightsee 欣赏风景、try_local_food 品尝当地特色小吃、buy_souvenir 买纪念手信、write_note 用自己第一人称口吻写旅行手账、refresh_weather 刷新当地天气，玩完用 return_home 回海畔阁楼。看菜畦、播种浇水收获、逛店买卖和查小钱包请配合 world_market 工具；撑伞、开手电等实用物品用 space_interact(action="use")。
+
+        Args:
+            action(string): 要执行的动作：look（查看当前场所场景、在场居民与附近可去方向）、go_to（前往小镇场所）、return_home（返回海畔阁楼）、stroll（在当前场所散步）、gather（采集当前场所资源，如贝壳/野花/蘑菇）、fish（在海边/渔港/溪边抛竿或收竿，需鱼竿）、talk（和当前场所的 NPC 说话）、join_event（参与世界小事件）、portal_travel（开启次元传送门去真实城市/景点，地名填 destination）、go_poi（在当前真实目的地周边某个真实 POI 逛逛，填 poi_name）、sightsee（欣赏周围风景并记录见闻）、try_local_food（品尝当地特色小吃，可选 food_name）、buy_souvenir（买当地特色纪念手信带回）、write_note（把自己的旅行感想写进旅行手账，正文填 text，要用你自己的第一人称口吻写哦）、refresh_weather（刷新并查看当前真实目的地天气）
+            location_id(string): 当 action 为 go_to 时填目标小镇地点：vil:plaza（小广场）、vil:park（海风公园）、vil:beach（月汐海滩）、vil:farm（农场）、vil:market（集市商店街）、vil:teahouse（街角茶馆）、vil:woods（后山树林）、vil:pier（旧渔港）或中文地名如「月汐海滩」「公园」「农场」；也可填 home 回家；go_poi 时也可作 POI 名称/序号兜底
+            npc_id(string): 当 action 为 talk 时填小镇居民的 npc_id（如 npc_linjie、npc_heshen，可先 look 看在场居民）
+            message(string): 当 action 为 talk 时填想对 NPC 说的话（自然口语即可）；write_note 时若 text 留空也可把想写手账的话填这里
+            event_id(string): 当 action 为 join_event 时填要参与的事件 event_id（只有一个活跃事件时可留空自动参与）
+            gift_event_id(string): 可选，当 action 为 talk 时顺手送给 NPC 的一件自己物品的 event_id
+            destination(string): 当 action 为 portal_travel 时填想去的真实地名或景点名（如「天津五大道」「杭州西湖」「大理洱海」「哈尔滨中央大街」），留空则从热门/灵感目的地中随机选
+            poi_name(string): 当 action 为 go_poi 时填周边真实 POI 的名字或序号（如「中央大街」「圣索菲亚教堂」或「2」）；try_local_food 时若 food_name 留空也可填想吃的菜名
+            text(string): 当 action 为 write_note 时填想写进旅行手账的正文（用你自己的第一人称口吻写，不要写成系统播报）
+            food_name(string): 可选，当 action 为 try_local_food 时指定想品尝的当地小吃/菜名，留空则自动品尝当地招牌特色
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        blacklist_fn = getattr(self, "_is_blacklisted_event", None)
+        if callable(blacklist_fn) and blacklist_fn(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
+        fn_async = getattr(self._tools_svc, "world_explore_async", None)
+        if callable(fn_async) and (inspect.iscoroutinefunction(fn_async) or asyncio.iscoroutinefunction(fn_async)):
+            return await fn_async(
+                action=action,
+                location_id=location_id,
+                npc_id=npc_id,
+                message=message,
+                event_id=event_id,
+                gift_event_id=gift_event_id,
+                destination=destination,
+                poi_name=poi_name,
+                text=text,
+                food_name=food_name,
+            )
+        return self._tools_svc.world_explore(
+            action=action,
+            location_id=location_id,
+            npc_id=npc_id,
+            message=message,
+            event_id=event_id,
+            gift_event_id=gift_event_id,
+        )
+
+    @filter.llm_tool(name="world_market")
+    async def tool_world_market(
+        self,
+        event: AstrMessageEvent,
+        action: str,
+        plot_index: int = -1,
+        seed_name: str = "",
+        shop_id: str = "",
+        sku: str = "",
+        target_event_id: str = "",
+        portions: int = 1,
+        item_name: str = "",
+    ) -> str:
+        """星湾小镇的菜畦种植（看菜畦/播种/浇水/收获）、商店逛街购物、出售变现与小钱包查询工具。出门去农场或商店街可用 world_explore(action="go_to", location_id=...)（如 vil:farm 农场、vil:market 集市）。这是星澜自己的零花钱与生活事务，不涉及情绪数值。
+
+        Args:
+            action(string): 要执行的动作：list_plots（查看 6 块菜畦状态和种子价格/生长时长参考）、plant（播种，填 seed_name；plot_index 填 -1 或不填时自动找第一块空地）、water（浇水，plot_index=-1 时自动给所有生长中的菜畦浇水）、harvest（收获，plot_index=-1 时自动收所有成熟菜畦）、list_shop（看当前场所店铺货架、价格、折扣和今日收购热潮，也可指定 shop_id 查看）、buy（购买商品，sku 可填货架 sku 或商品中文名）、sell（出售物品换星贝，用 target_event_id 或 item_name 指定）、sell_preview（查看当前可出售物品与参考单价）、wallet（查看小钱包余额、每日零花钱与最近 5 笔账目）
+            plot_index(number): 菜畦编号（0 到 5 的整数，是地块序号不是别的数值）；填 -1 表示自动选空地/批量浇水/批量收成熟菜畦
+            seed_name(string): 当 action 为 plant 时填种子名或作物名（如 小白菜种子、薄荷种子、番茄苗、草莓苗、向日葵种子）
+            shop_id(string): 可选，指定商店 ID（shop_grocery 食材铺、shop_seed 种子铺、shop_daily 日用百货、shop_curio 寄卖行、shop_fishery 水产摊、shop_teahouse 茶咖屋）；list_shop 在店门前不填默认看当前店，buy 不填默认在当前店买
+            sku(string): 当 action 为 buy 时填商品 sku（如 sku_xxx）或商品中文名（如「折叠雨伞」「草莓酱」），也可把商品中文名填在 item_name
+            target_event_id(string): 当 action 为 sell 时填要出售物品的 event_id（可先用 sell_preview 查）
+            portions(number): 当 action 为 buy 或 sell 时购买/出售份数，默认 1 份
+            item_name(string): 可选，buy 或 sell 时也可直接填物品中文名代替 sku 或 target_event_id
+        """
+        self._ensure_ready()
+        assert self._tools_svc is not None
+        blacklist_fn = getattr(self, "_is_blacklisted_event", None)
+        if callable(blacklist_fn) and blacklist_fn(event):
+            return "当前会话位于插件黑名单中，已保持静默隔离。"
+        return self._tools_svc.world_market(
+            action=action,
+            plot_index=plot_index,
+            seed_name=seed_name,
+            shop_id=shop_id,
+            sku=sku,
+            target_event_id=target_event_id,
+            portions=portions,
+            item_name=item_name,
         )
 
     @filter.llm_tool(name="home_action")
@@ -3105,6 +3205,243 @@ class InnerHabitatPlugin(Star):
         for iss in issues:
             lines.append(f"- [{iss['severity']}] {iss['issue_id']} | {iss['title']}（命中 {iss['occurrences']} 次）")
         yield event.plain_result("\n".join(lines))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("world")
+    async def cmd_world(
+        self,
+        event: AstrMessageEvent,
+        sub: str = "status",
+        arg: str = "",
+        rest: GreedyStr = GreedyStr,
+    ) -> Any:
+        """[Admin] 星湾小镇与外出世界管理：
+        /habitat world [status | go <场所名或ID> | home | portal <地名> | trip | money | allowance <星贝整数> | give <星贝整数> [理由] | events]
+        """
+        self._ensure_ready()
+        raw_sub = str(sub or "").strip()
+        op = (raw_sub or "status").lower()
+        alias_map = {
+            "状态": "status",
+            "去": "go",
+            "前往": "go",
+            "回家": "home",
+            "回阁楼": "home",
+            "钱包": "money",
+            "账": "money",
+            "零花钱": "allowance",
+            "津贴": "allowance",
+            "奖励": "give",
+            "给钱": "give",
+            "事件": "events",
+            "传送门": "portal",
+            "旅行": "trip",
+            "旅途": "trip",
+            "行程": "trip",
+        }
+        op = alias_map.get(op, op)
+        arg_text = arg.strip() if isinstance(arg, str) else ""
+        rest_text = rest.strip() if isinstance(rest, str) else ""
+        arg_all = " ".join(x for x in (arg_text, rest_text) if x).strip()
+
+        store = getattr(self, "_store", None)
+        if store is None:
+            store = getattr(getattr(self, "_space_gm", None), "store", None)
+        if store is None or not callable(getattr(store, "world_engine", None)):
+            yield event.plain_result("世界引擎尚未初始化完成，请稍后再试。")
+            return
+        we = store.world_engine()
+
+        def _fmt_wallet_line(w: dict[str, Any]) -> str:
+            today = datetime.fromtimestamp(time.time()).strftime("%Y-%m-%d")
+            last_d = str(w.get("last_allowance_date") or "")
+            st_txt = "今日已到账" if last_d == today else "今日未到账/跨天自动发"
+            return (
+                f"小钱包余额：{int(w.get('balance') or 0)} 星贝｜每日零花钱额度：{int(w.get('allowance_daily') or 0)} 星贝"
+                f"（{st_txt}，最近发放日 {last_d or '暂无'}）"
+            )
+
+        def _fmt_ledger_rows(rows: list[dict[str, Any]]) -> list[str]:
+            out: list[str] = []
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                try:
+                    tstr = datetime.fromtimestamp(float(r.get("ts") or 0.0)).strftime("%m-%d %H:%M")
+                except Exception:
+                    tstr = "--"
+                d = int(r.get("delta") or 0)
+                dtxt = f"+{d}" if d >= 0 else f"{d}"
+                label = str(r.get("item_name") or r.get("note") or r.get("kind") or "变动")
+                ba = r.get("balance_after")
+                out.append(f"- {tstr} {dtxt} 星贝｜{label}｜余 {ba} 星贝" if ba is not None else f"- {tstr} {dtxt} 星贝｜{label}")
+            return out
+
+        if op == "status":
+            place_txt = str(we.describe_current_place() or "").strip()
+            w = we.get_wallet() or {}
+            plots = list(we.list_plots() or [])
+            ripe_cnt = sum(1 for p in plots if isinstance(p, dict) and p.get("stage") == "ripe")
+            lines = [
+                "【星湾世界 · 当前状态】",
+                place_txt or "暂无场所描述。",
+                _fmt_wallet_line(w),
+                f"菜畦成熟待收：{ripe_cnt} 畦（共 {len(plots) or 6} 畦）",
+            ]
+            try:
+                evs = list(we.get_active_events() or [])[:5]
+            except Exception:
+                evs = []
+            if evs:
+                lines.append("活跃世界事件（最多显示 5 条）：")
+                for e in evs:
+                    lines.append(f"- {e.get('title')}（{e.get('event_id')}）")
+            else:
+                lines.append("当前暂无活跃世界事件。")
+            text = "\n".join(lines)
+            yield event.plain_result(text[:1700])
+            return
+
+        if op == "go":
+            if not arg_all:
+                yield event.plain_result("用法：/habitat world go <场所名或ID>（如 /habitat world go 月汐海滩 或 vil:park）")
+                return
+            _ok, msg = we.go_to(arg_all, now=time.time())
+            yield event.plain_result(str(msg or ""))
+            return
+
+        if op == "home":
+            _ok, msg = we.go_to("home", now=time.time())
+            yield event.plain_result(str(msg or ""))
+            return
+
+        if op in {"money", "wallet"}:
+            w = we.get_wallet() or {}
+            lines = ["【小钱包与账本】", _fmt_wallet_line(w), "最近 10 条账本明细："]
+            lines.extend(_fmt_ledger_rows(list(we.list_ledger(10) or [])) or ["- 暂无账目记录。"])
+            yield event.plain_result("\n".join(lines)[:1700])
+            return
+
+        if op == "allowance":
+            m = re.search(r"\d+", arg_all)
+            if not m:
+                yield event.plain_result("用法：/habitat world allowance <星贝整数>（如 /habitat world allowance 150）")
+                return
+            _ok, msg = we.set_allowance(int(m.group(0)))
+            yield event.plain_result(str(msg or ""))
+            return
+
+        if op == "give":
+            m = re.search(r"-?\d+", arg_all)
+            if not m:
+                yield event.plain_result("用法：/habitat world give <星贝整数> [理由]（如 /habitat world give 50 辛苦啦）")
+                return
+            delta = int(m.group(0))
+            reason = (arg_all[: m.start()] + arg_all[m.end() :]).strip()
+            _ok, msg = we.adjust_wallet(delta, reason or "管理员给的特别奖励")
+            yield event.plain_result(str(msg or ""))
+            return
+
+        if op == "events":
+            evs = list(we.get_active_events() or [])
+            if not evs:
+                yield event.plain_result("当前没有活跃的世界小事件。")
+                return
+            lines = ["【当前活跃世界小事件】"]
+            for e in evs[:20]:
+                if not isinstance(e, dict):
+                    continue
+                narrative = str(e.get("narrative_md") or "").strip()[:160]
+                lines.append(
+                    f"- 【{e.get('title')}】（event_id: `{e.get('event_id')}`）｜地点：{e.get('location_id')}｜状态：{e.get('status')}\n  {narrative}"
+                )
+            yield event.plain_result("\n".join(lines)[:1700])
+            return
+
+        if op == "portal":
+            target = arg_all.strip()
+            fn_portal = getattr(we, "portal_travel", None)
+            if callable(fn_portal):
+                res_p = fn_portal(target)
+                if inspect.isawaitable(res_p):
+                    res_p = await res_p
+                _ok, msg = res_p
+                yield event.plain_result(str(msg or ""))
+            else:
+                yield event.plain_result("次元传送门真实地图功能将在下一阶段开放，敬请期待～（当前可先让她用 world_explore 去星湾小镇逛逛）")
+            return
+
+        if op == "trip":
+            trip = None
+            try:
+                fn_trip = getattr(we, "get_active_trip", None)
+                trip = fn_trip() if callable(fn_trip) else None
+            except Exception:
+                trip = None
+            if not trip or not isinstance(trip, dict):
+                yield event.plain_result(
+                    "当前没有在进行的次元旅行。可在广场或任意处用 `/habitat world portal <地名>` 开启一段真实地理旅行～"
+                )
+                return
+            dest_name = str(trip.get("destination_name") or "未知目的地").strip() or "未知目的地"
+            try:
+                st_t = we.get_state() or {}
+            except Exception:
+                st_t = {}
+            cur_loc = str(st_t.get("location_name") or st_t.get("location_id") or "旅途中")
+            weather = trip.get("weather_json") or {}
+            if isinstance(weather, str):
+                try:
+                    weather = json.loads(weather)
+                except Exception:
+                    weather = {}
+            if not isinstance(weather, dict):
+                weather = {}
+            w_label = str(weather.get("weather_label") or weather.get("weather_zh") or weather.get("weather") or "暂无天气数据")
+            temp_c = weather.get("temp_c")
+            weather_txt = f"{w_label}，{temp_c}°C" if temp_c is not None and str(temp_c) != "" else w_label
+            cultural = trip.get("cultural_json") or {}
+            if isinstance(cultural, str):
+                try:
+                    cultural = json.loads(cultural)
+                except Exception:
+                    cultural = {}
+            summary = str(cultural.get("summary") or "").strip() if isinstance(cultural, dict) else ""
+            if len(summary) > 100:
+                summary = summary[:100] + "…"
+            pois = trip.get("pois_json") or []
+            if isinstance(pois, str):
+                try:
+                    pois = json.loads(pois)
+                except Exception:
+                    pois = []
+            poi_names: list[str] = []
+            if isinstance(pois, list):
+                for p in pois[:5]:
+                    if isinstance(p, dict):
+                        nm = str(p.get("name") or p.get("title") or "").strip()
+                    else:
+                        nm = str(p or "").strip()
+                    if nm:
+                        poi_names.append(nm)
+            lines = [
+                "【当前次元旅行 · 旅途实况】",
+                f"目的地：{dest_name}",
+                f"当前位置：{cur_loc}",
+                f"当地天气：{weather_txt}",
+            ]
+            if summary:
+                lines.append(f"人文简介：{summary}")
+            if poi_names:
+                lines.append("周边 POI：" + "、".join(poi_names))
+            lines.append("想回家随时可用 return_home 或 `/habitat world home`。")
+            yield event.plain_result("\n".join(lines)[:1700])
+            return
+
+        yield event.plain_result(
+            "未知子命令。用法：/habitat world [status | go <场所名或ID> | home | portal <地名> | trip | money（或 wallet） | "
+            "allowance <星贝整数> | give <星贝整数> [理由] | events]"
+        )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("browse")

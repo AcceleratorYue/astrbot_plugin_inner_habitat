@@ -461,5 +461,30 @@
     "description": "view_chat_images 单次最多查看几张真实图片（按需看图工具一次调用上限）",
     "type": "int",
     "default": 4
+  },
+  "economy_daily_allowance": {
+    "description": "星湾小镇每日零花钱津贴额度（星贝，允许累积储蓄，跨天自动发放一次）",
+    "type": "int",
+    "default": 120
+  },
+  "world_map_provider": {
+    "description": "次元传送门真实地理数据源（默认 osm：OpenStreetMap Nominatim + Overpass + Open-Meteo + 维基百科，全部免费免 Key）",
+    "type": "string",
+    "default": "osm"
+  },
+  "world_npc_llm_dialog": {
+    "description": "小镇 NPC 对话是否启用 GM 模型即兴扮演（默认 false 使用丰富本地模板池，0 额外模型调用）",
+    "type": "bool",
+    "default": false
+  },
+  "world_director_llm_brief": {
+    "description": "小镇每日晨报是否调用 GM 模型生成（默认 false 使用本地日期种子确定性生成器，0 模型调用）",
+    "type": "bool",
+    "default": false
+  },
+  "portal_from_home": {
+    "description": "是否允许星澜在阁楼等非睡眠场景直接开启次元传送门（默认 true；小镇海湾小广场另有传送门实体地标）",
+    "type": "bool",
+    "default": true
   }
 }

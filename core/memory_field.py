@@ -36,7 +36,7 @@ from .relationship_engine import RelationshipBond, RelationshipEngine
 from .wardrobe import OutfitPreset, WardrobeEngine, WardrobeState
 from .weather_engine import WeatherSnapshot, simulate_seasonal_weather
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 class MemoryFieldStore:
@@ -84,6 +84,8 @@ class MemoryFieldStore:
                     self._conn = None
 
     def ensure_schema(self) -> None:
+        from .world_engine import WORLD_SCHEMA_SQL, seed_world_defaults_conn
+
         with self._lock:
             conn = self._connect()
             # Note: sqlite3.Connection.executescript() issues an implicit COMMIT
@@ -356,6 +358,7 @@ class MemoryFieldStore:
                     );
                     """
             )
+            conn.executescript(WORLD_SCHEMA_SQL)
             # Safe schema migrations on existing DBs before transaction
             peer_cols = {
                 r[1]
@@ -514,6 +517,7 @@ class MemoryFieldStore:
                     """,
                     (empty_snap.to_json(), now),
                 )
+                seed_world_defaults_conn(conn, now, 120)
                 conn.execute(
                     "INSERT OR REPLACE INTO runtime_meta (key, value) VALUES ('schema_version', ?)",
                     (str(SCHEMA_VERSION),),
@@ -1579,6 +1583,12 @@ class MemoryFieldStore:
             except Exception:
                 pass
         try:
+            from .world_engine import WorldEngine
+
+            WorldEngine(self, getattr(self, "guard_config", None) or {}).advance_world_time(now=now)
+        except Exception:
+            pass
+        try:
             self.component_bridge().backfill_component_storage(min_interval_sec=60.0, now=now)
             self.component_bridge().reconcile_auras(now=now)
         except Exception:
@@ -2029,6 +2039,103 @@ class MemoryFieldStore:
                 active_effects=effs,
                 active_buffs=buffs,
             )
+
+    def world_engine(self) -> Any:
+        """Return (cached per store) WorldEngine state machine for village, economy, farm and travel."""
+        we = getattr(self, "_world_engine_cached", None)
+        if we is None:
+            from .world_engine import WorldEngine
+
+            we = WorldEngine(self, getattr(self, "guard_config", {}) or {})
+            self._world_engine_cached = we
+        return we
+
+    def use_utility_item(
+        self,
+        target_ref: str = "",
+        *,
+        note: str = "",
+        now: float | None = None,
+        scene_override: dict[str, Any] | None = None,
+    ) -> tuple[bool, str]:
+        """Execute a non-gastric `use` on a utility item inside one atomic transaction."""
+        from .utility_items import resolve_item_utility_profile, build_utility_scene_context, execute_utility_use_tx
+
+        now_ts = float(now if now is not None else time.time())
+        q = str(target_ref or "").strip()
+        row_info: dict[str, Any] = {}
+        with self._lock:
+            conn = self._connect()
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                row = None
+                if q:
+                    row = conn.execute(
+                        "SELECT * FROM items_state WHERE (item_id=? OR event_id=?) AND status NOT IN ('consumed','archived','trashed') ORDER BY updated_at DESC LIMIT 1",
+                        (q, q),
+                    ).fetchone()
+                    if row is None:
+                        row = conn.execute(
+                            "SELECT * FROM items_state WHERE instr(display_name, ?) > 0 AND status NOT IN ('consumed','archived','trashed') ORDER BY CASE WHEN location='bag' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1",
+                            (q,),
+                        ).fetchone()
+                else:
+                    cand_rows = conn.execute(
+                        "SELECT * FROM items_state WHERE status NOT IN ('consumed','archived','trashed') ORDER BY CASE WHEN location='bag' THEN 0 ELSE 1 END, updated_at DESC LIMIT 80"
+                    ).fetchall()
+                    for cand in cand_rows:
+                        cp = json.loads(cand["physical_props_json"] or "{}")
+                        if resolve_item_utility_profile(str(cand["display_name"]), str(cand["item_key"]), cp) is not None:
+                            row = cand
+                            break
+                if row is None:
+                    conn.execute("ROLLBACK;")
+                    return False, "手边和随身包里暂时没找到可以用的那件物品。"
+
+                props = json.loads(row["physical_props_json"] or "{}")
+                uprof = resolve_item_utility_profile(str(row["display_name"]), str(row["item_key"]), props)
+                if uprof is None:
+                    conn.execute("ROLLBACK;")
+                    return False, f"「{row['display_name']}」不是可以拿来用的实用小工具（可以试试穿戴、摆展示位或收好）。"
+
+                scene = scene_override if isinstance(scene_override, dict) else build_utility_scene_context(self, now=now_ts)
+                bridge = self.component_bridge()
+                res = execute_utility_use_tx(conn, self, bridge, row, uprof, scene, note=note, now=now_ts)
+                if not res.get("ok"):
+                    conn.execute("ROLLBACK;")
+                    return False, str(res.get("text") or "这次没法使用。")
+                row_info = {"item_key": str(row["item_key"] or "utility"), "display_name": str(row["display_name"] or "物品"), "item_id": str(row["item_id"]), "event_id": str(row["event_id"])}
+                conn.execute("COMMIT;")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
+
+        try:
+            self.record_space_event(
+                SpaceEvent(
+                    event_id=make_id("ev_use"),
+                    ts=now_ts,
+                    kind="self",
+                    actor_id="self",
+                    actor_name="星澜",
+                    source_umo="space:self",
+                    trust_tier="self",
+                    item_key=row_info["item_key"],
+                    display_name=row_info["display_name"],
+                    payload={"action": "use", "target_item_id": row_info["item_id"], "note": str(note or "")[:80], "fit": bool(res.get("fit", True))},
+                    idempotency_key=make_id("idem_use"),
+                ),
+                create_item=None,
+            )
+        except Exception:
+            pass
+        if res.get("used_up"):
+            try:
+                self.resolve_matching_thoughts(source_event_id=row_info["event_id"])
+            except Exception:
+                pass
+        return True, str(res.get("text") or "使用完成。")
 
     def describe_effective_profile_source(self, item_name: str, props: dict[str, Any] | None = None) -> dict[str, Any]:
         """Describe which profile card governs eating/inspection: component_pack | embedded_snapshot | dictionary | heuristic_fallback."""

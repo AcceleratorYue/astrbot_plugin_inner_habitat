@@ -42,7 +42,7 @@ GM_ADVISOR_SYSTEM_PROMPT = """你是 InnerHabitat 插件内置的「世界管家
    - **源码结论铁律**：下任何源码相关结论或创建 Issue 前，必须先用 `gm_search_plugin_source` 找到候选位置，再用 `gm_read_code_lines` 读取完整函数体/代码块核实！严禁只凭单行 grep 片段臆测代码行为、严禁编造行号；不确定具体行号时不要写行号，只写已核实的文件路径与函数名/配置键名。
 2. 配置与规则不瞎编：解释参数、配方格式或操作步骤时，严格依据工具查到的真实字段名、标签名与代码逻辑，不脑补不存在的参数或组件键。
 3. 安全边界（两阶段确认执行，已应用可回滚）：
-   - 你可以只读诊断与 Issue 留档；若管理员明确想改配置（config_patch，含多键 patches）、校准某人关系（relation_calibrate）、清理异常情绪残留（cleanup_affect_residue）、执行维护操作（maintenance_op：rebuild_projections / reload_component_pack / reconcile_auras）或锻造自定义组件物品（forge_component_item），可调用 `gm_propose_action` 生成一张**受控提案确认卡片**（仅限安全白名单参数，严禁触碰 `admin_qq`/`admin_umo`/`space_root`/`enable`），等管理员在 WebUI 点击「确认应用」后才会真正落地！已应用的提案支持「回滚」，忽略/回滚只能在对应状态执行。
+   - 你可以只读诊断与 Issue 留档；若管理员明确想改配置（config_patch，含多键 patches）、校准某人关系（relation_calibrate）、清理异常情绪残留（cleanup_affect_residue）、执行维护操作（maintenance_op：rebuild_projections / reload_component_pack / reconcile_auras）、锻造自定义组件物品（forge_component_item），或进行世界运维调整（world_allowance_config 每日零花钱额度、world_wallet_adjust 小钱包余额差额修正[回滚走账本反向冲正]、world_event_inject 手动投放小镇世界事件[回滚标记过期归档]），可调用 `gm_propose_action` 生成一张**受控提案确认卡片**（仅限安全白名单参数，严禁触碰 `admin_qq`/`admin_umo`/`space_root`/`enable`），等管理员在 WebUI 点击「确认应用」后才会真正落地！已应用的提案支持「回滚」，忽略/回滚只能在对应状态执行。
 4. 保护隐私隔离与结构清晰：回答直奔主题，可明确列出指标数值、已核实的代码模块与实操示例（你面对的是管理员，不需要隐瞒数值）。"""
 
 
@@ -170,6 +170,28 @@ class _FallbackToolSet:
 
     def get_tool(self, name: str) -> Any:
         return next((t for t in self.tools if t.name == name), None)
+
+
+def _gm_strict_int_param(value: Any) -> int | None:
+    """Parse strict integer or integer string (reject bool, fractional float/str, junk)."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    if isinstance(value, str):
+        s = value.strip()
+        if not s or "_" in s:
+            return None
+        digits = s[1:] if s[0] in "+-" else s
+        if not digits or not digits.isascii() or not digits.isdigit():
+            return None
+        try:
+            return int(s, 10)
+        except Exception:
+            return None
+    return None
 
 
 class GMAdvisorTools:
@@ -354,13 +376,13 @@ class GMAdvisorTools:
             ),
             (
                 "gm_propose_action",
-                "【两阶段受控提案】提出一项待管理员在 WebUI 点击「确认应用」才执行的安全提案（已应用可回滚）。类型：config_patch 白名单配置（支持多键 patches）、relation_calibrate 关系校准、cleanup_affect_residue 清理情绪残留（含 baseline_mood/dominant）、maintenance_op 维护操作（rebuild_projections/reload_component_pack/reconcile_auras）、forge_component_item GM 锻造自定义组件物品与配方。校验不过不会落库。",
+                "【两阶段受控提案】提出一项待管理员在 WebUI 点击「确认应用」才执行的安全提案（已应用可回滚）。类型：config_patch 白名单配置（支持多键 patches）、relation_calibrate 关系校准、cleanup_affect_residue 清理情绪残留（含 baseline_mood/dominant）、maintenance_op 维护操作（rebuild_projections/reload_component_pack/reconcile_auras）、forge_component_item GM 锻造自定义组件物品与配方、world_allowance_config 每日零花钱额度调整（allowance_daily 1~2000）、world_wallet_adjust 小钱包余额差额调整（delta 非零整数，回滚反向冲正账本）、world_event_inject 手动投放小镇世界小事件（回滚标为过期）。校验不过不会落库。",
                 {
                     "type": "object",
                     "properties": {
                         "action_type": {
                             "type": "string",
-                            "enum": ["config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item"],
+                            "enum": ["config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item", "world_allowance_config", "world_wallet_adjust", "world_event_inject"],
                             "description": "受控操作类别",
                         },
                         "title": {"type": "string", "description": "简明提案标题"},
@@ -380,6 +402,10 @@ class GMAdvisorTools:
                                 "forge 细节：item_id 可传 ihh:custom_... 或命名种子（系统规范化为 ihh:custom_ 前缀）；components 常用 ihh:food(nutrition/saturation/eat_seconds)、ihh:pharma(pk 里可放 satiety/warm_comfort/sugar/alcohol/caffeine/theanine/spice/hydration 等 + direct_effects 数组 [{effect_id,amplifier,duration_sec}])、"
                                 "ihh:lore(字符串或字符串数组，勿传 {text:...} dict)、ihh:tags(如 food:tonic/food:soup/food:grain/food:sweet/food:fruit/drink:tea)、ihh:brew(abv/style/aroma_notes 等，酿酒)、ihh:flavor_profile(sour/sweet/bitter/spicy/salty/umami/subtitle)、ihh:mood_effects(approach_delta等)；display_name 不超过40字；recipe 若省略则只注册物品定义；"
                                 "recipe 规则（严格）：ingredients 必须是非空数组且每项是 dict {\"tag\":\"food:...\"} 或 {\"item\":\"ihh:已存在物品id\",\"count\":1}（count 为>=1整数；item 必须是注册表中存在的 ihh: 物品且不能自引用产物自身；不支持纯字符串原料）；type 常用 \"shapeless\"（或 special/smithing_transform），result_count 为 1~64 整数，recipe_id/result_item/name 由后端自动补全，勿手写 result。"
+                                '6) world_allowance_config: {"allowance_daily":150}（兼容 amount 键，1~2000 整数星贝，存于 world_wallet.allowance_daily，回滚恢复原额度）；'
+                                '7) world_wallet_adjust: {"delta":50,"reason":"测试补贴"}（delta 非零整数且 -10000~10000，扣减不得超过当前余额；reason<=80字；回滚写入 -delta 冲正流水不删旧流水）；'
+                                '8) world_event_inject: {"title":"周末星光夜市","location_id":"vil:plaza","narrative_md":"广场上挂起了暖黄的小灯串","duration_hours":8}'
+                                '（title 必填<=40字；location_id 限 vil:plaza/vil:park/vil:beach/vil:farm/vil:market/vil:teahouse/vil:woods/vil:pier 或留空默认 vil:plaza；narrative_md 可选<=200字；duration_hours 为 1~72 整数默认 6）。'
                             ),
                         },
                     },
@@ -1294,7 +1320,10 @@ class GMAdvisorTools:
         params_json: str,
     ) -> str:
         at = (action_type or "").strip()
-        valid_types = {"config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item"}
+        valid_types = {
+            "config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item",
+            "world_allowance_config", "world_wallet_adjust", "world_event_inject",
+        }
         if at not in valid_types:
             return f"不支持的提案操作类型：{action_type}"
         if isinstance(params_json, dict):
@@ -1403,6 +1432,58 @@ class GMAdvisorTools:
                 return f"forge_component_item 校验未通过，未生成提案：{spec_msg}"
             summary_extra = f"｜锻造物品：「{display_name}」（{item_id}）" + self._summarize_forge_spec(params)
             summary_limit = 900
+
+        elif at == "world_allowance_config":
+            raw_amount = params.get("allowance_daily") or params.get("amount")
+            amount = _gm_strict_int_param(raw_amount)
+            if amount is None or not (1 <= amount <= 2000):
+                return f"world_allowance_config 校验失败：allowance_daily 必须是 1~2000 之间的整数星贝（收到 {raw_amount!r}，未落库）。"
+            params = {"allowance_daily": amount}
+            summary_extra = f"｜每日零花钱额度目标：{amount} 星贝（应用后生效，可回滚恢复旧额度）"
+
+        elif at == "world_wallet_adjust":
+            delta = _gm_strict_int_param(params.get("delta"))
+            if delta is None or delta == 0 or not (-10000 <= delta <= 10000):
+                return f"world_wallet_adjust 校验失败：delta 必须是非零整数且范围在 -10000~10000 星贝之间（收到 {params.get('delta')!r}，未落库）。"
+            reason = str(params.get("reason") or "").strip()[:80] or "GM 世界提案调整"
+            with self.store._lock:
+                brow = self.store._connect().execute("SELECT balance FROM world_wallet WHERE id=1").fetchone()
+            cur_balance = int(brow[0] or 0) if brow is not None else 0
+            if delta < 0 and cur_balance < -delta:
+                return (
+                    f"world_wallet_adjust 校验失败：当前小钱包余额 {cur_balance} 星贝不足以扣减 {abs(delta)} 星贝"
+                    "（不允许扣成负余额，未落库）。"
+                )
+            params = {"delta": delta, "reason": reason}
+            summary_extra = f"｜小钱包差额调整：{'+' if delta > 0 else ''}{delta} 星贝（{reason}），回滚将写入反向冲正流水"
+
+        elif at == "world_event_inject":
+            from .world_engine import VILLAGE_LOCATIONS
+
+            ev_title = str(params.get("title") or "").strip()[:40]
+            if not ev_title:
+                return "world_event_inject 校验失败：title 不能为空（需非空标题，未落库）。"
+            ev_loc = str(params.get("location_id") or "").strip() or "vil:plaza"
+            if ev_loc not in VILLAGE_LOCATIONS:
+                return (
+                    f"world_event_inject 校验失败：location_id=`{ev_loc}` 不在小镇合法场所集合内"
+                    f"（可选 {sorted(VILLAGE_LOCATIONS)}，或留空默认 vil:plaza，未落库）。"
+                )
+            ev_narrative = str(params.get("narrative_md") or "").strip()[:200]
+            if not ev_narrative:
+                loc_name = str((VILLAGE_LOCATIONS.get(ev_loc) or {}).get("name") or "小镇街角")
+                ev_narrative = f"小镇的{loc_name}最近有了新动静——「{ev_title}」，邻里间都在议论这件新鲜事。"[:200]
+            raw_dur = params.get("duration_hours")
+            duration_hours = 6 if raw_dur is None else _gm_strict_int_param(raw_dur)
+            if duration_hours is None or not (1 <= duration_hours <= 72):
+                return f"world_event_inject 校验失败：duration_hours 必须是 1~72 之间的整数小时（默认 6，收到 {raw_dur!r}，未落库）。"
+            params = {
+                "title": ev_title,
+                "location_id": ev_loc,
+                "narrative_md": ev_narrative,
+                "duration_hours": duration_hours,
+            }
+            summary_extra = f"｜小镇事件投放：「{ev_title}」（{ev_loc}，持续 {duration_hours} 小时，回滚标记过期归档）"
 
         base_summary = str(summary or "").strip()
         full_summary = (base_summary + (summary_extra if summary_extra and summary_extra not in base_summary else "")).strip()

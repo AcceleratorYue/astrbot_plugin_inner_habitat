@@ -47,6 +47,22 @@
     evaluations: null,
     relations: null,
     gm: null,
+    world: null,
+    worldShopDetails: {},
+    worldBagItems: [],
+    worldShopId: "",
+    worldView: "home",
+    worldViewUserPinned: false,
+    worldFocusLoc: "",
+    worldTravel: null,
+    worldJournals: {},
+    worldJournalList: [],
+    portalCandidates: [],
+    portalQuery: "",
+    portalDraft: "",
+    portalSearchMsg: "",
+    portalSearching: false,
+    worldFocusTripId: "",
     activeObj: "",
     kitchenSub: "pantry", // pantry | craft | supply | catalog
     mossSub: "telemetry", // telemetry | sandbox | cot | issues
@@ -822,6 +838,590 @@
   }
 
   // =========================================================================
+  // P2 External World: HUD Pills, Town SVG Layer & 5 World Drawer Panels
+  // =========================================================================
+  const TOWN_POS = {
+    "vil:plaza": [490, 330],
+    "vil:park": [240, 180],
+    "vil:beach": [250, 480],
+    "vil:farm": [760, 160],
+    "vil:market": [650, 340],
+    "vil:teahouse": [430, 225],
+    "vil:woods": [745, 95],
+    "vil:pier": [790, 505],
+  };
+  const TOWN_FALLBACK_META = {
+    "vil:plaza": { name: "海湾小广场", short: "小广场", desc: "铺着浅色鹅卵石的海湾小广场，中央立着微微发光的月汐传送门。", adj: ["vil:market", "vil:park", "vil:beach", "vil:teahouse"] },
+    "vil:park": { name: "海风公园", short: "公园", desc: "种满绿植和长椅的海风公园，树影摇晃，常有猫咪晒太阳。", adj: ["vil:plaza", "vil:beach", "vil:farm", "vil:woods"] },
+    "vil:beach": { name: "月汐海滩", short: "海滩", desc: "细软白沙铺开的月汐海滩，海浪一层层推上岸。", adj: ["vil:plaza", "vil:park", "vil:pier"] },
+    "vil:farm": { name: "半山花田农场", short: "农场", desc: "半山腰整整齐齐的菜畦与花田，泥土松软，空气里都是青草香。", adj: ["vil:park", "vil:market", "vil:woods"] },
+    "vil:market": { name: "集市商店街", short: "集市", desc: "热闹的小商店街，杂货、种子、茶点与寄卖行一家挨着一家。", adj: ["vil:plaza", "vil:farm", "vil:teahouse"] },
+    "vil:teahouse": { name: "街角茶馆咖啡屋", short: "茶馆", desc: "街角暖灯常亮的小茶咖馆，玻璃窗上总浮着薄薄的热气。", adj: ["vil:plaza", "vil:market"] },
+    "vil:woods": { name: "后山树林与溪边", short: "后山", desc: "郁郁葱葱的后山树林，一条小溪顺着石头流过，夜里记得带手电。", adj: ["vil:park", "vil:farm", "vil:pier"] },
+    "vil:pier": { name: "旧渔港栈桥", short: "渔港", desc: "木桩搭成的旧渔港栈桥伸进海湾深处，渔船随水波轻轻晃。", adj: ["vil:beach", "vil:woods"] },
+  };
+  const TOWN_ICON = {
+    "vil:plaza": "⛲",
+    "vil:park": "🌳",
+    "vil:beach": "🏖",
+    "vil:farm": "🌾",
+    "vil:market": "🛒",
+    "vil:teahouse": "☕",
+    "vil:woods": "🌲",
+    "vil:pier": "⚓",
+  };
+  const WORLD_DRAWER_KEYS = ["world_overview", "world_wallet", "world_farm", "world_shop", "world_bag", "world_portal", "world_trips", "world_loc_detail"];
+  const WORLD_TAB_DEFS = [
+    ["world_overview", "🏘 小镇总览"],
+    ["world_wallet", "🪙 小钱包账本"],
+    ["world_farm", "🌱 种植菜畦"],
+    ["world_shop", "🛒 商店寄卖"],
+    ["world_bag", "🎒 背包实用"],
+    ["world_portal", "🌐 传送门与旅程"],
+    ["world_trips", "📔 旅行手账"],
+  ];
+  const PORTAL_HOT_PLACES = [
+    "天津五大道", "天津海河", "杭州西湖", "成都宽窄巷子", "大理洱海",
+    "哈尔滨中央大街", "厦门鼓浪屿", "北京故宫", "西安大雁塔", "东京浅草寺",
+  ];
+  const POI_KIND_ZH = {
+    park: "🌳 公园", garden: "🌷 花园", attraction: "🎡 景点", viewpoint: "🔭 观景台",
+    museum: "🏛 博物馆", monument: "🗿 地标", historic: "🏯 古迹", tourism: "🎡 景点",
+    cafe: "☕ 咖啡", restaurant: "🍜 美食", fast_food: "🍔 简餐", food: "🍜 美食",
+    bakery: "🥐 烘焙", bar: "🍹 小馆", beach: "🏖 海滩", water: "🌊 水岸",
+    shop: "🛍 特色小店", mall: "🛍 商场", market: "🏮 市集", hotel: "🏨 旅宿",
+    transit: "🚉 车站", station: "🚉 车站", landmark: "✨ 地标", other: "📍 周边地点",
+  };
+  const TRAVEL_NOTE_KIND_ZH = {
+    sight: "👀 风景见闻",
+    poi: "📍 足迹打卡",
+    food: "🍜 当地风味",
+    souvenir: "🎁 带回纪念品",
+    photo: "📸 旅行照片",
+    journal: "✒️ 手账记录",
+    npc: "💬 旅途邂逅",
+  };
+  const PLOT_STAGE_META = {
+    empty: { icon: "🟫", label: "空地" },
+    seed: { icon: "🌱", label: "种子期" },
+    sprout: { icon: "🌿", label: "发芽期" },
+    grow: { icon: "🌾", label: "生长期" },
+    ripe: { icon: "🍓", label: "成熟可收" },
+  };
+  const UTILITY_TAG_ZH = {
+    rain: "雨天", snow: "下雪", heat: "炎热", cold: "寒冷", dark: "夜路照明",
+    garden: "园艺种菜", fishing: "垂钓", leisure: "休闲", clutter: "清洁整理",
+    sun_exposure: "防晒", tired: "解乏", outdoor: "户外", home: "居家",
+  };
+
+  function ensureWorldChrome() {
+    const vitals = $("hud-vitals");
+    if (vitals && !$("hud-world-loc")) {
+      const locPill = document.createElement("span");
+      locPill.className = "glass-pill world-hud-pill";
+      locPill.id = "hud-world-loc";
+      locPill.setAttribute("role", "button");
+      locPill.tabIndex = 0;
+      locPill.title = "查看星湾小镇总览";
+      locPill.textContent = "📍 —";
+      locPill.addEventListener("click", () => openDrawer(state.world && state.world.state && state.world.state.layer === "portal_real" ? "world_portal" : "world_overview"));
+      locPill.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer("world_overview"); } });
+      vitals.appendChild(locPill);
+    }
+    if (vitals && !$("hud-world-money")) {
+      const moneyPill = document.createElement("span");
+      moneyPill.className = "glass-pill world-hud-pill";
+      moneyPill.id = "hud-world-money";
+      moneyPill.setAttribute("role", "button");
+      moneyPill.tabIndex = 0;
+      moneyPill.title = "查看小钱包与账本";
+      moneyPill.textContent = "🪙 —";
+      moneyPill.addEventListener("click", () => openDrawer("world_wallet"));
+      moneyPill.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer("world_wallet"); } });
+      vitals.appendChild(moneyPill);
+    }
+
+    if (!$("world-view-switcher")) {
+      const sw = document.createElement("div");
+      sw.id = "world-view-switcher";
+      sw.className = "world-view-switcher";
+      sw.style.cssText = "position:fixed; top:88px; right:20px; z-index:26; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;";
+      sw.innerHTML = `
+        <button class="glass-btn small" data-wview="home" type="button">🏠 阁楼室内</button>
+        <button class="glass-btn small" data-wview="town" type="button">🏘 星湾小镇</button>
+        <button class="glass-btn small" data-wview="portal" type="button">🌐 次元传送门</button>
+        <button class="glass-btn small world-auto-btn" data-wview-auto="1" type="button" title="恢复跟随星澜所在层自动切换视图">🔄 自动</button>
+        <button class="glass-btn small" id="btn-open-town-panel" type="button" title="打开小镇总览面板，查看简报与小镇纪事">🗺 小镇面板</button>
+      `;
+      const townPanelBtn = sw.querySelector("#btn-open-town-panel");
+      if (townPanelBtn) {
+        townPanelBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openDrawer("world_overview");
+        });
+      }
+      sw.addEventListener("click", (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+        if (!btn || !sw.contains(btn)) return;
+        if (btn.hasAttribute("data-wview-auto")) {
+          state.worldViewUserPinned = false;
+        } else {
+          const v = btn.getAttribute("data-wview");
+          if (v === "home" || v === "town" || v === "portal") {
+            state.worldView = v;
+            state.worldViewUserPinned = true;
+          }
+        }
+        syncWorldView();
+      });
+      (viewport || document.body).appendChild(sw);
+    }
+
+    if (!$("town-map-layer")) {
+      const stage = $("island-stage");
+      if (stage) {
+        const layer = document.createElement("div");
+        layer.id = "town-map-layer";
+        layer.className = "town-map-layer";
+        layer.style.cssText = "display:none; position:absolute; inset:0; z-index:24; pointer-events:auto;";
+        layer.innerHTML = `<svg id="town-map-svg" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;" role="img" aria-label="星湾小镇矢量地图"></svg>`;
+        stage.appendChild(layer);
+        layer.addEventListener("click", (e) => {
+          if (movedDist > 6) return;
+          const node = e.target && e.target.closest ? e.target.closest("[data-town-loc]") : null;
+          if (!node || !layer.contains(node)) return;
+          const lid = node.getAttribute("data-town-loc");
+          if (!lid) return;
+          e.stopPropagation();
+          state.worldFocusLoc = lid;
+          openDrawer("world_loc_detail");
+        });
+      }
+    }
+
+    if (!$("portal-map-layer")) {
+      const stage = $("island-stage");
+      if (stage) {
+        const layer = document.createElement("div");
+        layer.id = "portal-map-layer";
+        layer.className = "portal-map-layer";
+        layer.style.cssText = "display:none; position:absolute; inset:0; z-index:24; pointer-events:auto;";
+        layer.innerHTML = `
+          <div class="portal-map-shell">
+            <div class="portal-map-side liquid-glass">
+              <div class="portal-side-kicker">MOONLIT PORTAL · OSM REAL WORLD</div>
+              <div class="portal-side-title">🌐 次元传送门</div>
+              <div class="portal-side-desc">推开月汐门环，去真实世界的街巷、湖泊与海边看看。</div>
+              <input id="portal-canvas-input" type="text" maxlength="80" placeholder="如 天津五大道、杭州西湖" autocomplete="off" />
+              <div class="form-row" style="margin-top:8px;">
+                <button class="glass-btn small cta" id="btn-portal-canvas-search" type="button">🔍 查找地点</button>
+                <button class="glass-btn small" data-portal-open="1" type="button">打开传送门面板</button>
+              </div>
+              <div class="portal-side-label">热门灵感 · 点击填入并查找</div>
+              <div class="portal-chip-list">
+                ${PORTAL_HOT_PLACES.slice(0, 8).map((p) => `<button class="chip-act" data-portal-canvas-chip="${esc(p)}" type="button">${esc(p)}</button>`).join("")}
+              </div>
+              <div class="muted-txt" style="font-size:11px;line-height:1.55;margin-top:8px;">只查询免费 OSM 地理编码与缓存，不会直接让她移动；在抽屉里挑选候选地点后再出发。</div>
+            </div>
+            <div class="portal-hero-panel liquid-glass">
+              <div class="portal-ring-wrap" aria-hidden="true">
+                <svg class="portal-ring-svg" viewBox="0 0 240 240">
+                  <defs>
+                    <linearGradient id="portal-ring-grad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#38bdf8"></stop>
+                      <stop offset="50%" stop-color="#a855f7"></stop>
+                      <stop offset="100%" stop-color="#f472b6"></stop>
+                    </linearGradient>
+                    <radialGradient id="portal-core-grad">
+                      <stop offset="0%" stop-color="#fdf4ff" stop-opacity="0.95"></stop>
+                      <stop offset="55%" stop-color="#c084fc" stop-opacity="0.5"></stop>
+                      <stop offset="100%" stop-color="#4f46e5" stop-opacity="0.1"></stop>
+                    </radialGradient>
+                  </defs>
+                  <circle class="portal-ring-glow" cx="120" cy="120" r="106" fill="url(#portal-core-grad)"></circle>
+                  <circle class="portal-ring-outer" cx="120" cy="120" r="96" fill="none" stroke="url(#portal-ring-grad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="24 12"></circle>
+                  <circle class="portal-ring-mid" cx="120" cy="120" r="82" fill="none" stroke="url(#portal-ring-grad)" stroke-width="3.5" stroke-dasharray="10 8"></circle>
+                  <circle class="portal-ring-inner" cx="120" cy="120" r="67" fill="none" stroke="#e0e7ff" stroke-opacity="0.85" stroke-width="2" stroke-dasharray="4 9"></circle>
+                  <circle cx="120" cy="120" r="61" fill="url(#portal-core-grad)"></circle>
+                </svg>
+                <div class="portal-ring-emoji">🌐</div>
+              </div>
+              <div id="portal-map-dynamic" class="portal-map-dynamic"></div>
+            </div>
+          </div>
+        `;
+        stage.appendChild(layer);
+        layer.addEventListener("click", (e) => {
+          if (movedDist > 6) return;
+          const target = e.target;
+          if (!target || !target.closest) return;
+          const openBtn = target.closest("[data-portal-open]");
+          if (openBtn && layer.contains(openBtn)) {
+            e.stopPropagation();
+            openDrawer("world_portal");
+            return;
+          }
+          const homeBtn = target.closest("[data-portal-canvas-home]");
+          if (homeBtn && layer.contains(homeBtn)) {
+            e.stopPropagation();
+            runAction({ action: "world_return_home" });
+            return;
+          }
+          const chipBtn = target.closest("[data-portal-canvas-chip]");
+          if (chipBtn && layer.contains(chipBtn)) {
+            e.stopPropagation();
+            const place = chipBtn.getAttribute("data-portal-canvas-chip") || "";
+            const inp = $("portal-canvas-input");
+            if (inp) inp.value = place;
+            state.portalDraft = place;
+            openDrawer("world_portal");
+            searchPortalPlaces(place);
+            return;
+          }
+          const searchBtn = target.closest("#btn-portal-canvas-search");
+          if (searchBtn && layer.contains(searchBtn)) {
+            e.stopPropagation();
+            const inp = $("portal-canvas-input");
+            const q = inp ? String(inp.value || "").trim() : "";
+            state.portalDraft = q;
+            openDrawer("world_portal");
+            searchPortalPlaces(q);
+          }
+        });
+        layer.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && e.target && e.target.id === "portal-canvas-input") {
+            e.preventDefault();
+            const q = String(e.target.value || "").trim();
+            state.portalDraft = q;
+            openDrawer("world_portal");
+            searchPortalPlaces(q);
+          }
+        });
+      }
+    }
+  }
+
+  function worldLocations() {
+    const w = state.world || {};
+    const raw = Array.isArray(w.locations) ? w.locations : [];
+    const byId = {};
+    raw.forEach((l) => { if (l && l.location_id) byId[l.location_id] = l; });
+    return Object.keys(TOWN_POS).map((lid) => {
+      const b = byId[lid] || {};
+      const fb = TOWN_FALLBACK_META[lid] || { name: lid, short: lid, desc: "", adj: [] };
+      return {
+        location_id: lid,
+        name: b.name || fb.name,
+        short: b.short || fb.short || b.name || fb.name,
+        desc: b.desc || fb.desc,
+        adj: Array.isArray(b.adj) && b.adj.length ? b.adj : fb.adj,
+        npc_ids: Array.isArray(b.npc_ids) ? b.npc_ids : [],
+        shop_ids: Array.isArray(b.shop_ids) ? b.shop_ids : [],
+        active_events: Array.isArray(b.active_events) ? b.active_events : [],
+        ripe_plots: Number(b.ripe_plots || 0),
+        is_current: Boolean(b.is_current),
+      };
+    });
+  }
+
+  function syncWorldHud() {
+    ensureWorldChrome();
+    const w = state.world || {};
+    const ws = w.state || {};
+    const wallet = w.wallet || {};
+    const locPill = $("hud-world-loc");
+    if (locPill) {
+      let txt = "📍 —";
+      if (ws.in_transit) {
+        const tt = (ws.transit_target && (ws.transit_target.location_name || ws.transit_target.location_id)) || "";
+        txt = `🚶 路上${tt ? " · " + String(tt).slice(0, 10) : ""}`;
+      } else if (ws.layer === "village") {
+        const loc = worldLocations().find((l) => l.location_id === ws.location_id);
+        const short = (loc && (loc.short || loc.name)) || ws.location_name || "星湾小镇";
+        txt = `🏖 ${short}`;
+      } else if (ws.layer === "portal_real") {
+        txt = `🌍 ${ws.location_name || "远方旅途"}`;
+      } else if (ws.layer || ws.location_name) {
+        txt = "🏠 海畔阁楼";
+      }
+      locPill.textContent = txt;
+      locPill.title = `当前位置：${ws.location_name || "海畔阁楼"}${ws.in_transit ? `（从${ws.transit_from_name || "出发地"}出发，旅途中）` : ""} · 点击查看小镇总览`;
+      locPill.classList.toggle("on-transit", Boolean(ws.in_transit));
+    }
+    const moneyPill = $("hud-world-money");
+    if (moneyPill) {
+      moneyPill.textContent = wallet.balance !== undefined && wallet.balance !== null ? `🪙 ${Number(wallet.balance) || 0} 星贝` : "🪙 —";
+      if (wallet.balance !== undefined && wallet.balance !== null) {
+        moneyPill.title = `每日零花钱 ${Number(wallet.allowance_daily || 0)} 星贝 · 累计收入 ${Number(wallet.total_earned || 0)} · 点击查看小钱包账本`;
+      }
+    }
+  }
+
+  function syncWorldView() {
+    ensureWorldChrome();
+    if (!state.worldViewUserPinned && state.world && state.world.state) {
+      const layerName = state.world.state.layer;
+      state.worldView = layerName === "portal_real" ? "portal" : (layerName === "village" ? "town" : "home");
+    }
+    const isTown = state.worldView === "town";
+    const isPortal = state.worldView === "portal";
+    const layer = $("town-map-layer");
+    if (layer) layer.style.display = isTown ? "block" : "none";
+    const portalLayer = $("portal-map-layer");
+    if (portalLayer) portalLayer.style.display = isPortal ? "block" : "none";
+    const stage = $("island-stage");
+    if (stage) {
+      stage.classList.toggle("town-view-active", isTown);
+      stage.classList.toggle("portal-view-active", isPortal);
+    }
+    document.querySelectorAll("#world-view-switcher [data-wview]").forEach((b) => {
+      b.classList.toggle("active-atmo", b.getAttribute("data-wview") === state.worldView);
+    });
+    const autoBtn = document.querySelector("#world-view-switcher [data-wview-auto]");
+    if (autoBtn) autoBtn.classList.toggle("active-atmo", !state.worldViewUserPinned);
+    if (isTown) renderTownMap();
+    if (isPortal) renderPortalMapLayer();
+  }
+
+  function _parseJsonField(val, fallback) {
+    if (typeof val === "string") {
+      try { return JSON.parse(val); } catch (_e) { return fallback; }
+    }
+    return val === undefined || val === null ? fallback : val;
+  }
+
+  function _normTripClient(t) {
+    if (!t || typeof t !== "object") return null;
+    const out = Object.assign({}, t);
+    out.weather_json = _parseJsonField(t.weather_json, {});
+    out.cultural_json = _parseJsonField(t.cultural_json, {});
+    out.pois_json = _parseJsonField(t.pois_json, []);
+    out.highlights_json = _parseJsonField(t.highlights_json, []);
+    if (!Array.isArray(out.pois_json)) out.pois_json = [];
+    if (!Array.isArray(out.highlights_json)) out.highlights_json = [];
+    if (!out.weather_json || typeof out.weather_json !== "object") out.weather_json = {};
+    if (!out.cultural_json || typeof out.cultural_json !== "object") out.cultural_json = {};
+    return out;
+  }
+
+  function worldTravelSnapshot() {
+    const w = state.world || {};
+    const t = state.worldTravel && typeof state.worldTravel === "object" ? state.worldTravel : {};
+    const activeTrip = _normTripClient(t.active_trip || w.active_trip || null);
+    const recentRaw = Array.isArray(t.recent_trips) ? t.recent_trips : (Array.isArray(w.recent_trips) ? w.recent_trips : []);
+    const notesRaw = Array.isArray(t.travel_notes) ? t.travel_notes : (Array.isArray(w.travel_notes) ? w.travel_notes : []);
+    return {
+      active_trip: activeTrip,
+      recent_trips: recentRaw.map(_normTripClient).filter(Boolean),
+      travel_notes: notesRaw.filter((n) => n && typeof n === "object"),
+      journal_dir: t.journal_dir || w.journal_dir || "",
+    };
+  }
+
+  function renderPortalMapLayer() {
+    const dyn = $("portal-map-dynamic");
+    if (!dyn) return;
+    const w = state.world || {};
+    const ws = w.state || {};
+    const travel = worldTravelSnapshot();
+    const trip = travel.active_trip;
+    const weather = trip ? (trip.weather_json || {}) : {};
+    let html = "";
+    if (ws.layer === "portal_real" && trip) {
+      const tempTxt = weather.temp_c !== undefined && weather.temp_c !== null ? `${Number(weather.temp_c).toFixed(1).replace(/\.0$/, "")}°C` : "温度同步中";
+      const weatherTxt = weather.weather_label || "当地天气";
+      html = `
+        <div class="portal-status-pill">${ws.in_transit ? "🚪 门环跃迁中" : "✨ 次元旅程进行中"}</div>
+        <h2 class="portal-hero-title">正在 ${esc(trip.destination_name || "远方")} 旅行中</h2>
+        <div class="portal-hero-address">${esc(trip.address_label || trip.destination_input || "")}</div>
+        <div class="portal-mini-grid">
+          <div class="portal-mini-card"><span>🌤 当地天气</span><strong>${esc(weatherTxt)} · ${esc(tempTxt)}</strong></div>
+          <div class="portal-mini-card"><span>📍 当前位置</span><strong>${esc(ws.location_name || trip.destination_name || "旅途中")}</strong></div>
+        </div>
+        <div class="form-row" style="justify-content:center;margin-top:14px;">
+          <button class="glass-btn cta" data-portal-open="1" type="button">打开传送门与当前旅程</button>
+          <button class="glass-btn" data-portal-canvas-home="1" type="button">🏠 让她回家</button>
+        </div>
+      `;
+    } else {
+      html = `
+        <div class="portal-status-pill">🌙 MOONLIT GATEWAY · 待命</div>
+        <h2 class="portal-hero-title">月汐传送门 · 静候开启</h2>
+        <div class="portal-hero-address">可前往真实城市或景点</div>
+        ${ws.in_transit ? `<div class="muted-txt" style="margin-top:8px;">🚶 星澜正在路上：前往 ${esc(ws.transit_target && (ws.transit_target.location_name || ws.transit_target.name) || ws.location_name || "目的地")}</div>` : ""}
+        <div class="form-row" style="justify-content:center;margin-top:14px;">
+          <button class="glass-btn cta" data-portal-open="1" type="button">打开传送门面板</button>
+        </div>
+      `;
+    }
+    if (dyn.__lastHtml !== html) {
+      dyn.innerHTML = html;
+      dyn.__lastHtml = html;
+    }
+  }
+
+  function renderTownMap() {
+    const svg = $("town-map-svg");
+    if (!svg) return;
+    const w = state.world || {};
+    const ws = w.state || {};
+    const locs = worldLocations();
+    const locMap = {};
+    locs.forEach((l) => { locMap[l.location_id] = l; });
+    const npcs = Array.isArray(w.npcs) ? w.npcs : [];
+
+    const seenRoads = {};
+    const roads = [];
+    locs.forEach((loc) => {
+      const p1 = TOWN_POS[loc.location_id];
+      (Array.isArray(loc.adj) ? loc.adj : []).forEach((aid) => {
+        if (typeof aid !== "string" || !TOWN_POS[aid]) return;
+        const key = [loc.location_id, aid].sort().join("|");
+        if (seenRoads[key]) return;
+        seenRoads[key] = true;
+        const p2 = TOWN_POS[aid];
+        const mx = (p1[0] + p2[0]) / 2;
+        const my = (p1[1] + p2[1]) / 2;
+        const dx = p2[0] - p1[0];
+        const dy = p2[1] - p1[1];
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const bend = 16;
+        const cx = (mx - (dy / len) * bend).toFixed(1);
+        const cy = (my + (dx / len) * bend).toFixed(1);
+        const d = `M ${p1[0]} ${p1[1]} Q ${cx} ${cy} ${p2[0]} ${p2[1]}`;
+        roads.push(`<path d="${d}" class="town-road-edge"/><path d="${d}" class="town-road"/>`);
+      });
+    });
+
+    const nodesHtml = locs.map((loc) => {
+      const lid = loc.location_id;
+      const [x, y] = TOWN_POS[lid];
+      const cur = loc.is_current || (ws.layer === "village" && !ws.in_transit && ws.location_id === lid);
+      const names = [];
+      npcs.forEach((n) => {
+        if (!n || n.location_id !== lid) return;
+        const nm = String(n.name || "").trim();
+        if (nm && !names.includes(nm)) names.push(nm);
+      });
+      const npcLine = names.slice(0, 2).join(" · ");
+      const icon = TOWN_ICON[lid] || "📍";
+      const subLine = cur ? "✦ 当前所在" : (loc.active_events.length ? `⚡ ${loc.active_events.length} 件事发生中` : "点击查看详情");
+      return `
+        <g class="town-node vil-node${cur ? " is-current" : ""}" data-loc="${esc(lid)}" data-town-loc="${esc(lid)}" tabindex="0" role="button" aria-label="${esc(loc.name)}">
+          <title>${esc(loc.name)} — 点击打开场所详情</title>
+          <rect class="town-node-card" x="${x - 68}" y="${y - 26}" width="136" height="52" rx="17"></rect>
+          <text x="${x - 48}" y="${y + 8}" font-size="23" text-anchor="middle">${icon}</text>
+          <text x="${x - 29}" y="${y - 3}" font-size="12.5" font-weight="700" fill="#1e293b">${esc(loc.short)}</text>
+          <text x="${x - 29}" y="${y + 14}" font-size="9.5" fill="${cur ? "#2563eb" : "#64748b"}">${esc(subLine)}</text>
+          ${loc.ripe_plots > 0 ? `<g class="town-badge-ripe"><circle cx="${x + 62}" cy="${y - 24}" r="14" fill="#f59e0b" stroke="#fff" stroke-width="2"></circle><text x="${x + 62}" y="${y - 20}" font-size="12" text-anchor="middle">🍓</text></g>` : ""}
+          ${loc.active_events && loc.active_events.length ? `<g class="town-badge-event"><circle cx="${x - 62}" cy="${y - 24}" r="12" fill="#f59e0b" stroke="#fff" stroke-width="2"></circle><text x="${x - 62}" y="${y - 19.5}" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">!</text></g>` : ""}
+          ${npcLine ? `<text x="${x}" y="${y + 49}" text-anchor="middle" font-size="11" font-weight="600" fill="#334155" style="paint-order:stroke;stroke:rgba(255,255,255,0.88);stroke-width:4px;stroke-linejoin:round;">${esc(npcLine)}</text>` : ""}
+        </g>
+      `;
+    }).join("");
+
+    let actorX = 292;
+    let actorY = 416;
+    let actorLabel = "她在家";
+    let transitLine = "";
+    if (ws.in_transit) {
+      const targetLid = ws.transit_target && ws.transit_target.location_id;
+      const tPos = TOWN_POS[targetLid] || TOWN_POS["vil:plaza"];
+      const fromLoc = locs.find((l) => l.name === ws.transit_from_name || l.short === ws.transit_from_name);
+      const fPos = (fromLoc && TOWN_POS[fromLoc.location_id]) || (TOWN_POS[ws.location_id]) || TOWN_POS["vil:plaza"];
+      actorX = Math.round((fPos[0] + tPos[0]) / 2);
+      actorY = Math.round((fPos[1] + tPos[1]) / 2) + 24;
+      actorLabel = "🚶 在路上";
+      transitLine = `<path d="M ${fPos[0]} ${fPos[1]} L ${tPos[0]} ${tPos[1]}" stroke="#2563eb" stroke-width="3" stroke-dasharray="7 7" fill="none" opacity="0.72"/>`;
+    } else if (ws.layer === "village" && TOWN_POS[ws.location_id]) {
+      const [lx, ly] = TOWN_POS[ws.location_id];
+      actorX = lx + 86;
+      actorY = ly + 48;
+      actorLabel = "✨ 星澜";
+    }
+
+    svg.innerHTML = `
+      <defs>
+        <linearGradient id="town-sea-grad" x1="0" y1="0" x2="0.7" y2="1">
+          <stop offset="0%" stop-color="#9adcf5"></stop>
+          <stop offset="100%" stop-color="#c8eef7"></stop>
+        </linearGradient>
+        <linearGradient id="town-land-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#e1f1d8"></stop>
+          <stop offset="100%" stop-color="#cfe9c8"></stop>
+        </linearGradient>
+        <radialGradient id="town-portal-grad">
+          <stop offset="0%" stop-color="#f5d0fe" stop-opacity="0.95"></stop>
+          <stop offset="55%" stop-color="#c4b5fd" stop-opacity="0.55"></stop>
+          <stop offset="100%" stop-color="#c4b5fd" stop-opacity="0"></stop>
+        </radialGradient>
+        <filter id="town-soft-shadow" x="-20%" y="-20%" width="140%" height="150%">
+          <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#1e3a5f" flood-opacity="0.18"></feDropShadow>
+        </filter>
+      </defs>
+      <rect x="0" y="0" width="1000" height="620" rx="26" fill="url(#town-sea-grad)"></rect>
+      <g stroke="rgba(255,255,255,0.52)" stroke-width="2.5" fill="none" stroke-linecap="round">
+        <path d="M 30 330 Q 52 322 74 330 T 118 330"></path>
+        <path d="M 36 380 Q 58 372 80 380 T 124 380"></path>
+        <path d="M 470 578 Q 495 568 520 578 T 570 578"></path>
+        <path d="M 610 592 Q 635 582 660 592 T 710 592"></path>
+        <path d="M 882 595 Q 904 587 926 595 T 970 595"></path>
+      </g>
+      <path d="M 1000 455 C 930 445 905 470 885 520 C 865 565 760 570 680 545 C 595 518 500 515 420 532 C 330 552 230 555 165 515 C 100 475 90 405 75 330 C 60 250 35 210 0 195" fill="none" stroke="#f3dfb4" stroke-width="54" stroke-linecap="round"></path>
+      <path d="M 0 0 H 1000 V 455 C 930 445 905 470 885 520 C 865 565 760 570 680 545 C 595 518 500 515 420 532 C 330 552 230 555 165 515 C 100 475 90 405 75 330 C 60 250 35 210 0 195 Z" fill="url(#town-land-grad)"></path>
+      <ellipse cx="250" cy="492" rx="92" ry="38" fill="#f5e3ba" opacity="0.95"></ellipse>
+      <ellipse cx="755" cy="98" rx="138" ry="86" fill="#b7d8a4" opacity="0.62"></ellipse>
+      <ellipse cx="235" cy="176" rx="108" ry="76" fill="#c2e4b6" opacity="0.72"></ellipse>
+      <ellipse cx="246" cy="194" rx="24" ry="12" fill="#a5dff0" opacity="0.8"></ellipse>
+      <g fill="#c7b28e" opacity="0.22" stroke="#b79f78" stroke-opacity="0.25">
+        <rect x="680" y="122" width="150" height="18" rx="6"></rect>
+        <rect x="688" y="144" width="142" height="18" rx="6"></rect>
+        <rect x="694" y="166" width="134" height="18" rx="6"></rect>
+        <rect x="702" y="188" width="120" height="18" rx="6"></rect>
+      </g>
+      <g opacity="0.88">
+        <circle cx="156" cy="130" r="17" fill="#8bc78a"></circle><circle cx="176" cy="118" r="14" fill="#7fbd84"></circle><circle cx="132" cy="166" r="14" fill="#95cd8f"></circle>
+        <circle cx="690" cy="56" r="17" fill="#86c184"></circle><circle cx="822" cy="66" r="16" fill="#8bc78a"></circle><circle cx="838" cy="116" r="15" fill="#7fbd84"></circle>
+        <circle cx="835" cy="240" r="16" fill="#93ca8d"></circle><circle cx="116" cy="270" r="14" fill="#9ad092"></circle>
+      </g>
+      <circle cx="490" cy="330" r="62" fill="#ebe5d8" opacity="0.72"></circle>
+      <g stroke="#b98f5f" stroke-width="10" stroke-linecap="round">
+        <path d="M 790 492 L 892 580"></path>
+      </g>
+      <g stroke="#e2c391" stroke-width="6" stroke-linecap="round" stroke-dasharray="3 6">
+        <path d="M 790 492 L 892 580"></path>
+      </g>
+      <g class="town-roads">${roads.join("")}</g>
+      <path d="M 340 394 Q 406 378 452 350" stroke="#c8b797" stroke-width="3" stroke-dasharray="4 6" fill="none" opacity="0.75"></path>
+      ${transitLine}
+      <g class="town-portal-point" transform="translate(395,330)">
+        <circle r="34" fill="url(#town-portal-grad)"></circle>
+        <circle r="14" fill="#ede9fe" stroke="#a78bfa" stroke-width="2"></circle>
+        <text y="6" text-anchor="middle" font-size="16">✨</text>
+        <text y="34" text-anchor="middle" font-size="10" font-weight="700" fill="#6d28d9" style="paint-order:stroke;stroke:rgba(255,255,255,0.9);stroke-width:3px;">月汐传送门</text>
+      </g>
+      <g class="town-home-marker" transform="translate(344,394)">
+        <path d="M -24 2 L 0 -20 L 24 2 Z" fill="#e07a6f" stroke="#fff" stroke-width="1.5"></path>
+        <rect x="-18" y="2" width="36" height="24" rx="4" fill="#fff7e8" stroke="#d6c5a8" stroke-width="1.2"></rect>
+        <rect x="-5" y="11" width="10" height="15" rx="2" fill="#b08968"></rect>
+        <text x="0" y="43" text-anchor="middle" font-size="11" font-weight="700" fill="#475569" style="paint-order:stroke;stroke:rgba(255,255,255,0.9);stroke-width:4px;">🏠 家 · 海畔阁楼</text>
+      </g>
+      <g class="town-nodes">${nodesHtml}</g>
+      <g class="town-actor-on-map" style="pointer-events:none;">
+        <ellipse cx="${actorX}" cy="${actorY}" rx="22" ry="6.5" fill="rgba(15,23,42,0.24)"></ellipse>
+        <image id="town-actor-sprite" href="./assets/xinglan_chibi_idle.png" x="${actorX - 38}" y="${actorY - 78}" width="76" height="76" preserveAspectRatio="xMidYMid meet"></image>
+        <rect x="${actorX - 38}" y="${actorY - 9}" width="76" height="20" rx="10" fill="rgba(15,23,42,0.78)" stroke="rgba(255,255,255,0.7)" stroke-width="1"></rect>
+        <text x="${actorX}" y="${actorY + 5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">${esc(actorLabel)}</text>
+      </g>
+      <g class="town-map-legend" transform="translate(22,18)" style="pointer-events:none;">
+        <rect width="330" height="60" rx="18" fill="rgba(255,255,255,0.84)" stroke="rgba(255,255,255,0.96)" stroke-width="1.5" filter="url(#town-soft-shadow)"></rect>
+        <text x="16" y="25" font-size="15.5" font-weight="800" fill="#1e3a5f">🏘 ${esc(w.village_name || "星湾小镇")}</text>
+        <text x="16" y="46" font-size="11" fill="#475569">🍓 成熟菜畦　! 小镇事件　✨ 月汐传送门</text>
+      </g>
+    `;
+  }
+
+  // =========================================================================
   // 4. All 9 Physical Object Drawers (100% Backend Parity: All 50+ Actions)
   // =========================================================================
   function renderDrawer() {
@@ -847,6 +1447,13 @@
     const titleEl = $("drawer-title");
     const bodyEl = $("drawer-scroll");
     if (!titleEl || !bodyEl) return;
+
+    if (WORLD_DRAWER_KEYS.indexOf(key) !== -1) {
+      renderWorldDrawerContent(key, titleEl, bodyEl);
+      bindWorldDrawerEvents(bodyEl);
+      bindDrawerEvents();
+      return;
+    }
 
     if (key === "kitchen") {
       titleEl.textContent = "🍳 厨房灶台 · 原料与合成工坊 & 品尝辞典";
@@ -1865,6 +2472,8 @@
       `;
     }
 
+    bodyEl.insertAdjacentHTML("afterbegin", renderWorldTabsNav());
+    bindWorldDrawerEvents(bodyEl);
     bindDrawerEvents();
   }
 
@@ -2418,10 +3027,967 @@
     });
   }
 
+  function renderWorldTabsNav() {
+    const cur = state.activeObj;
+    return `
+      <div class="sub-tabs world-drawer-tabs" role="tablist" aria-label="外部世界功能页签">
+        ${WORLD_TAB_DEFS.map(([k, label]) => `<button class="chip-act ${cur === k ? "on" : ""}" data-world-tab="${k}" type="button">${label}</button>`).join("")}
+        <button class="chip-act world-home-chip" data-world-home="1" type="button" title="让她返回海畔阁楼">🏠 让她回家</button>
+      </div>
+    `;
+  }
+
+  function renderWorldNotice() {
+    if (state.world) return "";
+    return `<div class="sub-glass world-notice"><span>🏘 外部世界数据暂未同步（世界引擎可能尚未就绪）。原有箱庭功能不受影响。</span><button class="glass-btn small" id="btn-world-retry" type="button">重试同步</button></div>`;
+  }
+
+  function fmtWorldClock(ts) {
+    const n = Number(ts || 0);
+    if (!Number.isFinite(n) || n <= 0) return "—";
+    const d = new Date(n * 1000);
+    if (Number.isNaN(d.getTime())) return "—";
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map((v) => String(v).padStart(2, "0")).join(":");
+  }
+
+  function worldLocName(lid) {
+    if (!lid) return "小镇";
+    const found = worldLocations().find((l) => l.location_id === lid);
+    return found ? found.name : String(lid);
+  }
+
+  function renderWorldDrawerContent(key, titleEl, bodyEl) {
+    const titles = {
+      world_overview: "🏘 星湾小镇 · 总览与今日简报",
+      world_wallet: "🪙 小钱包 · 余额、津贴与收支账本",
+      world_farm: "🌱 半山花田农场 · 六格种植菜畦",
+      world_shop: "🛒 小镇商店街 · 货架、折扣与寄卖估价",
+      world_bag: "🎒 随身背包 · 实用物品与耐用小物",
+      world_portal: "🌐 传送门与当前旅程 · 通往真实世界",
+      world_trips: "📔 旅行手账与相册 · 星澜的远方记忆",
+      world_loc_detail: `📍 ${worldLocName(state.worldFocusLoc)} · 场所详情`,
+    };
+    titleEl.textContent = titles[key] || "🏘 外部世界";
+    let html = "";
+    if (key === "world_overview") html = renderWorldOverview();
+    else if (key === "world_wallet") html = renderWorldWallet();
+    else if (key === "world_farm") html = renderWorldFarm();
+    else if (key === "world_shop") html = renderWorldShop();
+    else if (key === "world_bag") html = renderWorldBag();
+    else if (key === "world_portal") html = renderWorldPortal();
+    else if (key === "world_trips") html = renderWorldTrips();
+    else if (key === "world_loc_detail") html = renderWorldLocDetail();
+    bodyEl.innerHTML = `${renderWorldTabsNav()}${renderWorldNotice()}${html}`;
+  }
+
+  function renderWorldOverview() {
+    const w = state.world || {};
+    const ws = w.state || {};
+    const brief = w.daily_brief || {};
+    const summary = brief.summary || {};
+    const bi = summary.buy_interest || {};
+    const locFlavors = summary.location_flavors || {};
+    const deals = Array.isArray(summary.deals) ? summary.deals : [];
+    const locs = worldLocations();
+    const npcs = Array.isArray(w.npcs) ? w.npcs : [];
+    const events = Array.isArray(w.active_events) ? w.active_events : [];
+    const openEvents = events.filter((e) => e && (!e.status || e.status === "open"));
+    const nowSec = Date.now() / 1000;
+    const fmtDeal = (d) => {
+      if (typeof d === "string") return `<span class="world-deal-chip">${esc(d)}</span>`;
+      if (!d || typeof d !== "object") return "";
+      const nm = d.display_name || d.name || d.sku || d.item_name || "今日特价";
+      const pr = d.effective_price != null ? ` 🪙${d.effective_price}` : (d.price != null ? ` 🪙${d.price}` : "");
+      const shop = d.shop_name || d.shop_id ? ` · ${d.shop_name || d.shop_id}` : "";
+      return `<span class="world-deal-chip">🏷 ${esc(nm)}${esc(pr)}${esc(shop)}</span>`;
+    };
+
+    return `
+      <div class="world-panel-body" data-world-panel="world_overview">
+        <div class="sub-glass">
+          <h4><span>📰 今日小镇简报 ${brief.brief_date ? `· ${esc(brief.brief_date)}` : ""}</span><span class="glass-pill mini">${esc(ws.location_name || "海畔阁楼")}</span></h4>
+          <div style="font-size:13px;font-weight:700;line-height:1.55;">${esc(brief.theme_text || "海风吹进小镇街巷，今天也是适合出门散步的一天。")}</div>
+          <div class="muted-txt" style="margin-top:6px;line-height:1.55;">
+            🔥 收购热潮：<strong>${esc(bi.label || "暂无特别热潮")}</strong>${bi.mult != null ? `（相关寄卖约 ×${esc(bi.mult)}）` : ""}${bi.tag ? ` · 偏好标签 ${esc(bi.tag)}` : ""}
+          </div>
+          ${deals.length ? `<div class="form-row" style="margin-top:7px;">${deals.map(fmtDeal).join("")}</div>` : '<div class="muted-txt" style="margin-top:5px;">今日货架价格平稳，进店可查看实时折扣。</div>'}
+          <div class="form-row" style="margin-top:8px;">
+            <button class="glass-btn small" data-world-tab="world_farm" type="button">🌱 看看菜畦</button>
+            <button class="glass-btn small" data-world-tab="world_shop" type="button">🛒 逛商店</button>
+            <button class="glass-btn small" data-world-tab="world_wallet" type="button">🪙 查小钱包</button>
+          </div>
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>🗺 星湾小镇 8 处场所</span><span class="muted-txt">点击「让她去这里」出发</span></h4>
+          <div class="world-grid-locs">
+            ${locs.map((loc) => {
+              const lid = loc.location_id;
+              const here = loc.is_current || (ws.layer === "village" && !ws.in_transit && ws.location_id === lid);
+              const present = [];
+              npcs.forEach((n) => {
+                if (!n) return;
+                if (n.location_id === lid || loc.npc_ids.includes(n.npc_id)) {
+                  const nm = String(n.name || "").trim();
+                  if (nm && !present.includes(nm)) present.push(nm);
+                }
+              });
+              const flavor = locFlavors[lid] || "";
+              return `
+                <div class="sub-glass world-loc-card${here ? " is-current" : ""}">
+                  <h4><span>${TOWN_ICON[lid] || "📍"} ${esc(loc.name)}</span>${here ? '<span class="glass-pill mini">📍 当前</span>' : ""}</h4>
+                  <div class="muted-txt" style="line-height:1.5;">${esc(loc.desc)}</div>
+                  ${flavor ? `<div class="world-flavor">🌤 ${esc(flavor)}</div>` : ""}
+                  <div class="muted-txt" style="margin:5px 0;">
+                    👥 ${esc(present.slice(0, 4).join("、") || "街上安安静静的")}
+                    ${loc.ripe_plots > 0 ? ` · 🍓 熟菜畦 ${loc.ripe_plots}` : ""}
+                    ${loc.active_events.length ? ` · ⚡ 事件 ${loc.active_events.length}` : ""}
+                  </div>
+                  <div class="form-row">
+                    <button class="glass-btn small cta" data-world-go="${esc(lid)}" type="button">让她去这里</button>
+                    <button class="glass-btn small" data-world-loc-detail="${esc(lid)}" type="button">详情</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>⚡ 进行中的小镇小事件 (${openEvents.length})</span></h4>
+          ${openEvents.map((ev) => {
+            const remMin = ev.expires_at ? Math.max(0, Math.ceil((Number(ev.expires_at) - nowSec) / 60)) : null;
+            return `
+              <div class="item-row" style="align-items:flex-start;">
+                <div style="flex:1;min-width:0;">
+                  <strong>${esc(ev.title || "小镇新鲜事")}</strong> <span class="glass-pill mini">${esc(ev.status || "open")}</span>
+                  <div class="muted-txt" style="margin-top:3px;">📍 ${esc(worldLocName(ev.location_id))}${remMin !== null ? ` · 剩余约 ${remMin} 分钟` : ""}</div>
+                  <div class="world-narrative">${esc(ev.narrative_md || "")}</div>
+                </div>
+              </div>
+            `;
+          }).join("") || '<div class="muted-txt">此刻小镇风平浪静，暂时没有进行中的小事件。</div>'}
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>🛠 管理员投放小镇小事件</span><span class="muted-txt">有效期 6 小时</span></h4>
+          <div class="form-row" style="margin-bottom:7px;">
+            <input type="text" id="world-event-title" maxlength="40" placeholder="小事件标题（≤40字）" style="flex:1;min-width:180px;" />
+            <select id="world-event-loc" title="选择发生场所">
+              ${locs.map((l) => `<option value="${esc(l.location_id)}" ${l.location_id === "vil:plaza" ? "selected" : ""}>${esc(l.name)}</option>`).join("")}
+            </select>
+          </div>
+          <textarea id="world-event-narrative" maxlength="200" rows="3" placeholder="描述一下小镇街角发生了什么（≤200字）" style="width:100%;resize:vertical;user-select:text;"></textarea>
+          <div class="form-row" style="margin-top:7px;justify-content:flex-end;">
+            <button class="glass-btn small cta" id="btn-world-event-submit" type="button">投放小事件</button>
+          </div>
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>📖 小镇纪事（最近发生的事）</span><span class="muted-txt">最多展示最近 8 条</span></h4>
+          ${(Array.isArray(w.recent_events) ? w.recent_events : []).length ? (Array.isArray(w.recent_events) ? w.recent_events : []).slice(0, 8).map((ev) => {
+            if (!ev || typeof ev !== "object") return "";
+            const st = String(ev.status || "open");
+            const stLabel = st === "completed" ? "已完成" : (st === "expired" ? "已落幕" : "进行中");
+            const note = String(ev.resolution_note || "").trim();
+            const narr = String(ev.narrative_md || "");
+            const bodyTxt = ((st === "completed" || st === "expired") && note) ? note : (narr.slice(0, 60) + (narr.length > 60 ? "…" : ""));
+            const locTxt = ev.location_id ? ` · ${worldLocName(ev.location_id)}` : "";
+            return `
+              <div class="item-row" style="align-items:flex-start;">
+                <div style="flex:1;min-width:0;">
+                  <strong>${esc(ev.title || "小镇小事")}</strong> <span class="glass-pill mini">${esc(stLabel)}</span>
+                  <div class="muted-txt" style="margin-top:3px;">${esc(locTxt)}</div>
+                  <div class="world-narrative" style="margin-top:4px;">${esc(bodyTxt || "小镇街角的一段小事。")}</div>
+                </div>
+              </div>
+            `;
+          }).join("") : '<div class="muted-txt" style="line-height:1.6;">小镇最近风平浪静，新的故事正在悄悄酝酿。</div>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWorldWallet() {
+    const w = state.world || {};
+    const wallet = w.wallet || {};
+    const bal = Number(wallet.balance || 0);
+    const allowance = Number(wallet.allowance_daily || 0);
+    const ledger = Array.isArray(w.recent_ledger) ? w.recent_ledger.slice(0, 50) : [];
+    return `
+      <div class="world-panel-body" data-world-panel="world_wallet">
+        <div class="sub-glass world-wallet-hero">
+          <div class="muted-txt">星澜的小钱包余额</div>
+          <div class="world-balance-big">🪙 ${esc(bal)} <span>星贝</span></div>
+          <div class="world-grid-3" style="margin-top:10px;">
+            <div><div class="muted-txt">每日零花钱</div><strong>🪙 ${esc(allowance)}</strong></div>
+            <div><div class="muted-txt">累计收入</div><strong class="world-delta-pos">+${esc(Number(wallet.total_earned || 0))}</strong></div>
+            <div><div class="muted-txt">累计支出</div><strong class="world-delta-neg">${esc(Number(wallet.total_spent || 0))}</strong></div>
+          </div>
+          <div class="muted-txt" style="margin-top:7px;">上次津贴日期：${esc(wallet.last_allowance_date || "尚未发放")} · 币种：${esc(w.currency || "星贝")}</div>
+        </div>
+
+        <div class="world-grid-2">
+          <div class="sub-glass">
+            <h4><span>📅 修改每日津贴</span></h4>
+            <div class="form-row">
+              <input type="number" id="world-allowance-input" min="0" max="1000000" step="1" value="${esc(allowance)}" style="flex:1;min-width:100px;" />
+              <button class="glass-btn small cta" id="btn-world-allowance-save" type="button">保存每日津贴</button>
+            </div>
+            <div class="muted-txt" style="margin-top:5px;">调整每日自动发放的零花钱额度（单位：星贝）。</div>
+          </div>
+          <div class="sub-glass">
+            <h4><span>⚖️ 手动冲正 / 加减调整</span></h4>
+            <div class="form-row" style="margin-bottom:6px;">
+              <input type="number" id="world-adjust-delta" step="1" placeholder="正数奖励 / 负数扣除" style="width:135px;" />
+              <input type="text" id="world-adjust-reason" maxlength="60" placeholder="调整理由（写入账本）" style="flex:1;min-width:130px;" />
+            </div>
+            <button class="glass-btn small cta" id="btn-world-adjust-submit" type="button">记账调整</button>
+          </div>
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>🧾 最近账本流水 (${ledger.length})</span><span class="muted-txt">最多显示 50 条</span></h4>
+          ${ledger.length ? `
+            <div class="world-table-wrap">
+              <table class="world-table">
+                <thead><tr><th>时间</th><th>事项</th><th>金额</th><th>余额</th></tr></thead>
+                <tbody>
+                  ${ledger.map((row) => {
+                    const delta = Number(row.delta || 0);
+                    const label = row.item_name || row.note || row.kind || "收支记录";
+                    return `<tr>
+                      <td class="muted-txt" style="white-space:nowrap;">${esc(fmtWorldClock(row.ts))}</td>
+                      <td><div>${esc(label)}</div>${row.counterparty || (row.note && row.item_name) ? `<div class="muted-txt">${esc(row.counterparty ? `${row.counterparty} · ` : "")}${esc(row.note || row.kind || "")}</div>` : ""}</td>
+                      <td class="${delta >= 0 ? "world-delta-pos" : "world-delta-neg"}" style="font-weight:700;white-space:nowrap;">${delta >= 0 ? "+" : ""}${esc(delta)}</td>
+                      <td style="white-space:nowrap;">🪙 ${esc(Number(row.balance_after ?? 0))}</td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : '<div class="muted-txt">还没有收支流水记录。</div>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWorldFarm() {
+    const w = state.world || {};
+    const rawPlots = Array.isArray(w.plots) ? w.plots : [];
+    const byIdx = {};
+    rawPlots.forEach((p) => { if (p) byIdx[Number(p.plot_index)] = p; });
+    const plots = Array.from({ length: 6 }, (_v, i) => byIdx[i] || { plot_index: i, stage: "empty", crop_name: "", progress: 0, ready_in_sec: 0 });
+    const cropsRaw = w.crops || [];
+    const crops = Array.isArray(cropsRaw) ? cropsRaw : (cropsRaw && typeof cropsRaw === "object" ? Object.values(cropsRaw) : []);
+    return `
+      <div class="world-panel-body" data-world-panel="world_farm">
+        <div class="sub-glass">
+          <h4><span>🌾 六块菜畦实时长势</span><span class="muted-txt">浇水可加速生长，成熟后及时收获</span></h4>
+          <div class="world-grid-plots">
+            ${plots.map((p) => {
+              const idx = Number(p.plot_index || 0);
+              const st = PLOT_STAGE_META[p.stage] || PLOT_STAGE_META.empty;
+              const pct = Math.max(0, Math.min(100, Math.round(Number(p.progress || 0) * 100)));
+              const readySec = Math.max(0, Number(p.ready_in_sec || 0));
+              const timeTxt = p.stage === "ripe"
+                ? "🍓 已经成熟，可以收获啦！"
+                : (p.stage === "empty" || p.stage === "seed" && !p.crop_name
+                  ? "土地松软，等待播种"
+                  : `预计还需约 ${Math.max(1, Math.ceil(readySec / 60))} 分钟`);
+              return `
+                <div class="sub-glass world-plot-card stage-${esc(p.stage || "empty")}">
+                  <h4><span>${st.icon} ${idx + 1} 号地</span><span class="glass-pill mini">${st.label}</span></h4>
+                  <div style="font-weight:700;margin-bottom:5px;">${esc(p.crop_name || (p.stage === "empty" ? "空闲菜畦" : "作物"))}</div>
+                  <div class="world-progress-track"><div class="world-progress-fill" style="width:${pct}%;"></div></div>
+                  <div class="muted-txt" style="margin:5px 0;">${pct}% · ${esc(timeTxt)}${p.quality && p.stage !== "empty" ? ` · 品质 ${Number(p.quality).toFixed(2)}` : ""}</div>
+                  <div class="form-row">
+                    <button class="glass-btn small" data-world-water="${idx}" type="button">💧 浇水</button>
+                    <button class="glass-btn small ${p.stage === "ripe" ? "cta" : ""}" data-world-harvest="${idx}" type="button">🧺 收获</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>🌱 种子与生长参考表 (${crops.length})</span></h4>
+          ${crops.length ? `
+            <div class="world-table-wrap">
+              <table class="world-table">
+                <thead><tr><th>作物 / 种子</th><th>种子价</th><th>生长时长</th><th>收获份数</th></tr></thead>
+                <tbody>
+                  ${crops.map((c) => {
+                    if (!c || typeof c !== "object") return `<tr><td colspan="4">${esc(String(c))}</td></tr>`;
+                    const nm = c.crop_name || c.name || c.display_name || c.seed_name || c.crop_item_id || "作物";
+                    const price = c.seed_price != null ? c.seed_price : (c.price != null ? c.price : (c.unit_price != null ? c.unit_price : "—"));
+                    let hours = c.grow_hours != null ? c.grow_hours : (c.growth_hours != null ? c.growth_hours : null);
+                    if (hours == null && c.grow_sec != null) hours = Math.round((Number(c.grow_sec) / 3600) * 10) / 10;
+                    if (hours == null && c.grow_minutes != null) hours = Math.round((Number(c.grow_minutes) / 60) * 10) / 10;
+                    const yld = c.harvest_portions != null ? c.harvest_portions : (c.harvest_count != null ? c.harvest_count : (c.yield != null ? c.yield : (c.portions != null ? c.portions : "—")));
+                    return `<tr><td><strong>${esc(nm)}</strong></td><td>${price !== "—" ? `🪙 ${esc(price)}` : "—"}</td><td>${hours !== null ? `${esc(hours)} 小时` : "—"}</td><td>${esc(yld)} 份</td></tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : '<div class="muted-txt">种子图鉴数据暂未同步，可去种子铺查看货架。</div>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWorldShop() {
+    const w = state.world || {};
+    const shops = Array.isArray(w.shops) ? w.shops : [];
+    const fallbackShops = shops.length ? shops : Object.values(state.worldShopDetails || {});
+    const validIds = fallbackShops.map((s) => s && s.shop_id).filter(Boolean);
+    let activeId = state.worldShopId;
+    if (!activeId || validIds.indexOf(activeId) === -1) activeId = validIds[0] || "";
+    state.worldShopId = activeId;
+    const activeShop = fallbackShops.find((s) => s && s.shop_id === activeId) || {};
+    const detail = (activeId && state.worldShopDetails[activeId]) || { shop_id: activeId, name: activeShop.name || activeId, items: [] };
+    const items = Array.isArray(detail.items) ? detail.items : [];
+    const shopLocId = detail.location_id || activeShop.location_id || "";
+    const bi = detail.buy_interest;
+    const biText = typeof bi === "string" ? bi : (bi && bi.label ? bi.label : "");
+
+    const renderSellRow = (it) => {
+      const ref = it.event_id || it.item_id || "";
+      return `
+        <div class="item-row">
+          <div style="flex:1;min-width:0;">
+            <strong>${esc(it.display_name || "未命名物品")}</strong> <span class="muted-txt">余 ${esc(it.servings_remaining ?? 1)} 份</span>
+            ${it.is_gift_item ? '<span class="world-gift-tag">💝 朋友送的心意</span>' : ""}
+            <div class="muted-txt" style="margin-top:3px;">参考单价 🪙${esc(it.unit_price ?? 0)}/份${it.location ? ` · ${esc(it.location)}` : ""}${it.reason ? ` · ${esc(it.reason)}` : ""}</div>
+          </div>
+          <button class="glass-btn small ${it.is_gift_item ? "" : "cta"}" data-world-sell-eid="${esc(ref)}" type="button" ${ref ? "" : "disabled"}>${it.is_gift_item ? "仍要卖 1 份" : "卖 1 份"}</button>
+        </div>
+      `;
+    };
+    const sellAll = Array.isArray(w.sell_preview) ? w.sell_preview : [];
+    const normalSell = sellAll.filter((s) => s && !s.is_gift_item);
+    const giftSell = sellAll.filter((s) => s && s.is_gift_item);
+
+    return `
+      <div class="world-panel-body" data-world-panel="world_shop">
+        <div class="sub-glass">
+          <h4><span>🏪 选择店铺 (${fallbackShops.length})</span><span class="muted-txt">余额 🪙 ${Number((w.wallet || {}).balance || 0)} 星贝</span></h4>
+          <div class="sub-tabs" style="flex-wrap:wrap;">
+            ${fallbackShops.map((s) => {
+              if (!s || !s.shop_id) return "";
+              return `<button class="chip-act ${s.shop_id === activeId ? "on" : ""}" data-world-shop="${esc(s.shop_id)}" type="button">${esc(s.name || s.shop_id)}</button>`;
+            }).join("")}
+          </div>
+          ${activeId ? `
+            <div style="margin-top:6px;">
+              <strong>${esc(detail.name || activeShop.name || activeId)}</strong>
+              <span class="muted-txt"> · 📍 ${esc(worldLocName(shopLocId))}${biText ? ` · 🔥 ${biText}` : ""}</span>
+              ${shopLocId ? `<button class="glass-btn small" data-world-go="${esc(shopLocId)}" type="button" style="margin-left:8px;">让她去这家店逛逛</button>` : ""}
+            </div>
+          ` : '<div class="muted-txt">店铺列表尚未同步。</div>'}
+        </div>
+
+        ${activeId ? `
+          <div class="sub-glass">
+            <h4><span>🧺 当前店货架 (${items.length})</span><span class="muted-txt">帮她代购 1 份（会自动寻路到对应店）</span></h4>
+            ${items.map((it) => {
+              const unit = Number(it.unit_price ?? 0);
+              const eff = Number(it.effective_price != null ? it.effective_price : unit);
+              const disc = Number(it.discount ?? 1);
+              const discounted = (Number.isFinite(disc) && disc > 0 && disc < 0.999) || eff < unit;
+              const stock = Number(it.stock ?? -1);
+              return `
+                <div class="item-row">
+                  <div style="flex:1;min-width:0;">
+                    <strong>${esc(it.display_name || it.sku || "商品")}</strong> <span class="glass-pill mini">${esc(it.category || "商品")}</span>
+                    <div class="muted-txt" style="margin-top:4px;">
+                      ${discounted ? `<del>原价 🪙${esc(unit)}</del> ` : ""}
+                      <span style="color:var(--drawer-title);font-weight:800;font-size:13px;">现价 🪙${esc(eff)}</span>
+                      ${discounted ? `<span class="world-sale-tag">${Math.round((disc || eff / Math.max(1, unit)) * 100) / 10} 折</span>` : ""}
+                      · 库存：${stock < 0 ? "常备" : stock}
+                    </div>
+                  </div>
+                  <button class="glass-btn small cta" data-world-buy-sku="${esc(it.sku || "")}" data-world-buy-shop="${esc(detail.shop_id || activeId)}" type="button" ${it.sku ? "" : "disabled"}>帮她买 1 份</button>
+                </div>
+              `;
+            }).join("") || '<div class="muted-txt">这家店货架暂时没有可展示的商品，或店铺货架正在同步中。</div>'}
+          </div>
+        ` : ""}
+
+        <div class="sub-glass">
+          <h4><span>💰 寄卖与出售估价 (${normalSell.length})</span><span class="muted-txt">今日热潮价格实时浮动</span></h4>
+          ${normalSell.map(renderSellRow).join("") || '<div class="muted-txt">背包里暂时没有适合寄卖的物品。</div>'}
+          ${giftSell.length ? `
+            <div class="world-gift-divider">💝 朋友送的心意（默认单独放在下方，出售前请三思）</div>
+            ${giftSell.map(renderSellRow).join("")}
+          ` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWorldBag() {
+    const items = Array.isArray(state.worldBagItems) ? state.worldBagItems : [];
+    const utilCount = items.filter((it) => it.utility_profile || (it.affordances || []).includes("use")).length;
+    return `
+      <div class="world-panel-body" data-world-panel="world_bag">
+        <div class="sub-glass">
+          <h4><span>🎒 随身包与桌面实用小物 (${items.length})</span><span class="muted-txt">实用工具 ${utilCount} 件</span></h4>
+          <div class="muted-txt" style="margin-bottom:8px;">随身物品出门时带在她的小包里；实用物品在合适场景使用效果更好。</div>
+          ${items.map((it) => {
+            const up = it.utility_profile && typeof it.utility_profile === "object" ? it.utility_profile : null;
+            const canUse = Boolean(up || (it.affordances || []).includes("use"));
+            const ctype = up ? String(up.consumable_type || "durability") : "";
+            const ctypeLabel = { durability: "耐久工具", count: "次数消耗", none: "耐用常伴" }[ctype] || ctype;
+            const tags = up && Array.isArray(up.scene_tags) ? up.scene_tags : [];
+            const totalUses = Math.max(1, Number(it.uses_total || (up && up.uses_total) || 1));
+            const hasUses = it.uses_remaining !== undefined && it.uses_remaining !== null;
+            const usesLeft = hasUses ? Number(it.uses_remaining) : totalUses;
+            const pct = Math.max(0, Math.min(100, Math.round((usesLeft / totalUses) * 100)));
+            const locLabel = it.location === "bag" ? "随身包" : (it.location === "desk" ? "桌面" : String(it.location || ""));
+            return `
+              <div class="item-row world-bag-item" style="align-items:flex-start;">
+                <div style="flex:1;min-width:0;">
+                  <strong>${up ? "🧰" : "📦"} ${esc(it.display_name || "物品")}</strong>
+                  <span class="glass-pill mini">${esc(locLabel)}</span>
+                  <span class="muted-txt">余 ${esc(it.servings_remaining ?? 1)} 份</span>
+                  <div class="muted-txt" style="margin-top:3px;font-size:10.8px;">${esc(it.namespace_id || "")}</div>
+                  ${up ? `
+                    <div style="margin-top:6px;">
+                      <span class="world-utility-type">${esc(ctypeLabel)}</span>
+                      ${hasUses && ctype !== "none" ? `<span class="muted-txt" style="margin-left:6px;">剩余可用约 ${esc(usesLeft)} / ${esc(totalUses)} 次</span>` : ""}
+                      ${hasUses && ctype !== "none" ? `<div class="world-progress-track" style="margin-top:4px;max-width:260px;"><div class="world-progress-fill" style="width:${pct}%;"></div></div>` : ""}
+                      ${tags.length ? `<div style="margin-top:4px;">${tags.map((t) => `<span class="world-tag-pill">${esc(UTILITY_TAG_ZH[t] || t)}</span>`).join("")}</div>` : ""}
+                    </div>
+                  ` : '<div class="muted-txt" style="margin-top:4px;">随身物件 / 食材作物（吃喝或展示可在对应小屋面板操作）</div>'}
+                </div>
+                ${canUse ? `<button class="glass-btn small cta" data-world-use-id="${esc(it.event_id || it.item_id || "")}" type="button" ${(it.event_id || it.item_id) ? "" : "disabled"}>让她使用</button>` : ""}
+              </div>
+            `;
+          }).join("") || '<div class="muted-txt">随身包和桌面实用区暂时空空如也。去小镇商店给她挑点有用的吧！</div>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWorldLocDetail() {
+    const w = state.world || {};
+    const ws = w.state || {};
+    const locs = worldLocations();
+    const lid = state.worldFocusLoc || (ws.layer === "village" ? ws.location_id : "") || "vil:plaza";
+    const loc = locs.find((l) => l.location_id === lid) || locs[0];
+    const cid = loc.location_id;
+    const summary = (w.daily_brief && w.daily_brief.summary) || {};
+    const flavors = summary.location_flavors || {};
+    const npcs = (Array.isArray(w.npcs) ? w.npcs : []).filter((n) => n && n.location_id === cid);
+    const events = (Array.isArray(w.active_events) ? w.active_events : []).filter((e) => e && e.location_id === cid);
+    const shopsHere = (Array.isArray(w.shops) ? w.shops : []).filter((s) => s && s.location_id === cid);
+    const isHere = ws.layer === "village" && !ws.in_transit && ws.location_id === cid;
+    return `
+      <div class="world-panel-body" data-world-panel="world_loc_detail">
+        <div class="sub-glass">
+          <h4><span>${TOWN_ICON[cid] || "📍"} ${esc(loc.name)}</span>${isHere ? '<span class="glass-pill mini">📍 星澜在这里</span>' : ""}</h4>
+          <div style="line-height:1.6;">${esc(loc.desc)}</div>
+          ${flavors[cid] ? `<div class="world-flavor" style="margin-top:7px;">🌤 今日风物：${esc(flavors[cid])}</div>` : ""}
+          <div class="form-row" style="margin-top:10px;">
+            <button class="glass-btn small cta" data-world-go="${esc(cid)}" type="button">让她来这里逛逛</button>
+            ${cid !== "vil:plaza" ? `<button class="glass-btn small" data-world-go="vil:plaza" type="button">去小广场集合</button>` : ""}
+          </div>
+          <div class="form-row" style="margin-top:7px;">
+            ${shopsHere.map((s) => `<button class="glass-btn small" data-world-open-shop="${esc(s.shop_id)}" type="button">🏪 查看「${esc(s.name)}」货架</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>👥 在这里遇到的伙伴 (${npcs.length})</span></h4>
+          ${npcs.map((n) => `
+            <div class="item-row">
+              <div>
+                <strong>${esc(n.name)}</strong> <span class="muted-txt">${esc(n.role_title || "")}</span>
+                <div class="muted-txt">${esc(n.rel_stage_label || "")}${n.here_now === false ? " · 暂时不在摊位前" : " · 在这里"}</div>
+              </div>
+              ${n.shop_id ? `<button class="glass-btn small" data-world-open-shop="${esc(n.shop_id)}" type="button">逛 TA 的店</button>` : ""}
+            </div>
+          `).join("") || '<div class="muted-txt">这个场所附近暂时没有常驻 NPC 标签。</div>'}
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>⚡ 场所当前事件 (${events.length})</span></h4>
+          ${events.map((ev) => `
+            <div class="item-row" style="align-items:flex-start;"><div>
+              <strong>${esc(ev.title || "小镇事件")}</strong> <span class="glass-pill mini">${esc(ev.status || "open")}</span>
+              <div class="world-narrative">${esc(ev.narrative_md || "")}</div>
+            </div></div>
+          `).join("") || '<div class="muted-txt">当前这里没有正在发生的小事件，适合散步、吹风或采集。</div>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function fmtMonthDayTime(ts) {
+    let n = Number(ts || 0);
+    if (!Number.isFinite(n) || n <= 0) return "—";
+    if (n > 1e12) n = n / 1000;
+    const d = new Date(n * 1000);
+    if (Number.isNaN(d.getTime())) return "—";
+    const pad = (v) => String(v).padStart(2, "0");
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtFullTripTime(ts) {
+    let n = Number(ts || 0);
+    if (!Number.isFinite(n) || n <= 0) return "—";
+    if (n > 1e12) n = n / 1000;
+    const d = new Date(n * 1000);
+    if (Number.isNaN(d.getTime())) return "—";
+    const pad = (v) => String(v).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtSolarHour(val) {
+    if (val === undefined || val === null || val === "") return "";
+    if (typeof val === "string") {
+      const s = val.trim();
+      if (s.includes("T")) return s.split("T").pop().slice(0, 5);
+      const m = s.match(/^(\d{1,2}):(\d{2})/);
+      if (m) return `${m[1].padStart(2, "0")}:${m[2]}`;
+    }
+    const n = Number(val);
+    if (!Number.isFinite(n)) return String(val);
+    const totalMin = Math.round(n * 60);
+    const hh = String(Math.floor(totalMin / 60) % 24).padStart(2, "0");
+    const mm = String(totalMin % 60).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+
+  function fmtTripLocalClock(trip) {
+    const off = Number(trip && trip.utc_offset_sec);
+    if (!Number.isFinite(off)) return "";
+    const now = new Date();
+    const local = new Date(now.getTime() + off * 1000 + now.getTimezoneOffset() * 60000);
+    const pad = (v) => String(v).padStart(2, "0");
+    return `${pad(local.getHours())}:${pad(local.getMinutes())}`;
+  }
+
+  function poiKindLabel(kind) {
+    const key = String(kind || "").trim().toLowerCase();
+    return POI_KIND_ZH[key] || (kind ? `📍 ${String(kind)}` : "📍 周边地点");
+  }
+
+  async function searchPortalPlaces(rawQuery) {
+    const query = String(rawQuery || "").trim();
+    state.portalDraft = query;
+    if (!query) {
+      showToast("请输入想查询的城市或景点名字", true);
+      return null;
+    }
+    state.portalSearching = true;
+    state.portalQuery = query;
+    state.portalSearchMsg = "";
+    if (state.activeObj === "world_portal") renderDrawer();
+    try {
+      const res = await apiPost("action", { action: "world_portal_search", query: query });
+      const info = res && res.data && typeof res.data === "object" ? res.data : {};
+      state.portalCandidates = Array.isArray(info.candidates) ? info.candidates : [];
+      state.portalSearchMsg = (res && res.message) || `找到 ${state.portalCandidates.length} 个相关地点`;
+      showToast(state.portalSearchMsg);
+    } catch (err) {
+      state.portalCandidates = [];
+      state.portalSearchMsg = (err && err.message) || String(err);
+      showToast(state.portalSearchMsg, true);
+    } finally {
+      state.portalSearching = false;
+      if (state.activeObj === "world_portal") renderDrawer();
+    }
+    return state.portalCandidates;
+  }
+
+  function renderWorldPortal() {
+    const w = state.world || {};
+    const ws = w.state || {};
+    const travel = worldTravelSnapshot();
+    const trip = travel.active_trip;
+    const inTrip = Boolean(trip && ws.layer === "portal_real");
+    const weather = (trip && trip.weather_json) || {};
+    const cultural = (trip && trip.cultural_json) || {};
+    const pois = trip && Array.isArray(trip.pois_json) ? trip.pois_json.slice(0, 10) : [];
+    const cands = Array.isArray(state.portalCandidates) ? state.portalCandidates : [];
+    const sunrise = inTrip ? fmtSolarHour(weather.sunrise_hour) : "";
+    const sunset = inTrip ? fmtSolarHour(weather.sunset_hour) : "";
+    const localClock = inTrip ? fmtTripLocalClock(trip) : "";
+    const tempVal = weather.temp_c !== undefined && weather.temp_c !== null && Number.isFinite(Number(weather.temp_c))
+      ? `${Number(weather.temp_c).toFixed(1).replace(/\.0$/, "")}°C`
+      : "—";
+
+    return `
+      <div class="world-panel-body" data-world-panel="world_portal">
+        <div class="sub-glass world-portal-open-card">
+          <h4><span>🌐 目的地开启卡 · 月汐传送门</span><span class="glass-pill mini">${esc(ws.location_name || "海畔阁楼")}</span></h4>
+          <div class="muted-txt" style="margin-bottom:8px;line-height:1.55;">输入真实城市或景点名查找地点（免费 OSM 地理编码，只查坐标不移动她），也可以直接开启传送门出发。</div>
+          <div class="form-row portal-search-row">
+            <input type="text" id="portal-dest-input" maxlength="80" placeholder="输入真实城市或景点名，如 天津五大道、大理洱海" value="${esc(state.portalDraft)}" autocomplete="off" style="flex:1;min-width:200px;" />
+            <button class="glass-btn small" id="btn-portal-search" type="button" ${state.portalSearching ? "disabled" : ""}>${state.portalSearching ? "查找中…" : "查找地点"}</button>
+            <button class="glass-btn small cta" id="btn-portal-go" type="button">✨ 直接出发</button>
+          </div>
+          <div class="portal-hot-label">🔥 热门推荐（点击填入并查找）</div>
+          <div class="form-row portal-hot-chips">
+            ${PORTAL_HOT_PLACES.map((p) => `<button class="chip-act" data-portal-chip="${esc(p)}" type="button" title="填入并查找 ${esc(p)}">${esc(p)}</button>`).join("")}
+          </div>
+
+          ${state.portalQuery || state.portalSearchMsg ? `
+            <div class="portal-candidates-head">
+              <strong>📍 地点候选</strong>
+              ${state.portalQuery ? `<span class="muted-txt">查询：${esc(state.portalQuery)}</span>` : ""}
+              ${state.portalSearchMsg ? `<span class="glass-pill mini">${esc(state.portalSearchMsg)}</span>` : ""}
+            </div>
+          ` : ""}
+          <div class="portal-candidate-list" id="portal-candidate-list">
+            ${cands.map((cand) => {
+              const placeName = String(cand.place_name || cand.name || "").trim();
+              const lat = Number(cand.lat);
+              const lon = Number(cand.lon);
+              const coordTxt = Number.isFinite(lat) && Number.isFinite(lon) ? `${lat.toFixed(4)}, ${lon.toFixed(4)}` : "坐标待定";
+              return `
+                <div class="item-row world-portal-cand" style="align-items:flex-start;">
+                  <div style="flex:1;min-width:0;">
+                    <strong>${esc(placeName || cand.address_label || "未命名地点")}</strong>
+                    <span class="glass-pill mini">${esc(cand.source || "osm")}</span>
+                    <div class="muted-txt" style="margin-top:3px;line-height:1.45;">${esc(cand.address_label || "暂无详细地址")}</div>
+                    <div class="muted-txt" style="margin-top:2px;font-size:10.8px;">🌐 ${esc(coordTxt)}</div>
+                  </div>
+                  <button class="glass-btn small cta" data-portal-cand-go="${esc(placeName)}" type="button" ${placeName ? "" : "disabled"}>让她去这里</button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        ${inTrip ? `
+          <div class="sub-glass world-active-trip-card">
+            <h4><span>🧭 当前旅程实况 · ${esc(trip.destination_name || "旅途中")}</span><span class="glass-pill mini">🌍 真实地理场景</span></h4>
+            <div class="muted-txt" style="line-height:1.55;">${esc(trip.address_label || trip.destination_input || "")}</div>
+            <div class="world-grid-3" style="margin-top:10px;">
+              <div class="portal-stat-tile"><div class="muted-txt">当地天气</div><strong>${esc(weather.weather_label || "天气同步中")} · ${esc(tempVal)}</strong>${weather.apparent_temp_c !== undefined && weather.apparent_temp_c !== null ? `<div class="muted-txt" style="font-size:10.5px;">体感 ${esc(Number(weather.apparent_temp_c).toFixed(1))}°C</div>` : ""}</div>
+              <div class="portal-stat-tile"><div class="muted-txt">当前位置</div><strong>📍 ${esc(ws.location_name || trip.destination_name || "—")}</strong>${ws.in_transit ? '<div class="muted-txt" style="font-size:10.5px;">🚶 正在前往途中</div>' : ""}</div>
+              <div class="portal-stat-tile"><div class="muted-txt">当地时间</div><strong>🕰 ${esc(localClock || "—")}</strong><div class="muted-txt" style="font-size:10.5px;">${esc(trip.timezone || (trip.country_code || ""))}</div></div>
+            </div>
+            ${sunrise || sunset ? `<div class="world-flavor" style="margin-top:8px;">🌅 日出 ${esc(sunrise || "—")}　🌇 日落 ${esc(sunset || "—")}${weather.kind ? ` · ${esc(weather.kind)}` : ""}</div>` : ""}
+            ${cultural.summary || cultural.title ? `
+              <details class="world-culture-details">
+                <summary>当地风土百科</summary>
+                <div class="world-culture-body">${cultural.title ? `<strong>${esc(cultural.title)}</strong>\n` : ""}${esc(cultural.summary || "暂无简介")}</div>
+              </details>
+            ` : '<div class="muted-txt" style="margin-top:8px;">当地风土百科暂未缓存（不影响旅行探索）。</div>'}
+            ${Array.isArray(trip.highlights_json) && trip.highlights_json.length ? `
+              <div class="form-row" style="margin-top:8px;flex-wrap:wrap;">
+                ${trip.highlights_json.slice(0, 6).map((h) => `<span class="world-tag-pill">✨ ${esc(typeof h === "string" ? h : (h.summary || h.name || JSON.stringify(h)))}</span>`).join("")}
+              </div>
+            ` : ""}
+            <div class="world-poi-section">
+              <div class="world-poi-head"><strong>🗺 周边真实 POI（前 ${pois.length} 个）</strong><span class="muted-txt">想去哪里点「去这里」</span></div>
+              ${pois.map((poi) => {
+                const pid = String(poi.poi_id || "");
+                const isCur = Boolean((trip.current_poi_id && pid && pid === String(trip.current_poi_id)) || (poi.name && poi.name === ws.location_name));
+                return `
+                  <div class="item-row world-poi-row">
+                    <div style="flex:1;min-width:0;">
+                      <strong>${esc(poi.name || "周边地点")}</strong>
+                      ${isCur ? '<span class="glass-pill mini">📍 当前</span>' : ""}
+                      <div class="muted-txt" style="margin-top:3px;">${esc(poiKindLabel(poi.kind))}${poi.lat !== undefined && poi.lon !== undefined ? ` · ${Number(poi.lat).toFixed(4)}, ${Number(poi.lon).toFixed(4)}` : ""}</div>
+                    </div>
+                    <button class="glass-btn small ${isCur ? "" : "cta"}" data-world-poi-go="${esc(poi.name || "")}" type="button" ${poi.name ? "" : "disabled"}>去这里</button>
+                  </div>
+                `;
+              }).join("") || '<div class="muted-txt">周边 POI 尚未返回或正在缓存中，稍后可刷新重试。</div>'}
+            </div>
+            <div class="form-row" style="justify-content:flex-end;margin-top:10px;">
+              <button class="glass-btn small" data-world-home="1" type="button">🏠 让她回家（结束旅程）</button>
+            </div>
+          </div>
+        ` : `
+          <div class="sub-glass">
+            <h4><span>🚪 当前旅程实况</span></h4>
+            <div class="muted-txt" style="line-height:1.6;">此刻星澜不在真实地理旅行中（当前位置：${esc(ws.location_name || "海畔阁楼")}）。在上方输入目的地查找候选地点，或直接点「直接出发」开启她的次元旅行。</div>
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  function renderWorldTrips() {
+    const travel = worldTravelSnapshot();
+    const notesAll = travel.travel_notes.slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+    const focusId = state.worldFocusTripId || "";
+    const notes = focusId ? notesAll.filter((n) => String(n.trip_id || "") === focusId) : notesAll;
+    const recent = travel.recent_trips.slice().sort((a, b) => Number(b.started_at || 0) - Number(a.started_at || 0));
+    const trips = recent.slice();
+    if (travel.active_trip && !trips.some((t) => String(t.trip_id || "") === String(travel.active_trip.trip_id || ""))) {
+      trips.unshift(travel.active_trip);
+    }
+
+    const jmap = state.worldJournals && typeof state.worldJournals === "object" ? state.worldJournals : {};
+    const jlist = Array.isArray(state.worldJournalList) ? state.worldJournalList : [];
+    const journalNames = [];
+    jlist.forEach((j) => {
+      const fn = j && j.filename ? String(j.filename) : "";
+      if (fn && jmap[fn] !== undefined && journalNames.indexOf(fn) === -1) journalNames.push(fn);
+    });
+    Object.keys(jmap).forEach((fn) => { if (journalNames.indexOf(fn) === -1) journalNames.push(fn); });
+
+    return `
+      <div class="world-panel-body" data-world-panel="world_trips">
+        <div class="sub-glass world-journal-section">
+          <h4><span>✒️ 我自己写的手账（${journalNames.length}）</span><span class="muted-txt">星澜第一人称原文 · 自动转义安全展示</span></h4>
+          ${journalNames.map((fn) => {
+            const meta = jlist.find((j) => j && j.filename === fn) || {};
+            return `
+              <div class="sub-glass world-journal-card">
+                <div class="world-journal-head">
+                  <strong>📄 ${esc(fn)}</strong>
+                  <span class="muted-txt">${meta.trip_date_hint ? `${esc(meta.trip_date_hint)} · ` : ""}${meta.size !== undefined ? `${(Number(meta.size || 0) / 1024).toFixed(1)} KB` : ""}</span>
+                </div>
+                <pre class="world-journal-text">${esc(jmap[fn])}</pre>
+              </div>
+            `;
+          }).join("") || '<div class="muted-txt" style="line-height:1.6;">还没有旅行手账文件。她去真实城市旅行后可以用 write_note 把自己的心情与见闻写进「生活/旅行手账」里。</div>'}
+        </div>
+
+        <div class="sub-glass">
+          <h4><span>🗓 历史旅行卡片（${trips.length}）</span><span class="muted-txt">点击旅行卡可筛选下方见闻</span></h4>
+          <div class="world-trip-grid">
+            ${trips.map((t) => {
+              const tid = String(t.trip_id || "");
+              const isActive = String(t.status || "") === "active";
+              const isFocus = Boolean(focusId && tid === focusId);
+              const tw = (t.weather_json && typeof t.weather_json === "object") ? t.weather_json : {};
+              const tNotes = notesAll.filter((n) => String(n.trip_id || "") === tid);
+              const foodCnt = tNotes.filter((n) => n.kind === "food").length;
+              const souvenirCnt = tNotes.filter((n) => n.kind === "souvenir").length;
+              const poiCnt = tNotes.filter((n) => n.kind === "poi").length;
+              return `
+                <div class="sub-glass world-trip-card${isFocus ? " is-focused" : ""}" data-world-trip-card="${esc(tid)}" role="button" tabindex="0" title="点击筛选这次旅行的见闻">
+                  <h4><span>🧳 ${esc(t.destination_name || t.destination_input || "远方旅行")}</span><span class="glass-pill mini world-trip-badge ${isActive ? "is-active" : ""}">${isActive ? "进行中" : "已完成"}</span></h4>
+                  <div class="muted-txt" style="font-size:11px;line-height:1.45;">📅 ${esc(fmtFullTripTime(t.started_at))}${t.ended_at && !isActive ? ` → ${esc(fmtMonthDayTime(t.ended_at))}` : ""}</div>
+                  ${t.address_label ? `<div class="muted-txt" style="font-size:11px;margin-top:3px;line-height:1.4;">📍 ${esc(t.address_label)}</div>` : ""}
+                  <div class="world-flavor" style="margin-top:6px;">🌤 ${esc(tw.weather_label || "当地天气记录")}${tw.temp_c !== undefined && tw.temp_c !== null ? ` · ${esc(tw.temp_c)}°C` : ""}</div>
+                  <div class="world-trip-tags">
+                    <span class="world-tag-pill">🍜 美食 ${foodCnt}</span>
+                    <span class="world-tag-pill">🎁 纪念品 ${souvenirCnt}</span>
+                    <span class="world-tag-pill">📍 足迹 ${poiCnt}</span>
+                  </div>
+                  <div class="muted-txt" style="margin-top:6px;font-size:10.8px;">${isFocus ? "✦ 已选中筛选（再次点击取消）" : `共 ${tNotes.length} 条旅行记录 · 点击筛选`}</div>
+                </div>
+              `;
+            }).join("") || '<div class="muted-txt">还没有历史旅行记录。从「传送门与旅程」开启第一段真实世界旅行吧！</div>'}
+          </div>
+        </div>
+
+        <div class="sub-glass">
+          <h4>
+            <span>📸 旅行见闻与相册时间线（${notes.length}）</span>
+            ${focusId ? `<button class="glass-btn small" data-world-clear-trip-filter="1" type="button">✕ 清除筛选，显示全部</button>` : '<span class="muted-txt">按时间倒序</span>'}
+          </h4>
+          <div class="world-note-timeline">
+            ${notes.map((n) => {
+              const kind = String(n.kind || "sight");
+              const kindLabel = TRAVEL_NOTE_KIND_ZH[kind] || `✨ ${kind}`;
+              const thumb = String(n.thumb_data_url || "");
+              const showPhoto = kind === "photo" && thumb.startsWith("data:image/");
+              return `
+                <div class="item-row world-note-item" style="align-items:flex-start;">
+                  <div style="flex:1;min-width:0;">
+                    <div class="world-note-meta">
+                      <span class="world-note-kind">${esc(kindLabel)}</span>
+                      <span class="muted-txt">🕰 ${esc(fmtMonthDayTime(n.ts))}</span>
+                      ${n.location_name ? `<span class="muted-txt">📍 ${esc(n.location_name)}</span>` : ""}
+                    </div>
+                    <div class="world-narrative">${esc(n.summary || (kind === "photo" ? "拍下了一张旅行照片" : ""))}</div>
+                    ${showPhoto ? `<div style="margin-top:8px;"><img class="world-photo-thumb" src="${esc(thumb)}" style="max-width:200px;border-radius:12px;cursor:pointer" data-world-photo-thumb="1" alt="${esc(n.location_name || "旅行照片")}" title="点击放大 / 还原缩略图" loading="lazy" /></div>` : ""}
+                    ${n.journal_file ? `<div class="muted-txt" style="margin-top:4px;font-size:10.8px;">✒️ 关联手账：${esc(String(n.journal_file).split(/[\\\\/]/).pop())}</div>` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("") || `<div class="muted-txt">${focusId ? "这次旅行暂时还没有匹配的见闻记录，可点击上方「清除筛选」查看全部。" : "旅行见闻、美食、纪念品与照片会随她的旅途自动记录在这里。"}</div>`}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindWorldDrawerEvents(bodyEl) {
+    if (!bodyEl) return;
+    const bind = (sel, fn) => {
+      bodyEl.querySelectorAll(sel).forEach((el) => el.addEventListener("click", fn));
+    };
+    bind("[data-world-tab]", (e) => {
+      const k = e.currentTarget.getAttribute("data-world-tab");
+      if (k) openDrawer(k);
+    });
+    bind("[data-world-home]", () => {
+      runAction({ action: "world_return_home" });
+    });
+    bind("[data-world-go]", (e) => {
+      const target = e.currentTarget.getAttribute("data-world-go") || "";
+      if (target) runAction({ action: "world_go_to", target });
+    });
+    bind("[data-world-loc-detail]", (e) => {
+      const lid = e.currentTarget.getAttribute("data-world-loc-detail") || "";
+      state.worldFocusLoc = lid;
+      openDrawer("world_loc_detail");
+    });
+    bind("[data-world-open-shop]", (e) => {
+      const sid = e.currentTarget.getAttribute("data-world-open-shop") || "";
+      if (sid) state.worldShopId = sid;
+      openDrawer("world_shop");
+    });
+    bind("[data-world-shop]", (e) => {
+      state.worldShopId = e.currentTarget.getAttribute("data-world-shop") || state.worldShopId;
+      renderDrawer();
+    });
+    bind("[data-world-water]", (e) => {
+      const plotIndex = Number(e.currentTarget.getAttribute("data-world-water") || 0);
+      runAction({ action: "world_plot_water", plot_index: plotIndex });
+    });
+    bind("[data-world-harvest]", (e) => {
+      const plotIndex = Number(e.currentTarget.getAttribute("data-world-harvest") || 0);
+      runAction({ action: "world_plot_harvest", plot_index: plotIndex });
+    });
+    bind("[data-world-buy-sku]", (e) => {
+      const sku = e.currentTarget.getAttribute("data-world-buy-sku") || "";
+      const shopId = e.currentTarget.getAttribute("data-world-buy-shop") || state.worldShopId || "";
+      if (sku) runAction({ action: "world_shop_buy", sku: sku, shop_id: shopId, count: 1 });
+    });
+    bind("[data-world-sell-eid]", (e) => {
+      const targetRef = e.currentTarget.getAttribute("data-world-sell-eid") || "";
+      if (targetRef) runAction({ action: "world_shop_sell", target_event_id: targetRef, portions: 1 });
+    });
+    bind("[data-world-use-id]", (e) => {
+      const targetId = e.currentTarget.getAttribute("data-world-use-id") || "";
+      if (targetId) runAction({ action: "world_utility_use", target_event_id: targetId });
+    });
+
+    const retryBtn = bodyEl.querySelector("#btn-world-retry");
+    if (retryBtn) retryBtn.addEventListener("click", () => loadAll(true));
+
+    const allowanceBtn = bodyEl.querySelector("#btn-world-allowance-save");
+    if (allowanceBtn) {
+      allowanceBtn.addEventListener("click", () => {
+        const inp = bodyEl.querySelector("#world-allowance-input");
+        const raw = inp ? String(inp.value || "").trim() : "";
+        const amount = Number(raw);
+        if (raw === "" || !Number.isFinite(amount) || amount < 0) {
+          showToast("请输入不小于 0 的每日津贴整数", true);
+          return;
+        }
+        runAction({ action: "world_allowance_set", allowance_daily: Math.round(amount) });
+      });
+    }
+
+    const adjustBtn = bodyEl.querySelector("#btn-world-adjust-submit");
+    if (adjustBtn) {
+      adjustBtn.addEventListener("click", () => {
+        const dInp = bodyEl.querySelector("#world-adjust-delta");
+        const rInp = bodyEl.querySelector("#world-adjust-reason");
+        const raw = dInp ? String(dInp.value || "").trim() : "";
+        const delta = Number(raw);
+        if (raw === "" || !Number.isFinite(delta) || delta === 0) {
+          showToast("请填写非 0 的整数调整金额（正数增加、负数扣减）", true);
+          return;
+        }
+        const reason = (rInp && String(rInp.value || "").trim()) || "WebUI 调整";
+        runAction({ action: "world_wallet_adjust", delta: Math.round(delta), reason: reason });
+      });
+    }
+
+    const evBtn = bodyEl.querySelector("#btn-world-event-submit");
+    if (evBtn) {
+      evBtn.addEventListener("click", () => {
+        const tInp = bodyEl.querySelector("#world-event-title");
+        const lInp = bodyEl.querySelector("#world-event-loc");
+        const nInp = bodyEl.querySelector("#world-event-narrative");
+        const title = (tInp ? String(tInp.value || "") : "").trim().slice(0, 40);
+        const locationId = (lInp && lInp.value) || "vil:plaza";
+        const narrative = (nInp ? String(nInp.value || "") : "").trim().slice(0, 200);
+        if (!title) {
+          showToast("请先填写小事件标题", true);
+          return;
+        }
+        runAction({ action: "world_event_admin", title: title, location_id: locationId, narrative_md: narrative });
+      });
+    }
+
+    const portalInp = bodyEl.querySelector("#portal-dest-input");
+    if (portalInp) {
+      portalInp.addEventListener("input", () => { state.portalDraft = String(portalInp.value || ""); });
+      portalInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          searchPortalPlaces(portalInp.value);
+        }
+      });
+    }
+    const portalSearchBtn = bodyEl.querySelector("#btn-portal-search");
+    if (portalSearchBtn) {
+      portalSearchBtn.addEventListener("click", () => {
+        const inp = bodyEl.querySelector("#portal-dest-input");
+        searchPortalPlaces(inp ? inp.value : state.portalDraft);
+      });
+    }
+    const portalGoBtn = bodyEl.querySelector("#btn-portal-go");
+    if (portalGoBtn) {
+      portalGoBtn.addEventListener("click", () => {
+        const inp = bodyEl.querySelector("#portal-dest-input");
+        const destination = (inp ? String(inp.value || "") : String(state.portalDraft || "")).trim();
+        state.portalDraft = destination;
+        runAction({ action: "world_portal_go", destination: destination });
+      });
+    }
+    bind("[data-portal-cand-go]", (e) => {
+      const destination = e.currentTarget.getAttribute("data-portal-cand-go") || "";
+      if (destination) runAction({ action: "world_portal_go", destination: destination });
+    });
+    bind("[data-portal-chip]", (e) => {
+      const place = e.currentTarget.getAttribute("data-portal-chip") || "";
+      if (!place) return;
+      state.portalDraft = place;
+      if (portalInp) portalInp.value = place;
+      searchPortalPlaces(place);
+    });
+    bind("[data-world-poi-go]", (e) => {
+      const poiName = e.currentTarget.getAttribute("data-world-poi-go") || "";
+      if (poiName) runAction({ action: "world_poi_go", poi_name: poiName });
+    });
+    bind("[data-world-photo-thumb]", (e) => {
+      const img = e.currentTarget;
+      const cur = img.style.maxWidth || "200px";
+      img.style.maxWidth = cur === "480px" ? "200px" : "480px";
+    });
+    bind("[data-world-trip-card]", (e) => {
+      const tid = e.currentTarget.getAttribute("data-world-trip-card") || "";
+      state.worldFocusTripId = state.worldFocusTripId === tid ? "" : tid;
+      renderDrawer();
+    });
+    bodyEl.querySelectorAll("[data-world-trip-card]").forEach((card) => {
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          const tid = card.getAttribute("data-world-trip-card") || "";
+          state.worldFocusTripId = state.worldFocusTripId === tid ? "" : tid;
+          renderDrawer();
+        }
+      });
+    });
+    bind("[data-world-clear-trip-filter]", () => {
+      state.worldFocusTripId = "";
+      renderDrawer();
+    });
+  }
+
   async function loadAll(refreshDrawer = true) {
     try {
       const q = state.query;
-      const [ov, hm, sp, ev, rel, gmData] = await Promise.all([
+      const [ov, hm, sp, ev, rel, gmData, worldData] = await Promise.all([
         apiGet("overview"),
         apiGet("home"),
         apiGet("space", {
@@ -2449,6 +4015,10 @@
         }),
         apiGet("relations", { q: q.rel_query, page: q.rel_page, page_size: 10 }),
         apiGet("gm", { issue_status: q.gm_issue_status, obs_page: q.gm_obs_page, obs_size: 6 }),
+        apiGet("world").catch(() => {
+          state.world = null;
+          return null;
+        }),
       ]);
       state.overview = ov;
       state.home = hm;
@@ -2456,9 +4026,26 @@
       state.evaluations = ev;
       state.relations = rel;
       state.gm = gmData;
+      if (worldData && typeof worldData === "object" && worldData.ok !== false && worldData.world) {
+        state.world = worldData.world;
+        state.worldShopDetails = (worldData.shop_details && typeof worldData.shop_details === "object") ? worldData.shop_details : {};
+        state.worldBagItems = Array.isArray(worldData.bag_items) ? worldData.bag_items : [];
+        state.worldTravel = (worldData.travel && typeof worldData.travel === "object") ? worldData.travel : null;
+        state.worldJournals = (worldData.journals && typeof worldData.journals === "object") ? worldData.journals : {};
+        state.worldJournalList = Array.isArray(worldData.journal_list) ? worldData.journal_list : [];
+      } else {
+        state.world = null;
+        state.worldShopDetails = {};
+        state.worldBagItems = [];
+        state.worldTravel = null;
+        state.worldJournals = {};
+        state.worldJournalList = [];
+      }
 
       syncAtmosphereUI();
       syncHudAndSticker();
+      syncWorldHud();
+      syncWorldView();
       if (refreshDrawer && state.activeObj) renderDrawer();
     } catch (err) {
       if ($("health-dot")) $("health-dot").className = "dot err";
@@ -2468,6 +4055,9 @@
   }
 
   async function init() {
+    ensureWorldChrome();
+    syncWorldHud();
+    syncWorldView();
     $("zoom-in")?.addEventListener("click", () => zoomAt(1.18));
     $("zoom-out")?.addEventListener("click", () => zoomAt(0.85));
     $("zoom-reset")?.addEventListener("click", () => { scale = 1.0; panX = 0; panY = 0; applyTransform(true); });

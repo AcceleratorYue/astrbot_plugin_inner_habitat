@@ -461,8 +461,18 @@ class Projector:
             surfaced_blk_ids = []
         self._last_surfaced_blackout_ids = surfaced_blk_ids
 
+        _w_layer = "home"
+        _w_loc_name = ""
+        try:
+            with self.store._lock:
+                _wr0 = self.store._connect().execute("SELECT layer, location_name FROM world_state WHERE id=1").fetchone()
+            if _wr0:
+                _w_layer = str(_wr0[0] or "home")
+                _w_loc_name = str(_wr0[1] or "")[:36]
+        except Exception:
+            pass
         has_signal = bool(mood_brief or mood_line or open_loops_txt or scoped_thought_line or body_line or peer_line or rhythm_line or home_lines or blackout_lines)
-        if not has_signal:
+        if not has_signal and _w_layer == "home":
             if not self.inject_minimal_when_neutral:
                 return "", []
             text = (
@@ -496,6 +506,8 @@ class Projector:
         for hl in home_lines:
             tier = "spatial" if ("此刻空间：" in hl or "茶水角备着" in hl or "屋里杂物" in hl) else "trim"
             optional_lines.append((tier, hl))
+        if _w_layer != "home" and _w_loc_name:
+            optional_lines.append(("core", f"· 此刻空间：你现在出门在外，人在{_w_loc_name}，不在阁楼屋里"))
 
         def _assemble(entries: list[tuple[str, str]]) -> str:
             return header + "\n" + "\n".join(line for _, line in entries)
