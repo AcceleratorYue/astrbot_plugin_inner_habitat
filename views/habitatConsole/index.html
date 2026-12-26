@@ -27,33 +27,37 @@
 
     <!-- Floating Liquid-Glass Top Bar -->
     <header class="liquid-glass hud-float-top">
-      <div class="brand-cluster">
-        <div class="brand-orb">
-          <img class="orb-logo" id="brand-logo-img" src="./assets/logo.png" draggable="false" alt="InnerHabitat" />
-          <span class="dot" id="health-dot"></span>
+      <div class="hud-top-line">
+        <div class="brand-cluster">
+          <div class="brand-orb">
+            <img class="orb-logo" id="brand-logo-img" src="./assets/logo.png" draggable="false" alt="InnerHabitat" />
+            <span class="dot" id="health-dot"></span>
+          </div>
+          <div class="brand-text">
+            <h1>
+              <span>星澜的海畔阁楼</span>
+              <span class="glass-pill mini" id="version-badge">v0.28.0-alpha</span>
+              <span class="glass-pill mini ok" id="sync-pill">同步中…</span>
+            </h1>
+            <p id="top-subtitle" title="">正在同步星海湾空间实景与气候…</p>
+          </div>
         </div>
-        <div class="brand-text">
-          <h1>
-            <span>星澜的海畔阁楼</span>
-            <span class="glass-pill mini" id="version-badge">v0.23.0-alpha</span>
-            <span class="glass-pill mini ok" id="sync-pill">同步中…</span>
-          </h1>
-          <p id="top-subtitle">正在同步星海湾空间实景与气候…</p>
+
+        <div class="pill-row" id="hud-vitals">
+          <span class="glass-pill">🍚 饱腹 <strong id="hud-stomach">—</strong></span>
+          <span class="glass-pill">💧 水分 <strong id="hud-hydro">—</strong></span>
+          <span class="glass-pill">⚡ 元气 <strong id="hud-energy">—</strong></span>
+          <span class="glass-pill" id="hud-sub-pill">☕ 清醒平稳</span>
+          <span class="glass-pill" id="hud-fav-pill">💛 —</span>
         </div>
       </div>
 
-      <div class="pill-row" id="hud-vitals">
-        <span class="glass-pill">🍚 饱腹 <strong id="hud-stomach">—</strong></span>
-        <span class="glass-pill">💧 水分 <strong id="hud-hydro">—</strong></span>
-        <span class="glass-pill">⚡ 元气 <strong id="hud-energy">—</strong></span>
-        <span class="glass-pill" id="hud-sub-pill">☕ 清醒平稳</span>
-        <span class="glass-pill" id="hud-fav-pill">💛 —</span>
-      </div>
-
-      <div class="pill-row">
-        <button class="glass-btn" id="btn-move-xinglan" type="button">🐾 唤她逛逛</button>
-        <button class="glass-btn" id="btn-wake" type="button">✨ 唤醒自主</button>
-        <button class="glass-btn cta" id="btn-open-moss" type="button">🔴 连线 550W MOSS</button>
+      <div class="hud-bottom-line">
+        <div class="pill-row hud-actions">
+          <button class="glass-btn" id="btn-move-xinglan" type="button">🐾 唤她逛逛</button>
+          <button class="glass-btn" id="btn-wake" type="button">✨ 唤醒自主</button>
+          <button class="glass-btn cta" id="btn-open-moss" type="button">🔴 连线 550W MOSS</button>
+        </div>
       </div>
     </header>
 

@@ -810,7 +810,9 @@
     if ($("top-subtitle")) {
       const wTag = w.weather_label || weatherIconMap[weather] || "";
       const inT = h.indoor_temp_c != null ? ` · 屋内 ${h.indoor_temp_c}°C` : "";
-      $("top-subtitle").textContent = `${todMap[tod] || "🌙"} · ${w.city_label || "星海湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag}${inT} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
+      const fullSub = `${todMap[tod] || "🌙"} · ${w.city_label || "星海湾"} · ${seasonLabelMap[season] || w.season_zh || "冬"}季 ${w.temp_c ?? "—"}°C ${wTag}${inT} · 穿「${wd.name || "居家服"}」· 在${pos.name}`;
+      $("top-subtitle").textContent = fullSub;
+      $("top-subtitle").title = fullSub;
     }
 
     const hp = ov.head_pat || {};
@@ -941,11 +943,14 @@
       vitals.appendChild(moneyPill);
     }
 
+    const switcherMount = document.querySelector(".hud-bottom-line") || document.querySelector(".hud-float-top") || document.body;
+    if ($("world-view-switcher") && $("world-view-switcher").parentElement !== switcherMount) {
+      switcherMount.appendChild($("world-view-switcher"));
+    }
     if (!$("world-view-switcher")) {
       const sw = document.createElement("div");
       sw.id = "world-view-switcher";
       sw.className = "world-view-switcher";
-      sw.style.cssText = "position:fixed; top:88px; right:20px; z-index:26; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;";
       sw.innerHTML = `
         <button class="glass-btn small" data-wview="home" type="button">🏠 阁楼室内</button>
         <button class="glass-btn small" data-wview="town" type="button">🏘 星湾小镇</button>
@@ -974,7 +979,7 @@
         }
         syncWorldView();
       });
-      (viewport || document.body).appendChild(sw);
+      switcherMount.appendChild(sw);
     }
 
     if (!$("town-map-layer")) {
@@ -1124,6 +1129,16 @@
     });
   }
 
+  function syncHudOffsetVar() {
+    const header = document.querySelector(".hud-float-top");
+    if (!header || !header.getBoundingClientRect) return;
+    const bottom = header.getBoundingClientRect().bottom;
+    if (bottom > 0 && Number.isFinite(bottom)) {
+      const px = Math.ceil(bottom + 10) + "px";
+      document.documentElement.style.setProperty("--hud-bottom-y", px);
+    }
+  }
+
   function syncWorldHud() {
     ensureWorldChrome();
     const w = state.world || {};
@@ -1155,6 +1170,7 @@
         moneyPill.title = `每日零花钱 ${Number(wallet.allowance_daily || 0)} 星贝 · 累计收入 ${Number(wallet.total_earned || 0)} · 点击查看小钱包账本`;
       }
     }
+    syncHudOffsetVar();
   }
 
   function syncWorldView() {
@@ -3096,10 +3112,27 @@
     const fmtDeal = (d) => {
       if (typeof d === "string") return `<span class="world-deal-chip">${esc(d)}</span>`;
       if (!d || typeof d !== "object") return "";
-      const nm = d.display_name || d.name || d.sku || d.item_name || "今日特价";
-      const pr = d.effective_price != null ? ` 🪙${d.effective_price}` : (d.price != null ? ` 🪙${d.price}` : "");
-      const shop = d.shop_name || d.shop_id ? ` · ${d.shop_name || d.shop_id}` : "";
-      return `<span class="world-deal-chip">🏷 ${esc(nm)}${esc(pr)}${esc(shop)}</span>`;
+      let nm = d.display_name || d.name || d.item_name || "";
+      let pr = d.effective_price != null ? Number(d.effective_price) : (d.price != null ? Number(d.price) : null);
+      let shopName = d.shop_name || "";
+      if (d.shop_id) {
+        const shopMeta = (Array.isArray(w.shops) ? w.shops : []).find((sh) => sh && sh.shop_id === d.shop_id);
+        if (!shopName && shopMeta && shopMeta.name) shopName = shopMeta.name;
+        const sd = (state.worldShopDetails && state.worldShopDetails[d.shop_id]) || null;
+        const items = sd && Array.isArray(sd.items) ? sd.items : [];
+        const it = items.find((x) => x && x.sku === d.sku);
+        if (it) {
+          if (!nm) nm = it.display_name || it.sku;
+          if (pr == null && it.unit_price != null) pr = Math.max(1, Math.round(Number(it.unit_price) * Number(d.discount || it.discount || 1)));
+          if (pr != null && it.discount != null && Number(d.discount || 1) !== Number(it.discount)) {
+            pr = Math.max(1, Math.round(Number(it.unit_price) * Number(d.discount)));
+          }
+        }
+      }
+      if (!nm) nm = d.sku || "今日特价";
+      const prTxt = pr != null && Number.isFinite(pr) ? ` 🪙${pr} 星贝` : "";
+      const shopTxt = shopName ? ` · ${shopName}` : "";
+      return `<span class="world-deal-chip">🏷 ${esc(nm)}${esc(prTxt)}${esc(shopTxt)}</span>`;
     };
 
     return `
@@ -3108,7 +3141,7 @@
           <h4><span>📰 今日小镇简报 ${brief.brief_date ? `· ${esc(brief.brief_date)}` : ""}</span><span class="glass-pill mini">${esc(ws.location_name || "海畔阁楼")}</span></h4>
           <div style="font-size:13px;font-weight:700;line-height:1.55;">${esc(brief.theme_text || "海风吹进小镇街巷，今天也是适合出门散步的一天。")}</div>
           <div class="muted-txt" style="margin-top:6px;line-height:1.55;">
-            🔥 收购热潮：<strong>${esc(bi.label || "暂无特别热潮")}</strong>${bi.mult != null ? `（相关寄卖约 ×${esc(bi.mult)}）` : ""}${bi.tag ? ` · 偏好标签 ${esc(bi.tag)}` : ""}
+            🔥 收购热潮：<strong>${esc(bi.label || "暂无特别热潮")}</strong>${bi.mult != null ? `（相关寄卖约 ×${esc(bi.mult)}）` : ""}
           </div>
           ${deals.length ? `<div class="form-row" style="margin-top:7px;">${deals.map(fmtDeal).join("")}</div>` : '<div class="muted-txt" style="margin-top:5px;">今日货架价格平稳，进店可查看实时折扣。</div>'}
           <div class="form-row" style="margin-top:8px;">
@@ -4055,6 +4088,12 @@
   }
 
   async function init() {
+    syncHudOffsetVar();
+    if (typeof ResizeObserver === "function") {
+      const header = document.querySelector(".hud-float-top");
+      if (header) new ResizeObserver(() => syncHudOffsetVar()).observe(header);
+    }
+    window.addEventListener("resize", () => syncHudOffsetVar());
     ensureWorldChrome();
     syncWorldHud();
     syncWorldView();

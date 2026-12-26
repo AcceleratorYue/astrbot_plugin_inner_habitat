@@ -120,6 +120,17 @@ class TestDocsAndRepoHygiene(unittest.TestCase):
         meta_v = re.search(r"^version:\s*[\"\']?([^\"\'\n]+)", meta_txt, flags=re.M).group(1).strip()
         self.assertIn(f"version-{str(meta_v).replace('-', '--')}", readme, "README version badge does not match metadata.yaml")
 
+        # HUD layout must use structured two-row flow (no fixed top:88px switcher peeking under header)
+        html_txt = (ROOT / "views" / "habitatConsole" / "index.html").read_text(encoding="utf-8")
+        js_txt = (ROOT / "views" / "habitatConsole" / "app.js").read_text(encoding="utf-8")
+        css_txt = (ROOT / "views" / "habitatConsole" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn('class="hud-top-line"', html_txt)
+        self.assertIn('class="hud-bottom-line"', html_txt)
+        self.assertNotIn("position:fixed; top:88px", js_txt)
+        self.assertNotIn("偏好标签 ${esc(bi.tag)", js_txt)
+        self.assertIn("#top-subtitle", css_txt)
+        self.assertIn("top: var(--hud-bottom-y", css_txt)
+
         # README local file links must exist
         for m in re.finditer(r"\]\(([^)]+)\)", readme):
             dest = m.group(1).strip().strip("<>").split("#", 1)[0]
