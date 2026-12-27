@@ -72,7 +72,7 @@ cp "$SRC"/assets/xinglan_guide_card.png "$DST/assets/"
 
 ## 三、完整配置说明（`_conf_schema.json` 全量核对）
 
-`_conf_schema.json` 当前共定义 **83 个配置键**，下表已按键域分组 **100% 全量列出**（默认值均直接读取自 `_conf_schema.json` 的 `default` 字段，非手抄）。可在 AstrBot WebUI 插件设置页可视化修改；带「**付费**」「**LLM**」提示的开关修改前请确认模型 Provider 已正确配置。
+`_conf_schema.json` 当前共定义 **84 个配置键**，下表已按键域分组 **100% 全量列出**（默认值均直接读取自 `_conf_schema.json` 的 `default` 字段，非手抄）。可在 AstrBot WebUI 插件设置页可视化修改；带「**付费**」「**LLM**」提示的开关修改前请确认模型 Provider 已正确配置。
 
 ### 3.1 基础开关、工作区目录与主模型注入预算
 
@@ -137,6 +137,7 @@ cp "$SRC"/assets/xinglan_guide_card.png "$DST/assets/"
 | `chat_browse_source` | `"auto"` | string（`auto` / `archive` / `builtin`） | 刷群消息来源：auto=优先 LivingArchive archive.db 只读、缺失用内景被动缓存；archive=强制归档库；builtin=内景高优先级被动缓存<br>`archive` 强制只读 LivingArchive（缺失则本轮无归档素材）；`builtin` 强制读内景 `passive_chat_log` 环形表（首次写入时懒建表，默认保留 3000 条）。 |
 | `chat_browse_max_sessions` | `6` | int | 每次自主唤醒最多带进几个活跃群（提到她的群优先排前）<br>提到角色的活跃群优先排序。 |
 | `chat_browse_max_messages_per_session` | `24` | int | 每个会话最多带多少条新消息（超出保留最新部分） |
+| `chat_browse_reply_window_minutes` | `15` | int | 刷群真正作为「可接新消息」的新鲜窗口（分钟，3–45）。更早话题与她上次在群里发言之前已聊过/已回过的普通消息仅作背景不催回；被 `reply_to` 引用回答或紧跟回复过的 `@` 也自动剔除，防止重接与翻旧账。 |
 | `chat_browse_total_char_budget` | `8000` | int | 刷群+私聊未读素材块总字符预算（按完整行取舍不截半句话）<br>控制刷群素材块的提示词体积上限。 |
 | `chat_browse_freshness_minutes` | `90` | int | 只刷最近 N 分钟内活跃过的群（防拿陈年旧消息当新话题）<br>防止把几小时前的旧话题当成刚发生的新消息。 |
 | `chat_browse_wake_on_new_chat` | `true` | bool | 屋里无其他动因时，群里自上次看后有新消息也可作为内源唤醒动因<br>开启时新群消息可成为自主唤醒的内源动因之一（仍受自主最小间隔与空闲保护约束）。 |

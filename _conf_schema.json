@@ -471,5 +471,10 @@
     "description": "是否允许在阁楼室内直接开启次元传送门（默认 true；设为 false 时需先步行到星湾小镇海湾小广场才能开启）",
     "type": "bool",
     "default": true
+  },
+  "chat_browse_reply_window_minutes": {
+    "description": "自主刷群「可接新消息」的新鲜时间窗口（分钟，默认 15）。早于该窗口的话题与她上次发言前已聊过的普通消息仅作背景不催回，防止回过一轮又重接与翻旧账。",
+    "type": "int",
+    "default": 15
   }
 }

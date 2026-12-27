@@ -209,16 +209,25 @@ class TestChatBrowse(unittest.TestCase):
         # 2 non-mention groups with more messages vs 1 mention group -> mention group ranks first
         self._insert_group("napcat:GroupMessage:222", [(self.now - 50 - i, "user", "u2", "路人", f"闲聊{i}") for i in range(8)])
         self._insert_group("napcat:GroupMessage:333", [
-            (self.now - 30, "user", "u3", "维C", "@星澜 晚上喝奶茶吗"),
-            (self.now - 25, "assistant", "3909610392", "Bot", "我在研究厨房呢"),
+            (self.now - 90, "user", "u3", "维C", "@星澜 已经回复过的奶茶问题"),
+            (self.now - 80, "assistant", "3909610392", "Bot", "我在研究厨房呢"),
+            (self.now - 15, "user", "u3", "维C", "@星澜 晚上喝奶茶吗"),
         ], group_id="333")
+        # Group 444: only an already-answered mention -> must NOT be included as new unread group
+        self._insert_group("napcat:GroupMessage:444", [
+            (self.now - 60, "user", "u4", "旁人", "@星澜 已答过的旧点名"),
+            (self.now - 55, "assistant", "3909610392", "Bot", "已答过的内容"),
+        ], group_id="444")
         svc = self._svc()
-        # bot QQ detection from assistant sender_id
         block, _c, stats = svc.collect_preview(now=self.now, commit=False)
         block_second, _c2, _s2 = svc.collect_preview(now=self.now, commit=False)
         self.assertIn("⚑ 提到你/@你", block_second)
         self.assertIn("⚑ 提到你/@你", block)
         self.assertIn("[你刚才在群里说的]", block)
+        self.assertNotIn("@星澜 已经回复过的奶茶问题（⚑", block)
+        new_sec = block.split("· 上次看后的新消息：", 1)[1]
+        self.assertNotIn("已经回复过的奶茶问题", new_sec, "Already-answered mention must not appear in new messages section")
+        self.assertNotIn("napcat:GroupMessage:444", block, "Group with only already-answered mention must not be pushed as unread")
         self.assertLess(block.index("群 333"), block.index("群 222"), "Mention group should be ordered ahead of ordinary chatter groups")
 
     def test_04_private_unread_separate_grace_period_and_answered_exclusion(self):

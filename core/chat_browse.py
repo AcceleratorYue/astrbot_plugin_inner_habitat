@@ -308,6 +308,17 @@ class ChatBrowseService:
                 continue
         return out
 
+    def _archive_has_reply_cols(self, conn: sqlite3.Connection | None) -> bool:
+        use_conn = conn if conn is not None else self.store._connect()
+        try:
+            cols = {str(r[1]) for r in use_conn.execute("PRAGMA table_info(archive_messages)").fetchall()}
+            return "reply_to" in cols and "message_id" in cols
+        except Exception:
+            return False
+
+    def _reply_window_minutes(self) -> int:
+        return self._cfg_int("chat_browse_reply_window_minutes", 15, 3, 45)
+
     def _fetch_new_and_context(
         self,
         conn: sqlite3.Connection | None,
@@ -316,74 +327,135 @@ class ChatBrowseService:
         after_id: int,
         fresh_since: float,
         max_msgs: int,
+        *,
+        now_ts: float | None = None,
+        reply_window_min: int | None = None,
+        bot_names: list[str] | None = None,
+        bot_qq: str = "",
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int, int]:
-        """Returns (context_rows, new_rows_display_with_images_inline, text_omitted_count, next_cursor_max_id).
+        """Returns (context_rows, new_rows_display, text_omitted_count, next_cursor_max_id).
 
-        Images are KEPT inline in chronological order alongside text rows (never dropped into a count).
+        Anti-repeat & anti-stale rules (deterministic local, zero LLM):
+        1. Strict ``now_ts`` upper bound on SQL queries (never read rows after the requested cutoff).
+        2. Align with her own speech position: user messages BEFORE her latest assistant message in the
+           group belong to rounds she already spoke in, NOT brand-new unread prompts — they go to
+           background context at most, never to the "new messages to answer" section.
+        3. Exception for unanswered ``@`` mentions before her last speech: keep ONLY if not referenced by
+           any bot ``reply_to`` and no bot reply followed closely (within first 5 rows & 5 minutes).
+        4. Fresh reply window (``chat_browse_reply_window_minutes``, default 15m): stale topics older than
+           this window are not surfaced as actionable new topics.
         """
+        now_val = float(now_ts if now_ts is not None else time.time())
+        reply_min = int(reply_window_min if reply_window_min is not None else self._reply_window_minutes())
+        reply_cut = now_val - max(3, min(45, reply_min)) * 60.0
+        names = bot_names if bot_names is not None else self._bot_names()
+        b_qq = bot_qq or (self._detect_bot_qq(conn) if source == "archive" else "")
+
+        has_reply_cols = (source == "archive") and self._archive_has_reply_cols(conn)
+        rc_sel = "message_id, reply_to" if has_reply_cols else "'' AS message_id, '' AS reply_to"
         if source == "archive":
             sql_new = (
-                "SELECT id, role, sender_id, sender_name, content, content_type, media_json, timestamp AS ts FROM archive_messages "
-                "WHERE session_id = ? AND id > ? AND timestamp >= ? ORDER BY id DESC LIMIT ?"
+                f"SELECT id, role, sender_id, sender_name, {rc_sel}, content, content_type, media_json, timestamp AS ts FROM archive_messages "
+                "WHERE session_id = ? AND id > ? AND timestamp >= ? AND timestamp <= ? ORDER BY id DESC LIMIT ?"
             )
             sql_ctx = (
-                "SELECT id, role, sender_id, sender_name, content, content_type, media_json, timestamp AS ts FROM archive_messages "
-                "WHERE session_id = ? AND id < ? AND timestamp >= ? ORDER BY id DESC LIMIT ?"
+                f"SELECT id, role, sender_id, sender_name, {rc_sel}, content, content_type, media_json, timestamp AS ts FROM archive_messages "
+                "WHERE session_id = ? AND id < ? AND timestamp >= ? AND timestamp <= ? ORDER BY id DESC LIMIT ?"
             )
             sql_max = "SELECT MAX(id) AS mx_id FROM archive_messages WHERE session_id = ? AND timestamp <= ?"
+            sql_last_bot = "SELECT MAX(id) AS b_id FROM archive_messages WHERE session_id = ? AND role = 'assistant' AND timestamp <= ?"
+            sql_bot_replies = (
+                "SELECT reply_to FROM archive_messages WHERE session_id = ? AND role = 'assistant' "
+                "AND reply_to IS NOT NULL AND reply_to != '' AND timestamp <= ? LIMIT 500"
+            ) if has_reply_cols else ""
         else:
             self.ensure_passive_table()
             sql_new = (
-                "SELECT id, role, sender_id, sender_name, content, '' AS content_type, '' AS media_json, ts FROM passive_chat_log "
-                "WHERE session_id = ? AND id > ? AND ts >= ? ORDER BY id ASC LIMIT ?"
+                "SELECT id, role, sender_id, sender_name, '' AS message_id, '' AS reply_to, content, '' AS content_type, '' AS media_json, ts FROM passive_chat_log "
+                "WHERE session_id = ? AND id > ? AND ts >= ? AND ts <= ? ORDER BY id DESC LIMIT ?"
             )
-            sql_new = sql_new.replace("ORDER BY id ASC", "ORDER BY id DESC")
             sql_ctx = (
-                "SELECT id, role, sender_id, sender_name, content, '' AS content_type, '' AS media_json, ts FROM passive_chat_log "
-                "WHERE session_id = ? AND id < ? AND ts >= ? ORDER BY id DESC LIMIT ?"
+                "SELECT id, role, sender_id, sender_name, '' AS message_id, '' AS reply_to, content, '' AS content_type, '' AS media_json, ts FROM passive_chat_log "
+                "WHERE session_id = ? AND id < ? AND ts >= ? AND ts <= ? ORDER BY id DESC LIMIT ?"
             )
             sql_max = "SELECT MAX(id) AS mx_id FROM passive_chat_log WHERE session_id = ? AND ts <= ?"
+            sql_last_bot = "SELECT MAX(id) AS b_id FROM passive_chat_log WHERE session_id = ? AND role = 'assistant' AND ts <= ?"
+            sql_bot_replies = ""
 
-        now_ts = time.time()
-        raw_new_desc = self._query_rows(conn, source, sql_new, sql_new, (session_id, after_id, fresh_since, 1500))
-        max_row = self._query_rows(conn, source, sql_max, sql_max, (session_id, now_ts + 3600.0))
+        raw_new_desc = self._query_rows(conn, source, sql_new, sql_new, (session_id, after_id, fresh_since, now_val, 1500))
+        max_row = self._query_rows(conn, source, sql_max, sql_max, (session_id, now_val))
         max_id_now = int(max_row[0].get("mx_id") or 0) if max_row else 0
         if max_id_now <= 0:
             max_id_now = max([int(r["id"]) for r in raw_new_desc] + [int(after_id), 0])
 
-        # Keep media rows that have extractable local images; media rows whose files expired are still kept as note
-        clean_desc = []
+        last_bot_row = self._query_rows(conn, source, sql_last_bot, sql_last_bot, (session_id, now_val))
+        last_bot_id = int(last_bot_row[0].get("b_id") or 0) if last_bot_row else 0
+
+        replied_msg_ids: set[str] = set()
+        if sql_bot_replies:
+            for rr in self._query_rows(conn, source, sql_bot_replies, "", (session_id, now_val)):
+                rt = str(rr.get("reply_to") or "").strip()
+                if rt:
+                    replied_msg_ids.add(rt)
+
+        # Chronological rows after after_id (up to now_val) for close-reply adjacency check
+        seq_asc = sorted(raw_new_desc, key=lambda r: int(r["id"]))
+
+        kept_new: list[dict[str, Any]] = []  # keep DESC order (newest first) for display slicing
         for r in raw_new_desc:
+            if str(r.get("role")) == "assistant":
+                continue
             if self._is_noise(r):
                 continue
             txt = str(r.get("content") or "").strip()
             if not txt and not self._extract_image_paths(r):
                 continue
-            clean_desc.append(r)
+            rid = int(r["id"])
+            rts = float(r.get("ts") or 0.0)
+            if rts < reply_cut or rts > now_val + 1.0:
+                continue
+            mid = str(r.get("message_id") or "").strip()
+            if mid and mid in replied_msg_ids:
+                continue  # explicitly replied via quote/reply_to
 
-        next_cursor = max(int(after_id), max_id_now)
-
-        if int(after_id) == 0:
-            first_sample = list(reversed(clean_desc[:max_msgs]))
-            return [], first_sample, 0, next_cursor
-
-        new_display = list(reversed(clean_desc[:max_msgs])) if clean_desc else []
-        text_omitted = max(0, len(clean_desc) - len(new_display))
-        ctx_clean: list[dict[str, Any]] = []
-        if len(clean_desc) < 4:
-            anchor_id = int(clean_desc[-1]["id"]) if clean_desc else (int(after_id) if after_id > 0 else 10**18)
-            raw_ctx = self._query_rows(conn, source, sql_ctx, sql_ctx, (session_id, anchor_id, fresh_since, 12))
-            ctx_clean = []
-            for r in reversed(raw_ctx):
-                if self._is_noise(r):
+            if rid > last_bot_id:
+                # Arrived AFTER her latest group utterance and within fresh reply window -> genuinely new
+                kept_new.append(r)
+            else:
+                # Before her latest utterance: only rescue a real @mention she did not answer closely after
+                if not self._is_mention(txt, names, b_qq):
                     continue
-                if str(r.get("content") or "").strip() or self._extract_image_paths(r):
-                    ctx_clean.append(r)
-            ctx_clean = ctx_clean[-4:]
+                close_bot = False
+                non_bot_seen = 0
+                for nxt in seq_asc:
+                    if int(nxt["id"]) <= rid:
+                        continue
+                    if str(nxt.get("role")) == "assistant":
+                        if float(nxt.get("ts") or 0.0) - rts <= 300.0:
+                            close_bot = True
+                        break
+                    non_bot_seen += 1
+                    if non_bot_seen >= 5:
+                        break
+                if not close_bot:
+                    kept_new.append(r)
+
+        new_display = list(reversed(kept_new[:max(1, int(max_msgs))])) if kept_new else []
+        text_omitted = max(0, len(kept_new) - len(new_display))
+
+        # Background context: recent non-overlapping history before new messages (max 5 lines, never @-badged)
+        anchor_id = min(int(x["id"]) for x in new_display) if new_display else (int(max_id_now) + 1)
+        raw_ctx = self._query_rows(conn, source, sql_ctx, sql_ctx, (session_id, anchor_id, fresh_since, now_val, 14))
+        ctx_asc: list[dict[str, Any]] = []
+        for r in reversed(raw_ctx):
+            if self._is_noise(r):
+                continue
+            if str(r.get("content") or "").strip() or self._extract_image_paths(r):
+                ctx_asc.append(r)
+        ctx_clean = ctx_asc[-5:]
         for r in ctx_clean:
             r["_is_context"] = True
-        return ctx_clean, new_display, text_omitted, next_cursor
-
+        return ctx_clean, new_display, text_omitted, max(int(after_id), int(max_id_now))
 
 
     # ------------------------------------------------------------------
@@ -497,25 +569,30 @@ class ChatBrowseService:
             if not out_txt:
                 out_txt = "（空消息）"
 
+            age_min = max(0, int(round((now - ts) / 60.0)))
+            age_txt = "刚刚" if age_min < 1 else f"{age_min}分钟前"
             if role == "assistant":
                 return f"  - {hhmm} [你刚才在群里说的]：{out_txt}"
             sname = str(r.get("sender_name") or r.get("sender_id") or "群友")[:24]
             stg = rel_labels.get(str(r.get("sender_id") or ""), "")
             tags: list[str] = [stg] if stg else []
-            if self._is_mention(orig_txt, bot_names, bot_qq):
+            if is_new and self._is_mention(orig_txt, bot_names, bot_qq):
                 tags.append("⚑ 提到你/@你")
-                if is_new:
-                    any_mention = True
+                any_mention = True
             tag_s = f"（{'·'.join(tags)}）" if tags else ""
-            return f"  - {hhmm} {sname}{tag_s}：{out_txt}"
+            time_s = f"{hhmm}（{age_txt}）" if is_new else hhmm
+            return f"  - {time_s} {sname}{tag_s}：{out_txt}"
 
         if unit.get("ctx_r") and unit.get("new_rows"):
-            lines.append("  · 前情背景（上次看之前的上下文）：")
+            lines.append("  · 前情背景（旧对话仅供理解语境，这里面的旧话/旧@不要翻出来单独回复）：")
             for r in unit["ctx_r"]:
                 lines.append(_fmt_row(r, False))
             lines.append("  · 上次看后的新消息：")
             for r in unit["new_rows"]:
                 lines.append(_fmt_row(r, True))
+        elif unit.get("ctx_r") and not unit.get("new_rows"):
+            for r in unit.get("ctx_r"):
+                lines.append(_fmt_row(r, False))
         else:
             for r in unit.get("new_rows") or []:
                 lines.append(_fmt_row(r, True))
@@ -574,21 +651,20 @@ class ChatBrowseService:
                 mention_cnt = 0
                 bot_names = self._bot_names()
                 bot_qq = self._detect_bot_qq(conn)
+                reply_win = self._reply_window_minutes()
                 for g in groups:
                     sid = str(g["session_id"])
                     cur_id = int(cursors.get(sid, 0))
-                    rows = self._query_rows(
-                        conn, source,
-                        "SELECT id, content, content_type FROM archive_messages WHERE session_id = ? AND id > ? AND timestamp >= ? ORDER BY id DESC LIMIT 1500",
-                        "SELECT id, content, '' AS content_type FROM passive_chat_log WHERE session_id = ? AND id > ? AND ts >= ? ORDER BY id DESC LIMIT 1500",
-                        (sid, cur_id, fresh_since),
+                    _ctx, new_rows, _omit, _nc = self._fetch_new_and_context(
+                        conn, source, sid, cur_id, fresh_since, 60,
+                        now_ts=now_ts, reply_window_min=reply_win, bot_names=bot_names, bot_qq=bot_qq,
                     )
-                    clean_n = sum(1 for r in rows if not self._is_noise(r))
+                    clean_n = sum(1 for r in new_rows if str(r.get("role") or "user") != "assistant")
                     if clean_n > 0:
                         groups_with_new += 1
                         new_total += clean_n
-                    for r in rows:
-                        if self._is_mention(str(r.get("content") or ""), bot_names, bot_qq):
+                    for r in new_rows:
+                        if str(r.get("role") or "user") != "assistant" and self._is_mention(str(r.get("content") or ""), bot_names, bot_qq):
                             mention_cnt += 1
                             break
                 if groups_with_new > 0 and (new_total >= 5 or mention_cnt > 0):
@@ -659,6 +735,8 @@ class ChatBrowseService:
 
         cursors = self.read_cursors()
         next_cursors = dict(cursors)
+        zero_new_next_cur: dict[str, int] = {}
+        reply_win = self._reply_window_minutes()
         bot_names = self._bot_names()
         rel_labels = self._rel_label_map()
 
@@ -674,12 +752,15 @@ class ChatBrowseService:
                 gid = str(g.get("group_id") or sid.split(":")[-1])
                 last_ts = float(g.get("last_ts") or fresh_since)
                 cur_id = int(cursors.get(sid, 0))
-                ctx_r, new_rows, text_omit, next_cur = self._fetch_new_and_context(conn, source, sid, cur_id, fresh_since, max_msgs)
+                ctx_r, new_rows, text_omit, next_cur = self._fetch_new_and_context(
+                    conn, source, sid, cur_id, fresh_since, max_msgs,
+                    now_ts=now_ts, reply_window_min=reply_win, bot_names=bot_names, bot_qq=bot_qq,
+                )
                 new_cnt = len(new_rows)
                 if new_cnt == 0:
-                    next_cursors[sid] = max(cur_id, next_cur)
+                    # Clean cursor up to current max_id even when nothing left to answer (prevents stale backlog resurfacing)
+                    zero_new_next_cur[sid] = max(cur_id, next_cur)
                     continue
-                next_cursors[sid] = max(cur_id, next_cur)
                 # Quick check if unit has any text content at all (lines always non-empty for rows)
                 q_label = self._quiet_label(sid, now_ts)
                 has_mention_pre = any(self._is_mention(str(r.get("content") or ""), bot_names, bot_qq) for r in new_rows if str(r.get("role")) != "assistant")
@@ -689,6 +770,7 @@ class ChatBrowseService:
                 units.append({
                     "score": score, "last_ts": last_ts, "gid": gid, "sid": sid, "q_label": q_label,
                     "cur_id": cur_id, "new_cnt": new_cnt, "ctx_r": ctx_r, "new_rows": new_rows, "text_omit": text_omit,
+                    "next_cur": next_cur,
                 })
 
             if cfg_bool(self.config, "chat_browse_include_private_unread", True):
@@ -745,26 +827,28 @@ class ChatBrowseService:
         # Render lines for chosen units first (assigns stable #P IDs), then budget-trim whole lines
         raw_map: dict[str, dict[str, Any]] = {}
         id_counter = [1]
-        rendered_blocks: list[tuple[str, list[str], int]] = []  # (header, lines, new_cnt)
+        rendered_blocks: list[tuple[str, list[str], int, str, int]] = []  # (header, lines, new_cnt, sid, next_cur)
         mention_flags: list[bool] = []
         for u in chosen_units:
             lines, any_men = self._render_unit_rows(u, raw_map, id_counter, bot_names, bot_qq, rel_labels, now_ts)
-            media_rows_count = sum(1 for pid_info in raw_map.values() if pid_info.get("session_id") == u["sid"])
             new_label = (
                 f"自你上次看后有 {u['new_cnt']} 条新消息"
                 if int(u["cur_id"]) > 0
-                else f"近期活跃片段（初次浏览参考，{u['new_cnt']} 条）"
+                else f"近期未接片段（初次浏览参考，{u['new_cnt']} 条）"
             )
             header = f"▎群 {u['gid']}（{u['sid']}｜{u['q_label']}）· {new_label}"
-            rendered_blocks.append((header, lines, int(u["new_cnt"])))
+            rendered_blocks.append((header, lines, int(u["new_cnt"]), str(u["sid"]), int(u["next_cur"])))
             mention_flags.append(bool(any_men))
 
         # Build private section within budget
         header_lines = [
-            "[群里最近动态（后台刷消息素材 · 看与不看、接与不接完全由你决定）]",
-            "以下是你刚刷到的活跃群近况（已把提到你的群排在前面）。像现实里刷群一样：大多数时间看完不出声很正常；"
-            "只有当你对某段话题真有兴致、有话想说或想关心某人时，才调用 send_message_to_user(session=对应的UMO, messages=[...]) 去接话。",
-            "注意：接话前先看清那个群正在聊的语境（含大家在讨论的图片）；绝不要把 A 群、私聊或你小屋里的隐私串台到别的群；标了「静默」的群只可看、不要主动发话。",
+            "[群里最近动态（后台刷消息素材 · 看与不看、接与不接由你结合当下语境决定）]",
+            "以下把「你上次在群里发言之后新来的、且你还没接过的近期话题」放在新消息区（提到你的群排在前面）；"
+            "「前情背景」只是帮你回忆语境的旧对话，里面的旧话和旧@不要翻出来单独回复。",
+            "像现实里刷群一样：大多数时间看完不出声很正常；想接话时留意每条的「几分钟前」，"
+            "别把十几分钟前已经聊过去的话题当刚发生的事接（避免翻旧账），也别把自己刚说过的梗换句话再接一遍。"
+            "真有兴致或想关心某人时，才调用 send_message_to_user(session=对应的UMO, messages=[...]) 自然接话。",
+            "注意：接话前看清那个群正在聊的语境（含大家在讨论的图片）；绝不要把 A 群、私聊或你小屋里的隐私串台到别的群；标了「静默」的群只可看不宜主动发话。",
         ]
         base_header = "\n".join(header_lines)
         priv_sorted = sorted(priv_pairs, key=lambda x: -x[0])[:4]
@@ -789,8 +873,9 @@ class ChatBrowseService:
 
         kept_blocks: list[str] = []
         kept_meta: list[tuple[int, bool]] = []
+        included_cursor_updates: dict[str, int] = {}
         used_g = 0
-        for idx, (hline, llines, ncnt) in enumerate(rendered_blocks):
+        for idx, (hline, llines, ncnt, u_sid, u_next_cur) in enumerate(rendered_blocks):
             mflag = mention_flags[idx]
             body_txt = "\n".join(llines)
             blk = hline + "\n" + body_txt
@@ -798,6 +883,7 @@ class ChatBrowseService:
             if used_g + add_len <= budget_for_groups:
                 kept_blocks.append(blk)
                 kept_meta.append((ncnt, mflag))
+                included_cursor_updates[u_sid] = u_next_cur
                 used_g += add_len
             else:
                 remain = budget_for_groups - used_g - (2 if kept_blocks else 0) - len(hline) - 1
@@ -816,7 +902,15 @@ class ChatBrowseService:
                     ttxt = "\n".join(([f"  （更早 {omitted} 条略）"] if omitted > 0 else []) + tail)
                     kept_blocks.append(hline + "\n" + ttxt)
                     kept_meta.append((ncnt, mflag))
+                    included_cursor_updates[u_sid] = u_next_cur
                 break
+
+        # Final cursors to commit/return: advance only for groups actually shown (or groups with zero unanswered fresh items).
+        next_cursors = dict(cursors)
+        for _sid, _v in zero_new_next_cur.items():
+            next_cursors[_sid] = max(int(next_cursors.get(_sid, 0)), int(_v))
+        for _sid, _v in included_cursor_updates.items():
+            next_cursors[_sid] = max(int(next_cursors.get(_sid, 0)), int(_v))
 
         body_groups_text = ("\n\n".join(kept_blocks)) if kept_blocks else ""
         present_pids = {m for m in re.findall(r"#P\d+", body_groups_text)}
@@ -830,7 +924,7 @@ class ChatBrowseService:
                 guide_parts.append(f"本轮已按顺序直接附上 {len(auto_ids)} 张原图（对应编号依次为：{'、'.join(auto_ids)}），你可以直接看到原图。")
             guide_parts.append(
                 "其余标 [图片 #Px] 的占位代表群里真实发过的图片/表情包；若某张图可能是话题原点或梗点、你想看清再决定怎么接，"
-                "可调用工具 view_chat_images(image_ids=["#P编号"]) 查看真实图片（每次最多看数张，参数用本轮编号如 #P3）。"
+                "可调用工具 view_chat_images(image_ids=[\"#P编号\"]) 查看真实图片（每次最多看数张，参数用本轮编号如 #P3）。"
                 "还没看原图的占位编号不要凭空猜测里面画的内容。"
             )
             guide_line = "\n" + "".join(guide_parts)
