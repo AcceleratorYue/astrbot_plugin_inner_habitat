@@ -2264,6 +2264,7 @@ class InnerHabitatPlugin(Star):
         多份装的水或食物每次 eat/drink 默认消耗 1 份；纪念品可用 place 摆到 windowsill/shelf/desk/bed_nook；可长期存放的水果零食可用 store_pantry 存冰箱；杂物/奇物/放坏的食物可用 trash 或 cleanup_stale 扔进垃圾桶清理！
         优先响应当前对话者递来的物件；与某人聊天时请勿顺手消耗另一窗口别人送来的礼物。
         穿戴饰品/叠穿衣物用 equip（target_surface 填槽名如 hairpin、necklace、wardrobe:outer，末尾加 :cosmetic 表示纯外观美容位），脱下用 unequip；家具/摆件正式摆入展示槽开启光环用 display（target_surface 填 shelf/windowsill/desk 或 display:shelf_0），收进仓库或丢弃光环会自动关闭。
+        提示：工具返回的“已放入…（ev_…）”这类文字是系统给你的记账流水，不是要在聊天里念出来的话，回话时用你自己的日常口吻随口带过。
 
         Args:
             action(string): 要执行的动作：eat、drink、use（主动使用实用物品如雨伞/暖手宝/手电/保温杯/书）、place、store_pantry、move_fridge、move_vault、tidy、store、discard、trash、salvage、inspect、cleanup_stale，或 equip（穿戴）、unequip（脱下）、display（正式摆上展示槽）

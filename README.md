@@ -7,7 +7,7 @@
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
 ![Version](https://img.shields.io/badge/version-0.28.1--alpha-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-461%20passing-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-463%20passing-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-11%20passing-4e73df?style=flat-square)
 
 > **分支与版本规范**：
@@ -179,7 +179,7 @@ astrbot_plugin_inner_habitat/
 │   └── habitatConsole/          # AstrBot 4.30+ WebUI 3.0（液态玻璃海畔箱庭 / charts.js / 四时美术资产）
 ├── docs/                        # 完整设计、证据、运维手册、标定消融报告与实测留档
 └── tests/
-    ├── unit/                    # 纯标准库单元测试（461 项，内置完整宿主桩，零真实 AstrBot 依赖）
+    ├── unit/                    # 纯标准库单元测试（463 项，内置完整宿主桩，零真实 AstrBot 依赖）
     └── integration/             # 宿主 SDK 联合集成测试（11 项，需 AstrBot >=4.30 真实环境）
 ```
 
@@ -214,7 +214,7 @@ astrbot_plugin_inner_habitat/
 - **集成测试（`tests/integration/`）**：直接依赖真实 AstrBot `>=4.30` SDK（`PluginServiceRegistry`、`ToolSet`、`CommandFilter` 等），必须在装有 AstrBot 的 Python 环境运行。
 
 ```bash
-# 1. 离线单元测试（461 项；纯标准库宿主桩运行，零真实 AstrBot 依赖）
+# 1. 离线单元测试（463 项；纯标准库宿主桩运行，零真实 AstrBot 依赖）
 python scripts/run_tests.py unit
 # 手动用 unittest 的等价正确写法（必须带 -t .）：
 # python -m unittest discover -s tests/unit -t . -p "test_*.py"

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -131,7 +132,7 @@ class TestBrowseDedupAndFreshness(unittest.TestCase):
             (-800, "user", "u1", "@星澜 之前那个文件怎么导出？"),
             (-795, "user", "u2", "闲聊插话1"), (-790, "user", "u3", "闲聊插话2"), (-785, "user", "u4", "闲聊插话3"),
             (-780, "user", "u5", "闲聊插话4"), (-775, "user", "u6", "闲聊插话5"),
-            (-700, "assistant", "3909610392", "刚才那句话我回一下别人"),
+            (-450, "assistant", "3909610392", "刚才那句隔了五分多钟且不是回这条"),
             (-300, "user", "u7", "新的一句普通接话"),
         ]
         ids = self._insert(sid, rows)
@@ -260,6 +261,80 @@ class TestBrowseDedupAndFreshness(unittest.TestCase):
         self.assertIn("她发言之后新到的未接新话", block)
         self.assertNotIn("刷群游标后她已回过的旧话", self._new_section(block))
         self.assertNotIn("⚑ 提到你/@你", block)
+
+
+
+
+class TestRealIncidentRegression(unittest.TestCase):
+    """Exact reconstruction of 2026-12-27 12:40 'dirty joke recall' and 11:07 '/clear' incidents."""
+
+    def test_real_1240_dirty_joke_never_surfaces_and_her_replies_are_shown_in_background(self):
+        with tempfile.TemporaryDirectory(prefix="ih_incident_1240_") as td:
+            base = Path(td)
+            inner = base / "p" / "astrbot_plugin_inner_habitat"
+            arc = base / "p" / "astrbot_plugin_livingarchive"
+            inner.mkdir(parents=True)
+            arc.mkdir(parents=True)
+            store = MemoryFieldStore(inner / "habitat.db")
+            arc_db = arc / "archive.db"
+            now_ts = datetime(2026, 12, 27, 12, 39, 40).timestamp()
+            c = sqlite3.connect(str(arc_db))
+            try:
+                c.executescript("""
+                CREATE TABLE archive_sessions (session_id TEXT PRIMARY KEY, session_type TEXT, group_id TEXT, first_ts REAL, last_ts REAL, message_count INTEGER);
+                CREATE TABLE archive_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT, session_id TEXT, session_type TEXT, group_id TEXT, message_id TEXT, turn_id TEXT, role TEXT, sender_id TEXT, sender_name TEXT, content TEXT, content_type TEXT, reply_to TEXT, timestamp REAL, media_json TEXT DEFAULT '');
+                INSERT INTO archive_sessions VALUES ('napcat:GroupMessage:957302634','group','957302634',1,?,100);
+                """.replace("?", str(now_ts)))
+                def ins(role, sender, txt, ts):
+                    c.execute("INSERT INTO archive_messages (platform, session_id, session_type, group_id, role, sender_id, sender_name, content, content_type, timestamp) VALUES ('aiocqhttp','napcat:GroupMessage:957302634','group','957302634',?,?,?,?,'text',?)", (role, sender, "Bot" if role=="assistant" else "群友", txt, ts))
+                # 12:25:48 her last speech before 12:26 joke
+                ins("assistant", "3909610392", "被你们天天串给熏染坏了呗", datetime(2026,12,27,12,25,48).timestamp())
+                # 12:26:36 dirty joke @bot
+                ins("user", "u_peach", "你不能操我呀，我被操之后小脑袋会晕乎乎的荤段子原文", datetime(2026,12,27,12,26,36).timestamp())
+                # Crowd interjects 11 user messages (>5 non-bot rows!) between 12:26:55 and 12:28:39
+                crowd = ["秒发秒撤回", "隔两秒呢", "[图片]", "刚刚那个家伙发了啥你复述一下"]
+                for i in range(11):
+                    ins("user", f"u_c{i}", crowd[i] if i < 4 else f"插话第{i}条", datetime(2026,12,27,12,26,55).timestamp() + i*10)
+                # 12:28:54..12:29:25 SHE REPLIES 4 times to explain the joke!
+                ins("assistant", "3909610392", "看到了呀，Miss.", datetime(2026,12,27,12,28,54).timestamp())
+                ins("assistant", "3909610392", "说你不能操她呀，她被操之后小脑袋会晕乎乎的", datetime(2026,12,27,12,29,11).timestamp())
+                ins("assistant", "3909610392", "后面就是一长串委屈巴巴…秒撤回了也被我逮到了吧", datetime(2026,12,27,12,29,25).timestamp())
+                # New fresh user lines at 12:36..12:39
+                ins("user", "u_f", "作业混进去泡奶图我觉得还好", datetime(2026,12,27,12,39,36).timestamp())
+                ins("user", "u_f", "毕竟只是吃零食", datetime(2026,12,27,12,39,37).timestamp())
+                c.commit()
+            finally:
+                c.close()
+            try:
+                # Simulate cursor from previous browse (~12:10) which missed the 12:26-12:29 burst (e.g. she replied passively and cursor stayed at 12:10 or even cursor < 225802)
+                cur_map = {"napcat:GroupMessage:957302634": 1}
+                store.set_runtime_meta("chat_browse_cursors_json", json.dumps(cur_map))
+                svc = ChatBrowseService(store, {"autonomous_chat_browse_enabled": True, "chat_browse_source": "archive", "bot_names": ["星澜"]}, archive_db_path=arc_db)
+                block, _nc, st = svc.collect_preview(now=now_ts, commit=False)
+                new_sec = block.split("· 上次看后的新消息：", 1)[1] if "· 上次看后的新消息：" in block else ""
+                self.assertIn("作业混进去泡奶图", new_sec, "Fresh new message should appear")
+                self.assertNotIn("你不能操我呀", new_sec, "Already-replied dirty joke must NOT reappear in new section despite 11 crowd insertions")
+                self.assertNotIn("你复述一下", new_sec, "Already-answered 'repeat it' request must NOT appear as new")
+                # Crucially: HER OWN 12:28-12:29 replies MUST be visible in context so she knows she already answered!
+                self.assertIn("她被操之后小脑袋会晕乎乎的", block)
+                self.assertIn("秒撤回了也被我逮到了吧", block)
+            finally:
+                store.close()
+
+    def test_build_autonomous_prompt_has_scene_boundary_no_cross_session_spillover(self):
+        with tempfile.TemporaryDirectory(prefix="ih_prompt_scene_") as td:
+            store = MemoryFieldStore(Path(td) / "h.db")
+            from astrbot_plugin_inner_habitat.core.space_gm import SpaceGM
+            from astrbot_plugin_inner_habitat.core.autonomous_loop import build_autonomous_prompt
+            gm = SpaceGM(Path(td) / "space", store)
+            gm.ensure_dirs_and_agent_files()
+            try:
+                p = build_autonomous_prompt(store, gm, impulses=["测试"], now=time.time())
+                self.assertIn("【场景边界】", p)
+                self.assertIn("严禁把私聊对象的私人回应/私聊话题发到群里", p)
+                self.assertIn("群UMO", p)
+            finally:
+                store.close()
 
 
 if __name__ == "__main__":
