@@ -1,15 +1,23 @@
 # Changelog
 
-## Unreleased (xinglan 维护同步 · 2026-12-26，运行版本仍为 0.28.0-alpha)
-仓库测试桩、评测脚本、文档与配置表一致性专项维护（仅 `xinglan` 分支提交，不 bump 版本、不改 `main`；运行时代码仅补上 `portal_from_home` 开关的真实读取门禁与一处注释更新）。
-
+## 0.28.1-alpha (2026-12-27)
+汇总 `v0.28.0-alpha` 之后的稳定性与质量维护包（先在 `xinglan` 自用分支发布）：自主刷群防重复回复与防翻旧账、WebUI 顶栏重叠修复、单测桩与宿主集成彻底分离、评测脚本跨机可复现化与全仓文档/README 一致性校准。
 ### 日志
+
 - **自主刷群重复回复与翻旧账根因修复（实测回放验证）**：排查过去 36 小时 38 次真实刷群冻结快照发现，原版有 **76% 的轮次**把「她已经在群里回复过的用户消息」再次当作 `自你上次看后有 N 条新消息` 喂给模型（占展示消息的 **38.5%，701/1820 条**；例如 09:40 刚回过的话，09:41 又被当新消息带上 `⚑ 提到你/@你` 标签置顶催回），且 `fresh_since` 90 分钟窗口与上下文旧 `@` 标签诱发 `10:11` 接 09:57「雷霆大思考」旧梗、重复接自己 09:55「后半句」等翻旧账。现修复：① 新消息区只收**她最后一次群内发言之后新来的、且在新鲜回复窗口内**的消息（发言位置对齐游标，已回复的普通旧话不再当新消息）；② 她发言前的普通群话只进 `前情背景`（上下文永不加 `⚑ 提到你/@你` 标签，标题明示勿回旧话），仅对「无 `reply_to` 引用回复、且其后 5 行/5 分钟内无她紧跟回复」的真未答 `@` 做保留救援；③ 新增真实生效配置 `chat_browse_reply_window_minutes`（默认 15 分钟），超龄冷话题不进可接新消息区；④ 所有 SQL 增加 `timestamp <= now` 严格上界，未被预算选中的群游标不再被静默推前；⑤ `compute_browse_impulse` 内源唤醒动因改用同一套已过滤口径（只统计她发言后真正未接的新消息与用户点名，不再因已回复旧 `@` 或她自己话里带名字误催醒）；⑥ 提示词顶部明确「前情背景勿回、留意几分钟前时效防翻旧账、别重复接自己刚说过的梗」。经 38 个历史真实快照回放验证：已回复混入率由 **38.5% 降至 0.60%**，仍有 **35/38** 轮保留新鲜未接群聊素材；新增 6 项防重复专项测试。
+
 - **顶栏 UI 重叠修复**：将顶部 HUD 从单行多弹性块硬挤改为上下两行结构化流布局（`.hud-top-line` / `.hud-bottom-line`）。修复「星湾小镇 / 次元传送门」视图切换器原先以 `position: fixed; top: 88px` 悬在顶栏下方、顶栏换行变高后按钮被遮且玻璃底板从下方露出的问题——现已将切换器收进顶栏第二行右侧与操作按钮并排；副标题固定单行省略显示并附完整 `title` 悬停提示（不再折行冒出半句「小窝」），状态与好感胶囊限制最大宽度、胶囊间保持正常间距；在 1920/1525/1366/1200/1017/900/768 七档浏览器宽度下经真实 Chromium 引擎矩形测量验证 0 重叠、0 顶栏外露。
+
 - **单测桩与宿主集成彻底分离（修复「单测绕过 stub」）**：补全 `tests/unit/__init__.py` 为完整的纯标准库 AstrBot 宿主桩（`filter` 全套装饰器、`Star`/`StarTools`、`ProviderRequest`、`Image`/`Plain`、`GreedyStr`、自主唤醒值对象与 `astrbot.api.web`），桩包 `__path__ = []` 阻断真实 `astrbot` 从 site-packages 泄漏；`scripts/run_tests.py unit` 在干净子进程中**先导入 `tests.unit` 安装桩、再带 `top_level_dir` 发现测试**（裸跑 `unittest discover -s tests/unit` 不带 `-t .` 会跳过 `__init__.py` 的问题在文档与运行脚本中明确说明并统一规避），并在测试后断言桩未被替换且无任何带真实 `__file__` 的 `astrbot.core.*` / `astrbot.api.star.*` 模块泄漏。将直接依赖宿主内部类的用例（`PluginServiceRegistry`/`CommandFilter`/`ToolSet`/`ProviderRequest`/真实 `llm_tools` 与 `docstring_parser`）无损拆入 `tests/integration/`（`test_service_contracts.py` 迁入集成目录，新增 `tests/integration/test_main_host_coupling.py`）。实测纯桩单测在**完全未安装 AstrBot**的裸 Python 下也能 0 失败运行。
+
 - **清除硬编码私人路径**：移除测试与评测脚本中的本机绝对路径（如 `D:\QQbot\...`、`D:\XingLan_Space` 与 `C:\Users\...` 私人绝对链接）。测试与脚本改用仓库相对路径、CLI 参数或环境变量（`--plugins-dir` / `IHH_TEST_COMPANION_PLUGINS_DIR`），Pillow/`httpx` 未装时可选项优雅跳过。
+
 - **评测脚本可复现化与数值重同步**：`eval_calibration_ablation.py` 与 `eval_biorhythm.py` 增加 `--out`、`--check`（只读比对，不通过退出码 1）与本地真实日志参数 `--digests`/`--qq-journal`（传真实日志默认只打印到 stdout、绝不污染仓库基准 JSON）。消融默认回放改用固定种子生成的 120 轮基准语料（归档于 `scripts/fixtures/replay_judge_digests_fixture.json`），生物钟默认 `qq_hourly_dist` 固定用归档参考基线向量；修复 `print("\\n")` 字面反斜杠与 Windows UTF-8 stdout。重生成 `eval_results.json` 与 `biorhythm_eval.json`，`calibration_and_ablation_report.md` 主表更新为当前代码真实输出（保留 v0.6.0 旧值小字历史说明，消除并列最高分被隐藏的误导并写明 `slow_at_12h` 口径），同步修正 `DynamicsParams` 过时数值注释。
+
 - **架构路线图、SVG、运维手册与 README 全面校准**：重写 `docs/subsystem_architecture_and_roadmap.md`（扩展为 S0–S9 十个子系统完整模块归属、跨子系统约束、已完成里程碑复盘与真实未落地后续路线），同步更新 `system_architecture.svg`（补 S9 卡片、修正 11/12 工具与交互数），历史设计文档加版本快照 banner 并去除本机绝对链接。`operations_manual.md` 配置表与 `_conf_schema.json` 对齐，补部署清单漏项、纠正 `max_inject_chars` 默认值与成本门禁说明。清理 `_conf_schema.json` 中 3 个尚未实现代码读取分支的死开关（`world_npc_llm_dialog`、`world_director_llm_brief`、`world_map_provider`），把 `portal_from_home`（`false` 时需先去海湾小广场开启）真实接入 `portal_travel` 门禁。
+
+
+
 
 ## 0.28.0-alpha (2026-12-26)
 全新三层世界拓展：在保留海畔阁楼室内的基础上，加入星湾小镇聚落、通往真实地理世界的次元传送门、可主动使用的实用物品体系，以及配套的种植采集、零花钱与自制品出售经济和同步 WebUI。本版本在 `xinglan` 自用分支一次性发布（P1–P4 分阶段开发与分阶段全量门禁验收）。
