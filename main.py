@@ -411,6 +411,30 @@ class InnerHabitatPlugin(Star):
         self._initialized = False
         logger.info(f"{LOG} 插件 v{VERSION} 已清理并关闭存储")
 
+    @staticmethod
+    def _display_user_text_for_appraisal(event: Any) -> str:
+        """Return user's text for post-hoc appraisal, marking [图片]/[表情] so LLM knows image-only turns were sent."""
+        txt = str(getattr(event, "message_str", "") or "").strip()
+        msg_obj = getattr(event, "message_obj", None)
+        chain = getattr(msg_obj, "message", None) if msg_obj is not None else None
+        tags: list[str] = []
+        has_img = False
+        has_face = False
+        if isinstance(chain, list):
+            for comp in chain:
+                cn = type(comp).__name__.lower()
+                if "image" in cn:
+                    has_img = True
+                elif "face" in cn or "marketface" in cn:
+                    has_face = True
+        if has_img and "[图片]" not in txt:
+            tags.append("[图片]")
+        if has_face and "[表情" not in txt:
+            tags.append("[表情]")
+        extra = " ".join(tags)
+        out = f"{txt} {extra}".strip() if txt else (extra or "（空）")
+        return out
+
     def _resolve_data_dir(self) -> Path:
         try:
             return Path(StarTools.get_data_dir(PLUGIN_NAME))
@@ -2222,7 +2246,7 @@ class InnerHabitatPlugin(Star):
                 strip_habitat_parts(req)
                 event.set_extra("_habitat_skip_turn", True)
                 return
-            user_text = str(getattr(req, "prompt", None) or getattr(event, "message_str", "") or "")
+            user_text = self._display_user_text_for_appraisal(event)
 
             base_ver = self._store.get_committed_snapshot().state_version
             event.set_extra(
@@ -2505,7 +2529,7 @@ class InnerHabitatPlugin(Star):
                     "actor_name": "星澜" if is_auto else sender_name,
                     "is_group": False if is_auto else is_group,
                     "umo": str(getattr(event, "unified_msg_origin", "") or ""),
-                    "user_text": str(getattr(event, "message_str", "") or ""),
+                    "user_text": self._display_user_text_for_appraisal(event),
                     "is_autonomous": is_auto,
                 }
             # Allocate monotonic turn_seq at turn completion (prevents slow CoT turns losing to quick chats)

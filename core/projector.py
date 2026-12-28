@@ -375,14 +375,20 @@ class Projector:
             )
         p_tom = _sanitize_untrusted(str((peer_ctx or {}).get("other_intent_tom") or "").strip(), 22)
         p_stance = _sanitize_untrusted(str((peer_ctx or {}).get("stance_hint") or "").strip(), 26)
+        # Guard against unverified vision/reaction conclusions suppressing fresh visual reading:
+        # strip imperative "do not over-read / just keep playing along" clauses and label as prior reference.
+        for _bad_phrase in ("别过度解读", "不必过度解读", "别多想", "不用多想"):
+            if _bad_phrase in p_stance:
+                p_stance = ""
         _bs_peer = float(getattr(bond, "boundary_strain", 0.0) or 0.0) if bond is not None else 0.0
-        # 反感/戒备偏高时不喂旧评估的「互怼/接梗」类乐观预期，避免指令对冲边界
         _stale_banter = any(w in (p_tom + p_stance) for w in ("延续互怼", "继续互怼", "接梗对练", "陪他玩", "多聊"))
         if _bs_peer < 0.35 and not (_bs_peer >= 0.2 and _stale_banter):
             if p_tom and p_stance:
-                peer_bits.append(f"{p_tom}——{p_stance}")
+                peer_bits.append(f"上轮印象参考（未当定论）：{p_tom}，可留意：{p_stance}")
+            elif p_tom:
+                peer_bits.append(f"上轮印象参考（未当定论）：{p_tom}")
             elif p_stance:
-                peer_bits.append(p_stance)
+                peer_bits.append(f"上轮参考分寸（未当定论）：{p_stance}")
 
         # Scope mention policy strictly: don't leak global explicit_share warmth onto strangers/casual group members
         eff_mention = snap.mention_policy
