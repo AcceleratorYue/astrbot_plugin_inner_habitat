@@ -1,3 +1,12 @@
+## 0.29.0-alpha (2026-12-28) — 移除灰测自主刷群发言链，保留内生情感/节律与做梦整理
+
+- **移除灰测功能**：内嵌的「独立自主刷群并发言」功能（M3 自主发言环）经线上灰测效果不佳，整条剔除：
+  - 删除 `AutonomousController.wake_once` 发言投递方法、`_clock_loop` 中的内生冲动/刷群唤醒分支，从此任何代码都不会再自动或手动发起绕过外部门控的 `AgentWakeupEvent` 自主回合；
+  - 移除插件管线中为自主回合特设的钩子（`strip_external_chat_scene_for_autonomous`、`guard_autonomous_outbound_tool`、`_attach_autonomous_browse_images`）与 `/habitat wake`、`/habitat auto` 命令；
+  - `_conf_schema.json` 清理纯自主发言开关参数（`autonomous_enabled` 等 8 项）；WebUI `wake_once` 动作返回明确的已移除提示；`_is_auto_enabled()` 恒为 `False`。
+- **完整保留**：内生情感/生理/心情系统与正常回复时的状态注入（`on_llm_request` 正常链路）、`habitat-state` 服务（`status`/`modulations` 照常提供心情 `mood`、节律阶段 `bio_phase`、回复欲望 `reply_desire`）、内生时钟后台维护（空间补给、天气、关系与家园推进）与夜间做梦整理（`dream_cycle`）。
+- **测试基线调整**：移除对应已删功能测试；修复跨插件冒烟测试 `exec_module` 时临时加入被测模块目录的导入问题；README 版本徽标与测试计数徽标同步至 481 unit / 5 integration。
+
 # Changelog
 
 ## 0.28.3-alpha (2026-12-28)

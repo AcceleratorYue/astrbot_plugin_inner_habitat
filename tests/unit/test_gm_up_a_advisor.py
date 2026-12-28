@@ -153,7 +153,7 @@ class TestGMUpAPackAdvisorAndProposals(unittest.TestCase):
         expected_new = {
             "nl_confidence_threshold", "touch_credit_cooldown_sec", "touch_annoyance_threshold",
             "touch_annoyance_duration_sec", "gm_auto_llm_summary", "item_profile_llm_enabled",
-            "evaluate_autonomous_turns", "appraisal_max_per_hour", "appraisal_max_per_day",
+            "appraisal_max_per_hour", "appraisal_max_per_day",
         }
         self.assertTrue(expected_new.issubset(GMAdvisorTools.SAFE_CONFIG_PATCH_KEYS))
         self.assertTrue(set(GMAdvisorTools.SAFE_CONFIG_PATCH_KEYS).issubset(set(schema.keys())))

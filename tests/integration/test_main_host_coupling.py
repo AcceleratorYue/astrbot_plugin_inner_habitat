@@ -143,42 +143,6 @@ class TestHostToolsetAndMainRegistration(unittest.TestCase):
 
         asyncio.run(_run())
 
-    def test_main_attach_hook_with_real_providerrequest(self):
-        with tempfile.TemporaryDirectory(prefix="ihh_int_hook_") as td:
-            base = Path(td)
-            img1 = _make_image(base / "red.png", (220, 30, 30), (800, 600), "PNG")
-            img2 = _make_image(base / "blue.png", (30, 30, 220), (800, 600), "PNG")
-            imap = {"#P1": {"path": str(img1)}, "#P2": {"path": str(img2)}}
-            cfg = {
-                "autonomous_chat_browse_enabled": True,
-                "chat_browse_auto_attach_images": True,
-                "chat_browse_auto_images": 3,
-                "chat_browse_tool_max_images": 2,
-            }
-
-            plugin = ih_main.InnerHabitatPlugin.__new__(ih_main.InnerHabitatPlugin)
-            plugin._config = dict(cfg)
-            plugin.context = SimpleNamespace(get_using_provider=lambda umo=None: SimpleNamespace(provider_config={"modalities": ["text", "image", "tool_use"]}))
-            ev = SimpleNamespace(
-                unified_msg_origin="napcat:FriendMessage:10001",
-                get_extra=lambda k, default=None: {"_chat_browse_images_map": imap, "_chat_browse_auto_ids": ["#P1", "#P2"]}.get(k, default),
-            )
-            req = ProviderRequest(prompt="t", image_urls=[], func_tool=ToolSet(), contexts=[])
-            plugin._attach_autonomous_browse_images(ev, req)
-            self.assertEqual(len(req.image_urls), 2)
-            for u in req.image_urls:
-                self.assertTrue(u.startswith("data:image/jpeg;base64,"))
-                Image.open(io.BytesIO(base64.b64decode(u.split(",", 1)[1]))).verify()
-            self.assertIsNotNone(req.func_tool.get_tool("view_chat_images"))
-
-            plugin_txt = ih_main.InnerHabitatPlugin.__new__(ih_main.InnerHabitatPlugin)
-            plugin_txt._config = dict(cfg)
-            plugin_txt.context = SimpleNamespace(get_using_provider=lambda umo=None: SimpleNamespace(provider_config={"modalities": ["text"]}))
-            req2 = ProviderRequest(prompt="t", image_urls=[], func_tool=ToolSet(), contexts=[])
-            plugin_txt._attach_autonomous_browse_images(ev, req2)
-            self.assertEqual(req2.image_urls, [])
-            self.assertIsNotNone(req2.func_tool.get_tool("view_chat_images"))
-
     def test_real_host_llm_tools_registry_and_docstring_parser(self):
         import importlib
 

@@ -5,10 +5,10 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.28.3--alpha-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.29.0--alpha-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-488%20passing-22a06b?style=flat-square)
-![Integration Tests](https://img.shields.io/badge/integration%20tests-11%20passing-4e73df?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-481%20passing-22a06b?style=flat-square)
+![Integration Tests](https://img.shields.io/badge/integration%20tests-10%20passing-4e73df?style=flat-square)
 
 > **分支与版本规范**：
 > - **`xinglan` 分支（`-alpha` 系列，当前 `v0.28.3-alpha`）**：面向自用定制环境的完整版，包含星澜专属海畔阁楼美术资产、16 张四时四季实景大背景、550W/MOSS 壁挂终端与深度插件生态耦合；
@@ -216,7 +216,7 @@ astrbot_plugin_inner_habitat/
 - **集成测试（`tests/integration/`）**：直接依赖真实 AstrBot `>=4.30` SDK（`PluginServiceRegistry`、`ToolSet`、`CommandFilter` 等），必须在装有 AstrBot 的 Python 环境运行。
 
 ```bash
-# 1. 离线单元测试（488 项；纯标准库宿主桩运行，零真实 AstrBot 依赖）
+# 1. 离线单元测试（481 项；纯标准库宿主桩运行，零真实 AstrBot 依赖）
 python scripts/run_tests.py unit
 # 手动用 unittest 的等价正确写法（必须带 -t .）：
 # python -m unittest discover -s tests/unit -t . -p "test_*.py"

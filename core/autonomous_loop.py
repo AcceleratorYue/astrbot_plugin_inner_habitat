@@ -796,8 +796,9 @@ class AutonomousController:
             )
 
     async def _clock_loop(self) -> None:
+        """内生时钟后台循环：仅维护世界状态/天气/关系/家园与夜间梦境整理（不再触发任何自主发言回合）。"""
         while not self._stopped:
-            poll_min = max(1, cfg_int(self.config, "autonomous_poll_minutes", 5))
+            poll_min = max(1, cfg_int(self.config, "autonomous_poll_minutes", 15))
             try:
                 await asyncio.sleep(poll_min * 60)
             except asyncio.CancelledError:
@@ -844,175 +845,15 @@ class AutonomousController:
                         await self.gm_patrol_cb(now=now)
                     except Exception:
                         logger.debug("[InnerHabitat] 定时 GM 巡检跳过", exc_info=True)
-                if not cfg_bool(self.config, "autonomous_enabled", False):
-                    continue
-                if self._consecutive_errors >= 3:
-                    continue
 
                 circ = await self.current_circadian_async(now=now, persist=True)
-                # Circadian Nocturnal Coupling:
-                # During sleeping_dream, halt regular social autonomous wakeups
-                # and instead perform 1 nocturnal Dream & LivingMemory consolidation cycle!
-                if circ.phase == "sleeping_dream":
-                    if cfg_bool(self.config, "dream_cycle_enabled", True) and circ.dream_due_tonight:
-                        ok_d, msg_d, _ = await self.trigger_dream_cycle(force=False)
-                        if ok_d:
-                            logger.info(f"[InnerHabitat] 夜间做梦周期完成 | {msg_d}")
-                    continue
-
-                if not circ.allow_social_autonomous:
-                    continue
-
-                min_gap_sec = max(60, cfg_int(self.config, "autonomous_min_interval_minutes", 20) * 60)
-                if self._last_wake_at > 0 and (now - self._last_wake_at) < min_gap_sec:
-                    continue
-                impulses = detect_endogenous_impulses(
-                    self.store, last_wake_at=self._last_wake_at, now=now
-                )
-                if self.chat_browse is not None and cfg_bool(self.config, "autonomous_chat_browse_enabled", True):
-                    try:
-                        cb_imp = self.chat_browse.compute_browse_impulse(now=now)
-                        if cb_imp and cb_imp not in impulses:
-                            impulses.append(cb_imp)
-                    except Exception:
-                        pass
-                if not impulses:
-                    continue
-                await self.wake_once(reason="clock_impulse", impulses=impulses, force=False)
+                if circ.phase == "sleeping_dream" and cfg_bool(self.config, "dream_cycle_enabled", True) and circ.dream_due_tonight:
+                    ok_d, msg_d, _ = await self.trigger_dream_cycle(force=False)
+                    if ok_d:
+                        logger.info(f"[InnerHabitat] 夜间做梦周期完成 | {msg_d}")
             except asyncio.CancelledError:
                 return
             except Exception:
-                self._consecutive_errors += 1
-                logger.exception("[InnerHabitat] 内生时钟轮询异常")
+                logger.exception("[InnerHabitat] 内生时钟后台维护异常")
 
-    async def wake_once(
-        self,
-        *,
-        reason: str = "manual",
-        impulses: list[str] | None = None,
-        force: bool = False,
-    ) -> tuple[bool, str]:
-        if self._running_lock.locked():
-            return False, "当前已有自主回合正在运行（Single-Flight 保护）"
 
-        admin_umo = self._admin_umo()
-        if not admin_umo:
-            return False, "未配置 admin_umo，已安全跳过跨会话自主唤醒（请在插件配置填写管理员会话 UMO 后启用）"
-        now = time.time()
-        circ = await self.current_circadian_async(now=now)
-        if not force and not circ.allow_social_autonomous:
-            return False, f"当前处于{circ.phase}阶段，已暂停常规社交自主唤醒"
-
-        idle_guard = max(0, cfg_int(self.config, "autonomous_idle_guard_seconds", 60))
-        if not force:
-            if (now - self._last_admin_msg_at) < idle_guard:
-                return False, f"管理员刚发言不久（<{idle_guard}s），延后自主唤醒以避免抢锁"
-            if self._admin_turn_active(admin_umo):
-                return False, "管理员当前正有主回合运行中，延后自主唤醒"
-
-        self._pending_browse_cursors = None
-        async with self._running_lock:
-            try:
-                from astrbot.core.agent.events import AgentSessionRef
-                from astrbot.core.platform.agent_wakeup_event import AgentWakeupEvent
-                from astrbot.core.platform.message_session import MessageSession
-
-                session = MessageSession.from_str(admin_umo)
-                platform = self.context.get_platform_inst(session.platform_id)
-                if platform is None:
-                    return False, f"找不到平台适配器 `{session.platform_id}`"
-
-                max_turns = max(5, cfg_int(self.config, "autonomous_max_turns_per_cid", 40))
-                sess_mgr = AutonomousSessionManager(
-                    self.store, admin_umo=admin_umo, max_turns=max_turns
-                )
-                autonomous_cid = await sess_mgr.get_or_create_cid(self.context)
-                if not autonomous_cid:
-                    return False, "创建隔离自主会话失败"
-
-                eff_impulses = impulses if impulses is not None else detect_endogenous_impulses(
-                    self.store, last_wake_at=self._last_wake_at, now=now
-                )
-                prompt = build_autonomous_prompt(
-                    self.store,
-                    self.space_gm,
-                    impulses=eff_impulses,
-                    quiet_resolver=self.quiet_resolver,
-                    circadian=circ,
-                    protocol_snap=self.continuity.protocol_snap,
-                    session_blacklist=normalize_blacklist_entries(cfg_get(self.config, "session_blacklist", [])),
-                    reason=reason,
-                    now=now,
-                )
-                sd_svc = await require_service(
-                    self.context, "acceleratoryue/astrbot_plugin_special_days", "special-days", timeout=0
-                )
-                if sd_svc is not None:
-                    try:
-                        sd_summary = await sd_svc.today_summary(admin_umo)
-                        if sd_summary:
-                            prompt = f"{prompt}\n\n[今日特殊日程参考]\n{sd_summary}"
-                    except Exception:
-                        pass
-
-                browse_img_map: dict[str, Any] = {}
-                browse_auto_ids: list[str] = []
-                if self.chat_browse is not None and cfg_bool(self.config, "autonomous_chat_browse_enabled", True):
-                    try:
-                        browse_txt, next_curs, browse_stats = await asyncio.to_thread(
-                            self.chat_browse.collect_preview, now=now, commit=False
-                        )
-                        if browse_txt:
-                            prompt = f"{prompt}\n\n{browse_txt}"
-                            self._pending_browse_cursors = dict(next_curs)
-                            browse_img_map = self.chat_browse.last_preview_image_map()
-                            browse_auto_ids = list(browse_stats.get("auto_image_ids") or [])
-                        self.store.set_runtime_meta("chat_browse_last_stats_json", json.dumps({**browse_stats, "wake_ts": now}, ensure_ascii=False))
-                        logger.info(
-                            f"[InnerHabitat] 自主刷群素材已附入提示词 | groups={browse_stats.get('groups_included', 0)} "
-                            f"new_msgs={browse_stats.get('total_new_group_msgs', 0)} mentions={browse_stats.get('mentions_count', 0)} "
-                            f"priv_unread={browse_stats.get('private_unread_count', 0)} chars={browse_stats.get('block_chars', 0)} src={browse_stats.get('source')}"
-                        )
-                    except Exception as exc_b:
-                        logger.debug(f"[InnerHabitat] 自主刷群素材收集跳过: {exc_b}")
-
-                stop_signal = asyncio.Event()
-                self._active_stop_signal = stop_signal
-                event = AgentWakeupEvent(
-                    context=self.context,
-                    session=session,
-                    platform_meta=platform.meta(),
-                    prompt=prompt,
-                    source="background_task",
-                    source_id=AUTONOMOUS_SOURCE_ID,
-                    role="admin",
-                    agent_session=AgentSessionRef(runtime="astrbot", session_id=autonomous_cid),
-                )
-                event.set_extra("_send_gate_internal", True)
-                event.set_extra("_background_stop_signal", stop_signal)
-                event.set_extra("_chat_browse_images_map", browse_img_map)
-                event.set_extra("_chat_browse_auto_ids", browse_auto_ids)
-
-                await self.context.get_event_queue().put(event)
-                sess_mgr.bump_turn()
-                self._last_wake_at = now
-                self._consecutive_errors = 0
-                logger.info(
-                    f"[InnerHabitat] 已入队自主回合 | cid={autonomous_cid} phase={circ.phase} reason={reason}"
-                )
-                return True, f"已唤醒独立自主回合（cid={autonomous_cid[:8]}…，昼夜节律={circ.phase}）"
-            except Exception as exc:
-                self._pending_browse_cursors = None
-                self._consecutive_errors += 1
-                logger.exception("[InnerHabitat] 自主唤醒入队失败")
-                return False, f"自主唤醒失败：{exc}"
-    def commit_browse_cursors_if_done(self, *, completed: bool = True) -> None:
-        """Commit passive browse cursors only after the autonomous turn completes without admin preemption."""
-        pending = self._pending_browse_cursors
-        self._pending_browse_cursors = None
-        if not completed or not pending or self.chat_browse is None:
-            return
-        try:
-            self.chat_browse.commit_cursors(pending)
-        except Exception:
-            logger.debug("[InnerHabitat] 提交自主刷群游标失败", exc_info=True)

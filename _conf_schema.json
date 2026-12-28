@@ -88,30 +88,10 @@
     },
     "default": []
   },
-  "autonomous_enabled": {
-    "description": "M3 内生自由自主环开关（支持 /habitat auto on|off 随时切换）",
-    "type": "bool",
-    "default": false
-  },
   "autonomous_poll_minutes": {
-    "description": "内生时钟轮询间隔（分钟）",
+    "description": "内生时钟后台维护轮询间隔（分钟，用于天气/家园/节律与梦境整理，不触发主动发言）",
     "type": "int",
     "default": 15
-  },
-  "autonomous_min_interval_minutes": {
-    "description": "连续两次自发唤醒之间的最小技术防抖间隔（分钟）",
-    "type": "int",
-    "default": 45
-  },
-  "autonomous_idle_guard_seconds": {
-    "description": "管理员发言后多久空闲才允许启动自主回合（秒，防抢锁）",
-    "type": "int",
-    "default": 180
-  },
-  "autonomous_max_turns_per_cid": {
-    "description": "单个隔离自主会话轮转上限（防上下文无限膨胀）",
-    "type": "int",
-    "default": 24
   },
   "dream_cycle_enabled": {
     "description": "夜间睡眠时段自动执行做梦整理与 LivingMemory 夜间联动",
@@ -318,12 +298,6 @@
     "type": "int",
     "default": 3000
   },
-  "evaluate_autonomous_turns": {
-    "description": "自主生活环回合是否也触发回合后 LLM 情绪抽取",
-    "type": "bool",
-    "hint": "默认关闭：自主后台回合不额外触发回合后付费评估，避免自循环烧钱。",
-    "default": true
-  },
   "dream_lm_maintenance_enabled": {
     "description": "做梦时联动触发外部 LivingMemory 私有整理器（含其付费 LLM）",
     "type": "bool",
@@ -437,25 +411,10 @@
     "type": "int",
     "default": 90
   },
-  "chat_browse_wake_on_new_chat": {
-    "description": "屋里无其他动因时，群里自上次看后有新消息也可作为内源唤醒动因",
-    "type": "bool",
-    "default": true
-  },
   "chat_browse_include_private_unread": {
     "description": "单独附「私聊未读待办」小节（不混进刷群块，3分钟宽限期内正在回复的不算未读）",
     "type": "bool",
     "default": true
-  },
-  "chat_browse_auto_attach_images": {
-    "description": "自主刷群首回合直接附上精选原图（仅当当前主模型支持视觉 image 时；其余图片可用 view_chat_images 按需看）",
-    "type": "bool",
-    "default": true
-  },
-  "chat_browse_auto_images": {
-    "description": "自主刷群首回合最多直接附几张精选图（提到你的图/带文字语境图优先，0 为关闭首回合自动附图）",
-    "type": "int",
-    "default": 6
   },
   "chat_browse_tool_max_images": {
     "description": "view_chat_images 单次最多查看几张真实图片（按需看图工具一次调用上限）",

@@ -257,60 +257,6 @@ class TestGMBoundaryAndIgnore(unittest.TestCase):
             pass
         self.assertIn("boundary_cooldown_adjust", (ROOT / "core" / "gm_advisor.py").read_text(encoding="utf-8"))
 
-    def test_09_autonomous_style_anchor_survives_full_hook_priority_order(self):
-        # Simulate AstrBot priority order: sorted by -priority (larger number runs earlier)
-        plugin = ih_main.InnerHabitatPlugin.__new__(ih_main.InnerHabitatPlugin)
-
-        def ctx_aware_hook(ev, req):  # ContextAware priority=-10
-            req.extra_user_content_parts.append(SimpleNamespace(text="<conversation_scene>私聊旧历史 20 条</conversation_scene>"))
-
-        def reply_budget_hook(ev, req):  # reply_budget priority=-100000
-            req.extra_user_content_parts.append(SimpleNamespace(text="<reply_budget>我默认说一句 15 字左右，最多 30 字</reply_budget>"))
-
-        async def our_clean_hook(ev, req):
-            await plugin.strip_external_chat_scene_for_autonomous(ev, req)
-
-        # AST check that decorator priority on our method is -200000 (later than reply_budget -100000)
-        import ast as _ast
-        tree = _ast.parse((ROOT / "main.py").read_text(encoding="utf-8"))
-        prio_found = None
-        for node in _ast.walk(tree):
-            if isinstance(node, _ast.AsyncFunctionDef) and node.name == "strip_external_chat_scene_for_autonomous":
-                for dec in node.decorator_list:
-                    if isinstance(dec, _ast.Call) and getattr(dec.func, "attr", "") == "on_llm_request":
-                        for kw in dec.keywords:
-                            if kw.arg == "priority":
-                                prio_found = _ast.literal_eval(kw.value)
-        self.assertEqual(prio_found, -200000, "Cleaner priority must be -200000 (runs after reply_budget -100000)")
-
-        # Autonomous turn: after ALL three run in host order, 15-char budget is gone, style anchor is LAST
-        req = SimpleNamespace(extra_user_content_parts=[], system_prompt="sys", contexts=[{"role": "user", "content": "old"}])
-        ev = SimpleNamespace(source_id="inner_habitat:autonomous")
-        handlers = [(ctx_aware_hook, -10), (reply_budget_hook, -100000), (our_clean_hook, -200000)]
-        for fn, _p in sorted(handlers, key=lambda x: -x[1]):
-            out = fn(ev, req)
-            if asyncio.iscoroutine(out):
-                asyncio.run(out)
-
-        texts = [str(getattr(p, "text", "")) for p in req.extra_user_content_parts]
-        joined = "\n".join(texts)
-        self.assertNotIn("<conversation_scene>", joined)
-        self.assertNotIn("15 字", joined, "reply_budget 15-char template must NOT survive in autonomous turns")
-        self.assertTrue(texts[-1].startswith("【你此刻刷群随口插话的说话风格】"))
-        self.assertIn("[quote:", texts[-1])
-        self.assertIn("绝不编造", texts[-1])
-
-        # Non-autonomous normal private turn must keep reply_budget untouched
-        req2 = SimpleNamespace(extra_user_content_parts=[], system_prompt="sys", contexts=[{"role": "user", "content": "私聊上下文"}])
-        ev2 = SimpleNamespace(source_id="", unified_msg_origin="napcat:FriendMessage:2394211873")
-        for fn, _p in sorted(handlers, key=lambda x: -x[1]):
-            out = fn(ev2, req2)
-            if asyncio.iscoroutine(out):
-                asyncio.run(out)
-        joined2 = "\n".join(str(getattr(p, "text", "")) for p in req2.extra_user_content_parts)
-        self.assertIn("15 字", joined2, "Live private replies must NOT lose reply_budget")
-        self.assertEqual(len(req2.contexts), 1)
-
     def test_10_browse_header_style_added_and_window_images_untouched(self):
         import sqlite3 as _sq
         arc_db = Path(self.td.name) / "arc.db"

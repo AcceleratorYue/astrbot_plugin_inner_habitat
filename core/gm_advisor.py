@@ -1222,6 +1222,7 @@ class GMAdvisorTools:
         "appraisal_max_per_hour",
         "appraisal_max_per_day",
     }
+    SAFE_CONFIG_PATCH_KEYS = type(SAFE_CONFIG_PATCH_KEYS)(k for k in SAFE_CONFIG_PATCH_KEYS if k not in {'evaluate_autonomous_turns', 'chat_browse_auto_images', 'autonomous_max_turns_per_cid', 'autonomous_min_interval_minutes', 'chat_browse_auto_attach_images', 'autonomous_idle_guard_seconds', 'chat_browse_wake_on_new_chat', 'autonomous_enabled'})
     FORBIDDEN_CONFIG_PATCH_KEYS = {"admin_qq", "admin_umo", "space_root", "enable"}
     ALLOWED_MAINTENANCE_OPS = {"rebuild_projections", "reload_component_pack", "reconcile_auras"}
     ALLOWED_AFFECT_DIRECTIONS = {"approach", "guard", "withdraw", "curious", "care", "irritated"}

@@ -188,35 +188,6 @@ class TestBoundaryStrainAndCooldown(unittest.TestCase):
         asyncio.run(plugin.enforce_boundary_cooldown_inbound(ev_other))
         self.assertFalse(ev_other.stopped)
 
-    def test_07_autonomous_outbound_and_chat_browse_filter_cooldown(self):
-        from astrbot_plugin_inner_habitat.core.autonomous_loop import OutboundFloodGuard
-        set_actor_cooldown(self.store, "888888", minutes=30, reason="纠缠", admin_ids={"2394211873"})
-
-        plugin = ih_main.InnerHabitatPlugin.__new__(ih_main.InnerHabitatPlugin)
-        plugin._store = self.store
-        plugin._autonomous = SimpleNamespace(chat_browse=SimpleNamespace(archive_db_path=None), flood_guard=OutboundFloodGuard(min_interval_per_session_sec=0))
-        plugin._config = {"admin_qq": "2394211873", "autonomous_chat_browse_enabled": True}
-        plugin._is_blacklisted = lambda **kw: False
-        plugin._quiet_resolver = None
-        plugin._continuity = SimpleNamespace(protocol_snap=SimpleNamespace(is_offline=False))
-
-        ev = _FakeEvent(sender_id="2394211873", is_wakeup=True)
-        tool = SimpleNamespace(name="send_message_to_user")
-        # Direct private message to cooled user blocked
-        args1 = {"session": "napcat:FriendMessage:888888", "messages": [{"type": "plain", "text": "在吗"}]}
-        asyncio.run(plugin.guard_autonomous_outbound_tool(ev, tool, args1))
-        self.assertEqual(args1["messages"], [])
-
-        # Group message @-mentioning cooled user blocked
-        args2 = {"session": "napcat:GroupMessage:751966140", "messages": [{"type": "plain", "text": "[At:888888] 继续啊"}]}
-        asyncio.run(plugin.guard_autonomous_outbound_tool(ev, tool, args2))
-        self.assertEqual(args2["messages"], [])
-
-        # Message to non-cooled user allowed
-        args3 = {"session": "napcat:FriendMessage:999999", "messages": [{"type": "plain", "text": "你好呀"}]}
-        asyncio.run(plugin.guard_autonomous_outbound_tool(ev, tool, args3))
-        self.assertNotEqual(args3["messages"], [])
-
     def test_08_inner_thought_manage_cooldown_ops(self):
         plugin = ih_main.InnerHabitatPlugin.__new__(ih_main.InnerHabitatPlugin)
         plugin._store = self.store

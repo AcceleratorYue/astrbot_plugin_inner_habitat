@@ -230,7 +230,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.28.3-alpha"
+VERSION = "0.29.0-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -866,6 +866,16 @@ class InnerHabitatPlugin(Star):
             pass
         return base_msg
 
+    def _is_auto_enabled(self) -> bool:
+        """自主刷群发言已移除，恒为 False。"""
+        return False
+
+    def _set_auto_enabled(self, enabled: bool) -> None:
+        try:
+            self._save_cfg_flag("autonomous_enabled", False)
+        except Exception:
+            pass
+
     def _is_inject_enabled(self) -> bool:
         if self._inject_override is not None:
             return self._inject_override
@@ -874,15 +884,6 @@ class InnerHabitatPlugin(Star):
     def _set_inject_enabled(self, enabled: bool) -> None:
         self._inject_override = enabled
         self._save_cfg_flag("inject_enabled", enabled)
-
-    def _is_auto_enabled(self) -> bool:
-        if self._auto_override is not None:
-            return self._auto_override
-        return cfg_bool(self._config, "autonomous_enabled", False)
-
-    def _set_auto_enabled(self, enabled: bool) -> None:
-        self._auto_override = enabled
-        self._save_cfg_flag("autonomous_enabled", enabled)
 
     @staticmethod
     def _actor_from_event(event: AstrMessageEvent) -> tuple[str, str, bool]:
@@ -2052,157 +2053,6 @@ class InnerHabitatPlugin(Star):
     # 运行时钩子协同（含 M3 自主外发技术防洪保护）
     # ------------------------------------------------------------------
 
-    @filter.on_using_llm_tool(priority=50)
-    async def guard_autonomous_outbound_tool(
-        self,
-        event: AstrMessageEvent,
-        tool: Any,
-        tool_args: dict | None,
-    ) -> None:
-        """
-        Technical flood/duplicate guard + blacklist + exact per-group quiet_hours enforcement
-        for autonomous wakeup send_message_to_user.
-        (Note: native `generate_image` is NEVER passively rewritten; explicit wardrobe/home
-        photos go through the dedicated `take_wardrobe_photo` / `wardrobe_action` tools.)
-        """
-        tool_name = getattr(tool, "name", "")
-        if getattr(event, "source_id", "") != AUTONOMOUS_SOURCE_ID:
-            return
-        if tool_name != "send_message_to_user":
-            return
-        if not isinstance(tool_args, dict) or self._autonomous is None:
-            return
-        target_session = str(tool_args.get("session") or "")
-        if target_session and self._is_blacklisted(umo=target_session):
-            logger.warning(
-                f"{LOG} 自主外发命中会话黑名单拦截 | session={target_session}"
-            )
-            tool_args["messages"] = []
-            return
-        # Block autonomous outbound to (or group-mentioning) actors currently in boundary cooldown
-        _st_cd = getattr(self, "_store", None)
-        if _st_cd is not None and target_session:
-            try:
-                cd_map = read_active_cooldowns(_st_cd)
-                if cd_map:
-                    target_tail = target_session.split(":")[-1].strip()
-                    hit_cd = False
-                    if target_tail and target_tail in cd_map and "FriendMessage" in target_session:
-                        hit_cd = True
-                    else:
-                        msgs_txt = json.dumps(tool_args.get("messages") or [], ensure_ascii=False)
-                        for _aid in cd_map:
-                            if f"[At:{_aid}]" in msgs_txt or f"@{_aid}" in msgs_txt or f"[at:{_aid}]" in msgs_txt:
-                                hit_cd = True
-                                break
-                    if hit_cd:
-                        logger.info(f"{LOG} 自主外发命中冷静屏蔽拦截：不对冷静期对象主动发信或在群里@ | target={target_session}")
-                        tool_args["messages"] = []
-                        return
-            except Exception:
-                pass
-        # Block QQ outbound attempts cleanly when NapCat protocol link is offline, and park intent in thought_pool
-        if (
-            cfg_bool(self._config, "napcat_offline_block_outbound", True)
-            and self._continuity.protocol_snap.is_offline
-            and (not target_session or "napcat" in target_session.lower())
-        ):
-            msgs = tool_args.get("messages") or []
-            preview = str(msgs[0])[:60] if isinstance(msgs, list) and msgs else ""
-            if preview and self._store is not None:
-                self._store.add_thought(
-                    source="protocol_offline_outbox",
-                    content=f"想对 {target_session} 说的话暂时发不出去（{preview}）",
-                    urge_reason="NapCat 协议端离线，先暂存进念头池等重连后再决定",
-                    target_umo=target_session,
-                    ttl_hours=24.0,
-                )
-            logger.warning(
-                f"{LOG} NapCat 协议端离线，已拦截自主环向 {target_session} 的无效发信并转存念头池"
-            )
-            tool_args["messages"] = []
-            return
-        if self._quiet_resolver is not None and target_session:
-            qstat = self._quiet_resolver.resolve_target(target_umo=target_session)
-            if qstat.active_for_target and not qstat.admin_exempt:
-                logger.warning(
-                    f"{LOG} 自主外发命中精准静默规则拦截 | session={target_session} | {qstat.reason}"
-                )
-                tool_args["messages"] = []
-                return
-        # Private-chat repeat guard: never re-answer an already-answered private message when user has no new message
-        try:
-            archive_path = getattr(getattr(self._autonomous, "chat_browse", None), "archive_db_path", None)
-            ok_pm, reason_pm = await asyncio.to_thread(
-                evaluate_private_repeat_guard,
-                archive_path,
-                target_session,
-                tool_args.get("messages"),
-            )
-            if not ok_pm:
-                logger.info(f"{LOG} 自主私聊重复回复拦截：{reason_pm} | session={target_session}")
-                tool_args["messages"] = []
-                return
-        except Exception:
-            logger.debug(f"{LOG} 私聊防重复检查异常（默认放行）", exc_info=True)
-
-        ok, reason = self._autonomous.flood_guard.allow_send(
-            target_session,
-            tool_args.get("messages"),
-        )
-        if not ok:
-            logger.warning(f"{LOG} 自主外发触发技术防洪保护：{reason}")
-            tool_args["messages"] = []
-
-    def _attach_autonomous_browse_images(self, event: Any, req: ProviderRequest) -> None:
-        """Autonomous-only: mount view_chat_images tool on req.func_tool and attach selected real images if vision-capable."""
-        img_map = event.get_extra("_chat_browse_images_map", {}) if callable(getattr(event, "get_extra", None)) else {}
-        auto_ids = event.get_extra("_chat_browse_auto_ids", []) if callable(getattr(event, "get_extra", None)) else []
-        img_map = img_map if isinstance(img_map, dict) else {}
-        auto_ids = [str(x) for x in auto_ids] if isinstance(auto_ids, list) else []
-
-        # 1. Mount on-demand image tool ONLY on this autonomous turn's toolset (main chat 9-tool list unchanged)
-        fts = getattr(req, "func_tool", None)
-        if img_map and fts is not None and hasattr(fts, "add_tool") and fts.get_tool("view_chat_images") is None:
-            max_per = max(1, min(8, cfg_int(self._config, "chat_browse_tool_max_images", 4)))
-            try:
-                fts.add_tool(ViewChatImagesTool(
-                    image_map=img_map,
-                    astr_context=self.context,
-                    umo=str(getattr(event, "unified_msg_origin", "") or ""),
-                    max_per_call=max_per,
-                ))
-                logger.info(f"{LOG} 本轮自主刷群已动态挂载按需看图工具 view_chat_images | 索引图片={len(img_map)} 张")
-            except Exception as exc_m:
-                logger.debug(f"{LOG} 挂载 view_chat_images 失败: {exc_m}")
-
-        # 2. Auto-attach selected topic-origin images only when current provider supports vision (never break text-only APIs)
-        if not auto_ids or not cfg_bool(self._config, "chat_browse_auto_attach_images", True):
-            return
-        umo = str(getattr(event, "unified_msg_origin", "") or "")
-        if not context_supports_vision(self.context, umo):
-            return
-        urls = list(getattr(req, "image_urls", None) or [])
-        known = set(urls)
-        added = 0
-        for pid in auto_ids:
-            info = img_map.get(pid)
-            if not isinstance(info, dict):
-                continue
-            prep = prepare_image_for_model(str(info.get("path") or ""))
-            if prep is None:
-                continue
-            b64, mime = prep
-            data_url = f"data:{mime};base64,{b64}"
-            if data_url in known:
-                continue
-            known.add(data_url)
-            urls.append(data_url)
-            added += 1
-        if added:
-            req.image_urls = urls
-            logger.info(f"{LOG} 自主刷群首回合直接附上话题相关原图 | count={added}")
-
     @filter.on_llm_request(priority=5000)
     async def on_llm_request(self, event: AstrMessageEvent, req: ProviderRequest) -> None:
         if not cfg_bool(self._config, "enable", True):
@@ -2263,13 +2113,6 @@ class InnerHabitatPlugin(Star):
                 },
             )
 
-            # Autonomous turns already receive full structured materials in their prompt
-            if is_auto:
-                try:
-                    self._attach_autonomous_browse_images(event, req)
-                except Exception as exc_img:
-                    logger.debug(f"{LOG} 自主刷群图像挂载/附图跳过: {exc_img}")
-                return
 
             now_ts = time.time()
             is_urgent = bool(
@@ -2369,85 +2212,6 @@ class InnerHabitatPlugin(Star):
                 event.set_extra("_habitat_msg_start_idx", len(msgs))
         except Exception:
             pass
-
-    @filter.on_llm_request(priority=-200000)
-    async def strip_external_chat_scene_for_autonomous(self, event: AstrMessageEvent, req: ProviderRequest) -> None:
-        """Clean external chat-history/reply-pressure injections and stale cross-turn contexts from autonomous turns.
-
-        Runs at priority=-200000 AFTER ContextAware (-10), smart_reply_tag and reply_budget (-100000) have injected (note: larger priority runs first in AstrBot).
-        Only touches `source_id == AUTONOMOUS_SOURCE_ID`; never touches normal live replies.
-        Removes proven causes of "answered once, then autonomously replies again":
-        - `<conversation_scene>` / context_aware scene blocks (old private-chat context & images)
-        - `【最近消息 ID】` / `## 回复形式控制` blocks (lists old user message IDs without her replies, tempting re-quotes)
-        - `<reply_budget>` (contains "正常任务别调 keep_silent", forcing her to output content instead of staying quiet)
-        - `req.contexts` accumulated across ~12 prior autonomous turns (each containing stale "new messages" prompts)
-        """
-        if getattr(event, "source_id", "") != AUTONOMOUS_SOURCE_ID:
-            return
-        try:
-            removed = 0
-            markers = (
-                "<conversation_scene>",
-                "context_aware_scene_v3",
-                "<reply_budget>",
-                "【最近消息 ID】",
-                "## 回复形式控制",
-            )
-            extra = getattr(req, "extra_user_content_parts", None)
-            if isinstance(extra, list):
-                kept = []
-                for part in extra:
-                    txt = part.get("text") if isinstance(part, dict) else getattr(part, "text", "")
-                    s_txt = str(txt or "")
-                    if any(mk in s_txt for mk in markers):
-                        removed += 1
-                        continue
-                    kept.append(part)
-                if removed:
-                    req.extra_user_content_parts = kept
-
-            # Clear external chat reply-budget blocks from system_prompt if appended there
-            sp = str(getattr(req, "system_prompt", "") or "")
-            if "context_aware_scene_v3" in sp or "<reply_budget>" in sp:
-                sp2 = re.sub(
-                    r"<!--\s*context_aware_scene_v3\s*-->\s*<conversation_scene>.*?</conversation_scene>",
-                    "",
-                    sp,
-                    flags=re.S,
-                ).replace("<!-- context_aware_scene_v3 -->", "")
-                sp2 = re.sub(r"<reply_budget>.*?</reply_budget>", "", sp2, flags=re.S)
-                if sp2 != sp:
-                    req.system_prompt = sp2
-                    removed += 1
-
-            # Isolate autonomous turn from cross-turn stale user prompts ("new messages" of previous hours)
-            old_ctx = getattr(req, "contexts", None)
-            if isinstance(old_ctx, list) and old_ctx:
-                req.contexts = []
-                removed += len(old_ctx)
-
-            # Append dedicated autonomous bubble style anchor AT THE END (after reply_budget has run),
-            # guiding speaking voice rather than imposing a rigid character-count box.
-            style_anchor = (
-                "【你此刻刷群随口插话的说话风格】\n"
-                "- 你是自己刷群看到别人聊天、觉得有意思随口冒一句，不是在被提问答题，也不是给画面写解说词。第一反应脱口而出，不用先交代前情再补一句感受。\n"
-                "- 只抓最戳你的那一个具体细节（一个眼神、一句话、一个离谱的反差动作），用日常大白话直说，句子是连贯的一整句，不要拆成两句对称的短句，不要凑四字对仗。\n"
-                "- 严禁这类解说腔和万能套话：「××一出来，××当场……」「这声××听得我……」「仙气碎成渣」式文艺比喻总结，也不要把群友刚说过的意思换个词再总结一遍。\n"
-                "- 群里别人刚已经说过的笑点和结论，不复读、不接龙点评；如果你想说的话跟群里刚有人表达过的意思差不多，那就别发，安静看戏也是完全正常的。想引用素材里某条具体消息时，在该句 text 里写 [quote:该行ID:后的数字]（只用素材行里给出的真实 ID，绝不编造；普通冒泡不必每条都加引用）。"
-            )
-            from .core.projector import make_temp_text_part as _mk_tmp_part
-            anchor_part = _mk_tmp_part(style_anchor)
-            extra_now = getattr(req, "extra_user_content_parts", None)
-            if isinstance(extra_now, list):
-                req.extra_user_content_parts = list(extra_now) + [anchor_part]
-            else:
-                req.extra_user_content_parts = [anchor_part]
-
-            logger.info(
-                f"{LOG} 已清理自主回合外部私聊场景/引用ID列表/禁静默指令/旧跨轮上下文并附加刷群风格锚点 | removed={removed}"
-            )
-        except Exception:
-            logger.debug(f"{LOG} 清理自主回合外部注入异常（跳过）", exc_info=True)
 
     @filter.on_llm_response(priority=120)
     async def on_llm_response(
@@ -3187,31 +2951,6 @@ class InnerHabitatPlugin(Star):
             yield event.plain_result(
                 f"当前 A/B 注入状态：{'ON' if self._is_inject_enabled() else 'OFF'}（用法：/habitat ab on|off）"
             )
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @habitat.command("auto")
-    async def cmd_auto(self, event: AstrMessageEvent, mode: str = "status"):
-        self._ensure_ready()
-        val = (mode or "").strip().lower()
-        if val in {"on", "1", "true", "开"}:
-            self._set_auto_enabled(True)
-            yield event.plain_result("已开启 M3 自由自主环（时钟每轮检查内生冲动，不设聊天次数与对象硬上限）。")
-        elif val in {"off", "0", "false", "关"}:
-            self._set_auto_enabled(False)
-            yield event.plain_result("已暂停 M3 自由自主环（仍可用 /habitat wake 手动唤醒单次检查）。")
-        else:
-            yield event.plain_result(
-                f"当前自主环状态：{'ON' if self._is_auto_enabled() else 'OFF'}（用法：/habitat auto on|off）"
-            )
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @habitat.command("wake")
-    async def cmd_wake(self, event: AstrMessageEvent):
-        """[Admin] 立即触发一次隔离会话的自由自主生活回合（background_task 模式）。"""
-        self._ensure_ready()
-        assert self._autonomous is not None
-        ok, msg = await self._autonomous.wake_once(reason="admin_manual_wake", force=True)
-        yield event.plain_result(msg)
 
     async def run_manual_dream_guarded(self) -> tuple[bool, str, dict[str, Any]]:
         """OWNER-triggered manual dream with persistent force cooldown to stop click-spam paid LLM calls."""

@@ -317,65 +317,6 @@ class TestChatBrowse(unittest.TestCase):
         self.assertIn("被动消息第69号", block)
         self.assertNotIn("被动消息第0号", block, "Old trimmed ring entries must not appear")
 
-    def test_09_autonomous_wake_attaches_block_and_commits_cursor_only_on_completion(self):
-        self._insert_group("napcat:GroupMessage:919", [(self.now - 60, "user", "u919", "茶友", "今天试了新款白茶")])
-        svc = self._svc()
-
-        class _FakeQueue:
-            def __init__(self):
-                self.items = []
-
-            async def put(self, ev):
-                self.items.append(ev)
-
-        fq = _FakeQueue()
-
-        class _FakeConvStore:
-            async def get_metadata(self, cid):
-                return SimpleNamespace(umo="napcat:FriendMessage:2394211873")
-
-        class _FakeDB:
-            conversation_store = _FakeConvStore()
-
-            async def create_conversation(self, user_id, platform_id, title):
-                return SimpleNamespace(conversation_id="cid_auto_browse_1")
-
-        ctx = SimpleNamespace(
-            get_platform_inst=lambda pid: SimpleNamespace(meta=lambda: SimpleNamespace(id=pid, name="aiocqhttp")),
-            get_db=lambda: _FakeDB(),
-            get_event_queue=lambda: fq,
-        )
-        space_gm = SimpleNamespace(root=Path(self.td.name) / "space", glance_file=Path(self.td.name) / "NO_GLANCE.md")
-        ctl = AutonomousController(
-            context=ctx,
-            config={"admin_umo": "napcat:FriendMessage:2394211873", "autonomous_chat_browse_enabled": True},
-            store=self.store,
-            space_gm=space_gm,  # type: ignore[arg-type]
-            quiet_resolver=QuietHoursResolver(context=None),  # type: ignore[arg-type]
-            chat_browse=svc,
-        )
-        with patch.object(al_mod, "require_service", new=AsyncMock(return_value=None)):
-            ok, msg = asyncio.run(ctl.wake_once(reason="unit_test", force=True))
-        self.assertTrue(ok, msg)
-        self.assertEqual(len(fq.items), 1)
-        ev = fq.items[0]
-        self.assertEqual(getattr(ev, "source_id", ""), AUTONOMOUS_SOURCE_ID)
-        prompt_text = str(getattr(ev, "message_str", "") or getattr(ev, "prompt", "") or "")
-        self.assertIn("今天试了新款白茶", prompt_text)
-        self.assertIn("[群里最近动态", prompt_text)
-        # Not committed until turn completes
-        self.assertEqual(svc.read_cursors(), {})
-        self.assertIsNotNone(ctl._pending_browse_cursors)
-        # Interrupted -> not committed
-        ctl.commit_browse_cursors_if_done(completed=False)
-        self.assertEqual(svc.read_cursors(), {})
-
-        # Simulate another wake -> interrupted cleanup then completed commit
-        with patch.object(al_mod, "require_service", new=AsyncMock(return_value=None)):
-            asyncio.run(ctl.wake_once(reason="unit_test_2", force=True))
-        ctl.commit_browse_cursors_if_done(completed=True)
-        self.assertIn("napcat:GroupMessage:919", svc.read_cursors())
-
     def test_10_cmd_browse_preview_does_not_advance_cursors_and_formats_summary(self):
         self._insert_group("napcat:GroupMessage:321", [(self.now - 60, "user", "u321", "同好", "抽到隐藏款了")])
         svc = self._svc()

@@ -1795,10 +1795,7 @@ class HabitatWebApi:
             return True, "已从 SQLite SSOT 幂等重建全部衍生投影。", res
 
         if action == "wake_once":
-            if self.plugin._autonomous is None:
-                return False, "自主控制器未初始化", {}
-            ok, msg = await self.plugin._autonomous.wake_once(reason="webui_manual_wake", force=True)
-            return ok, msg, {}
+            return False, "自主刷群发言功能已移除（v0.29.0 起保留内生情感、昼夜节律与做梦整理）。", {}
 
         if action == "run_dream":
             guarded = getattr(self.plugin, "run_manual_dream_guarded", None)
@@ -3225,7 +3222,7 @@ class HabitatWebApi:
             return astrbot_web.error_response("请求体必须是 JSON 对象", status_code=400)
         action_name = str(payload.get("action") or "").strip()
         want_llm = bool(payload.get("force_llm", False))
-        if action_name in {"run_dream", "wake_once"} or (action_name == "gm_patrol_now" and want_llm):
+        if action_name in {"run_dream"} or (action_name == "gm_patrol_now" and want_llm):
             ok_owner, who = self._is_web_owner_request()
             if not ok_owner:
                 logger.warning(f"[InnerHabitat] 拦截非 OWNER Web 高成本操作: action={action_name} user={who!r}")

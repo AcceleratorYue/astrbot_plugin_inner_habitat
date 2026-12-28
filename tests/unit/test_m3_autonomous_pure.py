@@ -179,17 +179,6 @@ class TestM3AutonomousPure(unittest.TestCase):
         self.assertIn("send_message_to_user", prompt)
         self.assertNotIn("0.", prompt)
 
-    def test_04_empty_admin_umo_skips_safely(self) -> None:
-        ctrl = AutonomousController(
-            context=_MockContext(),
-            config={"admin_umo": ""},
-            store=self.store,
-            space_gm=self.gm,
-        )
-        ok, msg = asyncio.run(ctrl.wake_once(reason="test", force=True))
-        self.assertFalse(ok)
-        self.assertIn("admin_umo", msg)
-
     def test_05_diary_cooldown_hint_and_idle_gap(self) -> None:
         now = time.time()
         # 2.5h idle is NOT enough to trigger idle-only wakeup anymore (requires >=3.5h)

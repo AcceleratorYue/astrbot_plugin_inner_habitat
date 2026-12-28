@@ -175,7 +175,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             if str(PLUGIN_ROOT.parent) not in sys.path:
                 sys.path.insert(0, str(PLUGIN_ROOT.parent))
             mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
-            self.assertEqual(mod.VERSION, "0.28.3-alpha")
+            self.assertEqual(mod.VERSION, "0.29.0-alpha")
             self.assertTrue(mod.InnerHabitatPlugin._guide_card_path().is_file())
 
             # Verify GM 7-tool FunctionTool + ToolSet exports cleanly under real AstrBot v4.30+ schemas
@@ -210,54 +210,16 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
         finally:
             os.chdir(prev)
 
-    def test_04_real_agent_wakeup_event_and_preemption(self) -> None:
-        prev = os.getcwd()
-        cw = self.root / "wakeup_cwd"
-        cw.mkdir(parents=True, exist_ok=True)
-        os.chdir(cw)
-        try:
-            async def run():
-                from datetime import datetime
-
-                ctx = _MockContext()
-                cur_hr = datetime.now().hour
-                # Ensure test_04's daytime preemption check runs deterministically regardless of wall-clock hour
-                sleep_s = (cur_hr + 2) % 24
-                sleep_e = (cur_hr + 3) % 24
-                ctrl = AutonomousController(
-                    context=ctx,
-                    config={
-                        "admin_umo": "napcat:FriendMessage:10001",
-                        "autonomous_idle_guard_seconds": 60,
-                        "sleep_start_hour": sleep_s,
-                        "sleep_end_hour": sleep_e,
-                    },
-                    store=self.store,
-                    space_gm=self.gm,
-                )
-                ctrl.notify_admin_activity(now=time.time())
-                ok_defer, msg_defer = await ctrl.wake_once(reason="clock", force=False)
-                self.assertFalse(ok_defer)
-                self.assertIn("刚发言不久", msg_defer)
-
-                ok_wake, _ = await ctrl.wake_once(reason="manual", force=True)
-                self.assertTrue(ok_wake)
-                self.assertEqual(len(ctx._queue.items), 1)
-                ev = ctx._queue.items[0]
-                self.assertEqual(ev.source, "background_task")
-                self.assertEqual(ev.source_id, AUTONOMOUS_SOURCE_ID)
-                self.assertEqual(ev.role, "admin")
-                self.assertEqual(ev.agent_session.session_id, "auto_cid_1")
-                self.assertFalse(ev.get_extra("enable_streaming"))
-                self.assertTrue(ev.get_extra("_send_gate_internal"))
-                sig = ev.get_extra("_background_stop_signal")
-                self.assertIsInstance(sig, asyncio.Event)
-                ctrl.notify_admin_activity()
-                self.assertTrue(sig.is_set())
-
-            asyncio.run(run())
-        finally:
-            os.chdir(prev)
+    def test_04b_autonomous_speaking_removed(self):
+        """v0.29.0: autonomous speaking chain removed (wake/auto commands & wake_once absent)."""
+        import importlib
+        PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+        if str(PLUGIN_ROOT.parent) not in sys.path:
+            sys.path.insert(0, str(PLUGIN_ROOT.parent))
+        mod = importlib.import_module("astrbot_plugin_inner_habitat.main")
+        self.assertFalse(hasattr(mod.InnerHabitatPlugin, "cmd_wake"))
+        self.assertFalse(hasattr(mod.InnerHabitatPlugin, "cmd_auto"))
+        self.assertEqual(mod.VERSION, "0.29.0-alpha")
 
     def test_05_metadata_viewspec_validation(self) -> None:
         prev = os.getcwd()
@@ -268,7 +230,7 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             from astrbot.core.message.interactive_ui import ViewSpec
 
             meta = yaml.safe_load((PLUGIN_ROOT / "metadata.yaml").read_text(encoding="utf-8"))
-            self.assertEqual(meta["version"], "0.28.3-alpha")
+            self.assertEqual(meta["version"], "0.29.0-alpha")
             raw_views = meta.get("views", [])
             self.assertEqual(len(raw_views), 1)
             spec = ViewSpec.model_validate(raw_views[0])
@@ -310,10 +272,21 @@ class TestAstrBotHostSDKIntegration(unittest.TestCase):
             import importlib.util
 
             def _load_mod(name: str, path: Path):
-                spec = importlib.util.spec_from_file_location(name, str(path))
-                mod = importlib.util.module_from_spec(spec)
-                sys.modules[name] = mod
-                spec.loader.exec_module(mod)
+                import importlib.util as _ilu
+                import sys as _sys
+                from pathlib import Path as _P
+                spec = _ilu.spec_from_file_location(name, str(path))
+                mod = _ilu.module_from_spec(spec)
+                _sys.modules[name] = mod
+                _parent_str = str(_P(str(path)).parent)
+                _added = _parent_str not in _sys.path
+                if _added:
+                    _sys.path.insert(0, _parent_str)
+                try:
+                    spec.loader.exec_module(mod)
+                finally:
+                    if _added and _parent_str in _sys.path:
+                        _sys.path.remove(_parent_str)
                 return mod
 
             from astrbot.core.provider.entities import ProviderRequest

@@ -216,47 +216,6 @@ class TestChatBrowseImages(unittest.TestCase):
         self.assertEqual(cleaned[0]["content"], [{"type": "text", "text": "[此前用 view_chat_images 查看的群聊图片已收起；如确需复查可按 #P 编号再次调用工具。]"}])
         self.assertEqual(cleaned[1]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,USERIMG")
 
-    def test_07_wake_once_puts_image_map_on_event_extras(self):
-        sid = "napcat:GroupMessage:6607"
-        self._add_group_with_rows(sid, [
-            (self.now - 40, "user", "u77", "同好", f"星澜快看这张 [图片: {self.img2}]", "image+text", [self.img2]),
-        ])
-        svc = self._svc()
-
-        class _Q:
-            def __init__(self):
-                self.items = []
-            async def put(self, ev):
-                self.items.append(ev)
-
-        fq = _Q()
-        ctx = SimpleNamespace(
-            get_platform_inst=lambda pid: SimpleNamespace(meta=lambda: SimpleNamespace(id=pid, name="aiocqhttp")),
-            get_db=lambda: SimpleNamespace(
-                conversation_store=SimpleNamespace(get_metadata=lambda cid: _async_ret(SimpleNamespace(umo="napcat:FriendMessage:2394211873"))),
-                create_conversation=lambda **kw: _async_ret(SimpleNamespace(conversation_id="cid_img_wake")),
-            ),
-            get_event_queue=lambda: fq,
-        )
-        ctl = AutonomousController(
-            context=ctx,
-            config={"admin_umo": "napcat:FriendMessage:2394211873", "autonomous_chat_browse_enabled": True},
-            store=self.store,
-            space_gm=SimpleNamespace(root=Path(self.td.name), glance_file=Path(self.td.name) / "none.md"),
-            quiet_resolver=QuietHoursResolver(context=None),
-            chat_browse=svc,
-        )
-        with patch.object(al_mod, "require_service", new=AsyncMock(return_value=None)):
-            ok, msg = asyncio.run(ctl.wake_once(reason="img_test", force=True))
-        self.assertTrue(ok, msg)
-        ev = fq.items[0]
-        emap = ev.get_extra("_chat_browse_images_map", {})
-        self.assertIn("#P1", emap)
-        auto_ids = ev.get_extra("_chat_browse_auto_ids", [])
-        self.assertIn("#P1", auto_ids)
-        self.assertIn("[图片 #P1]", str(ev.message_str))
-
-
 async def _async_ret(v):
     return v
 
