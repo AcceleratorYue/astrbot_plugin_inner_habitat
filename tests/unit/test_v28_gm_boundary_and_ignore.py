@@ -257,6 +257,85 @@ class TestGMBoundaryAndIgnore(unittest.TestCase):
             pass
         self.assertIn("boundary_cooldown_adjust", (ROOT / "core" / "gm_advisor.py").read_text(encoding="utf-8"))
 
+    def test_09_autonomous_style_anchor_survives_full_hook_priority_order(self):
+        # Simulate AstrBot priority order: sorted by -priority (larger number runs earlier)
+        plugin = ih_main.InnerHabitatPlugin.__new__(ih_main.InnerHabitatPlugin)
+
+        def ctx_aware_hook(ev, req):  # ContextAware priority=-10
+            req.extra_user_content_parts.append(SimpleNamespace(text="<conversation_scene>私聊旧历史 20 条</conversation_scene>"))
+
+        def reply_budget_hook(ev, req):  # reply_budget priority=-100000
+            req.extra_user_content_parts.append(SimpleNamespace(text="<reply_budget>我默认说一句 15 字左右，最多 30 字</reply_budget>"))
+
+        async def our_clean_hook(ev, req):
+            await plugin.strip_external_chat_scene_for_autonomous(ev, req)
+
+        # AST check that decorator priority on our method is -200000 (later than reply_budget -100000)
+        import ast as _ast
+        tree = _ast.parse((ROOT / "main.py").read_text(encoding="utf-8"))
+        prio_found = None
+        for node in _ast.walk(tree):
+            if isinstance(node, _ast.AsyncFunctionDef) and node.name == "strip_external_chat_scene_for_autonomous":
+                for dec in node.decorator_list:
+                    if isinstance(dec, _ast.Call) and getattr(dec.func, "attr", "") == "on_llm_request":
+                        for kw in dec.keywords:
+                            if kw.arg == "priority":
+                                prio_found = _ast.literal_eval(kw.value)
+        self.assertEqual(prio_found, -200000, "Cleaner priority must be -200000 (runs after reply_budget -100000)")
+
+        # Autonomous turn: after ALL three run in host order, 15-char budget is gone, style anchor is LAST
+        req = SimpleNamespace(extra_user_content_parts=[], system_prompt="sys", contexts=[{"role": "user", "content": "old"}])
+        ev = SimpleNamespace(source_id="inner_habitat:autonomous")
+        handlers = [(ctx_aware_hook, -10), (reply_budget_hook, -100000), (our_clean_hook, -200000)]
+        for fn, _p in sorted(handlers, key=lambda x: -x[1]):
+            out = fn(ev, req)
+            if asyncio.iscoroutine(out):
+                asyncio.run(out)
+
+        texts = [str(getattr(p, "text", "")) for p in req.extra_user_content_parts]
+        joined = "\n".join(texts)
+        self.assertNotIn("<conversation_scene>", joined)
+        self.assertNotIn("15 字", joined, "reply_budget 15-char template must NOT survive in autonomous turns")
+        self.assertTrue(texts[-1].startswith("【你此刻刷群随口插话的说话风格】"))
+        self.assertIn("不要带 [quote] 标签", texts[-1])
+
+        # Non-autonomous normal private turn must keep reply_budget untouched
+        req2 = SimpleNamespace(extra_user_content_parts=[], system_prompt="sys", contexts=[{"role": "user", "content": "私聊上下文"}])
+        ev2 = SimpleNamespace(source_id="", unified_msg_origin="napcat:FriendMessage:2394211873")
+        for fn, _p in sorted(handlers, key=lambda x: -x[1]):
+            out = fn(ev2, req2)
+            if asyncio.iscoroutine(out):
+                asyncio.run(out)
+        joined2 = "\n".join(str(getattr(p, "text", "")) for p in req2.extra_user_content_parts)
+        self.assertIn("15 字", joined2, "Live private replies must NOT lose reply_budget")
+        self.assertEqual(len(req2.contexts), 1)
+
+    def test_10_browse_header_style_added_and_window_images_untouched(self):
+        import sqlite3 as _sq
+        arc_db = Path(self.td.name) / "arc.db"
+        conn = _sq.connect(str(arc_db))
+        try:
+            conn.executescript("""
+            CREATE TABLE archive_sessions (session_id TEXT PRIMARY KEY, session_type TEXT, group_id TEXT, first_ts REAL, last_ts REAL, message_count INTEGER);
+            CREATE TABLE archive_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT, session_id TEXT, session_type TEXT, group_id TEXT, role TEXT, sender_id TEXT, sender_name TEXT, content TEXT, content_type TEXT, timestamp REAL);
+            """)
+            now_t = time.time()
+            conn.execute("INSERT INTO archive_sessions VALUES ('napcat:GroupMessage:99','group','99',?,?,?)", (now_t-100, now_t, 2))
+            conn.execute("INSERT INTO archive_messages (session_id, session_type, role, sender_id, sender_name, content, timestamp) VALUES ('napcat:GroupMessage:99','group','user','u1','甲','刚出的新图笑死',?)", (now_t-60,))
+            conn.commit()
+        finally:
+            conn.close()
+        from astrbot_plugin_inner_habitat.core.chat_browse import ChatBrowseService
+        svc = ChatBrowseService(self.store, {"autonomous_chat_browse_enabled": True, "chat_browse_source": "archive"}, archive_db_path=arc_db)
+        # Window and auto-images config defaults MUST stay 15 and 6 per author instruction
+        self.assertEqual(svc._reply_window_minutes(), 15)
+        src_cb = (ROOT / "core" / "chat_browse.py").read_text(encoding="utf-8")
+        self.assertIn('self._cfg_int("chat_browse_auto_images", 6,', src_cb)
+
+        block, _nc, _st = svc.collect_preview(now=time.time(), commit=False)
+        self.assertIn("开口风格：像自己刷手机随口冒一句", block)
+        self.assertIn("刚出的新图笑死", block)
+
 
 if __name__ == "__main__":
     unittest.main()

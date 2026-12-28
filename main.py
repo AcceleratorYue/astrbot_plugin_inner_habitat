@@ -2346,11 +2346,11 @@ class InnerHabitatPlugin(Star):
         except Exception:
             pass
 
-    @filter.on_llm_request(priority=-10000)
+    @filter.on_llm_request(priority=-200000)
     async def strip_external_chat_scene_for_autonomous(self, event: AstrMessageEvent, req: ProviderRequest) -> None:
         """Clean external chat-history/reply-pressure injections and stale cross-turn contexts from autonomous turns.
 
-        Runs at priority=-10000 AFTER plugins like ContextAware (priority=-10) and smart_reply_tag have injected.
+        Runs at priority=-200000 AFTER ContextAware (-10), smart_reply_tag and reply_budget (-100000) have injected (note: larger priority runs first in AstrBot).
         Only touches `source_id == AUTONOMOUS_SOURCE_ID`; never touches normal live replies.
         Removes proven causes of "answered once, then autonomously replies again":
         - `<conversation_scene>` / context_aware scene blocks (old private-chat context & images)
@@ -2402,10 +2402,26 @@ class InnerHabitatPlugin(Star):
                 req.contexts = []
                 removed += len(old_ctx)
 
-            if removed:
-                logger.info(
-                    f"{LOG} 已清理自主回合外部私聊场景/引用ID列表/禁静默指令与旧跨轮上下文（防止把已回复旧话当新任务重答） | removed={removed}"
-                )
+            # Append dedicated autonomous bubble style anchor AT THE END (after reply_budget has run),
+            # guiding speaking voice rather than imposing a rigid character-count box.
+            style_anchor = (
+                "【你此刻刷群随口插话的说话风格】\n"
+                "- 你是自己刷群看到别人聊天、觉得有意思随口冒一句，不是在被提问答题，也不是给画面写解说词。第一反应脱口而出，不用先交代前情再补一句感受。\n"
+                "- 只抓最戳你的那一个具体细节（一个眼神、一句话、一个离谱的反差动作），用日常大白话直说，句子是连贯的一整句，不要拆成两句对称的短句，不要凑四字对仗。\n"
+                "- 严禁这类解说腔和万能套话：「××一出来，××当场……」「这声××听得我……」「仙气碎成渣」式文艺比喻总结，也不要把群友刚说过的意思换个词再总结一遍。\n"
+                "- 群里别人刚已经说过的笑点和结论，不复读、不接龙点评；如果你想说的话跟群里刚有人表达过的意思差不多，那就别发，安静看戏也是完全正常的。调用 send_message_to_user 插话时不要带 [quote] 标签（工具不支持会被剥掉）。"
+            )
+            from .core.projector import make_temp_text_part as _mk_tmp_part
+            anchor_part = _mk_tmp_part(style_anchor)
+            extra_now = getattr(req, "extra_user_content_parts", None)
+            if isinstance(extra_now, list):
+                req.extra_user_content_parts = list(extra_now) + [anchor_part]
+            else:
+                req.extra_user_content_parts = [anchor_part]
+
+            logger.info(
+                f"{LOG} 已清理自主回合外部私聊场景/引用ID列表/禁静默指令/旧跨轮上下文并附加刷群风格锚点 | removed={removed}"
+            )
         except Exception:
             logger.debug(f"{LOG} 清理自主回合外部注入异常（跳过）", exc_info=True)
 

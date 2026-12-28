@@ -167,7 +167,12 @@ class TestAutonomousNoRepeatRound3(unittest.TestCase):
         req = SimpleNamespace(extra_user_content_parts=list(parts), contexts=[{"role": "user", "content": "上一轮旧的群新消息 prompt"}], system_prompt="sys base")
         auto_ev = _DummyEvent(source_id=AUTONOMOUS_SOURCE_ID)
         asyncio.run(plugin.strip_external_chat_scene_for_autonomous(auto_ev, req))
-        self.assertEqual(len(req.extra_user_content_parts), 1, "Only non-external parts should remain in autonomous turn")
+        remaining_txt = "\n".join(str(getattr(p, "text", "")) for p in req.extra_user_content_parts)
+        self.assertNotIn("<conversation_scene>", remaining_txt)
+        self.assertNotIn("<reply_budget>", remaining_txt)
+        self.assertNotIn("【最近消息 ID】", remaining_txt)
+        self.assertEqual(len(req.extra_user_content_parts), 2, "1 kept non-external part + 1 appended style anchor")
+        self.assertIn("【你此刻刷群随口插话的说话风格】", str(getattr(req.extra_user_content_parts[-1], "text", "")))
         self.assertEqual(req.contexts, [], "Stale cross-turn contexts must be cleared for autonomous turns")
 
         # Non-autonomous live turn must be 100% untouched!
