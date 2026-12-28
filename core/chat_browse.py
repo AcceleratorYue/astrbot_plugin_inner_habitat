@@ -316,6 +316,13 @@ class ChatBrowseService:
         except Exception:
             return False
 
+    def _cooldown_actor_ids(self) -> set[str]:
+        try:
+            from .boundary_cooldown import active_cooldown_actor_ids
+            return active_cooldown_actor_ids(self.store)
+        except Exception:
+            return set()
+
     def _reply_window_minutes(self) -> int:
         return self._cfg_int("chat_browse_reply_window_minutes", 15, 3, 45)
 
@@ -414,8 +421,9 @@ class ChatBrowseService:
         kept_new: list[dict[str, Any]] = []  # DESC order
         kept_new_ids: set[int] = set()
         answered_or_old_ids: list[int] = []
+        _cd_ids = self._cooldown_actor_ids()
         for r in sorted(seq_all, key=lambda x: int(x["id"])):
-            if str(r.get("role")) == "assistant" or self._is_noise(r):
+            if str(r.get("role")) == "assistant" or self._is_noise(r) or str(r.get("sender_id") or "") in _cd_ids:
                 continue
             txt = str(r.get("content") or "").strip()
             # Keep media-only user messages too when they belong to a fresh window
@@ -852,7 +860,7 @@ class ChatBrowseService:
                     if not rlast:
                         continue
                     last_row = rlast[0]
-                    if str(last_row.get("role")) == "assistant":
+                    if str(last_row.get("role")) == "assistant" or str(last_row.get("sender_id") or "") in self._cooldown_actor_ids():
                         continue
                     lts = float(last_row.get("ts") or now_ts)
                     if now_ts - lts < 180.0:

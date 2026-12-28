@@ -375,10 +375,14 @@ class Projector:
             )
         p_tom = _sanitize_untrusted(str((peer_ctx or {}).get("other_intent_tom") or "").strip(), 22)
         p_stance = _sanitize_untrusted(str((peer_ctx or {}).get("stance_hint") or "").strip(), 26)
-        if p_tom and p_stance:
-            peer_bits.append(f"{p_tom}——{p_stance}")
-        elif p_stance:
-            peer_bits.append(p_stance)
+        _bs_peer = float(getattr(bond, "boundary_strain", 0.0) or 0.0) if bond is not None else 0.0
+        # 反感/戒备偏高时不喂旧评估的「互怼/接梗」类乐观预期，避免指令对冲边界
+        _stale_banter = any(w in (p_tom + p_stance) for w in ("延续互怼", "继续互怼", "接梗对练", "陪他玩", "多聊"))
+        if _bs_peer < 0.35 and not (_bs_peer >= 0.2 and _stale_banter):
+            if p_tom and p_stance:
+                peer_bits.append(f"{p_tom}——{p_stance}")
+            elif p_stance:
+                peer_bits.append(p_stance)
 
         # Scope mention policy strictly: don't leak global explicit_share warmth onto strangers/casual group members
         eff_mention = snap.mention_policy

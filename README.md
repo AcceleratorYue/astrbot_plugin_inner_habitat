@@ -5,13 +5,13 @@
 **面向 AstrBot `v4.30.2+` 的「内生情感与虚拟生活空间」复合功能插件**
 
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.30.2-4e73df?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.28.1--alpha-22a06b?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.28.2--alpha-22a06b?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-471%20passing-22a06b?style=flat-square)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-479%20passing-22a06b?style=flat-square)
 ![Integration Tests](https://img.shields.io/badge/integration%20tests-11%20passing-4e73df?style=flat-square)
 
 > **分支与版本规范**：
-> - **`xinglan` 分支（`-alpha` 系列，当前 `v0.28.1-alpha`）**：面向自用定制环境的完整版，包含星澜专属海畔阁楼美术资产、16 张四时四季实景大背景、550W/MOSS 壁挂终端与深度插件生态耦合；
+> - **`xinglan` 分支（`-alpha` 系列，当前 `v0.28.2-alpha`）**：面向自用定制环境的完整版，包含星澜专属海畔阁楼美术资产、16 张四时四季实景大背景、550W/MOSS 壁挂终端与深度插件生态耦合；
 > - **`main` 分支（未来 `-beta.x` 系列）**：预留用于去定制化、零第三方 IP 资产、开箱即用可换皮的公共通用发行版。
 
 </div>
@@ -93,6 +93,7 @@ git clone https://github.com/AcceleratorYue/astrbot_plugin_inner_habitat.git
 - **管理指令**：`/habitat status`、`/habitat mood`、`/habitat bio`、`/habitat presence [status|probe|ack|sim_sleep]`、`/habitat blacklist [list|add|remove]`、`/habitat relation [view|pin|label|calm]`、`/habitat gm [patrol|issues|report|ask|proposals|apply|dismiss|rollback]`、`/habitat browse [full]`、`/habitat world [status|go|home|money|allowance|give|events|portal|trip]`（支持在 QQ 直接问 GM、查看/批/忽略/回滚提案）、`/habitat home`、`/habitat wardrobe [list|sync|change|photo]`、`/habitat craft [list|ingredients|make|render]`、`/habitat game [rules|gomoku|reversi|blackjack]`、`/habitat supply [list|preset|run|toggle|remove]`、`/habitat glance`、`/habitat rebuild`、`/habitat ab on|off`、`/habitat auto on|off`、`/habitat wake`、`/habitat dream`、`/habitat quiet [群号]`、`/habitat guide`（面向群友公开）、`/mail_item <JSON>`
 - **自主生活刷群与私聊未读浏览（`v0.27.1-alpha`）**：自主生活环每次唤醒前通过只读归档库（`mode=ro`）或内景高优先级被动缓存，按增量游标读取各活跃群上次看后的新消息，图片/表情包按时间顺序原位保留 `[图片 #Px]` 与多图序号锚点（图文混排与 `[引用]` 不脱节），主模型支持视觉时自动附上精选原图并可在自主回合调用 `view_chat_images` 按需查看其它真实图片；自动标出「提到你/@你」、发言者关系阶段与 `[你刚才在群里说的]`；私聊最后未回复留言单独列「私聊未读待办」（3 分钟宽限期防误标正在回复的消息）；黑名单群严格过滤、静默群标注只可看不宜主动发话。不新增任何前置 LLM 调用，由星澜本体自行决定看完安静结束或调用 `send_message_to_user` 接话；管理员可用 `/habitat browse [full]` 只读预览实际素材（不推进游标、0 LLM），用 `/habitat world` 管理小镇与世界运行。
 - **星湾小镇与次元传送门世界拓展、实用物品体系（`v0.28.0-alpha`）**：三层世界（海畔阁楼室内 ↔ 星湾小镇聚落 ↔ 次元传送门真实地理世界）。第四类可实用物品 `utility`（雨伞/保温杯/暖手宝/手电/水壶/鱼竿/野餐垫/望远镜等 14 类）用 `space_interact(action="use")` 主动使用，走耐久/次数与非胃体感状态卡，绝不误食；小镇 8 场所可种菜收菜、浇水、采集（手电筒夜间解锁稀有物）、钓鱼、逛 6 家商店，每天领默认 120 星贝零花钱并卖自制食品/手作/奇物换钱（自买自吃绝不刷赠礼好感）；8 位小镇居民有独立关系与本地模板对话，每日小镇简报与 22 种世界小事件默认全本地模板运行（0 额外模型调用）。次元传送门默认接免费免 Key OSM 地图栈（Nominatim/Overpass/Open-Meteo/维基百科，含离线地标兜底）带她去真实城市，用当地真实天气、吃当地小吃、买纪念品带回窗台、亲手写旅行手账。WebUI 同步新增位置与钱包胶囊、小镇 SVG 地图与传送门画布视图及 7 个世界抽屉页签。详见 `docs/world_expansion_and_utility_design.md`。
+- **自我边界与反击能力升级（`v0.28.2-alpha`）**：保留温和善意底色不变，补齐对冒犯/纠缠的边界与止损能力——关系引擎新增反感/边界压力轴 `boundary_strain`（越界与多次冒犯累积、扣好感信任并记入印象、20 小时半衰期自然淡忘；`strained` 删除「语气收着等台阶」并按责任方向区分，防旧「延续互怼」stance 对冲），评估器去善意偏置区分单向欺凌与双向互损；新增**全方位冷静屏蔽**（工具 `inner_thought_manage` 的 `cooldown_user/resume_user/list_cooldown`、管理员命令 `/habitat avoid|unavoid`：群聊/私聊入站、刷群新消息、私聊未读、自主外发同步隔离，0 模型 token，到期自动解除，管理员 100% 豁免），`space_interact` 回执包装防念系统 ID。
 - **稳定性与体验维护包（`v0.28.1-alpha`）**：① 自主刷群防重复回复与防翻旧账——发言位置对齐游标，已回复或已聊过冷话题不再当「新消息」催回，上下文旧 `@` 去标签、`chat_browse_reply_window_minutes` 控制新鲜接话窗口（实测历史回放已回复混入由 38.5% 降至 0.6%）；② WebUI 顶栏改为两行结构化布局，视图切换器收进顶栏第二行、副标题单行省略带完整悬停提示，抽屉与提示气泡动态避让顶栏下缘；③ 单元测试使用 `tests/unit/__init__.py` 完整纯 Python 宿主桩彻底隔离真实 AstrBot（`scripts/run_tests.py` 统一入口），标定消融与生物钟脚本支持 `--check` 跨机可复现校验。
 - **主动工具集（11 项）**：`space_interact`（含 `use` 实用物品）、`world_explore`（外出小镇/次元门真实旅行/采集垂钓/NPC 对话/写旅行手记）、`world_market`（种植菜畦/逛店买卖/出售寄卖/小钱包账本）、`home_action`、`wardrobe_action`、`take_wardrobe_photo`（当前穿搭自拍/生活近照专用，外景自动带当地背景）、`craft_item`、`play_board_game`、`space_write_trace`、`inner_thought_manage`、`recall_peer_context`
 - **日常互动指令**：`%互动说明` / `%星澜说明书` / `%怎么玩`（发送星澜图文互动说明书）、`%喂 <物品>`、`%递 <物品>`、`%送 <礼物/摆件>`、`%摸头`、`%用 <实用物品>`、`%去哪了`（公开位置查询）、`%囤 [份数] <物品>`、`%囤原料 [份数] <物品>`、`%仓库`、`%图鉴`、`%垃圾桶`、`%开窗`/`%关窗`/`%透气`、`%空调 [自动|制热|制冷|关闭] [温度]`、`%五子棋 [角色|普通|进阶|大师|摆擂|应战|状态|提示|重开]`、`%下棋 [坐标|提示|状态]`、`%黑白棋 [角色|摆擂|应战|坐标|提示|状态|重开]`、`%21点 [单挑|多人|抽庄|上桌|发牌|要牌|停牌|开牌|状态|提示|重开]`、`%棋牌状态`、`%棋牌历史`、`%游戏规则`、`%送信 <内容>`、`%空间`、`%寄 <JSON>`
@@ -149,6 +150,7 @@ astrbot_plugin_inner_habitat/
 │   ├── gm_advisor.py         # 基于 Context.tool_loop_agent 的 12 工具 GM 顾问、源码精读与受控造物/回滚提案子智能体
 │   ├── nl_interaction.py     # 平台身份锚定、引用剥离、L1/L2 自然语言解析、违禁品拦截与冷却限流
 │   ├── autonomous_loop.py    # 隔离 autonomous_cid 管理、background_task 唤醒与防洪保护
+│   ├── boundary_cooldown.py  # 全方位冷静屏蔽名单（0 Token 隔离、管理员豁免）
 │   ├── chat_browse.py        # 自主刷群浏览与图像保真（归档/内置被动缓存、增量游标、#P 锚点与按需看图工具）
 │   ├── flavor_model.py       # 风味 / 面点 / 酿酒 / 调酒纯计算模型（纯 Python，零网络、零 LLM、零外部依赖）
 │   ├── geo_travel.py         # 次元传送门免费 OSM 地理栈（Nominatim/Overpass/Open-Meteo/维基百科、缓存节流与 18 离线地标）
@@ -179,7 +181,7 @@ astrbot_plugin_inner_habitat/
 │   └── habitatConsole/          # AstrBot 4.30+ WebUI 3.0（液态玻璃海畔箱庭 / charts.js / 四时美术资产）
 ├── docs/                        # 完整设计、证据、运维手册、标定消融报告与实测留档
 └── tests/
-    ├── unit/                    # 纯标准库单元测试（471 项，内置完整宿主桩，零真实 AstrBot 依赖）
+    ├── unit/                    # 纯标准库单元测试（479 项，内置完整宿主桩，零真实 AstrBot 依赖）
     └── integration/             # 宿主 SDK 联合集成测试（11 项，需 AstrBot >=4.30 真实环境）
 ```
 
@@ -214,7 +216,7 @@ astrbot_plugin_inner_habitat/
 - **集成测试（`tests/integration/`）**：直接依赖真实 AstrBot `>=4.30` SDK（`PluginServiceRegistry`、`ToolSet`、`CommandFilter` 等），必须在装有 AstrBot 的 Python 环境运行。
 
 ```bash
-# 1. 离线单元测试（471 项；纯标准库宿主桩运行，零真实 AstrBot 依赖）
+# 1. 离线单元测试（479 项；纯标准库宿主桩运行，零真实 AstrBot 依赖）
 python scripts/run_tests.py unit
 # 手动用 unittest 的等价正确写法（必须带 -t .）：
 # python -m unittest discover -s tests/unit -t . -p "test_*.py"

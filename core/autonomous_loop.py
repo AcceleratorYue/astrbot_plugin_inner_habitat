@@ -450,6 +450,18 @@ def build_autonomous_prompt(
             lines.append("- 节律偏向：傍晚亮面活力较好，若真有念头或礼物回礼，对外搭话最自然。")
         if phys.stomach_load <= 0.18:
             lines.append("- 躯体感受提醒：已经饿了好一阵了，看看桌面有没有吃的；真没有的话也可记入念头或和熟人提一嘴。")
+    try:
+        from .boundary_cooldown import read_active_cooldowns
+        _cds = read_active_cooldowns(store)
+        if _cds:
+            _cd_parts = []
+            for _aid, _info in list(_cds.items())[:5]:
+                _rem = max(1, int((float(_info.get("until") or now) - now) / 60.0))
+                _rsn = str(_info.get("reason") or "")[:18]
+                _cd_parts.append(f"{_aid}（剩余约 {_rem} 分钟{_rsn and "，原因：" + _rsn}）")
+            lines.append("- 你正在冷静回避的人（全方位屏蔽中，绝不主动私聊、在群里@或在群里隔空议论他们）：" + "；".join(_cd_parts))
+    except Exception:
+        pass
     if snap.mood_summary_text:
         lines.append(
             f"- 当前心境余韵（情绪背景，不是待办任务）：{snap.mood_summary_text}"

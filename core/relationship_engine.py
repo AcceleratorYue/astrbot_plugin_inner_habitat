@@ -43,6 +43,7 @@ class RelationshipBond:
     warmth: float = 0.08
     trust: float = 0.12
     playfulness: float = 0.06
+    boundary_strain: float = 0.0  # 反感/边界压力 0~1：对方越界累积，随时间自然消退
     bond_arc: str = "steady"  # steady | strained | repairing | estranged
     arc_reason: str = ""
     arc_updated_at: float = 0.0
@@ -64,6 +65,7 @@ class RelationshipBond:
             "warmth": round(_clamp01(self.warmth), 4),
             "trust": round(_clamp01(self.trust), 4),
             "playfulness": round(_clamp01(self.playfulness), 4),
+            "boundary_strain": round(_clamp01(self.boundary_strain), 4),
         }
 
     def to_legacy_dict(self) -> dict[str, Any]:
@@ -282,6 +284,10 @@ class RelationshipEngine:
         with peak/pin floors, subject to the same grace and blackout exemptions.
         """
         ref_last = bond.last_decay_at or bond.last_seen_sec or now
+        dt_strain = max(0.0, now - ref_last)
+        if dt_strain >= 60.0 and getattr(bond, "boundary_strain", 0.0):
+            # 反感值半衰期 20h，不受好感 48h 宽限期影响：久不接触自然淡忘
+            bond.boundary_strain = round(max(0.0, float(bond.boundary_strain) * math.pow(0.5, dt_strain / (20.0 * 3600.0))), 4)
         if now <= ref_last:
             return False
         seen_gap = (now - bond.last_seen_sec) if bond.last_seen_sec > 0 else 0.0
@@ -442,6 +448,42 @@ class RelationshipEngine:
         if prev_check == "sharp_gap" and not high_bond:
             hurt_sev = max(hurt_sev, 2)
 
+        # 越界信号累积：支持反复低烈度冒犯的时间累积，不再因单次 fleeting 永远不扣分
+        _BOUNDARY_PHRASES = (
+            "打我", "打她", "一拳", "踢你", "踢她", "踹", "扇你", "扇她", "揍", "扇耳光",
+            "拽尾", "抓尾", "摔在", "摔到墙", "甩到墙", "甩到", "砸在", "推搡", "羞辱", "嘲讽",
+            "挑衅", "命令我", "逼我", "逼她", "强行", "不许顶嘴", "跪下", "磕头", "学狗",
+            "汪汪", "叫爸爸", "滚过来", "给脸不要脸", "犯贱", "恶心",
+        )
+        _all_ctx_txt = user_txt + " " + " ".join(f"{c.concern} {c.anchor}".lower() for c in appraisal.salient_concerns)
+        boundary_signal = any(ph in _all_ctx_txt for ph in _BOUNDARY_PHRASES)
+        neg_signals = sum(1 for c in appraisal.salient_concerns if c.direction in {"irritated", "guard", "withdraw"})
+        prev_bs = float(getattr(bond, "boundary_strain", 0.0) or 0.0)
+        strain_gain = 0.0
+        # 仅明确的越界/挑衅/强迫信号计入边界压力；纯情绪伤心（如「真讨厌你」）走原有 hurt_sev 委屈修复轨道
+        if boundary_signal:
+            strain_gain += 0.24 + min(2, neg_signals) * 0.06
+        if prev_bs >= 0.25 and strain_gain > 0:
+            # 已经有些反感的人再次冒犯会加速累积（短期 20h 半衰期内有效）
+            strain_gain *= 1.3
+        if strain_gain > 0.0:
+            if boundary_signal and prev_bs >= 0.2:
+                # 对方在欺负/逼迫时，不把被打骂误算成正向亲近加分
+                pos_gain = 0.0
+                trust_gain = 0.0
+            bond.boundary_strain = _clamp01(prev_bs + strain_gain)
+            bs_after = bond.boundary_strain
+            bond.warmth = _clamp01(bond.warmth - min(0.07, 0.35 * strain_gain))
+            bond.trust = _clamp01(bond.trust - min(0.08, 0.40 * strain_gain))
+            tag = "爱动手挑衅/越界" if boundary_signal else "说话让人不舒服"
+            old_note = str(bond.note or "").strip()
+            if tag not in old_note:
+                bond.note = (f"{old_note}；{tag}" if old_note else tag)[:48]
+            if strain_gain >= 0.2 or bs_after >= 0.5:
+                bond.bond_arc = "strained"
+                bond.arc_reason = (str(bond.arc_reason or "") if bs_after < 0.2 else (appraisal.salient_concerns[0].concern if appraisal.salient_concerns else "对方反复越界/挑衅"))[:40]
+                bond.arc_updated_at = now
+
         if pos_gain > 0:
             bond.warmth = _clamp01(bond.warmth + pos_gain * (1.0 - 0.45 * bond.warmth))
         if trust_gain > 0:
@@ -528,16 +570,30 @@ class RelationshipEngine:
         if bond.stage in {"熟人", "挚友"} and bond.playfulness >= 0.55:
             stage_guidance += "（互损成默契，别把嘴硬玩笑当真）"
 
+        bs = max(0.0, min(1.0, float(getattr(bond, "boundary_strain", 0.0) or 0.0)))
         arc_addon = ""
         if bond.bond_arc == "strained":
-            arc_addon = f"；眼下还别扭着（{bond.arc_reason or '小委屈'}），语气收着等台阶"
+            if bs >= 0.2:
+                arc_addon = f"；跟他还有点别扭（{bond.arc_reason or '对方之前说话做事越界了'}）——是对方理亏在先，不用你收着脾气主动递台阶或讨好；他好好说话可以慢慢翻篇，继续阴阳怪气或动手就冷脸顶回去或不搭理"
+            else:
+                arc_addon = f"；眼下还别扭着（{bond.arc_reason or '小委屈'}），看对方态度，愿意翻篇再给台阶，不必勉强先软下来"
         elif bond.bond_arc == "repairing":
             arc_addon = "；别扭正消气回暖中，温和接住好意"
         elif bond.bond_arc == "estranged":
             arc_addon = f"；久未好好聊聊（{bond.arc_reason or '久疏'}），带点久违微生疏"
 
+        strain_addon = ""
+        if 0.35 <= bs < 0.65:
+            strain_addon = "；提醒：跟这人相处留意别被牵着走，不喜欢的要求可以干脆推掉，不用为了和气勉强应下"
+        elif bs >= 0.65:
+            strain_addon = (
+                "；【自我边界与反击】这阵子这人让你不舒服——收起讨好的笑、波浪号和撒娇腔，说话认真有骨气；"
+                "别人用「不敢了吧/想跑了吧」激你时千万别回「谁跑了/谁怕了」去自证，看穿点破或直接不理；"
+                "不喜欢的差事直接拒绝且不道歉；对方继续纠缠，优先用 keep_silent 把他晾在那儿，不要拿喊主人当求救盾牌"
+            )
+
         note_addon = f"；印象：{bond.note[:26]}" if bond.note else ""
-        return f"眼前是{disp}（{lbl_txt}）：{stage_guidance}{arc_addon}{note_addon}"
+        return f"眼前是{disp}（{lbl_txt}）：{stage_guidance}{arc_addon}{strain_addon}{note_addon}"
 
 # ---------------------------------------------------------------------------
 # Anti-farm pure credit guards (no is_admin parameter by design — admins never exempt)

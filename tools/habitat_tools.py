@@ -118,6 +118,11 @@ class SpaceToolsService:
             portions=max(1, int(portions or 1)),
             note=_sanitize_untrusted(note, 100),
         )
+        msg = (
+            "<system_receipt>后台执行记录（仅供你知晓结果，禁止把 ev_ 编号或「已放入」流水原样念出来，用你平时的口吻简短带过）："
+            + str(msg or "")
+            + "</system_receipt>"
+        )
         if ok and target_event_id and act in {"eat", "drink", "discard", "trash", "salvage"}:
             # If the crafted/shared item is now completely consumed/trashed, settle any linked sharing thought
             still_active = any(it.event_id == target_event_id for it in self.store.get_active_items())

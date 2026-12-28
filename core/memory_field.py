@@ -1376,6 +1376,7 @@ class MemoryFieldStore:
             warmth=float(axes.get("warmth", 0.08)),
             trust=float(axes.get("trust", 0.12)),
             playfulness=float(axes.get("playfulness", 0.06)),
+            boundary_strain=float(axes.get("boundary_strain", 0.0)),
             bond_arc=str(row["bond_arc"] or "steady") if "bond_arc" in keys else "steady",
             arc_reason=str(row["arc_reason"] or "") if "arc_reason" in keys else "",
             arc_updated_at=float(row["arc_updated_at"] or 0.0) if "arc_updated_at" in keys else 0.0,

@@ -150,6 +150,15 @@ class _HabitatStateServiceImpl:
 
 from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController, evaluate_private_repeat_guard
+from .core.boundary_cooldown import (
+    DEFAULT_COOLDOWN_MINUTES,
+    active_cooldown_actor_ids,
+    clear_actor_cooldown,
+    extract_qq_from_text,
+    is_actor_in_cooldown,
+    read_active_cooldowns,
+    set_actor_cooldown,
+)
 from .core.chat_browse import (
     ChatBrowseService,
     ViewChatImagesTool,
@@ -216,7 +225,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.28.1-alpha"
+VERSION = "0.28.2-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1596,6 +1605,61 @@ class InnerHabitatPlugin(Star):
         except Exception:
             pass
 
+    def _boundary_admin_ids(self) -> set[str]:
+        ids = {str(cfg_get(self._config, "admin_qq", "") or "").strip()}
+        admin_umo = str(cfg_get(self._config, "admin_umo", "") or "").strip()
+        if ":" in admin_umo:
+            tail = admin_umo.split(":")[-1].strip()
+            if tail.isdigit():
+                ids.add(tail)
+        ids.discard("")
+        return ids
+
+    def _is_event_sender_admin(self, event: Any, sender_id: str = "") -> bool:
+        admin_ids = self._boundary_admin_ids()
+        if sender_id and sender_id in admin_ids:
+            return True
+        try:
+            return bool(event.is_admin())
+        except Exception:
+            pass
+        try:
+            role = str(getattr(getattr(event, "message_obj", None), "sender", None) or "")
+            if "admin" in role.lower() and sender_id and sender_id in admin_ids:
+                return True
+        except Exception:
+            pass
+        return False
+
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=2000000)
+    async def enforce_boundary_cooldown_inbound(self, event: AstrMessageEvent) -> None:
+        """全方位冷静屏蔽入口：群聊/私聊命中冷静名单的非管理员直接阻断事件（0 模型调用），管理员 100% 豁免。"""
+        if not cfg_bool(self._config, "enable", True):
+            return
+        if getattr(event, "event_kind", "") == "agent_wakeup" or getattr(event, "source_id", "") == AUTONOMOUS_SOURCE_ID:
+            return
+        try:
+            sender_id = str(event.get_sender_id() or "").strip()
+            if not sender_id:
+                try:
+                    sender_id = str(event.message_obj.sender.user_id or "").strip()
+                except Exception:
+                    sender_id = ""
+            if not sender_id or self._is_event_sender_admin(event, sender_id):
+                return
+            self._ensure_ready()
+            if self._store is None:
+                return
+            if is_actor_in_cooldown(self._store, sender_id):
+                event.set_extra("_habitat_skip_turn", True)
+                logger.info(f"{LOG} 命中全方位冷静屏蔽：已拦截 {sender_id} 入站事件（群/私聊统一隔离，主人豁免）")
+                try:
+                    event.stop_event()
+                except Exception:
+                    pass
+        except Exception:
+            logger.debug(f"{LOG} 冷静屏蔽入站检查异常（放行）", exc_info=True)
+
     @filter.event_message_type(filter.EventMessageType.ALL, priority=10)
     async def on_message(self, event: AstrMessageEvent) -> None:
         if not cfg_bool(self._config, "enable", True):
@@ -1865,6 +1929,28 @@ class InnerHabitatPlugin(Star):
             )
             tool_args["messages"] = []
             return
+        # Block autonomous outbound to (or group-mentioning) actors currently in boundary cooldown
+        _st_cd = getattr(self, "_store", None)
+        if _st_cd is not None and target_session:
+            try:
+                cd_map = read_active_cooldowns(_st_cd)
+                if cd_map:
+                    target_tail = target_session.split(":")[-1].strip()
+                    hit_cd = False
+                    if target_tail and target_tail in cd_map and "FriendMessage" in target_session:
+                        hit_cd = True
+                    else:
+                        msgs_txt = json.dumps(tool_args.get("messages") or [], ensure_ascii=False)
+                        for _aid in cd_map:
+                            if f"[At:{_aid}]" in msgs_txt or f"@{_aid}" in msgs_txt or f"[at:{_aid}]" in msgs_txt:
+                                hit_cd = True
+                                break
+                    if hit_cd:
+                        logger.info(f"{LOG} 自主外发命中冷静屏蔽拦截：不对冷静期对象主动发信或在群里@ | target={target_session}")
+                        tool_args["messages"] = []
+                        return
+            except Exception:
+                pass
         # Block QQ outbound attempts cleanly when NapCat protocol link is offline, and park intent in thought_pool
         if (
             cfg_bool(self._config, "napcat_offline_block_outbound", True)
@@ -2735,17 +2821,43 @@ class InnerHabitatPlugin(Star):
         content: str = "",
         urge_reason: str = "",
         thought_id: str = "",
+        minutes: float = DEFAULT_COOLDOWN_MINUTES,
     ) -> str:
-        """管理你心里的隐性念头池（挂起想做的事、查看列表或划掉已了结的事）。
+        """管理你心里的隐性念头池，或在被人反复纠缠冒犯时给自己设立/解除冷静屏蔽边界。
 
         Args:
-            op(string): 操作类型，必须是 add、resolve 或 list
-            content(string): op=add 时填写具体念头内容
-            urge_reason(string): op=add 时填写为什么突然想到这件事
+            op(string): 操作类型：念头操作为 add、resolve 或 list；边界屏蔽操作为 cooldown_user（把纠缠你的人加入全方位冷静屏蔽）、resume_user（解除对某人的冷静屏蔽）、list_cooldown（查看当前屏蔽中的人）
+            content(string): op=add 时填写具体念头内容；op=cooldown_user 或 resume_user 时填写对方的纯数字 QQ 号（也可填 [At:12345] 形式）；op=cooldown_user 时可在 urge_reason 简述对方什么行为让你想躲开
+            urge_reason(string): op=add 时填写为什么突然想到这件事；op=cooldown_user 时可填屏蔽原因
             thought_id(string): op=resolve 时填写要划掉的 thought_id
+            minutes(number): op=cooldown_user 时填写冷静屏蔽分钟数（5~180，默认 45；到期自动恢复）
         """
         self._ensure_ready()
         assert self._tools_svc is not None
+        op_norm = str(op or "").strip().lower()
+        if op_norm in {"cooldown_user", "resume_user", "list_cooldown"}:
+            assert self._store is not None
+            admin_ids = self._boundary_admin_ids()
+            if op_norm == "cooldown_user":
+                target_qq = extract_qq_from_text(content) or extract_qq_from_text(thought_id)
+                ok_c, msg_c = set_actor_cooldown(
+                    self._store, target_qq, minutes=minutes, reason=(urge_reason or "对方反复纠缠冒犯"),
+                    admin_ids=admin_ids,
+                )
+                return msg_c
+            if op_norm == "resume_user":
+                target_qq = extract_qq_from_text(content) or extract_qq_from_text(thought_id)
+                _ok, msg_r = clear_actor_cooldown(self._store, target_qq)
+                return msg_r
+            cds = read_active_cooldowns(self._store)
+            if not cds:
+                return "当前没有处于冷静屏蔽中的人。"
+            now_t = time.time()
+            lines = []
+            for aid, info in cds.items():
+                rem = max(1, int((float(info.get("until") or now_t) - now_t) / 60.0))
+                lines.append(f"- {aid}：剩余约 {rem} 分钟（原因：{info.get('reason') or '未填写'}）")
+            return "当前全方位冷静屏蔽中的人：\n" + "\n".join(lines)
         if self._is_blacklisted_event(event):
             return "当前会话位于插件黑名单中，已保持静默隔离。"
         ident = extract_platform_identity(
@@ -2986,6 +3098,37 @@ class InnerHabitatPlugin(Star):
             f"- 自主外发/普通群友判定：{'静默中 (' + st_for_bot.reason + ')' if st_for_bot.active_for_target else ('管理员私聊豁免' if st_for_bot.admin_exempt else st_for_bot.reason)}",
         ]
         yield event.plain_result("\n".join(lines))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("avoid")
+    async def cmd_avoid(self, event: AstrMessageEvent, qq: str = "", minutes: float = DEFAULT_COOLDOWN_MINUTES):
+        """[Admin] 帮星澜把某人加入全方位冷静屏蔽（如 /habitat avoid 123456 60）；不带 QQ 参数时列出当前名单。"""
+        self._ensure_ready()
+        assert self._store is not None
+        target_qq = extract_qq_from_text(qq)
+        if not target_qq:
+            cds = read_active_cooldowns(self._store)
+            if not cds:
+                yield event.plain_result("当前没有处于全方位冷静屏蔽中的人。")
+                return
+            now_t = time.time()
+            lines = [f"- {aid}：剩余约 {max(1, int((float(v.get('until') or now_t) - now_t)/60))} 分钟（{v.get('reason') or ''}）" for aid, v in cds.items()]
+            yield event.plain_result("当前冷静屏蔽名单：\n" + "\n".join(lines))
+            return
+        _ok, msg = set_actor_cooldown(
+            self._store, target_qq, minutes=minutes, reason="主人手动设置冷静回避", admin_ids=self._boundary_admin_ids()
+        )
+        yield event.plain_result(msg)
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @habitat.command("unavoid")
+    async def cmd_unavoid(self, event: AstrMessageEvent, qq: str = ""):
+        """[Admin] 解除星澜对某人的全方位冷静屏蔽（如 /habitat unavoid 123456）。"""
+        self._ensure_ready()
+        assert self._store is not None
+        target_qq = extract_qq_from_text(qq)
+        _ok, msg = clear_actor_cooldown(self._store, target_qq)
+        yield event.plain_result(msg)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @habitat.command("presence")
