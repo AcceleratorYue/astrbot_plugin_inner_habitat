@@ -297,7 +297,8 @@ class TestGMBoundaryAndIgnore(unittest.TestCase):
         self.assertNotIn("<conversation_scene>", joined)
         self.assertNotIn("15 字", joined, "reply_budget 15-char template must NOT survive in autonomous turns")
         self.assertTrue(texts[-1].startswith("【你此刻刷群随口插话的说话风格】"))
-        self.assertIn("不要带 [quote] 标签", texts[-1])
+        self.assertIn("[quote:", texts[-1])
+        self.assertIn("绝不编造", texts[-1])
 
         # Non-autonomous normal private turn must keep reply_budget untouched
         req2 = SimpleNamespace(extra_user_content_parts=[], system_prompt="sys", contexts=[{"role": "user", "content": "私聊上下文"}])

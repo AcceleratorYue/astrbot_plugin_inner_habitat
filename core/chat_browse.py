@@ -630,6 +630,9 @@ class ChatBrowseService:
             sname = str(r.get("sender_name") or r.get("sender_id") or "群友")[:24]
             stg = rel_labels.get(str(r.get("sender_id") or ""), "")
             tags: list[str] = [stg] if stg else []
+            _mid = str(r.get("message_id") or "").strip()
+            if _mid.isdigit():
+                tags.append(f"ID:{_mid}")
             if is_new and self._is_mention(orig_txt, bot_names, bot_qq):
                 tags.append("⚑ 提到你/@你")
                 any_mention = True
@@ -901,7 +904,7 @@ class ChatBrowseService:
             "「前情背景」只是帮你回忆语境的旧对话，里面的旧话和旧@不要翻出来单独回复。",
             "像现实里刷群一样：大多数时间看完不出声很正常；前情背景里标「你刚才在群里说的」已经把你的话交代给群友了，背景里的话题不要当成还欠群友回复再答一遍；想接新话时留意每条的「几分钟前」，"
             "别把十几分钟前已经聊过去的话题当刚发生的事接（避免翻旧账），也别把自己刚说过的梗换句话再接一遍。"
-            "真有兴致或想关心某人时，才调用 send_message_to_user(session=对应的UMO, messages=[...]) 自然接话（插话时别带 [quote] 标签，工具不支持会被剥掉）。",
+            "真有兴致或想关心某人时，才调用 send_message_to_user(session=对应的UMO, messages=[...]) 自然接话（想引用回某条新消息让群友看懂上下文时，可在该句 text 里写 [quote:该行 ID:后面的数字]，工具已支持原生引用；普通冒泡不必强行加）。",
             "开口风格：像自己刷手机随口冒一句，只说你最真实的那个第一反应或最戳你的那个具体细节，别写成「先总结画面+再补一句感受/比喻」的解说腔（尤其别用「××一出来…」「听得我…」这类句式）；别人刚总结过的笑点别换词复述，插不出更新鲜的话就安静看戏。",
             "注意：接话前看清那个群正在聊的语境（含大家在讨论的图片）；绝不要把 A 群、私聊或你小屋里的隐私串台到别的群；标了「静默」的群只可看不宜主动发话。",
         ]
