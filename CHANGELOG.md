@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.3-alpha (2026-12-28)
+`xinglan` 分支模型语义边界裁判与主人「无视/忽略」指令联动升级（本版仅提交到 `xinglan` 分支，不打 tag、不发 GitHub Release；`main` 保持不动）。
+
+### 新增与优化
+- **语义边界裁判合并进现有每轮评估调用（0 新增模型请求）**：`AppraisalResult` 增加 `interaction_boundary`（`friendly`/`unclear`/`violation`）与 `boundary_reason` 可选字段，`cot_extractor` 在现有 `kimi-k3.2-flash` 评估提示词中请模型语义判定「双方自愿玩闹 / 一般模糊 / 单方面越界侵犯（强行 RP 暴力、恶意 baiting、逼迫服从、反复纠缠）」。本地严格保守处理：缺失或非法字段一律归为 `unclear`，本地规则兜底 `local_fallback_appraisal` 恒为 `unclear`；仅当模型明确判为 `violation` 时，`sanitize_bystander_appraisal` 关闭「含玩笑/嘴硬字样就洗白成 `approach`」及旁观丢弃逻辑，并驱动关系 `boundary_strain` 累积（映射档位由本地常量决定，不由模型输出数值）。
+- **主人「无视/别理/拉黑」自然语言指令联动**：新增纯本地意图解析 `parse_ignore_intent`（支持常见中文表达与时长如「半小时/两小时/30分钟」，排除「别理我」自指、「不用无视他」取消句与旁白叙事；区分取消屏蔽 `cancel`）。仅对管理员生效：明确 QQ / `@` / 引用回复对象立即本地写入全方位冷静屏蔽（默认 120 分钟，5~180 可调）或解除；**指代不明时**后台发起**至多 1 次**轻量 GM 模型调用（`gm_provider_id`，`max_provider_attempts=1`）从该会话最近发言候选者中解析目标，严格校验「目标在候选内、非管理员、非 Bot 自己、`confidence >= 0.8`」才执行，结果记入 `runtime_meta.last_gm_ignore_resolution_json` 供审计。
+- **GM 子智能体（550W MOSS）新增第 9 类受控提案 `boundary_cooldown_adjust`**：通过 `gm_propose_action` 提出 `action=set|clear`、`actor_id`、`minutes`（5~180）的冷静屏蔽提案，**必须经管理员在 WebUI 点「确认应用」后才执行**，参数硬校验拒绝管理员 QQ，`rollback_snapshot` 记录提案前屏蔽表快照并支持一键回滚。
+
 ## 0.28.2-alpha (2026-12-28)
 `xinglan` 自用分支维护版：在保留星澜温和善意人格底色不变的前提下，系统性补齐对骚扰、越界与无理纠缠的拒绝、反击与自主止损能力（配套全栈提示词冲突清理与外部插件边界对齐）。
 

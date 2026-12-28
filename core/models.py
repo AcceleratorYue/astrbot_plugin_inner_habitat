@@ -603,6 +603,8 @@ class AppraisalResult:
         default_factory=lambda: {"expect": "", "prev_check": "none"}
     )
     is_emotionally_neutral: bool = True
+    interaction_boundary: str = "unclear"  # friendly | unclear | violation（语义裁判，默认 unclear 保守）
+    boundary_reason: str = ""
     valid: bool = True
     reject_reason: str = ""
 
@@ -616,6 +618,8 @@ class AppraisalResult:
             "open_loop_action": self.open_loop_action,
             "expectation_next": self.expectation_next,
             "is_emotionally_neutral": self.is_emotionally_neutral,
+            "interaction_boundary": self.interaction_boundary,
+            "boundary_reason": self.boundary_reason,
         }
 
 

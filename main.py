@@ -152,6 +152,11 @@ from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
 from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController, evaluate_private_repeat_guard
 from .core.boundary_cooldown import (
     DEFAULT_COOLDOWN_MINUTES,
+    IGNORE_DEFAULT_MINUTES,
+    clear_actor_cooldown as _clear_cd_impl,
+    extract_reply_target_qq,
+    parse_ignore_intent,
+    resolve_target_with_gm,
     active_cooldown_actor_ids,
     clear_actor_cooldown,
     extract_qq_from_text,
@@ -225,7 +230,7 @@ from .plugin_api.web_api import HabitatWebApi
 from .tools.habitat_tools import SpaceToolsService
 
 PLUGIN_NAME = "astrbot_plugin_inner_habitat"
-VERSION = "0.28.2-alpha"
+VERSION = "0.28.3-alpha"
 LOG = "[InnerHabitat]"
 
 _URGENT_TASK_KW = (
@@ -1645,7 +1650,17 @@ class InnerHabitatPlugin(Star):
                     sender_id = str(event.message_obj.sender.user_id or "").strip()
                 except Exception:
                     sender_id = ""
-            if not sender_id or self._is_event_sender_admin(event, sender_id):
+            is_admin_sender = self._is_event_sender_admin(event, sender_id)
+            if is_admin_sender and self._store is None:
+                self._ensure_ready()
+            if is_admin_sender:
+                # Admin natural-language ignore/unignore instruction (explicit QQ/quote -> instant local; ambiguous -> GM model)
+                raw_txt = str(getattr(event, "message_str", "") or "").strip()
+                intent = parse_ignore_intent(raw_txt)
+                if intent and self._store is not None:
+                    self._handle_admin_ignore_intent(event, intent, sender_id)
+                return
+            if not sender_id:
                 return
             self._ensure_ready()
             if self._store is None:
@@ -1659,6 +1674,117 @@ class InnerHabitatPlugin(Star):
                     pass
         except Exception:
             logger.debug(f"{LOG} 冷静屏蔽入站检查异常（放行）", exc_info=True)
+
+    def _handle_admin_ignore_intent(self, event: Any, intent: dict, admin_id: str) -> None:
+        """Apply admin ignore/unignore command: instant local resolution or background GM target resolution."""
+        if self._store is None:
+            return
+        admin_ids = self._boundary_admin_ids()
+        self_qq = str(event.get_self_id() or "").strip()
+        tq = str(intent.get("explicit_qq") or "").strip()
+        if tq and (tq in admin_ids or (self_qq and tq == self_qq)):
+            logger.info(f"{LOG} 主人无视指令目标为管理员/Bot自身，按安全规则忽略")
+            return
+        if not tq:
+            tq = extract_reply_target_qq(event)
+            if tq and (tq in admin_ids or (self_qq and tq == self_qq)):
+                tq = ""
+
+        if tq:
+            if intent.get("cancel"):
+                _ok, msg = clear_actor_cooldown(self._store, tq)
+            else:
+                _ok, msg = set_actor_cooldown(
+                    self._store, tq, minutes=int(intent.get("minutes") or IGNORE_DEFAULT_MINUTES),
+                    reason=f"主人{admin_id}口头指令：无视/别理", admin_ids=admin_ids,
+                )
+            logger.info(f"{LOG} 主人无视指令已本地立即执行：{msg}")
+            return
+
+        # Ambiguous reference (e.g. 「星澜，别理他」with no @/QQ/reply): ask GM model once in background
+        gm_pid = ""
+        if self._gm_health is not None and getattr(self._gm_health, "available", False):
+            gm_pid = str(self._gm_health.provider_id or "")
+        gm_pid = gm_pid or str(cfg_get(self._config, "gm_provider_id", "") or cfg_get(self._config, "extractor_provider_id", "") or "")
+        if not gm_pid:
+            return
+        mode = "cancel" if intent.get("cancel") else "ignore"
+        mins = int(intent.get("minutes") or IGNORE_DEFAULT_MINUTES)
+        raw_txt = str(getattr(event, "message_str", "") or "")
+        umo = str(getattr(event, "unified_msg_origin", "") or "")
+
+        coro = self._async_resolve_admin_ignore_with_gm(gm_pid, raw_text=raw_txt, umo=umo, mode=mode, minutes_hint=mins, self_qq=self_qq, admin_id=admin_id)
+        if callable(getattr(self, "_track_task", None)):
+            self._track_task(coro)
+        else:
+            asyncio.create_task(coro)
+
+    def _recent_speaker_candidates(self, umo: str, self_qq: str, admin_ids: set[str], limit: int = 18) -> list[tuple[str, str, str]]:
+        """Read-only recent speakers in the current session from LivingArchive (or empty if unavailable)."""
+        arc_path = None
+        try:
+            cb = getattr(self, "_chat_browse", None)
+            arc_path = getattr(cb, "archive_db_path", None)
+        except Exception:
+            arc_path = None
+        if arc_path is None:
+            try:
+                from pathlib import Path as _P
+                cand = _P(r"D:\QQbot\astrbot\data\plugin_data\astrbot_plugin_livingarchive\archive.db")
+                arc_path = cand if cand.is_file() else None
+            except Exception:
+                arc_path = None
+        if arc_path is None:
+            return []
+        import sqlite3 as _sq
+        import contextlib as _ctx
+        out_map: dict[str, tuple[str, str, str]] = {}
+        try:
+            with _ctx.closing(_sq.connect(f"file:{arc_path.as_posix()}?mode=ro", uri=True, timeout=2.0)) as conn:
+                rows = conn.execute(
+                    "SELECT role, sender_id, sender_name, content FROM archive_messages WHERE session_id=? AND role!='assistant' ORDER BY id DESC LIMIT 40",
+                    (umo,),
+                ).fetchall()
+            for role, sid, sname, content in rows:
+                sid_s = str(sid or "").strip()
+                if not sid_s.isdigit() or sid_s in admin_ids or (self_qq and sid_s == self_qq):
+                    continue
+                if sid_s not in out_map:
+                    out_map[sid_s] = (sid_s, str(sname or "")[:24], str(content or "").replace("\n", " ")[:90])
+                if len(out_map) >= limit:
+                    break
+        except Exception:
+            return []
+        return list(out_map.values())
+
+    async def _async_resolve_admin_ignore_with_gm(self, gm_pid: str, *, raw_text: str, umo: str, mode: str, minutes_hint: int, self_qq: str, admin_id: str) -> None:
+        if self._store is None:
+            return
+        admin_ids = self._boundary_admin_ids()
+        candidates = await asyncio.to_thread(self._recent_speaker_candidates, umo, self_qq, admin_ids)
+        res = await resolve_target_with_gm(
+            self.context,
+            gm_pid,
+            raw_text=raw_text,
+            candidates=candidates,
+            mode=mode,
+            self_qq=self_qq,
+            admin_ids=admin_ids,
+            minutes_hint=minutes_hint,
+        )
+        try:
+            self._store.set_runtime_meta("last_gm_ignore_resolution_json", json.dumps({"ts": time.time(), "raw_text": raw_text[:80], "mode": mode, "result": res}, ensure_ascii=False))
+        except Exception:
+            pass
+        if res.get("applied") and self._store is not None:
+            tq = str(res.get("target_qq") or "")
+            if mode == "cancel":
+                _ok, msg = clear_actor_cooldown(self._store, tq)
+            else:
+                _ok, msg = set_actor_cooldown(self._store, tq, minutes=int(res.get("minutes") or minutes_hint), reason=f"GM解析主人指令（{res.get('reason') or '指代确认'}）", admin_ids=admin_ids)
+            logger.info(f"{LOG} GM 解析主人忽略指令成功并执行：{msg} (confidence={res.get('confidence')})")
+        else:
+            logger.info(f"{LOG} GM 解析主人忽略指令未执行（置信不足或被安全门拦截）：{res.get('reason')}")
 
     @filter.event_message_type(filter.EventMessageType.ALL, priority=10)
     async def on_message(self, event: AstrMessageEvent) -> None:

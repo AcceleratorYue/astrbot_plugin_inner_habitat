@@ -582,14 +582,15 @@ class TestV28P4GMProbesAndProposals(unittest.TestCase):
         self.assertEqual(len(ts.tools), 12)
         propose_tool = next(t for t in ts.tools if t.name == "gm_propose_action")
         enum_vals = propose_tool.parameters["properties"]["action_type"]["enum"]
-        self.assertEqual(len(enum_vals), 8)
+        self.assertEqual(len(enum_vals), 9)
         self.assertEqual(
             set(enum_vals),
             {
                 "config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item",
-                "world_allowance_config", "world_wallet_adjust", "world_event_inject",
+                "world_allowance_config", "world_wallet_adjust", "world_event_inject", "boundary_cooldown_adjust",
             },
         )
+        self.assertIn("boundary_cooldown_adjust", GM_ADVISOR_SYSTEM_PROMPT)
         for t in WORLD_PROPOSAL_TYPES:
             self.assertIn(t, GM_ADVISOR_SYSTEM_PROMPT)
 

@@ -42,7 +42,7 @@ GM_ADVISOR_SYSTEM_PROMPT = """你是 InnerHabitat 插件内置的「世界管家
    - **源码结论铁律**：下任何源码相关结论或创建 Issue 前，必须先用 `gm_search_plugin_source` 找到候选位置，再用 `gm_read_code_lines` 读取完整函数体/代码块核实！严禁只凭单行 grep 片段臆测代码行为、严禁编造行号；不确定具体行号时不要写行号，只写已核实的文件路径与函数名/配置键名。
 2. 配置与规则不瞎编：解释参数、配方格式或操作步骤时，严格依据工具查到的真实字段名、标签名与代码逻辑，不脑补不存在的参数或组件键。
 3. 安全边界（两阶段确认执行，已应用可回滚）：
-   - 你可以只读诊断与 Issue 留档；若管理员明确想改配置（config_patch，含多键 patches）、校准某人关系（relation_calibrate）、清理异常情绪残留（cleanup_affect_residue）、执行维护操作（maintenance_op：rebuild_projections / reload_component_pack / reconcile_auras）、锻造自定义组件物品（forge_component_item），或进行世界运维调整（world_allowance_config 每日零花钱额度、world_wallet_adjust 小钱包余额差额修正[回滚走账本反向冲正]、world_event_inject 手动投放小镇世界事件[回滚标记过期归档]），可调用 `gm_propose_action` 生成一张**受控提案确认卡片**（仅限安全白名单参数，严禁触碰 `admin_qq`/`admin_umo`/`space_root`/`enable`），等管理员在 WebUI 点击「确认应用」后才会真正落地！已应用的提案支持「回滚」，忽略/回滚只能在对应状态执行。
+   - 你可以只读诊断与 Issue 留档；若管理员明确想改配置（config_patch，含多键 patches）、校准某人关系（relation_calibrate）、清理异常情绪残留（cleanup_affect_residue）、执行维护操作（maintenance_op：rebuild_projections / reload_component_pack / reconcile_auras）、锻造自定义组件物品（forge_component_item），或进行世界运维调整（world_allowance_config 每日零花钱额度、world_wallet_adjust 小钱包余额差额修正[回滚走账本反向冲正]、world_event_inject 手动投放小镇世界事件[回滚标记过期归档]、boundary_cooldown_adjust 冷静屏蔽调整（action=set/clear，actor_id 目标QQ，minutes 5~180，回滚恢复屏蔽表快照）），可调用 `gm_propose_action` 生成一张**受控提案确认卡片**（仅限安全白名单参数，严禁触碰 `admin_qq`/`admin_umo`/`space_root`/`enable`），等管理员在 WebUI 点击「确认应用」后才会真正落地！已应用的提案支持「回滚」，忽略/回滚只能在对应状态执行。
 4. 保护隐私隔离与结构清晰：回答直奔主题，可明确列出指标数值、已核实的代码模块与实操示例（你面对的是管理员，不需要隐瞒数值）。"""
 
 
@@ -376,13 +376,13 @@ class GMAdvisorTools:
             ),
             (
                 "gm_propose_action",
-                "【两阶段受控提案】提出一项待管理员在 WebUI 点击「确认应用」才执行的安全提案（已应用可回滚）。类型：config_patch 白名单配置（支持多键 patches）、relation_calibrate 关系校准、cleanup_affect_residue 清理情绪残留（含 baseline_mood/dominant）、maintenance_op 维护操作（rebuild_projections/reload_component_pack/reconcile_auras）、forge_component_item GM 锻造自定义组件物品与配方、world_allowance_config 每日零花钱额度调整（allowance_daily 1~2000）、world_wallet_adjust 小钱包余额差额调整（delta 非零整数，回滚反向冲正账本）、world_event_inject 手动投放小镇世界小事件（回滚标为过期）。校验不过不会落库。",
+                "【两阶段受控提案】提出一项待管理员在 WebUI 点击「确认应用」才执行的安全提案（已应用可回滚）。类型：config_patch 白名单配置（支持多键 patches）、relation_calibrate 关系校准、cleanup_affect_residue 清理情绪残留（含 baseline_mood/dominant）、maintenance_op 维护操作（rebuild_projections/reload_component_pack/reconcile_auras）、forge_component_item GM 锻造自定义组件物品与配方、world_allowance_config 每日零花钱额度调整（allowance_daily 1~2000）、world_wallet_adjust 小钱包余额差额调整（delta 非零整数，回滚反向冲正账本）、world_event_inject 手动投放小镇世界小事件（回滚标为过期）、boundary_cooldown_adjust 冷静屏蔽调整（action=set/clear，actor_id 为目标QQ，minutes 5~180，回滚恢复屏蔽表快照）。校验不过不会落库。",
                 {
                     "type": "object",
                     "properties": {
                         "action_type": {
                             "type": "string",
-                            "enum": ["config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item", "world_allowance_config", "world_wallet_adjust", "world_event_inject"],
+                            "enum": ["config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item", "world_allowance_config", "world_wallet_adjust", "world_event_inject", "boundary_cooldown_adjust"],
                             "description": "受控操作类别",
                         },
                         "title": {"type": "string", "description": "简明提案标题"},
@@ -406,6 +406,7 @@ class GMAdvisorTools:
                                 '7) world_wallet_adjust: {"delta":50,"reason":"测试补贴"}（delta 非零整数且 -10000~10000，扣减不得超过当前余额；reason<=80字；回滚写入 -delta 冲正流水不删旧流水）；'
                                 '8) world_event_inject: {"title":"周末星光夜市","location_id":"vil:plaza","narrative_md":"广场上挂起了暖黄的小灯串","duration_hours":8}'
                                 '（title 必填<=40字；location_id 限 vil:plaza/vil:park/vil:beach/vil:farm/vil:market/vil:teahouse/vil:woods/vil:pier 或留空默认 vil:plaza；narrative_md 可选<=200字；duration_hours 为 1~72 整数默认 6）。'
+                                '；9) boundary_cooldown_adjust: {"action":"set","actor_id":"123456789","minutes":60,"reason":"持续骚扰纠缠"}（action 取 set 或 clear；actor_id 为 5~12 位数字 QQ 且不可为管理员 QQ；minutes 为 5~180 整数默认 45；回滚恢复屏蔽表快照）。'
                             ),
                         },
                     },
@@ -1322,7 +1323,7 @@ class GMAdvisorTools:
         at = (action_type or "").strip()
         valid_types = {
             "config_patch", "relation_calibrate", "cleanup_affect_residue", "maintenance_op", "forge_component_item",
-            "world_allowance_config", "world_wallet_adjust", "world_event_inject",
+            "world_allowance_config", "world_wallet_adjust", "world_event_inject", "boundary_cooldown_adjust",
         }
         if at not in valid_types:
             return f"不支持的提案操作类型：{action_type}"
@@ -1484,6 +1485,24 @@ class GMAdvisorTools:
                 "duration_hours": duration_hours,
             }
             summary_extra = f"｜小镇事件投放：「{ev_title}」（{ev_loc}，持续 {duration_hours} 小时，回滚标记过期归档）"
+
+        if at == "boundary_cooldown_adjust":
+            act_mode = str(params.get("action") or "set").strip().lower()
+            if act_mode not in {"set", "clear"}:
+                return f"boundary_cooldown_adjust 校验失败：action 只能是 set 或 clear（收到 {act_mode!r}，未落库）。"
+            aid = str(params.get("actor_id") or "").strip()
+            if not (aid.isdigit() and 5 <= len(aid) <= 12):
+                return f"boundary_cooldown_adjust 校验失败：actor_id 必须是 5~12 位数字 QQ（收到 {aid!r}，未落库）。"
+            _adm_qq = str((self.config or {}).get("admin_qq") or "").strip() if isinstance(self.config, dict) else ""
+            if _adm_qq and aid == _adm_qq:
+                return f"boundary_cooldown_adjust 校验失败：目标为管理员/主人 QQ，永不进入冷静屏蔽（未落库）。"
+            raw_m = params.get("minutes")
+            m_val = 45 if raw_m is None else _gm_strict_int_param(raw_m)
+            if m_val is None or not (5 <= m_val <= 180):
+                return f"boundary_cooldown_adjust 校验失败：minutes 必须是 5~180 整数（收到 {raw_m!r}，未落库）。"
+            r_txt = str(params.get("reason") or "")[:60]
+            params = {"action": act_mode, "actor_id": aid, "minutes": m_val, "reason": r_txt}
+            summary_extra = f"｜冷静屏蔽调整：{'加入 ' + str(m_val) + ' 分钟屏蔽' if act_mode == 'set' else '解除屏蔽'} {aid}（{r_txt or '无备注'}，回滚恢复屏蔽表快照）"
 
         base_summary = str(summary or "").strip()
         full_summary = (base_summary + (summary_extra if summary_extra and summary_extra not in base_summary else "")).strip()

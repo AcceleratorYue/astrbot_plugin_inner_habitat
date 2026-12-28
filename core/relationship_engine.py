@@ -456,7 +456,9 @@ class RelationshipEngine:
             "汪汪", "叫爸爸", "滚过来", "给脸不要脸", "犯贱", "恶心",
         )
         _all_ctx_txt = user_txt + " " + " ".join(f"{c.concern} {c.anchor}".lower() for c in appraisal.salient_concerns)
-        boundary_signal = any(ph in _all_ctx_txt for ph in _BOUNDARY_PHRASES)
+        boundary_signal = any(ph in _all_ctx_txt for ph in _BOUNDARY_PHRASES) or (
+            str(getattr(appraisal, "interaction_boundary", "unclear") or "unclear") == "violation"
+        )
         neg_signals = sum(1 for c in appraisal.salient_concerns if c.direction in {"irritated", "guard", "withdraw"})
         prev_bs = float(getattr(bond, "boundary_strain", 0.0) or 0.0)
         strain_gain = 0.0

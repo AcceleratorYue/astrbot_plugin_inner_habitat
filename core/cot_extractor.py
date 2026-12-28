@@ -49,12 +49,19 @@ EXTRACTION_SYSTEM_PROMPT = """你是星澜（海与夜空缝合的鲸鱼娘）�
    - **但若是一方持续单方面进攻**：反复贬低贴标签、拿痛处起哄、肢体打砸推搡（拳打、拽尾巴甩墙等）、强行命令服从或拿「不敢了吧」等激将绑架，即使对方声称“开玩笑/练着玩”、即使星澜 CoT 在嘴硬逞强，只要星澜感到被冒犯、抗拒或想抽身，**应如实标 `guard`（戒备）或 `irritated`（厌烦）**。此时 `stance_hint` 严禁写“延续互怼 / 接着陪他玩”，应写“冷脸划清边界、简短顶回或直接 keep_silent 不理”。
 4. 每一条 `salient_concerns` 必须附带 `anchor`（直接指向本轮原话或 CoT）；允许同时保留方向相反的关切，绝不平均中和成平静。
 5. 两步去偏：先就事论事根据 Stage 1 与 Stage 2 判断张力，再参考来者与历史预期落差（`prev_check`）。
+6. `interaction_boundary`（语义边界裁判，宁缺勿滥、看整体语境而非死关键词）：
+   - `friendly`：双方自愿、互相情愿的玩闹/互损/亲昵互动（含熟人玩闹式轻推轻抱、善意斗嘴），或对方只是友善提问/正常聊天；
+   - `unclear`：普通日常交流、旁人闲聊、拿不准是否越界的模糊场面（**拿不准一律选它，绝不滥用 violation**）；
+   - `violation`：**明确的单方面越界或恶意互动**——非自愿的强行 RP 暴力/身体侵犯（如强行一拳打伤、死死拽扯甩摔、强行控制）、恶意挑衅 baiting、强迫服从/羞辱命令、强行拉星澜进不愿配合的骚扰剧本，或对方在星澜已表示抗拒后仍反复纠缠骚扰。看本质与星澜意愿，不因对方嘴上写「开玩笑/玩玩」就忽略越界；但普通朋友玩笑式拍打不算。
+   - 仅当 `interaction_boundary == "violation"` 时，对应关切方向标 `irritated` 或 `guard`（不要标 `approach`），`stance_hint` 写简短边界分寸（如「明确拒绝拉开距离，必要时 keep_silent」），禁止出现「延续互怼」。
 
 【唯一输出格式：严格 JSON 对象，不要附加任何解释或 Markdown】
 {
   "stage1_observation": "<=45字，本轮可核验的客观观察",
   "stage2_mental_state": "<=45字，二阶归因对方意图及与星澜关切/边界的碰撞点",
   "is_emotionally_neutral": false,
+  "interaction_boundary": "friendly | unclear | violation",
+  "boundary_reason": "<=20字：判定理由（friendly/unclear 可简短或空）",
   "salient_concerns": [
     {
       "target_ref": "other | self | situation",
@@ -351,6 +358,9 @@ def validate_and_normalize_appraisal(raw_text: str) -> AppraisalResult:
     if prev_chk not in VALID_PREV_CHECKS:
         prev_chk = "none"
     exp_txt = _clean_text(exp.get("expect"), 60)
+    ib_raw = str(data.get("interaction_boundary") or "unclear").strip().lower()
+    ib_val = ib_raw if ib_raw in {"friendly", "unclear", "violation"} else "unclear"
+    ib_reason = _clean_text(data.get("boundary_reason"), 30)
 
     return AppraisalResult(
         salient_concerns=concerns,
@@ -361,6 +371,8 @@ def validate_and_normalize_appraisal(raw_text: str) -> AppraisalResult:
         open_loop_action={"op": ol_op, "summary": ol_sum},
         expectation_next={"expect": exp_txt, "prev_check": prev_chk},
         is_emotionally_neutral=is_neutral or not concerns,
+        interaction_boundary=ib_val,
+        boundary_reason=ib_reason,
         valid=True,
     )
 
@@ -456,17 +468,19 @@ def sanitize_bystander_appraisal(res: AppraisalResult, ev: TurnEvidence) -> Appr
     """Deterministically prevent polite spectating or affectionate teasing from polluting negative affect."""
     if not res.valid or not res.salient_concerns:
         return res
+    # 当语义模型明确判定本轮存在越界侵犯时，禁用「含玩笑字样就洗白成亲近」与「防备当旁观丢弃」的旧规则
+    is_violation = str(getattr(res, "interaction_boundary", "unclear") or "unclear") == "violation"
     kept: list[SalientConcern] = []
     for c in res.salient_concerns:
         txt = f"{c.concern} {c.anchor}".lower()
         has_genuine_hurt = any(w in txt for w in _GENUINE_NEG_WORDS)
-        if c.direction in {"guard", "withdraw"} and not has_genuine_hurt:
+        if (not is_violation) and c.direction in {"guard", "withdraw"} and not has_genuine_hurt:
             is_bystander = any(w in txt for w in _NEUTRAL_BYSTANDER_WORDS)
             if ev.kept_silent and is_bystander:
                 continue
             if not ev.kept_silent and any(w in txt for w in ("不暴露私", "不泄私", "不乱猜", "公开场合", "不刷存在")):
                 continue
-        if c.direction == "irritated" and c.persistence == "fleeting" and not has_genuine_hurt:
+        if (not is_violation) and c.direction == "irritated" and c.persistence == "fleeting" and not has_genuine_hurt:
             if any(w in txt for w in _PLAYFUL_BANTER_WORDS):
                 c = SalientConcern(
                     target_ref=c.target_ref,

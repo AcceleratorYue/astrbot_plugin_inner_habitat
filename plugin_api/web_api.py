@@ -556,6 +556,21 @@ async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
         pr = clean_pr
         prop["params"] = clean_pr
         snapshot.update(snap_fields)
+    elif at == "boundary_cooldown_adjust":
+        from core.boundary_cooldown import read_active_cooldowns as _rcd
+        aid = str(pr.get("actor_id") or "").strip()
+        act_mode = str(pr.get("action") or "set").strip().lower()
+        if act_mode not in {"set", "clear"} or not (aid.isdigit() and 5 <= len(aid) <= 12):
+            return False, "boundary_cooldown_adjust 参数非法（action 须为 set/clear，actor_id 为 5~12 位数字 QQ）"
+        cfg_c = getattr(plugin, "_config", {}) or {}
+        if str(cfg_c.get("admin_qq") or "").strip() and aid == str(cfg_c.get("admin_qq") or "").strip():
+            return False, "目标为管理员 QQ，拒绝执行冷静屏蔽"
+        m_val = pr.get("minutes", 45)
+        if not isinstance(m_val, int) or isinstance(m_val, bool) or not (5 <= m_val <= 180):
+            return False, "boundary_cooldown_adjust minutes 必须是 5~180 整数"
+        pr = {"action": act_mode, "actor_id": aid, "minutes": m_val, "reason": str(pr.get("reason") or "")[:60]}
+        prop["params"] = pr
+        snapshot["cooldowns_before"] = _rcd(store)
     else:
         return False, f"不支持的提案动作 `{at}`"
 
@@ -705,6 +720,17 @@ async def apply_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str]:
                 f"已投放小镇事件「{ep['title']}」（编号 {event_id}，场所 {loc_label}，持续 {duration_hours} 小时，"
                 f"预计 {exp_str} 到期）。"
             )
+
+        elif at == "boundary_cooldown_adjust":
+            from core.boundary_cooldown import set_actor_cooldown, clear_actor_cooldown
+            aid = str(pr.get("actor_id") or "").strip()
+            if str(pr.get("action") or "set") == "set":
+                ok_c, msg_c = set_actor_cooldown(store, aid, minutes=int(pr.get("minutes") or 45), reason=str(pr.get("reason") or "GM 提案冷静屏蔽"))
+                if not ok_c:
+                    return False, f"设置冷静屏蔽失败：{msg_c}"
+            else:
+                ok_c, msg_c = clear_actor_cooldown(store, aid)
+            result_msg = msg_c
 
         store.mark_gm_proposal(pid, "applied", result_msg=result_msg)
         return True, result_msg
@@ -878,6 +904,13 @@ async def rollback_gm_proposal(plugin: Any, proposal_id: str) -> tuple[bool, str
                 f"冲正后当前余额 {bal_after_rb} 星贝，历史账本流水全部保留未删改。"
             )
 
+        elif at == "boundary_cooldown_adjust":
+            cb = snap_info_root.get("cooldowns_before")
+            if not isinstance(cb, dict):
+                return False, "回滚快照缺少 cooldowns_before，无法恢复冷静屏蔽名单"
+            store.set_runtime_meta("boundary_cooldowns_json", json.dumps(cb, ensure_ascii=False))
+            result_msg = "已回滚冷静屏蔽调整，恢复提案前的冷静屏蔽名单快照"
+
         elif at == "world_event_inject":
             event_id = str(snap_info_root.get("event_id") or "").strip()
             if not event_id:
@@ -1046,7 +1079,7 @@ class HabitatWebApi:
         pat_total = int(store.get_runtime_meta("webui_pat_count", "0") or 0)
 
         return {
-            "version": getattr(self.plugin, "_version", "0.28.2-alpha"),
+            "version": getattr(self.plugin, "_version", "0.28.3-alpha"),
             "now": int(now),
             "now_str": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
             "space_root": str(gm.root),
@@ -2100,7 +2133,7 @@ class HabitatWebApi:
                 iid,
                 config=self.plugin._config,
                 log_path=log_p,
-                version=str(getattr(self.plugin, "_version", "0.28.2-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.28.3-alpha")),
             )
             return True, "已生成标准开发者诊断简报。", {"brief": brief}
 
@@ -2152,7 +2185,7 @@ class HabitatWebApi:
                 space_gm=getattr(self.plugin, "_space_gm", None),
                 extractor_health=getattr(self.plugin, "_extractor_health", None),
                 gm_health=gm_h,
-                version=str(getattr(self.plugin, "_version", "0.28.2-alpha")),
+                version=str(getattr(self.plugin, "_version", "0.28.3-alpha")),
             )
             res = await GMAdvisor.chat(
                 context=ctx,
