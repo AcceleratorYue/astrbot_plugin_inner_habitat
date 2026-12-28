@@ -149,7 +149,7 @@ class _HabitatStateServiceImpl:
         }
 
 from .core.affect_engine import DIRECTION_ZH, AffectEngine, update_open_loops
-from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController
+from .core.autonomous_loop import AUTONOMOUS_SOURCE_ID, AutonomousController, evaluate_private_repeat_guard
 from .core.chat_browse import (
     ChatBrowseService,
     ViewChatImagesTool,
@@ -1894,6 +1894,22 @@ class InnerHabitatPlugin(Star):
                 )
                 tool_args["messages"] = []
                 return
+        # Private-chat repeat guard: never re-answer an already-answered private message when user has no new message
+        try:
+            archive_path = getattr(getattr(self._autonomous, "chat_browse", None), "archive_db_path", None)
+            ok_pm, reason_pm = await asyncio.to_thread(
+                evaluate_private_repeat_guard,
+                archive_path,
+                target_session,
+                tool_args.get("messages"),
+            )
+            if not ok_pm:
+                logger.info(f"{LOG} 自主私聊重复回复拦截：{reason_pm} | session={target_session}")
+                tool_args["messages"] = []
+                return
+        except Exception:
+            logger.debug(f"{LOG} 私聊防重复检查异常（默认放行）", exc_info=True)
+
         ok, reason = self._autonomous.flood_guard.allow_send(
             target_session,
             tool_args.get("messages"),
@@ -2117,6 +2133,69 @@ class InnerHabitatPlugin(Star):
                 event.set_extra("_habitat_msg_start_idx", len(msgs))
         except Exception:
             pass
+
+    @filter.on_llm_request(priority=-10000)
+    async def strip_external_chat_scene_for_autonomous(self, event: AstrMessageEvent, req: ProviderRequest) -> None:
+        """Clean external chat-history/reply-pressure injections and stale cross-turn contexts from autonomous turns.
+
+        Runs at priority=-10000 AFTER plugins like ContextAware (priority=-10) and smart_reply_tag have injected.
+        Only touches `source_id == AUTONOMOUS_SOURCE_ID`; never touches normal live replies.
+        Removes proven causes of "answered once, then autonomously replies again":
+        - `<conversation_scene>` / context_aware scene blocks (old private-chat context & images)
+        - `【最近消息 ID】` / `## 回复形式控制` blocks (lists old user message IDs without her replies, tempting re-quotes)
+        - `<reply_budget>` (contains "正常任务别调 keep_silent", forcing her to output content instead of staying quiet)
+        - `req.contexts` accumulated across ~12 prior autonomous turns (each containing stale "new messages" prompts)
+        """
+        if getattr(event, "source_id", "") != AUTONOMOUS_SOURCE_ID:
+            return
+        try:
+            removed = 0
+            markers = (
+                "<conversation_scene>",
+                "context_aware_scene_v3",
+                "<reply_budget>",
+                "【最近消息 ID】",
+                "## 回复形式控制",
+            )
+            extra = getattr(req, "extra_user_content_parts", None)
+            if isinstance(extra, list):
+                kept = []
+                for part in extra:
+                    txt = part.get("text") if isinstance(part, dict) else getattr(part, "text", "")
+                    s_txt = str(txt or "")
+                    if any(mk in s_txt for mk in markers):
+                        removed += 1
+                        continue
+                    kept.append(part)
+                if removed:
+                    req.extra_user_content_parts = kept
+
+            # Clear external chat reply-budget blocks from system_prompt if appended there
+            sp = str(getattr(req, "system_prompt", "") or "")
+            if "context_aware_scene_v3" in sp or "<reply_budget>" in sp:
+                sp2 = re.sub(
+                    r"<!--\s*context_aware_scene_v3\s*-->\s*<conversation_scene>.*?</conversation_scene>",
+                    "",
+                    sp,
+                    flags=re.S,
+                ).replace("<!-- context_aware_scene_v3 -->", "")
+                sp2 = re.sub(r"<reply_budget>.*?</reply_budget>", "", sp2, flags=re.S)
+                if sp2 != sp:
+                    req.system_prompt = sp2
+                    removed += 1
+
+            # Isolate autonomous turn from cross-turn stale user prompts ("new messages" of previous hours)
+            old_ctx = getattr(req, "contexts", None)
+            if isinstance(old_ctx, list) and old_ctx:
+                req.contexts = []
+                removed += len(old_ctx)
+
+            if removed:
+                logger.info(
+                    f"{LOG} 已清理自主回合外部私聊场景/引用ID列表/禁静默指令与旧跨轮上下文（防止把已回复旧话当新任务重答） | removed={removed}"
+                )
+        except Exception:
+            logger.debug(f"{LOG} 清理自主回合外部注入异常（跳过）", exc_info=True)
 
     @filter.on_llm_response(priority=120)
     async def on_llm_response(

@@ -26,6 +26,189 @@ from .space_gm import SpaceGM, _age_label
 AUTONOMOUS_SOURCE_ID = "inner_habitat:autonomous"
 
 
+_GENERIC_CARE_PHRASES = {
+    "早上好", "早安", "晚上好", "晚安", "中午好", "主人早安", "主人晚安",
+    "好好吃饭", "记得吃早饭", "记得吃早饭哦", "好好吃早饭", "记得吃饭", "按时吃饭",
+    "早点睡觉", "早点睡", "多喝水", "注意身体", "照顾好自己", "爱你", "亲亲", "抱抱",
+    "多喝热水", "好好休息", "早点休息", "晚安好梦", "做个好梦", "早安呀主人",
+}
+
+
+def _normalize_cn_phrase(txt: str) -> str:
+    import re as _re
+    s = str(txt or "")
+    # Strip image/file/forward placeholders and quote markers so only real words match
+    s = _re.sub(r"\[图片[^\]]*\]|\[表情[^\]]*\]|\[转发[^\]]*\]|\[视频[^\]]*\]|\[文件[^\]]*\]", "", s)
+    s = _re.sub(r"\[(?:quote|At|at)[^\]]*\]", "", s)
+    return _re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "", s)
+
+
+def _longest_common_substring(a: str, b: str) -> str:
+    """Pure DP-free (by length window) longest common substring for short strings."""
+    if not a or not b:
+        return ""
+    best = ""
+    # Check substrings of a from longest to length 4 for containment in b (short inputs so fast)
+    la, lb = len(a), len(b)
+    maxlen = min(la, lb)
+    for length in range(maxlen, 3, -1):
+        for i in range(0, la - length + 1):
+            sub = a[i:i + length]
+            if sub in b:
+                return sub
+    return ""
+
+
+def evaluate_private_repeat_guard(
+    archive_db_path: Any,
+    target_session: str,
+    messages_payload: Any,
+    *,
+    now: float | None = None,
+) -> tuple[bool, str]:
+    """Prevent autonomous `send_message_to_user` from re-answering messages she already replied to.
+
+    - Private chats (FriendMessage): if the user has NO new unreplied message at the tail, block
+      quote-tags or substantive overlaps with recently answered user messages.
+    - Group chats: ONLY block repeating/rephrasing her own very recent outbound lines (within 20 min);
+      fresh replies to other people's recent topics are never touched (fail-open on any error).
+    """
+    sess = str(target_session or "").strip()
+    is_private = ("FriendMessage" in sess) or (":Friend" in sess)
+    if not sess or archive_db_path is None:
+        return True, ""
+    import contextlib as _ctx
+    import sqlite3 as _sq
+    from datetime import datetime as _dt
+
+    p = Path(str(archive_db_path))
+    if not p.is_file():
+        return True, ""
+    now_ts = float(now if now is not None else time.time())
+
+    texts_out = []
+    if isinstance(messages_payload, list):
+        for m in messages_payload:
+            if isinstance(m, dict):
+                texts_out.append(str(m.get("text") or m.get("content") or ""))
+            else:
+                texts_out.append(str(m or ""))
+    elif isinstance(messages_payload, str):
+        texts_out = [messages_payload]
+    out_raw = " ".join(t for t in texts_out if t).strip()
+    if not out_raw:
+        return True, ""
+
+    try:
+        with _ctx.closing(_sq.connect(f"file:{p.as_posix()}?mode=ro", uri=True, timeout=2.0)) as conn:
+            rows_desc = conn.execute(
+                "SELECT role, content, timestamp, message_id FROM archive_messages WHERE session_id = ? ORDER BY id DESC LIMIT 30",
+                (sess,),
+            ).fetchall()
+        if not rows_desc:
+            return True, ""
+        rows = list(reversed(rows_desc))
+
+        if not is_private:
+            # Group self-echo guard: never repeat her own just-spoken lines verbatim/near-verbatim within 20m
+            recent_self = [
+                str(r[1] or "") for r in rows
+                if str(r[0]) == "assistant" and 0.0 <= (now_ts - float(r[2] or 0.0)) <= 20 * 60
+            ]
+            clean_out = _normalize_cn_phrase(out_raw)
+            if len(clean_out) >= 6 and recent_self:
+                import difflib as _dl
+                for prev in recent_self[-10:]:
+                    cp = _normalize_cn_phrase(prev)
+                    if len(cp) < 6:
+                        continue
+                    lcs = _longest_common_substring(clean_out, cp)
+                    ratio = _dl.SequenceMatcher(None, clean_out, cp).ratio()
+                    if ratio >= 0.62 or (len(lcs) >= 8 and lcs not in _GENERIC_CARE_PHRASES):
+                        return False, (
+                            f"防群内自我重复拦截：这句话与你刚在该群说过的话高度相似（「{prev[:26]}…」），"
+                            "不要换几个词把同一个梗/意思紧接着又说一遍。请只针对真正的新话头自然接话，否则 keep_silent。"
+                        )
+            return True, ""
+
+        # Private sessions: require that the latest user message IS already answered by her
+        last_user_idx = None
+        for i in range(len(rows) - 1, -1, -1):
+            if str(rows[i][0] or "user") != "assistant":
+                last_user_idx = i
+                break
+        if last_user_idx is None:
+            return True, ""
+
+        after_last_u = [r for r in rows[last_user_idx + 1:] if str(r[0]) == "assistant"]
+        if not after_last_u:
+            # User has an unanswered message -> always allow
+            return True, ""
+
+        last_bot_ts = max(float(r[2] or 0.0) for r in after_last_u)
+        bot_hm = _dt.fromtimestamp(last_bot_ts).strftime("%H:%M") if last_bot_ts else "?"
+
+        # Gather recent answered user messages (up to last 6 user rows before her latest reply)
+        recent_u_rows = [
+            r for r in rows[:rows.index(after_last_u[-1])]
+            if str(r[0] or "user") != "assistant"
+        ][-6:]
+
+        if _re_quote_tag(out_raw):
+            lu_ts0 = float(recent_u_rows[-1][2] or 0.0) if recent_u_rows else 0.0
+            lu_hm0 = _dt.fromtimestamp(lu_ts0).strftime("%H:%M") if lu_ts0 else "?"
+            return False, (
+                f"防私聊重复回复拦截：对方近期私聊（最近一条 {lu_hm0}）你已经回复过了（最后回复 {bot_hm}），之后对方没有新留言；"
+                "不要用 [quote]/引用 再去回复旧私聊。若是全新话题请去掉引用、直接讲新内容；否则请 keep_silent。"
+            )
+
+        # Check quoted message ID tokens if model wrote raw ID text
+        for ur in recent_u_rows:
+            mid = str(ur[3] or "").strip()
+            uts = float(ur[2] or 0.0)
+            if mid and len(mid) >= 5 and mid in out_raw and 0.0 <= (now_ts - uts) <= 3 * 3600:
+                uhms = _dt.fromtimestamp(uts).strftime("%H:%M")
+                return False, f"防私聊重复回复拦截：文本中包含了 {uhms} 已回复旧消息的 ID（{mid}），对方无新留言，请勿重答旧话。"
+
+        # Substantive overlap check against last 6 already-answered user messages within 3 hours
+        clean_out = _normalize_cn_phrase(out_raw)
+        for ur in reversed(recent_u_rows):
+            uts = float(ur[2] or 0.0)
+            if uts <= 0 or (now_ts - uts) < 60.0 or (now_ts - uts) > 3 * 3600:
+                continue
+            clean_lu = _normalize_cn_phrase(str(ur[1] or ""))
+            lcs = _longest_common_substring(clean_out, clean_lu)
+            if len(lcs) >= 4 and lcs not in _GENERIC_CARE_PHRASES:
+                uhms = _dt.fromtimestamp(uts).strftime("%H:%M")
+                return False, (
+                    f"防私聊重复接话拦截：这句话与 {uhms} 对方已经聊过、你也已回复过的旧话（「{str(ur[1])[:22]}…」）"
+                    f"高度重合（共同片段「{lcs}」），对方之后没有新留言，不要隔一阵又把已回复的旧话翻出来说一遍。"
+                    "如果是全新话题就换全新的内容说，否则请 keep_silent。"
+                )
+
+        # Rule C: rephrasing her OWN just-sent reply when the user has not said anything new since
+        for br in reversed(after_last_u[-4:]):
+            bts = float(br[2] or 0.0)
+            if bts <= 0 or (now_ts - bts) > 3 * 3600:
+                continue
+            clean_b = _normalize_cn_phrase(str(br[1] or ""))
+            lcs_b = _longest_common_substring(clean_out, clean_b)
+            if len(lcs_b) >= 5 and lcs_b not in _GENERIC_CARE_PHRASES:
+                bhms = _dt.fromtimestamp(bts).strftime("%H:%M")
+                return False, (
+                    f"防私聊自我重复拦截：你在 {bhms} 刚给对方的私聊回复里已经说过这层意思（「{str(br[1])[:26]}…」），"
+                    f"本次内容与它重合（「{lcs_b}」），而对方此后没有新留言。不要把刚说过的话换种说法再发一遍，请 keep_silent。"
+                )
+        return True, ""
+    except Exception:
+        return True, ""
+
+
+def _re_quote_tag(txt: str) -> bool:
+    import re as _re
+    return bool(_re.search(r"\[(?:quote|QUOTE|引用|回复)(?:[:：\]][^\]]*)?", str(txt or ""))) or ("[quote" in str(txt or "").lower())
+
+
 class OutboundFloodGuard:
     """
     Technical bug/flood protection for autonomous send_message_to_user calls.
@@ -268,13 +451,28 @@ def build_autonomous_prompt(
         if phys.stomach_load <= 0.18:
             lines.append("- 躯体感受提醒：已经饿了好一阵了，看看桌面有没有吃的；真没有的话也可记入念头或和熟人提一嘴。")
     if snap.mood_summary_text:
-        lines.append(f"- 当前心境余韵：{snap.mood_summary_text}")
+        lines.append(
+            f"- 当前心境余韵（情绪背景，不是待办任务）：{snap.mood_summary_text}"
+            "——这只是刚才互动的情绪余温；若里面提到的梗、话题或关系定位你刚才已经在聊天里回应过了，就不代表还欠一轮，绝不要拿它当理由再主动重复说一遍。"
+        )
     if snap.allostatic_drive:
         lines.append(f"- 异稳态主动调节建议（{snap.allostatic_policy}）：{snap.allostatic_drive}")
     if snap.open_loops:
-        loops_txt = "；".join(str(x.get("summary") or "") for x in snap.open_loops[:3] if x.get("summary"))
+        fresh_loops = []
+        for x in snap.open_loops:
+            if not isinstance(x, dict) or not x.get("summary"):
+                continue
+            try:
+                c_ts = float(x.get("created_at") or x.get("updated_at") or now)
+            except Exception:
+                c_ts = now
+            if now - c_ts <= 24 * 3600:
+                fresh_loops.append(str(x.get("summary") or ""))
+        loops_txt = "；".join(fresh_loops[:3])
         if loops_txt:
-            lines.append(f"- 心里挂着：{loops_txt}")
+            lines.append(
+                f"- 心里挂着（近期旧事备忘，非对方新留言；若对应的话你已经回复过对方，就不要再重复主动提起）：{loops_txt}"
+            )
 
     cues = phys.to_descriptive_cues(now)
     if cues:
@@ -407,7 +605,7 @@ def build_autonomous_prompt(
         if proto_offline_now
         else (
             "2. **自主对外互动**：若真想找某人或某群说话，可先调用 `recall_peer_context` 对齐近况，再调用 `send_message_to_user(session=..., messages=[...])`；请尊重上方各群的「静默中」标记（系统也会拦截对非豁免静默群的自主打扰；管理员永远不受静默限制）。若不想说话，直接静默结束即可。\n"
-            "   · 【场景边界】本回合以你的私聊会话作为后台运行容器启动，但你此刻是在「后台刷群 / 自由生活」：若发消息给某个群，必须用该群自己的 `session=群UMO` 且只谈该群的新话题；严禁把私聊对象的私人回应/私聊话题发到群里，也严禁把你刚在群里说过的梗或别人已撤回的话题在群里重新翻出来回复。"
+            "   · 【场景边界】本回合以你的私聊会话作为后台运行容器启动，但你此刻是在「后台刷群 / 自由生活」：若发消息给某个群，必须用该群自己的 `session=群UMO` 且只谈该群的新话题；严禁把私聊对象的私人回应/私聊话题发到群里，也严禁把你刚在群里说过的梗或别人已撤回的话题在群里重新翻出来回复。同样地，若历史或外部场景里出现你与主人的私聊旧对话，只要对方的留言你已经回复过、之后对方没有新留言，就严禁再向私聊重复回应、续答或用 [quote] 引用那些旧消息（私聊回话只处理明确的新留言或全新主动开启的话题）。"
         )
     )
 
