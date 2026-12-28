@@ -551,7 +551,7 @@ def local_fallback_appraisal(
                 }
             ],
             "other_intent_tom": "对方在气头上表达强烈不满",
-            "stance_hint": "先收敛锋芒不顶撞，留意后续语气",
+            "stance_hint": "对方来者不善，冷下脸顶回去或直接晾着，别自贬道歉",
             "open_loop_action": {"op": "none", "summary": ""},
             "expectation_next": {"expect": "", "prev_check": "none"},
         }
